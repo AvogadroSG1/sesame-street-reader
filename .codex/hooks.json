@@ -33,6 +33,24 @@
           }
         ],
         "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "\"$(git rev-parse --git-path hooks/agent-fitness-functions-git-guard)\"",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "AGENT_FITNESS_FUNCTIONS_HISTORY_TOOL=codex \"$(git rev-parse --git-path hooks/agent-fitness-functions-pre-tool-use)\"",
+            "type": "command"
+          }
+        ],
+        "matcher": "Edit|Write"
       }
     ],
     "SessionStart": [

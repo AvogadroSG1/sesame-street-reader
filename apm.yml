@@ -1,0 +1,26 @@
+dependencies:
+  apm:
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-linter
+    - /Users/avogadro/peter_code/ai_support/skills/ai-workflow/herdr
+    - /Users/avogadro/peter_code/ai_support/skills/ai-workflow/plannotator-compound
+    - /Users/avogadro/peter_code/ai_support/skills/ai-workflow/plannotator-setup-goal
+    - /Users/avogadro/peter_code/ai_support/skills/ai-workflow/plannotator-visual-explainer
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-cli
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-code-style
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-concurrency
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-context
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-continuous-integration
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-data-structures
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-dependency-injection
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-dependency-management
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-design-patterns
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-documentation
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-error-handling
+    - /Users/avogadro/peter_code/ai_support/plugins/peters-bdd-orchestrator
+  mcp: []
+targets:
+  - claude
+  - codex
+  - opencode
+name: sesame-street-reader
+version: 0.1.0

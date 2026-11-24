@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "infraVersion": 8,
+  "language": "go",
+  "frontend": "",
+  "includePersonal": false,
+  "stack": "go-cli-cobra"
+}

@@ -1,0 +1,18 @@
+[tools]
+go = "1.26.8"
+golangci-lint = "latest"
+"go:golang.org/x/vuln/cmd/govulncheck" = "latest"
+lefthook = "latest"
+"github:Dicklesworthstone/destructive_command_guard" = "latest"
+
+[tasks.fmt]
+run = "gofmt -w $(find . -name '*.go' -not -path './.git/*')"
+
+[tasks.lint]
+run = "golangci-lint run ./..."
+
+[tasks.test]
+run = "go test -cover ./..."
+
+[tasks.ci]
+run = "mise run fmt && mise run lint && mise run test && govulncheck ./..."
