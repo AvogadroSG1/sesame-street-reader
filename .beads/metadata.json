@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "sesame_street_reader",
+  "project_id": "8d81bd61-bf68-4199-a212-171cf3a3cadc"
+}
