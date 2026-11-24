@@ -9,18 +9,24 @@ dependencies:
     - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-code-style
     - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-concurrency
     - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-context
-    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-continuous-integration
     - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-data-structures
     - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-dependency-injection
     - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-dependency-management
     - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-design-patterns
     - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-documentation
     - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-error-handling
-    - /Users/avogadro/peter_code/ai_support/plugins/peters-bdd-orchestrator
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-lint
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-performance
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-popular-libraries
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-structs-interfaces
+    - /Users/avogadro/peter_code/ai_support/skills/coding/golang/golang-testing
+    - /Users/avogadro/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
+    - /Users/avogadro/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
+    - /Users/avogadro/peter_code/ai_support/skills/productivity/mermaid/mermaid-preview-refinement
+    - /Users/avogadro/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
+    - /Users/avogadro/peter_code/ai_support/plugins/marketplaces/mattpocock
   mcp: []
 targets:
-  - claude
   - codex
-  - opencode
 name: sesame-street-reader
 version: 0.1.0
