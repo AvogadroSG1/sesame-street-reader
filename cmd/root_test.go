@@ -6,17 +6,19 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
-func TestRootCommandRegistersServeAndConfigCommands(t *testing.T) {
+func TestRootCommandRegistersAnalyzeCommand(t *testing.T) {
 	command := RootCommand()
+	if command.Name() != "sesame-street-reader" {
+		t.Fatalf("root command name = %q, want %q", command.Name(), "sesame-street-reader")
+	}
+
 	want := map[string]bool{
-		"config": true,
-		"serve":  true,
+		"analyze": true,
 	}
 	got := map[string]bool{}
-
 	for name := range want {
-		_, _, err := command.Find([]string{name})
-		got[name] = err == nil
+		found, _, err := command.Find([]string{name})
+		got[name] = err == nil && found.Name() == name
 	}
 
 	if diff := cmp.Diff(want, got); diff != "" {

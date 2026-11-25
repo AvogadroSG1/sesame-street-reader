@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -114,10 +116,14 @@ func executeRoot(t *testing.T, args ...string) error {
 	return root.Execute()
 }
 
-func TestServeCommandRecordsSpanThroughRootHooks(t *testing.T) {
+func TestAnalyzeCommandRecordsSpanThroughRootHooks(t *testing.T) {
 	exporter := installTestExporter(t)
+	input := filepath.Join(t.TempDir(), "sample.txt")
+	if err := os.WriteFile(input, []byte("The cat sat on the mat."), 0o600); err != nil {
+		t.Fatalf("write input: %v", err)
+	}
 
-	if err := executeRoot(t, "serve"); err != nil {
+	if err := executeRoot(t, "analyze", input); err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
 	if telemetryShutdown != nil {
@@ -128,11 +134,17 @@ func TestServeCommandRecordsSpanThroughRootHooks(t *testing.T) {
 	}
 
 	spans := exporter.GetSpans()
-	if len(spans) != 1 {
-		t.Fatalf("exported %d spans, want 1", len(spans))
+	if len(spans) != 2 {
+		t.Fatalf("exported %d spans, want 2 (command span and textstat.analyze)", len(spans))
 	}
-	if spans[0].Name != "serve" {
-		t.Fatalf("span name = %q, want %q", spans[0].Name, "serve")
+	names := map[string]bool{}
+	for _, span := range spans {
+		names[span.Name] = true
+	}
+	for _, want := range []string{"analyze", "textstat.analyze"} {
+		if !names[want] {
+			t.Fatalf("exported span names %v, missing %q", names, want)
+		}
 	}
 }
 
