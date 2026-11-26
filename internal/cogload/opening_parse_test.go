@@ -69,7 +69,7 @@ func TestOpeningTextThroughParsing(t *testing.T) {
 func TestOpeningWordsWithNoWordsIsEmpty(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{-1, 0, 8} {
-		if got := openingWords("~", nil, n); got != "" {
+		if got := openingWords("~", 0, 1, nil, n); got != "" {
 			t.Errorf("openingWords with no Words and n=%d = %q, want \"\"", n, got)
 		}
 	}

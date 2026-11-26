@@ -3,30 +3,38 @@ package cogload
 // openingWordCount is how many Words a shown text keeps before it is cut short.
 const openingWordCount = 8
 
-// openingWords returns text up to and including its nth Word, followed by "…"
-// when more Words follow. wordEnds holds, for each Word of text, the byte offset
-// just after that Word, so the cut never falls inside a Word or after its
-// trailing punctuation.
+// openingWords returns the collapsed text of visible[start:end], cut after its
+// nth Word and followed by "…" when more Words follow. ends holds the visible
+// offset just after each Word of that span, in order, so the cut never falls
+// inside a Word or after its trailing punctuation. Only the first n+1 ends are
+// needed, so ends may be shorter than the Word count (see appendOpeningEnd).
 //
 // The checks run in this order, and the first that applies decides the result:
 //  1. No Words gives "", whatever n is.
-//  2. n Words or fewer gives text, whole.
+//  2. n Words or fewer gives the whole span.
 //  3. Otherwise n of zero or less gives "…" alone.
-//  4. Otherwise the text up to the nth Word, followed by "…".
-func openingWords(text string, wordEnds []int, n int) string {
+//  4. Otherwise the span up to the nth Word, followed by "…".
+//
+// The span starts at a non-space rune, and each end follows a non-space rune, so
+// collapsing a prefix of the span gives a prefix of the collapsed span.
+func openingWords(visible string, start, end int, ends []int, n int) string {
 	switch {
-	case len(wordEnds) == 0:
+	case len(ends) == 0:
 		return ""
-	case len(wordEnds) <= n:
-		return text
+	case len(ends) <= n:
+		return collapse(visible[start:end])
 	case n <= 0:
 		return "…"
 	}
-	return text[:wordEnds[n-1]] + "…"
+	return collapse(visible[start:ends[n-1]]) + "…"
 }
 
-// openingText is the display text of a Sentence or a Prose Block: its first
-// openingWordCount Words, or the whole text when it has no more.
-func openingText(text string, wordEnds []int) string {
-	return openingWords(text, wordEnds, openingWordCount)
+// appendOpeningEnd records a Word's visible end while a span is read. It keeps
+// at most openingWordCount+1 ends, which is all that openingWords needs to tell
+// whether a cut is due and where it falls.
+func appendOpeningEnd(ends []int, end int) []int {
+	if len(ends) > openingWordCount {
+		return ends
+	}
+	return append(ends, end)
 }

@@ -8,9 +8,13 @@ import (
 )
 
 // ignoreSentences leaves Sentence detail out of comparisons that test Blocks or Sections
-// for other reasons. Sentences have their own tests.
+// for other reasons. Sentences have their own tests. A Block's unexported opening
+// text is left out too, since those tests check the Block's position and counts.
 var (
-	ignoreBlockSentences   = cmpopts.IgnoreFields(Block{}, "Sentences")
+	ignoreBlockSentences = cmp.Options{
+		cmpopts.IgnoreFields(Block{}, "Sentences"),
+		cmpopts.IgnoreUnexported(Block{}),
+	}
 	ignoreSectionSentences = cmpopts.IgnoreFields(Section{}, "Sentences")
 )
 

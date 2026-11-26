@@ -22,7 +22,7 @@ func TestOpeningWords(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := openingWords(tt.text, tt.ends, tt.words); got != tt.want {
+			if got := openingWords(tt.text, 0, len(tt.text), tt.ends, tt.words); got != tt.want {
 				t.Fatalf("openingWords(%q, %v, %d) = %q, want %q", tt.text, tt.ends, tt.words, got, tt.want)
 			}
 		})

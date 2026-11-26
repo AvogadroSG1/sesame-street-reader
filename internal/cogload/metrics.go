@@ -53,6 +53,6 @@ func (r Report) LongestSentence() MaxSentence {
 	return MaxSentence{
 		Words: len(longest.Words),
 		Line:  longest.Line,
-		Text:  openingText(longest.Text, longest.wordEnds),
+		Text:  longest.opening,
 	}
 }

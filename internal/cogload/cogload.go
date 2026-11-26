@@ -62,6 +62,9 @@ type Block struct {
 	Words int
 	// Sentences lists the Sentences of the block in order.
 	Sentences []Sentence
+	// opening is the block's opening Words: its whole text when it has eight
+	// Words or fewer, otherwise the text up to the eighth Word followed by "…".
+	opening string
 }
 
 // Sentence is a run of Words ending at a sentence ender, or at the end of its
@@ -73,9 +76,8 @@ type Sentence struct {
 	Text string
 	// Words lists the Words of the Sentence in order.
 	Words []Word
-	// wordEnds holds, for each Word, the byte offset in Text just after the
-	// Word, leaving out punctuation that trails it. It is parallel to Words.
-	wordEnds []int
+	// opening is the Sentence's opening Words, as Block.opening is for a block.
+	opening string
 }
 
 // Word is one countable unit of prose.
@@ -161,7 +163,8 @@ func (w *walker) addBlock(n ast.Node) {
 		kind = KindListItem
 	}
 	tokens, visible := tokenize(blockSegments(n, w.src))
-	sentences := splitSentences(classifyTokens(tokens), visible, w.lines.lineOf)
+	infos := classifyTokens(tokens)
+	sentences := splitSentences(infos, visible, w.lines.lineOf)
 	words := 0
 	for _, s := range sentences {
 		words += len(s.Words)
@@ -172,6 +175,7 @@ func (w *walker) addBlock(n ast.Node) {
 		Section:   w.current,
 		Words:     words,
 		Sentences: sentences,
+		opening:   blockOpening(infos, visible),
 	}
 	w.result.Blocks = append(w.result.Blocks, block)
 

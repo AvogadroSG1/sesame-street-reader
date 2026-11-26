@@ -3,7 +3,6 @@ package cogload
 import (
 	"strings"
 	"unicode"
-	"unicode/utf8"
 )
 
 // Sentence splitting supports only Latin-script terminators: ".", "!", "?" and
@@ -130,9 +129,9 @@ func newWord(info tokenInfo) Word {
 func splitSentences(infos []tokenInfo, visible string, lineOf func(int) int) []Sentence {
 	var sentences []Sentence
 	var words []Word
-	// wordVisibleEnds holds the visible offset just after each Word of the open
-	// Sentence.
-	var wordVisibleEnds []int
+	// ends holds the visible offset just after each of the open Sentence's first
+	// Words, as far as its opening text needs them.
+	var ends []int
 	first := -1
 	for i, info := range infos {
 		if first < 0 {
@@ -140,20 +139,20 @@ func splitSentences(infos []tokenInfo, visible string, lineOf func(int) int) []S
 		}
 		if info.isWord {
 			words = append(words, newWord(info))
-			wordVisibleEnds = append(wordVisibleEnds, wordEnd(info))
+			ends = appendOpeningEnd(ends, wordEnd(info))
 		}
 		if i == len(infos)-1 || endsSentence(infos, i) {
 			if len(words) > 0 {
 				start := infos[first].start
 				sentences = append(sentences, Sentence{
-					Line:     lineOf(infos[first].offset),
-					Text:     collapse(visible[start:info.end]),
-					Words:    words,
-					wordEnds: textOffsets(visible, start, wordVisibleEnds),
+					Line:    lineOf(infos[first].offset),
+					Text:    collapse(visible[start:info.end]),
+					Words:   words,
+					opening: openingWords(visible, start, info.end, ends, openingWordCount),
 				})
 			}
 			words = nil
-			wordVisibleEnds = nil
+			ends = nil
 			first = -1
 		}
 	}
@@ -189,34 +188,4 @@ func wordEnd(info tokenInfo) int {
 // collapse joins the fields of s with single spaces, as Sentence.Text does.
 func collapse(s string) string {
 	return strings.Join(strings.Fields(s), " ")
-}
-
-// textOffsets converts visible offsets into byte offsets in the collapsed text of
-// visible[start:]. The ends are in increasing order and each follows a non-space
-// rune, so each offset is the collapsed length of the text before it. The
-// visible text is walked once, so the cost is linear in its length.
-func textOffsets(visible string, start int, ends []int) []int {
-	offsets := make([]int, 0, len(ends))
-	length := 0
-	pos := start
-	seenWord := false
-	pendingSpace := false
-	for _, end := range ends {
-		for pos < end {
-			r, size := utf8.DecodeRuneInString(visible[pos:])
-			pos += size
-			if unicode.IsSpace(r) {
-				pendingSpace = true
-				continue
-			}
-			if seenWord && pendingSpace {
-				length++ // the single space that collapse puts between two fields
-			}
-			length += size
-			seenWord = true
-			pendingSpace = false
-		}
-		offsets = append(offsets, length)
-	}
-	return offsets
 }

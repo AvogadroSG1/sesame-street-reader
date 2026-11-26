@@ -124,6 +124,7 @@ func writeCogloadTable(out io.Writer, report cogload.Report, precision int) erro
 // column shows the count the metric is computed from. Later metrics add rows here.
 func documentTable(report cogload.Report, precision int) textTable {
 	longest := report.LongestSentence()
+	paragraphs := report.ParagraphLength()
 	return textTable{
 		columns: []tableColumn{{header: "METRIC"}, {header: "VALUE", right: true}, {header: "BASIS"}},
 		rows: [][]string{
@@ -137,8 +138,23 @@ func documentTable(report cogload.Report, precision int) textTable {
 				strconv.Itoa(longest.Words),
 				longestBasis(longest),
 			},
+			{
+				"Paragraph Length",
+				formatValue(paragraphs.Mean, precision),
+				paragraphBasis(paragraphs),
+			},
 		},
 	}
+}
+
+// paragraphBasis shows the block count, then the longest block's Words, line and text.
+func paragraphBasis(paragraphs cogload.ParagraphLength) string {
+	blocks := countOf(paragraphs.Blocks, "block")
+	if paragraphs.Blocks == 0 {
+		return blocks
+	}
+	return fmt.Sprintf("%s; longest %s, line %d: %s",
+		blocks, countOf(paragraphs.Max.Words, "word"), paragraphs.Max.Line, printable(paragraphs.Max.Text))
 }
 
 // longestBasis shows where the longest Sentence starts and its text.
@@ -271,15 +287,24 @@ type cogloadJSON struct {
 }
 
 type cogloadDocumentJSON struct {
-	Words              int                    `json:"words"`
-	Sentences          int                    `json:"sentences"`
-	MeanSentenceLength float64                `json:"mean_sentence_length"`
-	MaxSentenceLength  cogloadMaxSentenceJSON `json:"max_sentence_length"`
+	Words              int                  `json:"words"`
+	Sentences          int                  `json:"sentences"`
+	MeanSentenceLength float64              `json:"mean_sentence_length"`
+	MaxSentenceLength  cogloadLongestJSON   `json:"max_sentence_length"`
+	ParagraphLength    cogloadParagraphJSON `json:"paragraph_length"`
 }
 
-// cogloadMaxSentenceJSON is the longest Sentence: its Word count, start line and
-// display text. An empty Document has zeros and an empty text.
-type cogloadMaxSentenceJSON struct {
+// cogloadParagraphJSON summarises the Prose Blocks: their count, the mean Words
+// per block and the longest block. An empty Document has zeros.
+type cogloadParagraphJSON struct {
+	Blocks int                `json:"blocks"`
+	Mean   float64            `json:"mean"`
+	Max    cogloadLongestJSON `json:"max"`
+}
+
+// cogloadLongestJSON is a longest Sentence or Prose Block: its Word count, start
+// line and display text. An empty one has zeros and an empty text.
+type cogloadLongestJSON struct {
 	Words int    `json:"words"`
 	Line  int    `json:"line"`
 	Text  string `json:"text"`
@@ -304,15 +329,25 @@ type cogloadBlockJSON struct {
 // [] rather than null.
 func writeCogloadJSON(out io.Writer, report cogload.Report) error {
 	longest := report.LongestSentence()
+	paragraphs := report.ParagraphLength()
 	payload := cogloadJSON{
 		Document: cogloadDocumentJSON{
 			Words:              report.Words,
 			Sentences:          report.Sentences,
 			MeanSentenceLength: report.MeanSentenceLength(),
-			MaxSentenceLength: cogloadMaxSentenceJSON{
+			MaxSentenceLength: cogloadLongestJSON{
 				Words: longest.Words,
 				Line:  longest.Line,
 				Text:  longest.Text,
+			},
+			ParagraphLength: cogloadParagraphJSON{
+				Blocks: paragraphs.Blocks,
+				Mean:   paragraphs.Mean,
+				Max: cogloadLongestJSON{
+					Words: paragraphs.Max.Words,
+					Line:  paragraphs.Max.Line,
+					Text:  paragraphs.Max.Text,
+				},
 			},
 		},
 		Sections: make([]cogloadSectionJSON, 0, len(report.Sections)),
