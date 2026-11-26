@@ -111,6 +111,8 @@ type Sentence struct {
 	wordEnds []int
 	// syntaxAt holds, for each character of syntaxText, the span of visible it came from.
 	syntaxAt []span
+	// immutableSpans are matched Immutable Term ranges in syntaxText character coordinates.
+	immutableSpans []SyntaxSpan
 	// tokenLines locates each token of the Sentence, so a T-unit's first character
 	// can be placed on its source line.
 	tokenLines []tokenLine

@@ -28,7 +28,13 @@ func TestMain(m *testing.M) {
 // runFake plays the sidecar protocol in one of several broken or working ways.
 func runFake(mode string) {
 	stdin := bufio.NewReader(os.Stdin)
-	ready := func() { _, _ = os.Stdout.WriteString(`{"ready": true, "model": "fake"}` + "\n") }
+	ready := func() {
+		line := `{"ready": true, "model": "fake"}`
+		if mode == "capabilities" {
+			line = `{"ready": true, "model": "fake", "capabilities": {"spacy": {"available": true, "model": "spacy-fake", "revision": "spacy-rev"}, "gliner": {"available": false, "reason": "no GLiNER"}}}`
+		}
+		_, _ = os.Stdout.WriteString(line + "\n")
+	}
 
 	switch mode {
 	case "silent":
@@ -48,9 +54,9 @@ func runFake(mode string) {
 		for serveFake(stdin) {
 			_, _ = os.Stderr.WriteString(big)
 		}
-	case "ok":
+	case "ok", "capabilities", "check-empty-spans":
 		ready()
-		for serveFake(stdin) {
+		for serveFakeWithSpanCheck(stdin, mode == "check-empty-spans") {
 		}
 	case "exit-on-request":
 		ready()
@@ -117,18 +123,29 @@ func spawnGrandchild() {
 
 // serveFake answers one request. It reports false when stdin has ended.
 func serveFake(stdin *bufio.Reader) bool {
-	id, sentences, ok := readRequestLine(stdin)
+	return serveFakeWithSpanCheck(stdin, false)
+}
+
+func serveFakeWithSpanCheck(stdin *bufio.Reader, checkEmptySpans bool) bool {
+	req, ok := readRequestData(stdin)
 	if !ok {
 		return false
 	}
-	results := make([]map[string]any, len(sentences))
-	for i, s := range sentences {
+	if checkEmptySpans && (len(req.ImmutableSpans) != 2 || req.ImmutableSpans[1] == nil) {
+		os.Exit(10)
+	}
+	results := make([]map[string]any, len(req.Sentences))
+	for i, sentence := range req.Sentences {
+		start := 0
+		if len(req.ImmutableSpans) > i {
+			start = len(req.ImmutableSpans[i])
+		}
 		results[i] = map[string]any{
 			"fragment": false,
-			"t_units":  []map[string]any{{"clauses": 1, "start": 0, "end": len(s)}},
+			"t_units":  []map[string]any{{"clauses": 1, "start": start, "end": len(sentence)}},
 		}
 	}
-	out, _ := json.Marshal(map[string]any{"id": id, "results": results})
+	out, _ := json.Marshal(map[string]any{"id": req.ID, "results": results})
 	_, _ = os.Stdout.Write(append(out, '\n'))
 	return true
 }
@@ -139,15 +156,20 @@ func readRequest(stdin *bufio.Reader) (int, []string) {
 }
 
 func readRequestLine(stdin *bufio.Reader) (int, []string, bool) {
+	req, ok := readRequestData(stdin)
+	return req.ID, req.Sentences, ok
+}
+
+func readRequestData(stdin *bufio.Reader) (request, bool) {
 	line, err := stdin.ReadBytes('\n')
 	if err != nil {
-		return 0, nil, false
+		return request{}, false
 	}
 	var req request
 	if err := json.Unmarshal(line, &req); err != nil {
 		os.Exit(8)
 	}
-	return req.ID, req.Sentences, true
+	return req, true
 }
 
 func itoa(n int) string {
@@ -190,6 +212,54 @@ func TestParseReturnsOneResultPerSentence(t *testing.T) {
 	}
 	if err := c.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
+	}
+}
+
+func TestCapabilitiesDefaultForLegacyReadyLine(t *testing.T) {
+	c := startFake(t, "ok")
+	got := c.Capabilities()
+	if !got.Spacy.Available || got.Spacy.Model != "fake" {
+		t.Fatalf("Spacy capability = %+v, want available fake model", got.Spacy)
+	}
+	if got.Gliner.Available || got.Gliner.Reason == "" {
+		t.Fatalf("Gliner capability = %+v, want unavailable with a reason", got.Gliner)
+	}
+}
+
+func TestCapabilitiesDecodePerModelReadyLine(t *testing.T) {
+	got := startFake(t, "capabilities").Capabilities()
+	if !got.Spacy.Available || got.Spacy.Model != "spacy-fake" || got.Spacy.Revision != "spacy-rev" {
+		t.Fatalf("Spacy capability = %+v", got.Spacy)
+	}
+	if got.Gliner.Available || got.Gliner.Reason != "no GLiNER" {
+		t.Fatalf("Gliner capability = %+v", got.Gliner)
+	}
+}
+
+func TestParseWithSpansSendsImmutableSpans(t *testing.T) {
+	c := startFake(t, "ok")
+	spans := [][]Span{{{Start: 3, End: 9}}}
+	results, err := c.ParseWithSpans(context.Background(), []string{"We work."}, spans)
+	if err != nil {
+		t.Fatalf("ParseWithSpans() error = %v", err)
+	}
+	if got := results[0].TUnits[0].Start; got != 1 {
+		t.Fatalf("T-unit start = %d, want fake server to observe one span", got)
+	}
+}
+
+func TestParseWithSpansEncodesMissingSentenceSpansAsEmptyLists(t *testing.T) {
+	c := startFake(t, "check-empty-spans")
+	spans := [][]Span{{{Start: 10, End: 28}}, nil}
+	if _, err := c.ParseWithSpans(context.Background(), []string{"first sentence", "second sentence"}, spans); err != nil {
+		t.Fatalf("ParseWithSpans() error = %v", err)
+	}
+}
+
+func TestParseWithSpansRejectsMisalignedSentenceSpans(t *testing.T) {
+	c := startFake(t, "ok")
+	if _, err := c.ParseWithSpans(context.Background(), []string{"one", "two"}, [][]Span{{{Start: 0, End: 1}}}); err == nil {
+		t.Fatal("ParseWithSpans() error = nil, want sentence/span count error")
 	}
 }
 

@@ -63,6 +63,26 @@ type Config struct {
 	CloseTimeout time.Duration
 }
 
+// ModelCapability describes whether one model-backed capability is available.
+type ModelCapability struct {
+	Available bool   `json:"available"`
+	Model     string `json:"model,omitempty"`
+	Revision  string `json:"revision,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+}
+
+// Capabilities reports the independent model-backed capabilities of the sidecar.
+type Capabilities struct {
+	Spacy  ModelCapability `json:"spacy"`
+	Gliner ModelCapability `json:"gliner"`
+}
+
+// Span is a half-open character range within one Sentence.
+type Span struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
+}
+
 // Result is the parse of one Sentence.
 type Result struct {
 	// Fragment reports whether the Sentence has no T-unit.
@@ -90,6 +110,8 @@ type Client struct {
 	stdoutW *io.PipeWriter // the sidecar's stdout, copied here by os/exec
 	lines   chan []byte    // reply lines; closed when stdout ends
 	stderr  *tail
+
+	capabilities Capabilities
 
 	exited  chan struct{} // closed once the process has been waited for
 	waitErr error         // written before exited is closed
@@ -163,6 +185,14 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 		}
 		return nil, fmt.Errorf("the sidecar is not ready: %s", reason)
 	}
+	if ready.Capabilities == nil {
+		c.capabilities = Capabilities{
+			Spacy:  ModelCapability{Available: true, Model: ready.Model},
+			Gliner: ModelCapability{Available: false, Reason: "the sidecar did not report GLiNER capability"},
+		}
+	} else {
+		c.capabilities = *ready.Capabilities
+	}
 	return c, nil
 }
 
@@ -183,18 +213,34 @@ func withDefaults(cfg Config) Config {
 	return cfg
 }
 
-// Parse sends the Sentences in batches of at most Config.BatchSize, all to the
-// same process, and returns one Result per Sentence, in order. An empty input
-// returns no results without a round trip. Any error stops the sidecar, and the
-// Client cannot be used again.
+// Capabilities reports the models that the sidecar made available at startup.
+func (c *Client) Capabilities() Capabilities {
+	return c.capabilities
+}
+
+// Parse sends Sentences in batches of at most Config.BatchSize and returns one
+// Result per Sentence, in order.
 func (c *Client) Parse(ctx context.Context, sentences []string) ([]Result, error) {
+	return c.ParseWithSpans(ctx, sentences, nil)
+}
+
+// ParseWithSpans sends per-Sentence Immutable Term spans when any are present.
+// immutableSpans may be nil, or must contain one span list per Sentence.
+func (c *Client) ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]Span) ([]Result, error) {
 	if c.broken != nil {
 		return nil, c.broken
+	}
+	if len(immutableSpans) != 0 && len(immutableSpans) != len(sentences) {
+		return nil, fmt.Errorf("got immutable spans for %d sentences, want %d", len(immutableSpans), len(sentences))
 	}
 	results := make([]Result, 0, len(sentences))
 	for start := 0; start < len(sentences); start += c.cfg.BatchSize {
 		end := min(start+c.cfg.BatchSize, len(sentences))
-		batch, err := c.parseBatch(ctx, sentences[start:end])
+		var batchSpans [][]Span
+		if len(immutableSpans) != 0 {
+			batchSpans = immutableSpans[start:end]
+		}
+		batch, err := c.parseBatch(ctx, sentences[start:end], batchSpans)
 		if err != nil {
 			return nil, c.fail(err)
 		}
@@ -204,10 +250,28 @@ func (c *Client) Parse(ctx context.Context, sentences []string) ([]Result, error
 }
 
 // parseBatch sends one batch and reads its reply, within the request timeout each.
-func (c *Client) parseBatch(ctx context.Context, sentences []string) ([]Result, error) {
+func (c *Client) parseBatch(ctx context.Context, sentences []string, immutableSpans [][]Span) ([]Result, error) {
 	c.nextID++
 	id := c.nextID
-	body, err := json.Marshal(request{ID: id, Sentences: sentences})
+	hasSpans := false
+	for _, spans := range immutableSpans {
+		if len(spans) != 0 {
+			hasSpans = true
+			break
+		}
+	}
+	var requestSpans [][]Span
+	if hasSpans {
+		requestSpans = make([][]Span, len(immutableSpans))
+		for i, spans := range immutableSpans {
+			if spans == nil {
+				requestSpans[i] = []Span{}
+			} else {
+				requestSpans[i] = spans
+			}
+		}
+	}
+	body, err := json.Marshal(request{ID: id, Sentences: sentences, ImmutableSpans: requestSpans})
 	if err != nil {
 		return nil, fmt.Errorf("encode the sidecar request: %w", err)
 	}
@@ -350,14 +414,16 @@ func (c *Client) wait() {
 }
 
 type request struct {
-	ID        int      `json:"id"`
-	Sentences []string `json:"sentences"`
+	ID             int      `json:"id"`
+	Sentences      []string `json:"sentences"`
+	ImmutableSpans [][]Span `json:"immutable_spans,omitempty"`
 }
 
 type readyLine struct {
-	Ready bool   `json:"ready"`
-	Model string `json:"model"`
-	Error string `json:"error"`
+	Ready        bool          `json:"ready"`
+	Model        string        `json:"model"`
+	Error        string        `json:"error"`
+	Capabilities *Capabilities `json:"capabilities"`
 }
 
 type reply struct {

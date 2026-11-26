@@ -10,11 +10,10 @@ import (
 )
 
 // SyntaxParser gives the syntax of Sentences: whether each is a fragment, and its
-// T-units. The text of each Sentence has each Code Span and bare URL replaced by
-// the placeholder CODE, and keeps all other punctuation. Parse returns one result
-// per text, in order.
+// T-units. It receives the text as read by the parser and matched Immutable Term
+// spans in that text's character coordinates.
 type SyntaxParser interface {
-	Parse(ctx context.Context, sentences []string) ([]SyntaxResult, error)
+	ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]SyntaxSpan) ([]SyntaxResult, error)
 }
 
 // SyntaxResult is the parse of one Sentence.
@@ -31,6 +30,12 @@ type SyntaxTUnit struct {
 	Clauses int
 	Start   int
 	End     int
+}
+
+// SyntaxSpan is a half-open character range within one Sentence's syntax text.
+type SyntaxSpan struct {
+	Start int
+	End   int
 }
 
 // syntaxPlaceholder replaces each Code Span and bare URL in the text the parser
@@ -93,19 +98,44 @@ func WithSyntaxUnavailable(reason string) Option {
 	}
 }
 
+func syntaxSpansForVisible(terms, syntaxAt []span, origin int) []SyntaxSpan {
+	if len(terms) == 0 {
+		return nil
+	}
+
+	out := make([]SyntaxSpan, 0, len(terms))
+	next := 0
+	for _, term := range terms {
+		start, end := term.start-origin, term.end-origin
+		for next < len(syntaxAt) && syntaxAt[next].end <= start {
+			next++
+		}
+		first := next
+		for next < len(syntaxAt) && syntaxAt[next].start < end {
+			next++
+		}
+		if first < next {
+			out = append(out, SyntaxSpan{Start: first, End: next})
+		}
+	}
+	return out
+}
+
 // syntaxTargets returns the Sentences of the document in order, with the text the
-// parser reads for each.
-func (w *walker) syntaxTargets() ([]*Sentence, []string) {
+// parser reads and its matched Immutable Term spans.
+func (w *walker) syntaxTargets() ([]*Sentence, []string, [][]SyntaxSpan) {
 	var targets []*Sentence
 	var texts []string
+	var immutableSpans [][]SyntaxSpan
 	for i := range w.result.Blocks {
 		sentences := w.result.Blocks[i].Sentences
 		for j := range sentences {
 			targets = append(targets, &sentences[j])
 			texts = append(texts, sentences[j].syntaxText)
+			immutableSpans = append(immutableSpans, sentences[j].immutableSpans)
 		}
 	}
-	return targets, texts
+	return targets, texts, immutableSpans
 }
 
 // parseSyntax gives every Sentence of the document its fragment flag and T-units,
@@ -115,12 +145,12 @@ func (w *walker) parseSyntax() error {
 	if w.syntax == nil {
 		return nil
 	}
-	targets, texts := w.syntaxTargets()
+	targets, texts, immutableSpans := w.syntaxTargets()
 	if len(texts) == 0 {
 		w.syntaxParsed = true
 		return nil
 	}
-	results, err := w.syntax.Parse(w.ctx, texts)
+	results, err := w.syntax.ParseWithSpans(w.ctx, texts, immutableSpans)
 	if err == nil && len(results) != len(texts) {
 		err = fmt.Errorf("the syntax parser returned %d results for %d sentences", len(results), len(texts))
 	}

@@ -13,7 +13,7 @@ import (
 // as CODE. A Sentence that is not in the table is a fragment.
 type tunitTable map[string][]SyntaxTUnit
 
-func (f tunitTable) Parse(_ context.Context, sentences []string) ([]SyntaxResult, error) {
+func (f tunitTable) ParseWithSpans(_ context.Context, sentences []string, _ [][]SyntaxSpan) ([]SyntaxResult, error) {
 	out := make([]SyntaxResult, len(sentences))
 	for i, s := range sentences {
 		units, ok := f[s]

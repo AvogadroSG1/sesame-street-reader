@@ -235,3 +235,101 @@ def test_protocol_answers_each_request_and_survives_bad_input(tunits, nlp):
 def test_empty_batch_returns_no_results(tunits, nlp):
     replies = run_protocol(tunits, nlp, ['{"id": 7, "sentences": []}'])
     assert replies == [{"id": 7, "results": []}]
+
+
+@needs_model
+def test_normalize_immutable_spans_keeps_exact_ranges_without_mutating_doc(tunits, nlp):
+    sentence = "Ph.D. and Plan B. daily text"
+    ph_d_start = sentence.index("Ph.D")
+    plan_b_start = sentence.index("Plan B")
+    daily_start = sentence.index("daily")
+    doc = nlp(sentence)
+    tokens_before = [(token.text, token.idx) for token in doc]
+
+    normalized = tunits.normalize_immutable_spans(
+        doc,
+        [
+            {"start": plan_b_start, "end": plan_b_start + len("Plan B")},
+            {"start": -1, "end": 2},
+            {"start": ph_d_start, "end": ph_d_start + len("Ph.D")},
+            {"start": ph_d_start, "end": ph_d_start},
+            {"start": daily_start, "end": len(sentence)},
+            {"start": daily_start, "end": daily_start + len("daily")},
+            {"start": 0, "end": len(sentence) + 1},
+        ],
+    )
+
+    assert normalized == [
+        (ph_d_start, ph_d_start + len("Ph.D")),
+        (plan_b_start, plan_b_start + len("Plan B")),
+        (daily_start, len(sentence)),
+    ]
+    assert [(token.text, token.idx) for token in doc] == tokens_before
+    assert any(tunits.immutable_span_for_token(token, normalized) == normalized[0] for token in doc)
+
+
+@needs_model
+def test_parse_preserves_t_unit_analysis_with_immutable_spans(tunits, nlp):
+    sentence = "We do not delete the logs."
+    result = tunits.parse(nlp, [sentence], [[{"start": 3, "end": 16}]])[0]
+
+    assert result["fragment"] is False
+    assert result["t_units"] == [{"clauses": 1, "start": 0, "end": 26}]
+
+def test_main_reports_unavailable_capabilities_when_pipeline_load_fails(tunits, monkeypatch):
+    def fail_load():
+        raise RuntimeError("spaCy model unavailable")
+
+    stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+    monkeypatch.setattr(tunits.sys, "stdout", stdout)
+    monkeypatch.setattr(tunits.sys, "stderr", io.StringIO())
+    monkeypatch.setattr(tunits, "load_pipeline", fail_load)
+
+    with pytest.raises(SystemExit) as error:
+        tunits.main()
+
+    assert error.value.code == 1
+    handshake = json.loads(stdout.buffer.getvalue())
+    assert handshake["ready"] is False
+    assert handshake["error"] == "spaCy model unavailable"
+    assert handshake["capabilities"]["spacy"]["available"] is False
+    assert handshake["capabilities"]["spacy"]["model"] == tunits.MODEL
+    assert handshake["capabilities"]["spacy"]["reason"] == "spaCy model unavailable"
+    assert handshake["capabilities"]["gliner"]["available"] is False
+
+
+@needs_model
+def test_protocol_rejects_malformed_immutable_spans(tunits, nlp):
+    replies = run_protocol(
+        tunits,
+        nlp,
+        [
+            '{"id": 1, "sentences": ["It works."], "immutable_spans": []}',
+            '{"id": 2, "sentences": ["It works."], "immutable_spans": [[{"start": "0", "end": 2}]]}',
+        ],
+    )
+    assert [reply["id"] for reply in replies] == [None, None]
+    assert all("malformed request" in reply["error"] for reply in replies)
+
+
+@needs_model
+def test_parse_defaults_to_empty_immutable_spans(tunits, nlp):
+    sentence = "We tested the build, and the team shipped it."
+    assert tunits.parse(nlp, [sentence]) == tunits.parse(nlp, [sentence], [[]])
+
+
+@needs_model
+def test_parse_forwards_normalized_immutable_spans_to_analyse(tunits, nlp, monkeypatch):
+    seen = []
+    real_analyse = tunits.analyse
+
+    def spy_analyse(doc, immutable_spans=()):
+        seen.append(list(immutable_spans))
+        return real_analyse(doc, immutable_spans=immutable_spans)
+
+    monkeypatch.setattr(tunits, "analyse", spy_analyse)
+    sentences = ["We hire Ph.D.", "We need Plan B."]
+    spans = [[{"start": 8, "end": 12}], [{"start": 8, "end": 14}]]
+    results = tunits.parse(nlp, sentences, spans)
+    assert len(results) == 2
+    assert seen == [[(8, 12)], [(8, 14)]]

@@ -30,6 +30,7 @@ import json
 import sys
 
 MODEL = "en_core_web_trf"
+GLINER_UNAVAILABLE_REASON = "GLiNER is not yet enabled in this sidecar build"
 
 # Pipeline components the parse does not use. The lemmatizer and the named entity
 # recogniser are excluded so that they are neither loaded nor run.
@@ -134,7 +135,7 @@ def nearest_head(token, head_ids):
     return None
 
 
-def analyse(doc):
+def analyse(doc, immutable_spans=()):
     """Returns the Sentence's result as the protocol describes it.
 
     A Clause with no T-unit head above it is not counted. A Sentence is a fragment
@@ -192,8 +193,65 @@ def load_pipeline():
     return spacy.load(MODEL, exclude=EXCLUDED)
 
 
-def parse(nlp, sentences):
-    return [analyse(doc) for doc in nlp.pipe(sentences)]
+def validate_immutable_spans(sentences, immutable_spans):
+    """Checks the per-Sentence JSON shape without validating offset bounds."""
+    if not isinstance(immutable_spans, list) or len(immutable_spans) != len(sentences):
+        raise ValueError('"immutable_spans" must be a list with one list per sentence')
+    for sentence_spans in immutable_spans:
+        if not isinstance(sentence_spans, list):
+            raise ValueError('each "immutable_spans" entry must be a list')
+        for span in sentence_spans:
+            if not isinstance(span, dict):
+                raise ValueError("each immutable span must be an object")
+            start = span.get("start")
+            end = span.get("end")
+            if (
+                not isinstance(start, int)
+                or isinstance(start, bool)
+                or not isinstance(end, int)
+                or isinstance(end, bool)
+            ):
+                raise ValueError('immutable span "start" and "end" must be integers')
+    return immutable_spans
+
+
+def normalize_immutable_spans(doc, spans):
+    """Returns valid, non-overlapping character ranges without changing the Doc."""
+    text_len = len(doc.text)
+    ordered = sorted(spans, key=lambda span: (span["start"], -(span["end"] - span["start"])))
+    normalized = []
+    previous_end = -1
+    for item in ordered:
+        start, end = item["start"], item["end"]
+        if start < 0 or end > text_len or start >= end or start < previous_end:
+            continue
+        normalized.append((start, end))
+        previous_end = end
+    return normalized
+
+
+def immutable_span_for_token(token, immutable_spans):
+    """Returns the guarded character range overlapping token, if any."""
+    token_start = token.idx
+    token_end = token_start + len(token.text)
+    for start, end in immutable_spans:
+        if token_start < end and start < token_end:
+            return (start, end)
+    return None
+
+
+def parse(nlp, sentences, immutable_spans=None):
+    if immutable_spans is None:
+        immutable_spans = [[] for _ in sentences]
+    else:
+        immutable_spans = validate_immutable_spans(sentences, immutable_spans)
+    results = []
+    for doc, spans in zip(nlp.pipe(sentences), immutable_spans):
+        guarded = normalize_immutable_spans(doc, spans)
+        results.append(analyse(doc, immutable_spans=guarded))
+    return results
+
+
 
 
 def serve(stdin, stdout, nlp):
@@ -215,6 +273,10 @@ def serve(stdin, stdout, nlp):
             sentences = request.get("sentences")
             if not isinstance(sentences, list) or not all(isinstance(s, str) for s in sentences):
                 raise ValueError('"sentences" must be a list of strings')
+            if "immutable_spans" in request:
+                immutable_spans = validate_immutable_spans(sentences, request["immutable_spans"])
+            else:
+                immutable_spans = None
             if not isinstance(request.get("id"), int):
                 raise ValueError('"id" must be an integer')
             request_id = request["id"]
@@ -222,7 +284,7 @@ def serve(stdin, stdout, nlp):
             send({"id": None, "error": "malformed request: %s" % err})
             continue
         try:
-            send({"id": request_id, "results": parse(nlp, sentences)})
+            send({"id": request_id, "results": parse(nlp, sentences, immutable_spans)})
         except Exception as err:  # keep serving after a failed batch
             send({"id": request_id, "error": "parse failed: %s" % err})
 
@@ -235,10 +297,23 @@ def main():
     try:
         nlp = load_pipeline()
     except Exception as err:
-        stdout.write((json.dumps({"ready": False, "error": str(err)}) + "\n").encode("utf-8"))
+        capabilities = {
+            "spacy": {"available": False, "model": MODEL, "reason": str(err)},
+            "gliner": {"available": False, "reason": GLINER_UNAVAILABLE_REASON},
+        }
+        handshake = {"ready": False, "error": str(err), "capabilities": capabilities}
+        stdout.write((json.dumps(handshake) + "\n").encode("utf-8"))
         stdout.flush()
         sys.exit(1)
-    stdout.write((json.dumps({"ready": True, "model": MODEL}) + "\n").encode("utf-8"))
+    ready = {
+        "ready": True,
+        "model": MODEL,
+        "capabilities": {
+            "spacy": {"available": True, "model": MODEL},
+            "gliner": {"available": False, "reason": GLINER_UNAVAILABLE_REASON},
+        },
+    }
+    stdout.write((json.dumps(ready) + "\n").encode("utf-8"))
     stdout.flush()
     serve(sys.stdin.buffer, stdout, nlp)
 

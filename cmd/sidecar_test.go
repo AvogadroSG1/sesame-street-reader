@@ -1,10 +1,15 @@
 package cmd
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecar"
 )
 
 // This test sets the environment, so it does not run in parallel with the others.
@@ -104,5 +109,49 @@ func TestResolveSidecarPythonIgnoresDirectoryAtCandidatePath(t *testing.T) {
 
 	if got := resolveSidecarPython(); got != "" {
 		t.Fatalf("resolveSidecarPython() = %q, want empty string", got)
+	}
+}
+
+type recordingSidecarClient struct {
+	sentences []string
+	spans     [][]sidecar.Span
+}
+
+func (c *recordingSidecarClient) ParseWithSpans(_ context.Context, sentences []string, spans [][]sidecar.Span) ([]sidecar.Result, error) {
+	c.sentences = append([]string(nil), sentences...)
+	c.spans = make([][]sidecar.Span, len(spans))
+	for i := range spans {
+		c.spans[i] = append([]sidecar.Span(nil), spans[i]...)
+	}
+	return []sidecar.Result{{TUnits: []sidecar.TUnit{{Clauses: 1, Start: 0, End: 4}}}}, nil
+}
+
+func (c *recordingSidecarClient) Capabilities() sidecar.Capabilities {
+	return sidecar.Capabilities{}
+}
+
+func (c *recordingSidecarClient) Close() error {
+	return nil
+}
+
+func TestLazySidecarParseWithSpansForwardsImmutableSpans(t *testing.T) {
+	client := &recordingSidecarClient{}
+	parser := &lazySidecar{client: client}
+	sentences := []string{"é CODE and service"}
+	spans := [][]cogload.SyntaxSpan{{{Start: 0, End: 1}, {Start: 10, End: 17}}}
+
+	results, err := parser.ParseWithSpans(context.Background(), sentences, spans)
+	if err != nil {
+		t.Fatalf("ParseWithSpans() error = %v", err)
+	}
+	if !reflect.DeepEqual(client.sentences, sentences) {
+		t.Fatalf("sentences sent to sidecar = %q, want %q", client.sentences, sentences)
+	}
+	wantSpans := [][]sidecar.Span{{{Start: 0, End: 1}, {Start: 10, End: 17}}}
+	if !reflect.DeepEqual(client.spans, wantSpans) {
+		t.Fatalf("immutable spans sent to sidecar = %+v, want %+v", client.spans, wantSpans)
+	}
+	if len(results) != 1 || len(results[0].TUnits) != 1 || results[0].TUnits[0] != (cogload.SyntaxTUnit{Clauses: 1, Start: 0, End: 4}) {
+		t.Fatalf("results = %+v, want converted T-unit result", results)
 	}
 }

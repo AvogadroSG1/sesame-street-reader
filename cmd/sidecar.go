@@ -71,15 +71,21 @@ func defaultSidecarPython() string {
 
 // lazySidecar is the cogload syntax parser backed by the Python sidecar. It starts
 // the sidecar on its first batch and keeps it for the rest of the run.
-type lazySidecar struct {
-	python string
-	client *sidecar.Client
+type syntaxSidecarClient interface {
+	ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]sidecar.Span) ([]sidecar.Result, error)
+	Capabilities() sidecar.Capabilities
+	Close() error
 }
 
-// Parse sends the batch to the sidecar, starting it first when needed. Each step
-// runs inside a span from the shared tracer. A failure is reported as the sidecar
-// failing, which is the reason the metrics show.
-func (p *lazySidecar) Parse(ctx context.Context, sentences []string) ([]cogload.SyntaxResult, error) {
+type lazySidecar struct {
+	python string
+	client syntaxSidecarClient
+}
+
+// ParseWithSpans sends a batch and its matched Immutable Term spans to the sidecar.
+// Each step runs inside a span from the shared tracer. A failure is reported as
+// the sidecar failing, which is the reason the metrics show.
+func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]cogload.SyntaxSpan) ([]cogload.SyntaxResult, error) {
 	if p.client == nil {
 		client, err := p.start(ctx)
 		if err != nil {
@@ -92,7 +98,18 @@ func (p *lazySidecar) Parse(ctx context.Context, sentences []string) ([]cogload.
 	defer span.End()
 	span.SetAttributes(attribute.Int("cogload.syntax.sentences", len(sentences)))
 
-	results, err := p.client.Parse(ctx, sentences)
+	var sidecarSpans [][]sidecar.Span
+	if immutableSpans != nil {
+		sidecarSpans = make([][]sidecar.Span, len(immutableSpans))
+		for i, spans := range immutableSpans {
+			sidecarSpans[i] = make([]sidecar.Span, len(spans))
+			for j, span := range spans {
+				sidecarSpans[i][j] = sidecar.Span{Start: span.Start, End: span.End}
+			}
+		}
+	}
+
+	results, err := p.client.ParseWithSpans(ctx, sentences, sidecarSpans)
 	if err != nil {
 		return nil, failed(span, err)
 	}
@@ -108,6 +125,14 @@ func (p *lazySidecar) Parse(ctx context.Context, sentences []string) ([]cogload.
 		}
 	}
 	return out, nil
+}
+
+// Capabilities reports the sidecar's model-backed capabilities after it starts.
+func (p *lazySidecar) Capabilities() sidecar.Capabilities {
+	if p.client == nil {
+		return sidecar.Capabilities{}
+	}
+	return p.client.Capabilities()
 }
 
 // start runs the sidecar and waits for its model to load, inside its own span.

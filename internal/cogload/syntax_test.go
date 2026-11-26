@@ -3,6 +3,7 @@ package cogload
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -10,12 +11,13 @@ import (
 // fakeSyntax answers every Sentence with one T-unit spanning its text, or with a
 // fragment when the text has no letter 'x' in it. It records each batch it gets.
 type fakeSyntax struct {
-	batches [][]string
-	err     error
-	short   bool
+	batches     [][]string
+	spanBatches [][][]SyntaxSpan
+	err         error
+	short       bool
 }
 
-func (f *fakeSyntax) Parse(_ context.Context, sentences []string) ([]SyntaxResult, error) {
+func (f *fakeSyntax) parse(sentences []string) ([]SyntaxResult, error) {
 	f.batches = append(f.batches, append([]string(nil), sentences...))
 	if f.err != nil {
 		return nil, f.err
@@ -33,6 +35,15 @@ func (f *fakeSyntax) Parse(_ context.Context, sentences []string) ([]SyntaxResul
 		out[i] = SyntaxResult{TUnits: []SyntaxTUnit{{Clauses: 2, Start: 0, End: n}}}
 	}
 	return out, nil
+}
+
+func (f *fakeSyntax) ParseWithSpans(_ context.Context, sentences []string, immutableSpans [][]SyntaxSpan) ([]SyntaxResult, error) {
+	batch := make([][]SyntaxSpan, len(immutableSpans))
+	for i, spans := range immutableSpans {
+		batch[i] = append([]SyntaxSpan(nil), spans...)
+	}
+	f.spanBatches = append(f.spanBatches, batch)
+	return f.parse(sentences)
 }
 
 func analyzeWithParser(t *testing.T, parser SyntaxParser, source string) Report {
@@ -80,6 +91,91 @@ func TestSyntaxTextReplacesCodeSpansAndURLs(t *testing.T) {
 				t.Fatalf("parser text = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestImmutableSpansUseSyntaxTextRuneOffsets(t *testing.T) {
+	tests := []struct {
+		name      string
+		source    string
+		wantText  string
+		wantSpans []SyntaxSpan
+	}{
+		{
+			name:      "unicode before a multi-word immutable term",
+			source:    "café net dollar retention works.\n",
+			wantText:  "café net dollar retention works.",
+			wantSpans: []SyntaxSpan{{Start: 5, End: 25}},
+		},
+		{
+			name:      "terms on both sides of a code span",
+			source:    "We use net dollar retention near `details` and fail over daily.\n",
+			wantText:  "We use net dollar retention near CODE and fail over daily.",
+			wantSpans: []SyntaxSpan{{Start: 7, End: 27}, {Start: 42, End: 57}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			parser := &fakeSyntax{}
+			analyzer := New(
+				WithVocabulary(loadSet(t, `immutable = ["net dollar retention", "fail over daily"]`)),
+				WithSyntaxParser(parser),
+			)
+			if _, err := analyzer.Analyze(context.Background(), []byte(tt.source)); err != nil {
+				t.Fatalf("Analyze() error = %v", err)
+			}
+
+			if len(parser.batches) != 1 || len(parser.batches[0]) != 1 {
+				t.Fatalf("parser text batches = %q, want one Sentence", parser.batches)
+			}
+			if got := parser.batches[0][0]; got != tt.wantText {
+				t.Fatalf("parser text = %q, want %q", got, tt.wantText)
+			}
+			if len(parser.spanBatches) != 1 || len(parser.spanBatches[0]) != 1 {
+				t.Fatalf("immutable span batches = %+v, want one Sentence", parser.spanBatches)
+			}
+			if got := parser.spanBatches[0][0]; !reflect.DeepEqual(got, tt.wantSpans) {
+				t.Fatalf("immutable spans = %+v, want %+v", got, tt.wantSpans)
+			}
+		})
+	}
+}
+
+func TestIdentifierImmutableTermSendsItsSpanToParser(t *testing.T) {
+	parser := &fakeSyntax{}
+	analyzer := New(
+		WithVocabulary(loadSet(t, `identifiers = ["Order Service"]`+"\n"+`immutable = ["Order Service"]`)),
+		WithSyntaxParser(parser),
+	)
+	if _, err := analyzer.Analyze(context.Background(), []byte("Order Service.\n")); err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+
+	if len(parser.spanBatches) != 1 || len(parser.spanBatches[0]) != 1 {
+		t.Fatalf("immutable span batches = %+v, want one Sentence", parser.spanBatches)
+	}
+	want := []SyntaxSpan{{Start: 0, End: len("Order Service")}}
+	if got := parser.spanBatches[0][0]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("immutable spans = %+v, want %+v", got, want)
+	}
+}
+func TestIdentifierImmutableTermSendsImmutableTermBounds(t *testing.T) {
+	parser := &fakeSyntax{}
+	analyzer := New(
+		WithVocabulary(loadSet(t, `identifiers = [".NET"]`+"\n"+`immutable = ["NET"]`)),
+		WithSyntaxParser(parser),
+	)
+	if _, err := analyzer.Analyze(context.Background(), []byte("Use .NET.\n")); err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+
+	if len(parser.spanBatches) != 1 || len(parser.spanBatches[0]) != 1 {
+		t.Fatalf("immutable span batches = %+v, want one Sentence", parser.spanBatches)
+	}
+	want := []SyntaxSpan{{Start: 5, End: 8}}
+	if got := parser.spanBatches[0][0]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("immutable spans = %+v, want %+v", got, want)
 	}
 }
 
@@ -139,7 +235,7 @@ func TestTUnitTextUsesCharacterOffsets(t *testing.T) {
 
 type parserFunc func(sentences []string) []SyntaxResult
 
-func (f parserFunc) Parse(_ context.Context, sentences []string) ([]SyntaxResult, error) {
+func (f parserFunc) ParseWithSpans(_ context.Context, sentences []string, _ [][]SyntaxSpan) ([]SyntaxResult, error) {
 	return f(sentences), nil
 }
 
