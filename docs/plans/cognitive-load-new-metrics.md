@@ -33,7 +33,9 @@ All three metrics are strictly **local, offline, deterministic, and quantitative
 
 - **Runtime:** Python Sidecar (`en_core_web_trf` dependency parse). Reports `unavailable` if `en_core_web_trf` is unavailable.
 - **What counts as an Inline Enumeration:**
-  - Any syntactic coordination chain of **3 or more parallel items** (a head token with 2 or more `conj` siblings), covering nouns, noun phrases, adjectives, prepositional phrases, **and** coordinated verb/clause chains.
+  - Any syntactic coordination chain of **3 or more parallel items**, covering nouns, noun phrases, adjectives, prepositional phrases, **and** coordinated verb/clause chains. spaCy represents flat 3+ item lists as both fan-shaped
+    dependencies (`A -> conj(B), conj(C)`) and right-branching transitive `conj` chains (`A -> conj(B) -> conj(C)`),
+    so `find_inline_enumerations` walks transitive `conj` chains from each coordination head.
   - Parentheticals/appositives (`appos`, `relcl`), dates, and 2-item pairings (*input and output*) do not count.
   - Immutable Terms (such as *ingress and egress*) count as 1 unit, never 2.
   - Applies across **all Prose Blocks** (both `paragraph` and `list_item`).

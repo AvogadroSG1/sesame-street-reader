@@ -117,6 +117,13 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 	for i, result := range results {
 		out[i].ActionUnits = result.ActionUnits
 		out[i].Fragment = result.Fragment
+		for _, enumeration := range result.InlineEnumerations {
+			out[i].InlineEnumerations = append(out[i].InlineEnumerations, cogload.InlineEnumeration{
+				Start: enumeration.Start,
+				End:   enumeration.End,
+				Items: enumeration.Items,
+			})
+		}
 		for _, unit := range result.TUnits {
 			out[i].TUnits = append(out[i].TUnits, cogload.SyntaxTUnit{
 				Clauses: unit.Clauses,

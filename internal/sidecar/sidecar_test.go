@@ -418,6 +418,24 @@ func TestDecodeReplyRejectsWrongID(t *testing.T) {
 	}
 }
 
+func TestDecodeReplyReturnsInlineEnumerations(t *testing.T) {
+	line := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 8}], "inline_enumerations": [{"start": 2, "end": 7, "items": 3}]}]}`)
+	results, err := decodeReply(line, 1, 1)
+	if err != nil {
+		t.Fatalf("decodeReply() error = %v", err)
+	}
+	if len(results) != 1 || len(results[0].InlineEnumerations) != 1 ||
+		results[0].InlineEnumerations[0] != (InlineEnumeration{Start: 2, End: 7, Items: 3}) {
+		t.Fatalf("inline enumerations = %+v, want [{Start:2 End:7 Items:3}]", results)
+	}
+}
+
+func TestDecodeReplyRejectsInvalidInlineEnumeration(t *testing.T) {
+	line := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 8}], "inline_enumerations": [{"start": 2, "end": 7, "items": 2}]}]}`)
+	if _, err := decodeReply(line, 1, 1); err == nil || !strings.Contains(err.Error(), "bad inline enumeration") {
+		t.Fatalf("decodeReply() error = %v, want a bad inline enumeration error", err)
+	}
+}
 func TestTailKeepsTheEnd(t *testing.T) {
 	tl := &tail{limit: 4}
 	_, _ = tl.Write([]byte("abcdefgh"))

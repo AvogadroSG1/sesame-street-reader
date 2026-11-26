@@ -16,6 +16,13 @@ type SyntaxParser interface {
 	ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]SyntaxSpan) ([]SyntaxResult, error)
 }
 
+// InlineEnumeration is a parsed chain of three or more parallel items.
+type InlineEnumeration struct {
+	Start int
+	End   int
+	Items int
+}
+
 // SyntaxResult is the parse of one Sentence.
 type SyntaxResult struct {
 	// Fragment reports whether the Sentence has no T-unit.
@@ -24,6 +31,8 @@ type SyntaxResult struct {
 	TUnits []SyntaxTUnit
 	// ActionUnits is the number of distinct action predicates in the Sentence.
 	ActionUnits int
+	// InlineEnumerations lists the Sentence's 3-or-more-item coordination chains.
+	InlineEnumerations []InlineEnumeration
 }
 
 // SyntaxTUnit is one T-unit as a parser found it. Start and End are character
@@ -176,6 +185,7 @@ func (w *walker) parseSyntax() error {
 func (s *Sentence) setSyntax(r SyntaxResult, text string) {
 	s.Fragment = r.Fragment
 	s.ActionUnits = r.ActionUnits
+	s.InlineEnumerations = append(s.InlineEnumerations[:0], r.InlineEnumerations...)
 	runes := []rune(text)
 	for _, t := range r.TUnits {
 		start, end := clipSpan(t.Start, t.End, len(runes))

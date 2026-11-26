@@ -123,7 +123,11 @@ func (c *recordingSidecarClient) ParseWithSpans(_ context.Context, sentences []s
 	for i := range spans {
 		c.spans[i] = append([]sidecar.Span(nil), spans[i]...)
 	}
-	return []sidecar.Result{{ActionUnits: 2, TUnits: []sidecar.TUnit{{Clauses: 1, Start: 0, End: 4}}}}, nil
+	return []sidecar.Result{{
+		ActionUnits:        2,
+		TUnits:             []sidecar.TUnit{{Clauses: 1, Start: 0, End: 4}},
+		InlineEnumerations: []sidecar.InlineEnumeration{{Start: 2, End: 5, Items: 3}},
+	}}, nil
 }
 
 func (c *recordingSidecarClient) Capabilities() sidecar.Capabilities {
@@ -152,7 +156,9 @@ func TestLazySidecarParseWithSpansForwardsImmutableSpans(t *testing.T) {
 		t.Fatalf("immutable spans sent to sidecar = %+v, want %+v", client.spans, wantSpans)
 	}
 	if len(results) != 1 || results[0].ActionUnits != 2 || len(results[0].TUnits) != 1 ||
-		results[0].TUnits[0] != (cogload.SyntaxTUnit{Clauses: 1, Start: 0, End: 4}) {
-		t.Fatalf("results = %+v, want converted ActionUnits and T-unit result", results)
+		results[0].TUnits[0] != (cogload.SyntaxTUnit{Clauses: 1, Start: 0, End: 4}) ||
+		len(results[0].InlineEnumerations) != 1 ||
+		results[0].InlineEnumerations[0] != (cogload.InlineEnumeration{Start: 2, End: 5, Items: 3}) {
+		t.Fatalf("results = %+v, want converted ActionUnits, T-unit and enumeration result", results)
 	}
 }

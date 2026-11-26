@@ -334,6 +334,255 @@ def count_action_units(doc, immutable_spans=()):
             inherited_xcomp_heads.add(token.i)
 
     return len(action_tokens)
+def _parenthetical_tokens(doc):
+    """Returns token indices inside paired or unfinished parentheticals."""
+    inside = set()
+    depth = 0
+    for token in doc:
+        if token.text in ("(", "[", "{"):
+            depth += 1
+            inside.add(token.i)
+        elif token.text in (")", "]", "}"):
+            if depth:
+                inside.add(token.i)
+                depth -= 1
+        elif depth:
+            inside.add(token.i)
+
+    # Paired dashes delimit asides just like brackets do. An unpaired dash
+    # remains ordinary punctuation and does not hide the rest of the sentence.
+    dash_markers = []
+    index = 0
+    while index < len(doc):
+        if index in inside:
+            index += 1
+            continue
+        text = doc[index].text
+        if text in ("—", "–", "--"):
+            dash_markers.append((text, index, index))
+        elif (
+            text == "-"
+            and index + 1 < len(doc)
+            and doc[index + 1].text == "-"
+            and doc[index].idx + len(text) == doc[index + 1].idx
+        ):
+            dash_markers.append(("--", index, index + 1))
+            index += 1
+        index += 1
+
+    paired = {}
+    for marker, start, end in dash_markers:
+        if marker in paired:
+            open_start, _ = paired.pop(marker)
+            inside.update(range(open_start, end + 1))
+        else:
+            paired[marker] = (start, end)
+    return inside
+
+
+def _numeric_value(token):
+    """Returns a numeric token's integer value, including ordinal suffixes."""
+    if not token.like_num:
+        return None
+    text = token.text.replace(",", "").lower()
+    for suffix in ("st", "nd", "rd", "th"):
+        if text.endswith(suffix):
+            text = text[: -len(suffix)]
+            break
+    return int(text) if text.isascii() and text.isdigit() else None
+
+
+def _is_date_token(token, children, month_names, weekday_names):
+    """Recognizes date words and numeric date components without NER."""
+    lower = token.lower_.rstrip(".")
+    if lower in month_names or lower in weekday_names:
+        return True
+
+    value = _numeric_value(token)
+    if value is None:
+        return False
+    text = token.text.replace(",", "").lower()
+    if len(text) == 4 and 1000 <= value <= 2999:
+        # Reject numeric modifiers of units (e.g. "1200, 1600, or 2400 milliseconds").
+        cur = token
+        while cur.dep_ == "conj" and cur.head.i != cur.i:
+            cur = cur.head
+        if cur.dep_ == "nummod":
+            return False
+        return True
+    if not 1 <= value <= 31:
+        return False
+
+    # Numeric days are date components when attached to, or close to, a
+    # month. The precomputed adjacency list avoids rescanning token.children.
+    if token.head.i != token.i and token.head.lower_.rstrip(".") in month_names:
+        return True
+    for child_index in children[token.i]:
+        if child_index != token.i and token.doc[child_index].lower_.rstrip(".") in month_names:
+            return True
+    return any(
+        token.doc[index].lower_.rstrip(".") in month_names
+        for index in range(max(0, token.i - 2), min(len(token.doc), token.i + 3))
+    )
+
+
+def _immutable_item_ids(doc, immutable_spans):
+    """Maps each token to its Immutable Term span, or to itself, in O(N + M)."""
+    item_ids = [None] * len(doc)
+    span_index = 0
+    for token in doc:
+        start = token.idx
+        end = start + len(token.text)
+        while span_index < len(immutable_spans) and immutable_spans[span_index][1] <= start:
+            span_index += 1
+        if (
+            span_index < len(immutable_spans)
+            and start < immutable_spans[span_index][1]
+            and immutable_spans[span_index][0] < end
+        ):
+            item_ids[token.i] = ("immutable", span_index)
+        else:
+            item_ids[token.i] = ("token", token.i)
+    return item_ids
+
+
+def find_inline_enumerations(doc, immutable_spans=()):
+    """Finds 3+ item dependency coordination chains in a parsed Sentence."""
+    if not doc:
+        return []
+
+    children = [[] for _ in doc]
+    conjuncts = [[] for _ in doc]
+    for token in doc:
+        children[token.head.i].append(token.i)
+        if token.dep_ == "conj":
+            conjuncts[token.head.i].append(token.i)
+
+    # An appositive or relative clause is not part of the surrounding enumeration.
+    excluded = bytearray(len(doc))
+    stack = [token.i for token in doc if token.dep_ in {"appos", "relcl"}]
+    while stack:
+        index = stack.pop()
+        if excluded[index]:
+            continue
+        excluded[index] = 1
+        stack.extend(children[index])
+
+    parentheticals = _parenthetical_tokens(doc)
+    item_ids = _immutable_item_ids(doc, immutable_spans)
+    months = {
+        "january", "february", "march", "april", "may", "june",
+        "july", "august", "september", "october", "november", "december",
+        "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept",
+        "oct", "nov", "dec",
+    }
+    weekdays = {
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+        "sunday", "mon", "tue", "tues", "wed", "thu", "thur", "thurs",
+        "fri", "sat", "sun",
+    }
+    date_items = bytearray(len(doc))
+    for token in doc:
+        date_items[token.i] = _is_date_token(token, children, months, weekdays)
+    date_day_stack = []
+    for token in doc:
+        if token.lower_.rstrip(".") not in months:
+            continue
+        if token.head.i != token.i and _numeric_value(doc[token.head.i]) is not None:
+            date_day_stack.append(token.head.i)
+        date_day_stack.extend(
+            child_index
+            for child_index in children[token.i]
+            if child_index != token.i and _numeric_value(doc[child_index]) is not None
+        )
+    seen_date_days = bytearray(len(doc))
+    while date_day_stack:
+        index = date_day_stack.pop()
+        if seen_date_days[index]:
+            continue
+        seen_date_days[index] = 1
+        value = _numeric_value(doc[index])
+        if value is None or not 1 <= value <= 31:
+            continue
+        date_items[index] = 1
+        date_day_stack.extend(conjuncts[index])
+
+
+    # Cache both directions so each emitted chain trims punctuation and leading
+    # conjunctions in O(1), even when many chains share long punctuation runs.
+    prev_non_punct = [-1] * len(doc)
+    previous = -1
+    for token in doc:
+        if not token.is_punct:
+            previous = token.i
+        prev_non_punct[token.i] = previous
+
+    next_phrase_token = [len(doc)] * len(doc)
+    following = len(doc)
+    for token in reversed(doc):
+        if not token.is_punct and token.lower_ not in CONJUNCTIONS:
+            following = token.i
+        next_phrase_token[token.i] = following
+
+    enumerations = []
+    eligible_conjuncts = [
+        [c for c in cs if not excluded[c] and c not in parentheticals]
+        for cs in conjuncts
+    ]
+    for head in doc:
+        if (
+            (head.dep_ == "conj" and len(eligible_conjuncts[head.i]) < 2)
+            or excluded[head.i]
+            or head.i in parentheticals
+            or not eligible_conjuncts[head.i]
+        ):
+            continue
+
+        chain = []
+        seen = set()
+        pending = [head.i]
+        while pending:
+            index = pending.pop()
+            if index in seen or excluded[index] or index in parentheticals:
+                continue
+            seen.add(index)
+            chain.append(index)
+            # A branching conjunct begins a separate nested group. Continue
+            # following single-link right-branching chains from the outer head.
+            if index != head.i and len(eligible_conjuncts[index]) >= 2:
+                continue
+            pending.extend(eligible_conjuncts[index])
+
+        distinct_items = {item_ids[index] for index in chain}
+        if len(distinct_items) < 3 or all(date_items[index] for index in chain):
+            continue
+
+        first_item = second_item = len(doc)
+        for index in chain:
+            if index < first_item:
+                second_item = first_item
+                first_item = index
+            elif index < second_item:
+                second_item = index
+        if doc[first_item].pos_ in ("VERB", "AUX"):
+            start_token = first_item
+        else:
+            left_boundary = min(doc[first_item].left_edge.i, second_item - 1)
+            start_token = next_phrase_token[left_boundary]
+            if start_token >= second_item:
+                start_token = first_item
+        end_token = max(doc[index].right_edge.i for index in chain)
+        end_token = prev_non_punct[end_token]
+        if end_token < start_token:
+            continue
+        enumerations.append(
+            {
+                "start": doc[start_token].idx,
+                "end": doc[end_token].idx + len(doc[end_token].text),
+                "items": len(distinct_items),
+            }
+        )
+    return enumerations
 
 
 def analyse(doc, immutable_spans=()):
@@ -342,10 +591,16 @@ def analyse(doc, immutable_spans=()):
     A Clause with no T-unit head above it is not counted. A Sentence is a fragment
     only when none of its roots yields a T-unit head.
     """
+    inline_enumerations = find_inline_enumerations(doc, immutable_spans)
     action_units = count_action_units(doc, immutable_spans)
     heads = t_unit_heads(doc)
     if not heads:
-        return {"fragment": True, "t_units": [], "action_units": action_units}
+        return {
+            "fragment": True,
+            "t_units": [],
+            "action_units": action_units,
+            "inline_enumerations": inline_enumerations,
+        }
 
     head_ids = {head.i for head in heads}
     clauses = {head.i: 0 for head in heads}
@@ -375,7 +630,12 @@ def analyse(doc, immutable_spans=()):
         start = min(token.idx for token in tokens)
         end = max(token.idx + len(token.text) for token in tokens)
         t_units.append({"clauses": clauses[head.i], "start": start, "end": end})
-    return {"fragment": False, "t_units": t_units, "action_units": action_units}
+    return {
+        "fragment": False,
+        "t_units": t_units,
+        "action_units": action_units,
+        "inline_enumerations": inline_enumerations,
+    }
 
 
 

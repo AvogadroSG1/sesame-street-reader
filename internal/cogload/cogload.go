@@ -49,6 +49,8 @@ type Report struct {
 	ClausesPerTUnit ClausesPerTUnit
 	// RequirementActionDensity is the mean number of Action Units per Sentence.
 	RequirementActionDensity RequirementActionDensity
+	// ListAsProse is the share of Sentences containing inline enumerations.
+	ListAsProse ListAsProse
 }
 
 // Section is the Prose Blocks directly under one heading.
@@ -69,6 +71,8 @@ type Section struct {
 	RequirementActionDensity RequirementActionDensity
 	// ClausesPerTUnit is the Clauses per T-Unit of the Section. Its Densest is nil.
 	ClausesPerTUnit ClausesPerTUnit
+	// ListAsProse is the share of Sentences containing inline enumerations.
+	ListAsProse ListAsProse
 }
 
 // Block is one Prose Block.
@@ -87,6 +91,8 @@ type Block struct {
 	Nominalization BlockNominalization
 	// ActionDensity is the Action Unit mean and maximum for this Prose Block.
 	ActionDensity BlockActionDensity
+	// ListAsProse counts enumerated Sentences and chains in this Prose Block.
+	ListAsProse BlockListAsProse
 	// opening is the block's opening Words: its whole text when it has eight
 	// Words or fewer, otherwise the text up to the eighth Word followed by "…".
 	opening string
@@ -109,6 +115,8 @@ type Sentence struct {
 	// TUnits lists the T-units of the Sentence in order. It is empty for a
 	// fragment, and when the Sentences were not parsed.
 	TUnits []TUnit
+	// InlineEnumerations are the coordination chains found by the syntax parser.
+	InlineEnumerations []InlineEnumeration
 	// opening is the Sentence's opening Words, as Block.opening is for a block.
 	opening string
 	// syntaxText is the Sentence's text as the syntax parser reads it.
@@ -398,6 +406,7 @@ func (w *walker) report() Report {
 	w.result.NominalizationDensity.UntaggedSentences = w.untagged
 	w.measureTUnits()
 	w.measureActionDensity()
+	w.measureListAsProse()
 	return w.result
 }
 

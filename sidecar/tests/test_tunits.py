@@ -405,7 +405,188 @@ def test_immutable_term_suppresses_actions_inside_its_span(tunits, nlp):
 def test_action_units_are_returned_for_fragments(tunits, nlp):
     result = tunits.analyse(nlp("Redis"))
 
-    assert result == {"fragment": True, "t_units": [], "action_units": 0}
+    assert result == {
+        "fragment": True,
+        "t_units": [],
+        "action_units": 0,
+        "inline_enumerations": [],
+    }
+
+@needs_model
+@pytest.mark.parametrize(
+    "sentence,expected",
+    [
+        ("The service stores logs, metrics, and traces.", 1),
+        ("The service supports local caches, remote stores, and encrypted archives.", 1),
+        ("The cluster is fast, stable, and secure.", 1),
+        ("The service runs in staging, in production, and in disaster recovery.", 1),
+        ("The service validates inputs, records failures, and emits alerts.", 1),
+        ("The worker starts, the monitor checks health, and the controller restarts it.", 1),
+        ("The API supports JSON, XML, and YAML for logs, traces, and metrics.", 2),
+        ("The API validates inputs, enriches records with names, IDs, and scopes, and emits metrics.", 2),
+        ("The router handles input and output cleanly.", 0),
+        ("The gateway, a core proxy, forwards requests.", 0),
+        ("The gateway, a proxy with routing, caching, and security, forwards requests.", 0),
+        ("The service that validates inputs, records failures, and emits alerts is stable.", 0),
+        ("The service (which validates inputs, records failures, and emits alerts) is stable.", 0),
+        ("The release was planned for January 1, 2024.", 0),
+        (
+            "The releases occurred on January 1, 2024, February 2, 2025, and March 3, 2026.",
+            0,
+        ),
+        ("Redis handles ingress and egress.", 0),
+    ],
+    ids=[
+        "coordinated-nouns",
+        "coordinated-noun-phrases",
+        "coordinated-adjectives",
+        "coordinated-prepositional-phrases",
+        "coordinated-verbs",
+        "coordinated-clauses",
+        "multiple-coordination-chains",
+        "nested-coordination-chains",
+        "two-item-pairing",
+        "appositive",
+        "coordination-in-appositive",
+        "coordination-in-relative-clause",
+        "parenthetical-coordination",
+        "single-date",
+        "coordinated-dates",
+        "two-item-fixed-pairing",
+    ],
+)
+def test_find_inline_enumerations(tunits, nlp, sentence, expected):
+    result = tunits.find_inline_enumerations(nlp(sentence))
+
+    assert len(result) == expected
+    assert all(item["items"] >= 3 for item in result)
+    assert all(0 <= item["start"] < item["end"] <= len(sentence) for item in result)
+
+
+@needs_model
+def test_immutable_term_collapses_to_one_enumeration_item(tunits, nlp):
+    sentence = "The service validates ingress and egress, DNS, and routes."
+    start = sentence.index("ingress")
+    spans = [(start, start + len("ingress and egress"))]
+    result = tunits.find_inline_enumerations(nlp(sentence), spans)
+
+    assert len(result) == 1
+    assert result[0]["items"] == 3
+    assert sentence[result[0]["start"] : result[0]["end"]] == (
+        "ingress and egress, DNS, and routes"
+    )
+
+
+@needs_model
+def test_immutable_term_and_dns_do_not_form_an_enumeration(tunits, nlp):
+    sentence = "The firewall filters ingress and egress and DNS."
+    start = sentence.index("ingress")
+    spans = [(start, start + len("ingress and egress"))]
+
+    assert tunits.find_inline_enumerations(nlp(sentence), spans) == []
+
+
+@needs_model
+def test_inline_enumerations_are_returned_for_fragments(tunits, nlp):
+    assert tunits.analyse(nlp("Redis")) == {
+        "fragment": True,
+        "t_units": [],
+        "action_units": 0,
+        "inline_enumerations": [],
+    }
+
+
+@needs_model
+def test_parse_returns_inline_enumerations(tunits, nlp):
+    sentence = "Track latency, throughput, and errors."
+
+    result = tunits.parse(nlp, [sentence])[0]
+
+    assert len(result["inline_enumerations"]) == 1
+    enumeration = result["inline_enumerations"][0]
+    assert sentence[enumeration["start"] : enumeration["end"]] == (
+        "latency, throughput, and errors"
+    )
+    assert enumeration["items"] == 3
+
+
+def test_find_inline_enumerations_large_chain_scales_linearly(tunits):
+    from time import perf_counter
+
+    from spacy.tokens import Doc
+    from spacy.vocab import Vocab
+
+    size = 10_000
+    doc = Doc(
+        Vocab(),
+        words=["item%d" % index for index in range(size)],
+        heads=[0] + [0] * (size - 1),
+        deps=["ROOT"] + ["conj"] * (size - 1),
+        pos=["NOUN"] * size,
+    )
+    start = perf_counter()
+
+    result = tunits.find_inline_enumerations(doc)
+
+    assert perf_counter() - start < 2
+    assert len(result) == 1
+    assert result[0]["items"] == size
+
+
+def test_find_inline_enumerations_keeps_branching_nested_groups_separate(tunits):
+    from spacy.tokens import Doc
+    from spacy.vocab import Vocab
+
+    # alpha -> conj(beta), conj(gamma); beta -> conj(delta), conj(epsilon)
+    doc = Doc(
+        Vocab(),
+        words=["alpha", "beta", "gamma", "delta", "epsilon"],
+        heads=[0, 0, 0, 1, 1],
+        deps=["ROOT", "conj", "conj", "conj", "conj"],
+        pos=["NOUN"] * 5,
+    )
+
+    result = tunits.find_inline_enumerations(doc)
+
+    assert [enumeration["items"] for enumeration in result] == [3, 3]
+    assert [enumeration["start"] for enumeration in result] == [
+        doc[0].idx,
+        doc[1].idx,
+    ]
+
+
+@needs_model
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The releases happened on Mon, Tue, and Thu.",
+        "The releases happened in Jan, Feb, and Mar.",
+        "The releases happened in 2019, 2020, and 2021.",
+        "The outage days were March 1, 2, and 3.",
+    ],
+)
+def test_find_inline_enumerations_excludes_date_words_and_numbers(tunits, nlp, sentence):
+    assert tunits.find_inline_enumerations(nlp(sentence)) == []
+
+
+@needs_model
+def test_find_inline_enumerations_excludes_dash_parentheticals_only(tunits, nlp):
+    for delimiter in ("—", "–", "--"):
+        aside = (
+            f"The system {delimiter} it logs errors, metrics, and traces "
+            f"{delimiter} is stable."
+        )
+        assert tunits.find_inline_enumerations(nlp(aside)) == []
+
+    sentence = (
+        "The system — it logs errors, metrics, and traces — "
+        "is stable, reliable, and secure."
+    )
+    enumerations = tunits.find_inline_enumerations(nlp(sentence))
+    assert len(enumerations) == 1
+    assert sentence[enumerations[0]["start"] : enumerations[0]["end"]] == (
+        "stable, reliable, and secure"
+    )
 
 
 @needs_model
@@ -451,3 +632,33 @@ def test_count_action_units_review_regressions(tunits, nlp, sentence, spans, exp
 def test_count_action_units_documented_homograph_limit(tunits, nlp):
     doc = nlp("The service must verify signatures and log failures.")
     assert tunits.count_action_units(doc) == 2
+
+
+@needs_model
+def test_find_inline_enumerations_review_regressions(tunits, nlp):
+    # Date list without relying on disabled NER
+    assert tunits.find_inline_enumerations(nlp("The releases are on Monday, Tuesday, and Wednesday.")) == []
+    # Paired em-dash parenthetical aside
+    assert tunits.find_inline_enumerations(nlp("The system — it logs errors, metrics, and traces — is stable.")) == []
+    # First item's modifiers included in emitted span
+    sentence = "We use local caches, remote stores, and encrypted archives."
+    enums = tunits.find_inline_enumerations(nlp(sentence))
+    assert len(enums) == 1
+    assert sentence[enums[0]["start"] : enums[0]["end"]] == "local caches, remote stores, and encrypted archives"
+
+
+@needs_model
+def test_find_inline_enumerations_round2_regressions(tunits, nlp):
+    # Unicode superscript digit must not crash _numeric_value
+    assert tunits.find_inline_enumerations(nlp("The superscript ² marks the result.")) == []
+    # Dash inside parentheses must not pair with a single exterior dash
+    s_dash = "The staging service (slow — but safe) handles logs, metrics, and traces — but not events."
+    assert len(tunits.find_inline_enumerations(nlp(s_dash))) == 1
+    # Four-digit numeric unit list must not be suppressed as years
+    s_ms = "Set the timeout to 1200, 1600, or 2400 milliseconds."
+    assert len(tunits.find_inline_enumerations(nlp(s_ms))) == 1
+    # Verb-list span excludes shared subject
+    s_verb = "The service validates inputs, records failures, and emits alerts."
+    enums = tunits.find_inline_enumerations(nlp(s_verb))
+    assert len(enums) == 1
+    assert s_verb[enums[0]["start"] : enums[0]["end"]] == "validates inputs, records failures, and emits alerts"

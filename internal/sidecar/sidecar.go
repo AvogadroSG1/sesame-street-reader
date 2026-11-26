@@ -83,6 +83,13 @@ type Span struct {
 	End   int `json:"end"`
 }
 
+// InlineEnumeration is a 3-or-more-item coordination chain within a Sentence.
+type InlineEnumeration struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
+	Items int `json:"items"`
+}
+
 // Result is the parse of one Sentence.
 type Result struct {
 	// Fragment reports whether the Sentence has no T-unit.
@@ -91,6 +98,8 @@ type Result struct {
 	TUnits []TUnit `json:"t_units"`
 	// ActionUnits is the number of distinct action predicates in the Sentence.
 	ActionUnits int `json:"action_units"`
+	// InlineEnumerations lists detected inline enumeration chains.
+	InlineEnumerations []InlineEnumeration `json:"inline_enumerations"`
 }
 
 // TUnit is one T-unit of a Sentence.
@@ -458,6 +467,11 @@ func decodeReply(line []byte, id, sentences int) ([]Result, error) {
 		for _, t := range result.TUnits {
 			if t.Clauses < 0 || t.Start < 0 || t.End < t.Start {
 				return nil, fmt.Errorf("the sidecar returned a bad T-unit %+v", t)
+			}
+		}
+		for _, enumeration := range result.InlineEnumerations {
+			if enumeration.Start < 0 || enumeration.End <= enumeration.Start || enumeration.Items < 3 {
+				return nil, fmt.Errorf("the sidecar returned a bad inline enumeration %+v", enumeration)
 			}
 		}
 	}

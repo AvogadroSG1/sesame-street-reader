@@ -190,6 +190,11 @@ func documentTable(report cogload.Report, precision int) textTable {
 				actionDensityCell(report.RequirementActionDensity, precision),
 				actionDensityBasis(report.RequirementActionDensity),
 			},
+			{
+				"List-as-Prose / Enumeration Density",
+				listAsProseCell(report.ListAsProse, precision),
+				listAsProseBasis(report.ListAsProse, report.Sentences),
+			},
 		},
 	}
 }
@@ -220,6 +225,38 @@ func actionDensityBasis(m cogload.RequirementActionDensity) string {
 		basis += fmt.Sprintf(
 			"; densest %s, line %d: %s",
 			countOf(d.ActionUnits, "action unit"),
+			d.Line,
+			printable(d.Text),
+		)
+	}
+	return basis
+}
+
+// listAsProseCell renders the enumeration percentage, or "unavailable".
+func listAsProseCell(m cogload.ListAsProse, precision int) string {
+	if !m.Available {
+		return "unavailable"
+	}
+	return formatValue(m.Value, precision)
+}
+
+// listAsProseBasis shows the enumerated Sentence and chain counts plus their
+// densest Sentence, or the reason the metric is unavailable.
+func listAsProseBasis(m cogload.ListAsProse, sentences int) string {
+	if !m.Available {
+		return m.Reason
+	}
+	basis := fmt.Sprintf(
+		"%d of %d sentences (%d enumerations)",
+		m.EnumeratedSentences,
+		sentences,
+		m.InlineEnumerations,
+	)
+	if d := m.Densest; d != nil {
+		basis += fmt.Sprintf(
+			"; densest %s (max %s), line %d: %s",
+			countOf(d.InlineEnumerations, "enumeration"),
+			countOf(d.MaxItems, "item"),
 			d.Line,
 			printable(d.Text),
 		)
@@ -345,6 +382,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			{header: "MEAN T-UNIT LENGTH", right: true},
 			{header: "CLAUSES PER T-UNIT", right: true},
 			{header: "ACTION DENSITY", right: true},
+			{header: "LIST-AS-PROSE", right: true},
 		},
 	}
 	for _, section := range report.Sections {
@@ -362,6 +400,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			tUnitCell(section.MeanTUnitLength, precision),
 			clausesCell(section.ClausesPerTUnit, precision),
 			actionDensityCell(section.RequirementActionDensity, precision),
+			listAsProseCell(section.ListAsProse, precision),
 		})
 	}
 	return table
@@ -469,6 +508,7 @@ type cogloadDocumentJSON struct {
 	MeanTUnitLength          cogloadMeanTUnitJSON      `json:"mean_t_unit_length"`
 	ClausesPerTUnit          cogloadClausesJSON        `json:"clauses_per_t_unit"`
 	RequirementActionDensity cogloadActionDensityJSON  `json:"requirement_action_density"`
+	ListAsProse              cogloadListAsProseJSON    `json:"list_as_prose"`
 	// The T-unit counts are present only when MeanTUnitLength is ok.
 	TUnits            *int `json:"t_units,omitempty"`
 	Clauses           *int `json:"clauses,omitempty"`
@@ -554,6 +594,66 @@ func newCogloadActionDensityJSON(m cogload.RequirementActionDensity) cogloadActi
 		}
 	}
 	return out
+}
+
+// cogloadListAsProseJSON is a Document or Section enumeration summary.
+type cogloadListAsProseJSON struct {
+	Status              string                                 `json:"status"`
+	Value               *float64                               `json:"value,omitempty"`
+	EnumeratedSentences *int                                   `json:"enumerated_sentences,omitempty"`
+	InlineEnumerations  *int                                   `json:"inline_enumerations,omitempty"`
+	Densest             *cogloadDensestEnumerationSentenceJSON `json:"densest,omitempty"`
+	Reason              *string                                `json:"reason,omitempty"`
+}
+
+type cogloadDensestEnumerationSentenceJSON struct {
+	InlineEnumerations int    `json:"inline_enumerations"`
+	MaxItems           int    `json:"max_items"`
+	Line               int    `json:"line"`
+	Text               string `json:"text"`
+}
+
+func newCogloadListAsProseJSON(m cogload.ListAsProse) cogloadListAsProseJSON {
+	if !m.Available {
+		reason := m.Reason
+		return cogloadListAsProseJSON{Status: "unavailable", Reason: &reason}
+	}
+	value, enumerated, enumerations := m.Value, m.EnumeratedSentences, m.InlineEnumerations
+	out := cogloadListAsProseJSON{
+		Status:              "ok",
+		Value:               &value,
+		EnumeratedSentences: &enumerated,
+		InlineEnumerations:  &enumerations,
+	}
+	if d := m.Densest; d != nil {
+		out.Densest = &cogloadDensestEnumerationSentenceJSON{
+			InlineEnumerations: d.InlineEnumerations,
+			MaxItems:           d.MaxItems,
+			Line:               d.Line,
+			Text:               d.Text,
+		}
+	}
+	return out
+}
+
+type cogloadBlockListAsProseJSON struct {
+	Status              string  `json:"status"`
+	EnumeratedSentences *int    `json:"enumerated_sentences,omitempty"`
+	InlineEnumerations  *int    `json:"inline_enumerations,omitempty"`
+	Reason              *string `json:"reason,omitempty"`
+}
+
+func newCogloadBlockListAsProseJSON(m cogload.BlockListAsProse) cogloadBlockListAsProseJSON {
+	if !m.Available {
+		reason := m.Reason
+		return cogloadBlockListAsProseJSON{Status: "unavailable", Reason: &reason}
+	}
+	enumerated, enumerations := m.EnumeratedSentences, m.InlineEnumerations
+	return cogloadBlockListAsProseJSON{
+		Status:              "ok",
+		EnumeratedSentences: &enumerated,
+		InlineEnumerations:  &enumerations,
+	}
 }
 
 // cogloadNominalizationJSON is the Document's Nominalization Density. Top is an
@@ -658,9 +758,10 @@ func newCogloadBlockActionDensityJSON(m cogload.BlockActionDensity) cogloadBlock
 }
 
 type cogloadSentenceJSON struct {
-	Line        int    `json:"line"`
-	Text        string `json:"text"`
-	ActionUnits *int   `json:"action_units,omitempty"`
+	Line               int    `json:"line"`
+	Text               string `json:"text"`
+	ActionUnits        *int   `json:"action_units,omitempty"`
+	InlineEnumerations *int   `json:"inline_enumerations,omitempty"`
 }
 
 type cogloadSectionJSON struct {
@@ -673,6 +774,7 @@ type cogloadSectionJSON struct {
 	MeanTUnitLength          cogloadMeanTUnitJSON     `json:"mean_t_unit_length"`
 	ClausesPerTUnit          cogloadClausesJSON       `json:"clauses_per_t_unit"`
 	RequirementActionDensity cogloadActionDensityJSON `json:"requirement_action_density"`
+	ListAsProse              cogloadListAsProseJSON   `json:"list_as_prose"`
 }
 
 type cogloadBlockJSON struct {
@@ -682,6 +784,7 @@ type cogloadBlockJSON struct {
 	Words                    int                            `json:"words"`
 	NominalizationDensity    cogloadBlockNominalizationJSON `json:"nominalization_density"`
 	RequirementActionDensity cogloadBlockActionDensityJSON  `json:"requirement_action_density"`
+	ListAsProse              cogloadBlockListAsProseJSON    `json:"list_as_prose"`
 	Sentences                []cogloadSentenceJSON          `json:"sentences"`
 }
 
@@ -732,6 +835,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			MeanTUnitLength:          newCogloadMeanTUnitJSON(report.MeanTUnitLength),
 			ClausesPerTUnit:          newCogloadClausesJSON(report.ClausesPerTUnit),
 			RequirementActionDensity: newCogloadActionDensityJSON(report.RequirementActionDensity),
+			ListAsProse:              newCogloadListAsProseJSON(report.ListAsProse),
 		},
 		Vocabulary: cogloadVocabularyJSON{Sets: make([]cogloadSetJSON, 0, len(sets))},
 		Sections:   make([]cogloadSectionJSON, 0, len(report.Sections)),
@@ -762,6 +866,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			MeanTUnitLength:          newCogloadMeanTUnitJSON(section.MeanTUnitLength),
 			ClausesPerTUnit:          newCogloadClausesJSON(section.ClausesPerTUnit),
 			RequirementActionDensity: newCogloadActionDensityJSON(section.RequirementActionDensity),
+			ListAsProse:              newCogloadListAsProseJSON(section.ListAsProse),
 		})
 	}
 	for _, block := range report.Blocks {
@@ -772,6 +877,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			Words:                    block.Words,
 			NominalizationDensity:    newCogloadBlockNominalizationJSON(block.Nominalization),
 			RequirementActionDensity: newCogloadBlockActionDensityJSON(block.ActionDensity),
+			ListAsProse:              newCogloadBlockListAsProseJSON(block.ListAsProse),
 			Sentences:                make([]cogloadSentenceJSON, 0, len(block.Sentences)),
 		}
 		for _, sentence := range block.Sentences {
@@ -781,10 +887,16 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 				value := sentence.ActionUnits
 				actionUnits = &value
 			}
+			var inlineEnumerations *int
+			if block.ListAsProse.Available {
+				value := len(sentence.InlineEnumerations)
+				inlineEnumerations = &value
+			}
 			blockJSON.Sentences = append(blockJSON.Sentences, cogloadSentenceJSON{
-				Line:        sentence.Line,
-				Text:        text,
-				ActionUnits: actionUnits,
+				Line:               sentence.Line,
+				Text:               text,
+				ActionUnits:        actionUnits,
+				InlineEnumerations: inlineEnumerations,
 			})
 		}
 		payload.Blocks = append(payload.Blocks, blockJSON)
