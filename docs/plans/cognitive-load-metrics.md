@@ -109,6 +109,10 @@ Paragraph Length.
 6. Mean T-Unit Length
 7. Clauses per T-Unit
 
+## Status
+
+All thirteen pieces are built and their twelve acceptance contracts pass.
+
 ## Open
 
 - The L2SCA tolerance is not chosen yet. The measured values on the sample texts, against
@@ -125,8 +129,10 @@ Paragraph Length.
   (Haiku 5.5, high effort) makes it pass; a reviewer agent (Opus 5.5) reviews for at
   most three rounds, plus one more at the orchestrator's discretion; if the piece is
   still stuck the orchestrator finishes it. Each finished piece is one commit.
-- GitHub Actions CI is broken and is not relied on. Format, lint, tests and the
-  contracts are run locally.
+- GitHub Actions CI was failing before this work began and was not relied on. Format,
+  lint, tests, the contracts and the vulnerability check were run locally with
+  `mise run ci`, which passes. The workflow now runs `mise run setup` first, because the
+  sidecar contracts need the Python environment.
 - `mise run setup` installs everything needed to run, including the
   transformer model; `mise run setup:l2sca` installs the comparison reference only:
   NeoSCA 0.0.55 (a fork of L2SCA) in `.tools/l2sca/.venv`, with the Stanford Parser and

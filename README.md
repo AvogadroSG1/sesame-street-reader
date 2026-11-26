@@ -3,8 +3,36 @@
 ## Getting Started
 
 ```bash
-mise install
+mise run setup      # tools, Go modules, the Python sidecar (about 1.5 GB) and beads
+mise run ci         # format, lint, tests, acceptance contracts, vulnerability check
 ```
+
+## Commands
+
+```bash
+sesame-street-reader analyze doc.txt          # Simple Readability Metrics (textstat parity)
+sesame-street-reader cogload doc.md           # Cognitive Load Metrics, as a table
+sesame-street-reader cogload --json doc.md    # every Section and Prose Block as JSON
+sesame-street-reader vocabulary init          # write engineering.toml and org.toml templates
+sesame-street-reader vocabulary list          # show the Vocabulary Sets that would load
+```
+
+`cogload` reads Markdown and reports seven measures: Mean Sentence Length, Max Sentence
+Length, Paragraph Length, MTLD, Nominalization Density, Mean T-Unit Length and Clauses per
+T-Unit. Definitions are in `docs/plans/cognitive-load-metrics.md`; terms are in `CONTEXT.md`.
+
+The last two need the Python sidecar. Under `mise` it is found automatically; elsewhere set
+`SESAME_SIDECAR_PYTHON` to the interpreter in `sidecar/.venv`. Without it those two report
+"unavailable" and the other five still work.
+
+Vocabulary Sets are TOML files of Immutable Terms, Canonical Preferred Terms and
+Identifiers. Yours live in `<config dir>/sesame-street-reader/vocabulary/`; a docs repo may
+carry its own in `.sesame-street-reader/vocabulary/`.
+
+`mise run setup:l2sca` and `mise run compare:l2sca` measure the two T-unit metrics against
+a reference tool; see `docs/plans/l2sca-comparison.md`.
+
+Data licences for the embedded dictionaries and models are listed in `NOTICE`.
 
 ## Development
 
