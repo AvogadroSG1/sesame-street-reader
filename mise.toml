@@ -6,7 +6,6 @@ go = "1.26.11"
 golangci-lint = "latest"
 "go:golang.org/x/vuln/cmd/govulncheck" = "latest"
 lefthook = "latest"
-"github:Dicklesworthstone/destructive_command_guard" = "latest"
 uv = "latest"
 
 [tasks.fmt]
@@ -28,14 +27,6 @@ set -eu
 mise install
 go mod download
 uv sync --locked --project sidecar
-# beads (bd) is for task tracking, not for the tool. Its failure must not stop setup.
-if ! go install github.com/steveyegge/beads/cmd/bd@latest; then
-  echo "note: beads (bd) was not installed. It needs the ICU headers." >&2
-  echo "      Debian/Ubuntu: sudo apt-get install -y libicu-dev" >&2
-  echo "      macOS: brew install icu4c" >&2
-  echo "      Then rerun: go install github.com/steveyegge/beads/cmd/bd@latest" >&2
-  echo "setup continues without bd." >&2
-fi
 """
 
 [tasks."setup:l2sca"]

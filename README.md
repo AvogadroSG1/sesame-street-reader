@@ -8,10 +8,10 @@
 - **Without `mise`:** Go `1.26.11`, plus `uv` and Python `>=3.11,<3.14` if you want the optional syntax Sidecar.
 
 ```bash
-mise run setup      # installs tools, Go modules, the Python Sidecar (~1.5 GB), and optionally bd
+mise run setup      # installs tools, Go modules, and the Python Sidecar (~1.5 GB)
 ```
 
-`mise run setup` continues if `bd` fails to install (for example, when ICU headers are absent). It does **not** build or install the `sesame-street-reader` binary itself.
+`mise run setup` does **not** build or install the `sesame-street-reader` binary itself.
 
 Build, install, or run the CLI directly with Go:
 
