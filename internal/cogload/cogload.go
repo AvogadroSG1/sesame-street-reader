@@ -45,6 +45,8 @@ type Report struct {
 	NominalizationDensity NominalizationDensity
 	// MeanTUnitLength is the Mean T-Unit Length of the Document.
 	MeanTUnitLength MeanTUnitLength
+	// ClausesPerTUnit is the Clauses per T-Unit of the Document, with its densest T-unit.
+	ClausesPerTUnit ClausesPerTUnit
 }
 
 // Section is the Prose Blocks directly under one heading.
@@ -61,6 +63,8 @@ type Section struct {
 	MTLD MTLD
 	// MeanTUnitLength is the Mean T-Unit Length of the Section.
 	MeanTUnitLength MeanTUnitLength
+	// ClausesPerTUnit is the Clauses per T-Unit of the Section. Its Densest is nil.
+	ClausesPerTUnit ClausesPerTUnit
 }
 
 // Block is one Prose Block.
@@ -101,6 +105,12 @@ type Sentence struct {
 	opening string
 	// syntaxText is the Sentence's text as the syntax parser reads it.
 	syntaxText string
+	// visible is the Sentence's text as written, before whitespace is collapsed.
+	visible string
+	// wordEnds holds the offset within visible just after each Word.
+	wordEnds []int
+	// syntaxAt holds, for each character of syntaxText, the span of visible it came from.
+	syntaxAt []span
 }
 
 // Word is one countable unit of prose.
@@ -202,6 +212,7 @@ func (a *Analyzer) Analyze(ctx context.Context, source []byte) (Report, error) {
 	if err := w.parseSyntax(); err != nil {
 		return Report{}, err
 	}
+	w.releaseSyntaxScratch()
 	return w.report(), nil
 }
 
@@ -376,14 +387,17 @@ func (w *walker) report() Report {
 	return w.result
 }
 
-// measureTUnits sets the Mean T-Unit Length of the Document and of each Section.
-// When the Sentences were not parsed, each is unavailable with the reason.
+// measureTUnits sets the Mean T-Unit Length and the Clauses per T-Unit of the
+// Document and of each Section. When the Sentences were not parsed, each is
+// unavailable with the reason.
 func (w *walker) measureTUnits() {
 	if !w.syntaxParsed {
 		for i := range w.result.Sections {
 			w.result.Sections[i].MeanTUnitLength = unavailableTUnits(w.syntaxReason)
+			w.result.Sections[i].ClausesPerTUnit = unavailableClauses(w.syntaxReason)
 		}
 		w.result.MeanTUnitLength = unavailableTUnits(w.syntaxReason)
+		w.result.ClausesPerTUnit = unavailableClauses(w.syntaxReason)
 		return
 	}
 	sectionTallies := make([]tunitTally, len(w.result.Sections))
@@ -396,8 +410,11 @@ func (w *walker) measureTUnits() {
 	}
 	for i := range w.result.Sections {
 		w.result.Sections[i].MeanTUnitLength = sectionTallies[i].metric()
+		w.result.Sections[i].ClausesPerTUnit = sectionTallies[i].clausesMetric()
 	}
 	w.result.MeanTUnitLength = document.metric()
+	w.result.ClausesPerTUnit = document.clausesMetric()
+	w.result.ClausesPerTUnit.Densest = densestTUnit(w.result.Blocks)
 }
 
 // mtldType returns the type a Word counts as in MTLD, and whether the Word takes

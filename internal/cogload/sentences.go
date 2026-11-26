@@ -134,6 +134,8 @@ func splitSentences(infos []tokenInfo, units []unit, visible string, lineOf func
 	// ends holds the visible offset just after the open Sentence's first Words,
 	// as far as its opening text needs them.
 	var ends []int
+	// wordEnds holds the visible offset just after each of the open Sentence's Words.
+	var wordEnds []int
 	first := -1
 	next := 0
 	for i, info := range infos {
@@ -143,21 +145,30 @@ func splitSentences(infos []tokenInfo, units []unit, visible string, lineOf func
 		if next < len(units) && units[next].first == i {
 			words = append(words, units[next].word)
 			ends = appendOpeningEnd(ends, units[next].end)
+			wordEnds = append(wordEnds, units[next].end)
 			next++
 		}
 		if i == len(infos)-1 || endsSentence(infos, i) {
 			if len(words) > 0 {
 				start := infos[first].start
+				for k := range wordEnds {
+					wordEnds[k] -= start
+				}
+				parsed, origins := syntaxText(visible, start, info.end, infos[first:i+1])
 				sentences = append(sentences, Sentence{
 					Line:       lineOf(infos[first].offset),
 					Text:       collapse(visible[start:info.end]),
 					Words:      words,
 					opening:    openingWords(visible, start, info.end, ends, openingWordCount),
-					syntaxText: syntaxText(visible, start, info.end, infos[first:i+1]),
+					syntaxText: parsed,
+					visible:    visible[start:info.end],
+					wordEnds:   wordEnds,
+					syntaxAt:   origins,
 				})
 			}
 			words = nil
 			ends = nil
+			wordEnds = nil
 			first = -1
 		}
 	}

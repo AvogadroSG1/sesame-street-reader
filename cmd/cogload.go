@@ -180,8 +180,34 @@ func documentTable(report cogload.Report, precision int) textTable {
 				tUnitCell(report.MeanTUnitLength, precision),
 				tUnitBasis(report.MeanTUnitLength),
 			},
+			{
+				"Clauses per T-Unit",
+				clausesCell(report.ClausesPerTUnit, precision),
+				clausesBasis(report.ClausesPerTUnit),
+			},
 		},
 	}
+}
+
+// clausesCell renders a Clauses per T-Unit value, or "unavailable".
+func clausesCell(m cogload.ClausesPerTUnit, precision int) string {
+	if !m.Available {
+		return "unavailable"
+	}
+	return formatValue(m.Value, precision)
+}
+
+// clausesBasis shows the Clause and T-unit counts, then the densest T-unit's Clause
+// count, line and text when there is one, or the reason the metric is unavailable.
+func clausesBasis(m cogload.ClausesPerTUnit) string {
+	if !m.Available {
+		return m.Reason
+	}
+	basis := fmt.Sprintf("%s in %s", countOf(m.Clauses, "clause"), countOf(m.TUnits, "T-unit"))
+	if d := m.Densest; d != nil {
+		basis += fmt.Sprintf("; densest %s, line %d: %s", countOf(d.Clauses, "clause"), d.Line, printable(d.Text))
+	}
+	return basis
 }
 
 // tUnitCell renders a Mean T-Unit Length value, or "unavailable".
@@ -287,6 +313,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			{header: "MEAN SENTENCE LENGTH", right: true},
 			{header: "MTLD", right: true},
 			{header: "MEAN T-UNIT LENGTH", right: true},
+			{header: "CLAUSES PER T-UNIT", right: true},
 		},
 	}
 	for _, section := range report.Sections {
@@ -302,6 +329,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			formatValue(section.MeanSentenceLength(), precision),
 			mtldCell(section.MTLD, precision),
 			tUnitCell(section.MeanTUnitLength, precision),
+			clausesCell(section.ClausesPerTUnit, precision),
 		})
 	}
 	return table
@@ -407,6 +435,7 @@ type cogloadDocumentJSON struct {
 	MTLD                  cogloadMTLDJSON           `json:"mtld"`
 	NominalizationDensity cogloadNominalizationJSON `json:"nominalization_density"`
 	MeanTUnitLength       cogloadMeanTUnitJSON      `json:"mean_t_unit_length"`
+	ClausesPerTUnit       cogloadClausesJSON        `json:"clauses_per_t_unit"`
 	// The T-unit counts are present only when MeanTUnitLength is ok.
 	TUnits            *int `json:"t_units,omitempty"`
 	Clauses           *int `json:"clauses,omitempty"`
@@ -429,6 +458,37 @@ func newCogloadMeanTUnitJSON(m cogload.MeanTUnitLength) cogloadMeanTUnitJSON {
 	}
 	value := m.Value
 	return cogloadMeanTUnitJSON{Status: "ok", Value: &value}
+}
+
+// cogloadClausesJSON is a Clauses per T-Unit. A value is present only when the
+// status is ok, a reason only when it is unavailable, and densest only on the
+// Document when it has a T-unit.
+type cogloadClausesJSON struct {
+	Status  string                   `json:"status"`
+	Value   *float64                 `json:"value,omitempty"`
+	Reason  *string                  `json:"reason,omitempty"`
+	Densest *cogloadDensestTUnitJSON `json:"densest,omitempty"`
+}
+
+// cogloadDensestTUnitJSON is the T-unit with the most Clauses in the Document.
+type cogloadDensestTUnitJSON struct {
+	Clauses int    `json:"clauses"`
+	Line    int    `json:"line"`
+	Text    string `json:"text"`
+}
+
+// newCogloadClausesJSON converts a Clauses per T-Unit.
+func newCogloadClausesJSON(m cogload.ClausesPerTUnit) cogloadClausesJSON {
+	if !m.Available {
+		reason := m.Reason
+		return cogloadClausesJSON{Status: "unavailable", Reason: &reason}
+	}
+	value := m.Value
+	out := cogloadClausesJSON{Status: "ok", Value: &value}
+	if d := m.Densest; d != nil {
+		out.Densest = &cogloadDensestTUnitJSON{Clauses: d.Clauses, Line: d.Line, Text: d.Text}
+	}
+	return out
 }
 
 // cogloadNominalizationJSON is the Document's Nominalization Density. Top is an
@@ -518,6 +578,7 @@ type cogloadSectionJSON struct {
 	MeanSentenceLength float64              `json:"mean_sentence_length"`
 	MTLD               cogloadMTLDJSON      `json:"mtld"`
 	MeanTUnitLength    cogloadMeanTUnitJSON `json:"mean_t_unit_length"`
+	ClausesPerTUnit    cogloadClausesJSON   `json:"clauses_per_t_unit"`
 }
 
 type cogloadBlockJSON struct {
@@ -573,6 +634,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			MTLD:                  newCogloadMTLDJSON(report.MTLD),
 			NominalizationDensity: newCogloadNominalizationJSON(report.NominalizationDensity),
 			MeanTUnitLength:       newCogloadMeanTUnitJSON(report.MeanTUnitLength),
+			ClausesPerTUnit:       newCogloadClausesJSON(report.ClausesPerTUnit),
 		},
 		Vocabulary: cogloadVocabularyJSON{Sets: make([]cogloadSetJSON, 0, len(sets))},
 		Sections:   make([]cogloadSectionJSON, 0, len(report.Sections)),
@@ -601,6 +663,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			MeanSentenceLength: section.MeanSentenceLength(),
 			MTLD:               newCogloadMTLDJSON(section.MTLD),
 			MeanTUnitLength:    newCogloadMeanTUnitJSON(section.MeanTUnitLength),
+			ClausesPerTUnit:    newCogloadClausesJSON(section.ClausesPerTUnit),
 		})
 	}
 	for _, block := range report.Blocks {

@@ -17,11 +17,12 @@ var (
 		cmpopts.IgnoreUnexported(Block{}),
 	}
 	// ignoreSectionSentencesAndMTLD leaves out each Section's Sentences, which have
-	// their own tests, and its MTLD and Mean T-Unit Length, which have their own tests.
-	ignoreSectionSentencesAndMTLD = cmpopts.IgnoreFields(Section{}, "Sentences", "MTLD", "MeanTUnitLength")
-	// ignoreSectionMTLD leaves out each Section's MTLD and Mean T-Unit Length, which
+	// their own tests, and its MTLD, Mean T-Unit Length and Clauses per T-Unit, which
 	// have their own tests.
-	ignoreSectionMTLD = cmpopts.IgnoreFields(Section{}, "MTLD", "MeanTUnitLength")
+	ignoreSectionSentencesAndMTLD = cmpopts.IgnoreFields(Section{}, "Sentences", "MTLD", "MeanTUnitLength", "ClausesPerTUnit")
+	// ignoreSectionMTLD leaves out each Section's MTLD, Mean T-Unit Length and Clauses
+	// per T-Unit, which have their own tests.
+	ignoreSectionMTLD = cmpopts.IgnoreFields(Section{}, "MTLD", "MeanTUnitLength", "ClausesPerTUnit")
 	// ignoreWordLemma leaves out each Word's Lemma, which has its own tests.
 	ignoreWordLemma = cmpopts.IgnoreFields(Word{}, "Lemma")
 	// ignoreWordPOS leaves out each Word's POS, which has its own tests.
