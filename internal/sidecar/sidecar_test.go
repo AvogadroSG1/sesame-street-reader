@@ -1,0 +1,435 @@
+package sidecar
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+)
+
+// fakeModeEnv selects how the fake interpreter behaves. The test binary runs as
+// the interpreter: TestMain takes over before any test runs, so no Python is needed.
+const fakeModeEnv = "SIDECAR_TEST_FAKE_MODE"
+
+func TestMain(m *testing.M) {
+	if mode := os.Getenv(fakeModeEnv); mode != "" {
+		runFake(mode)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// runFake plays the sidecar protocol in one of several broken or working ways.
+func runFake(mode string) {
+	stdin := bufio.NewReader(os.Stdin)
+	ready := func() { _, _ = os.Stdout.WriteString(`{"ready": true, "model": "fake"}` + "\n") }
+
+	switch mode {
+	case "silent":
+		// Never sends the ready line. It waits for stdin to close, as the real sidecar does.
+		_, _ = io.Copy(io.Discard, stdin)
+	case "not-ready":
+		_, _ = os.Stdout.WriteString(`{"ready": false, "error": "no model"}` + "\n")
+		os.Exit(1)
+	case "exit-early":
+		_, _ = os.Stderr.WriteString("boom at start\n")
+		os.Exit(3)
+	case "noisy":
+		// Writes far more to stderr than a pipe holds before and during requests.
+		big := strings.Repeat("diagnostic line\n", 1<<16)
+		_, _ = os.Stderr.WriteString(big)
+		ready()
+		for serveFake(stdin) {
+			_, _ = os.Stderr.WriteString(big)
+		}
+	case "ok":
+		ready()
+		for serveFake(stdin) {
+		}
+	case "exit-on-request":
+		ready()
+		readRequest(stdin)
+		_, _ = os.Stderr.WriteString("fatal: bad state\n")
+		os.Exit(2)
+	case "garbage":
+		ready()
+		readRequest(stdin)
+		_, _ = os.Stdout.WriteString("this is not json\n")
+		_, _ = io.Copy(io.Discard, stdin)
+	case "wrong-count":
+		ready()
+		id, _ := readRequest(stdin)
+		_, _ = os.Stdout.WriteString(`{"id": ` + itoa(id) + `, "results": []}` + "\n")
+		_, _ = io.Copy(io.Discard, stdin)
+	case "error-reply":
+		ready()
+		readRequest(stdin)
+		_, _ = os.Stdout.WriteString(`{"id": null, "error": "malformed request: nope"}` + "\n")
+		_, _ = io.Copy(io.Discard, stdin)
+	case "sleep-forever":
+		// The grandchild that other modes start. It holds the pipes and never exits.
+		time.Sleep(time.Hour)
+	case "grandchild-exit":
+		// Starts a grandchild that inherits the pipes, then exits before the ready line.
+		spawnGrandchild()
+		os.Exit(3)
+	case "grandchild-hang":
+		ready()
+		spawnGrandchild()
+		// Replies to nothing, and exits when stdin closes, leaving the grandchild behind.
+		_, _ = io.Copy(io.Discard, stdin)
+	case "hang":
+		ready()
+		readRequest(stdin)
+		// Reads no more and replies to nothing until stdin closes.
+		_, _ = io.Copy(io.Discard, stdin)
+	default:
+		_, _ = os.Stderr.WriteString("unknown fake mode " + mode + "\n")
+		os.Exit(9)
+	}
+}
+
+// spawnGrandchild starts this binary in the sleep-forever mode, with the pipes inherited.
+func spawnGrandchild() {
+	exe, err := os.Executable()
+	if err != nil {
+		os.Exit(7)
+	}
+	cmd := exec.Command(exe)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, fakeModeEnv+"=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	cmd.Env = append(cmd.Env, fakeModeEnv+"=sleep-forever")
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		os.Exit(7)
+	}
+}
+
+// serveFake answers one request. It reports false when stdin has ended.
+func serveFake(stdin *bufio.Reader) bool {
+	id, sentences, ok := readRequestLine(stdin)
+	if !ok {
+		return false
+	}
+	results := make([]map[string]any, len(sentences))
+	for i, s := range sentences {
+		results[i] = map[string]any{
+			"fragment": false,
+			"t_units":  []map[string]any{{"clauses": 1, "start": 0, "end": len(s)}},
+		}
+	}
+	out, _ := json.Marshal(map[string]any{"id": id, "results": results})
+	_, _ = os.Stdout.Write(append(out, '\n'))
+	return true
+}
+
+func readRequest(stdin *bufio.Reader) (int, []string) {
+	id, sentences, _ := readRequestLine(stdin)
+	return id, sentences
+}
+
+func readRequestLine(stdin *bufio.Reader) (int, []string, bool) {
+	line, err := stdin.ReadBytes('\n')
+	if err != nil {
+		return 0, nil, false
+	}
+	var req request
+	if err := json.Unmarshal(line, &req); err != nil {
+		os.Exit(8)
+	}
+	return req.ID, req.Sentences, true
+}
+
+func itoa(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}
+
+// fakeConfig runs the test binary as the interpreter in the given mode.
+func fakeConfig(t *testing.T, mode string) Config {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable() error = %v", err)
+	}
+	t.Setenv(fakeModeEnv, mode)
+	return Config{Python: exe, StartupTimeout: 20 * time.Second, RequestTimeout: 20 * time.Second}
+}
+
+func startFake(t *testing.T, mode string) *Client {
+	t.Helper()
+	c, err := Start(context.Background(), fakeConfig(t, mode))
+	if err != nil {
+		t.Fatalf("Start(%s) error = %v", mode, err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	return c
+}
+
+func TestParseReturnsOneResultPerSentence(t *testing.T) {
+	c := startFake(t, "ok")
+	results, err := c.Parse(context.Background(), []string{"It works!", "Redis"})
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("got %d results, want 2", len(results))
+	}
+	if results[0].Fragment || len(results[0].TUnits) != 1 || results[0].TUnits[0].Clauses != 1 || results[0].TUnits[0].End != len("It works!") {
+		t.Fatalf("results[0] = %+v", results[0])
+	}
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+}
+
+func TestParseSecondBatchUsesNextID(t *testing.T) {
+	c := startFake(t, "ok")
+	for range 2 {
+		if _, err := c.Parse(context.Background(), []string{"Check the logs."}); err != nil {
+			t.Fatalf("Parse() error = %v", err)
+		}
+	}
+}
+
+func TestParseEmptyBatchMakesNoRequest(t *testing.T) {
+	c := startFake(t, "ok")
+	results, err := c.Parse(context.Background(), nil)
+	if err != nil || len(results) != 0 {
+		t.Fatalf("Parse(nil) = %v, %v; want no results and no error", results, err)
+	}
+}
+
+func TestParseSurvivesNoisyStderr(t *testing.T) {
+	c := startFake(t, "noisy")
+	if _, err := c.Parse(context.Background(), []string{"Run the tests."}); err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+}
+
+func TestStartTimesOutWhenNeverReady(t *testing.T) {
+	cfg := fakeConfig(t, "silent")
+	cfg.StartupTimeout = 300 * time.Millisecond
+	began := time.Now()
+	c, err := Start(context.Background(), cfg)
+	if err == nil {
+		_ = c.Close()
+		t.Fatal("Start() error = nil, want a timeout")
+	}
+	if !strings.Contains(err.Error(), "ready line") {
+		t.Fatalf("Start() error = %v, want it to name the ready line", err)
+	}
+	if elapsed := time.Since(began); elapsed > 10*time.Second {
+		t.Fatalf("Start() took %s, want it to stop at the timeout", elapsed)
+	}
+}
+
+func TestStartReportsNotReady(t *testing.T) {
+	_, err := Start(context.Background(), fakeConfig(t, "not-ready"))
+	if err == nil || !strings.Contains(err.Error(), "no model") {
+		t.Fatalf("Start() error = %v, want the reported reason", err)
+	}
+}
+
+func TestStartReportsProcessThatExitsBeforeReady(t *testing.T) {
+	_, err := Start(context.Background(), fakeConfig(t, "exit-early"))
+	if err == nil || !strings.Contains(err.Error(), "boom at start") {
+		t.Fatalf("Start() error = %v, want the exit explanation with stderr", err)
+	}
+}
+
+func TestStartMissingPythonIsAnError(t *testing.T) {
+	_, err := Start(context.Background(), Config{Python: "/nonexistent/python"})
+	if err == nil || !strings.Contains(err.Error(), "/nonexistent/python") {
+		t.Fatalf("Start() error = %v, want it to name the interpreter", err)
+	}
+}
+
+func TestStartRejectsEmptyPython(t *testing.T) {
+	if _, err := Start(context.Background(), Config{}); err == nil {
+		t.Fatal("Start() error = nil, want an error for no interpreter")
+	}
+}
+
+func TestParseReportsProcessThatExitsDuringRequest(t *testing.T) {
+	c := startFake(t, "exit-on-request")
+	_, err := c.Parse(context.Background(), []string{"It works!"})
+	if err == nil || !strings.Contains(err.Error(), "bad state") {
+		t.Fatalf("Parse() error = %v, want the exit explanation with stderr", err)
+	}
+	if _, again := c.Parse(context.Background(), []string{"It works!"}); again == nil {
+		t.Fatal("second Parse() after a failure error = nil, want the same failure")
+	}
+}
+
+func TestParseReportsGarbageOutput(t *testing.T) {
+	c := startFake(t, "garbage")
+	_, err := c.Parse(context.Background(), []string{"It works!"})
+	if err == nil || !strings.Contains(err.Error(), "bad reply") {
+		t.Fatalf("Parse() error = %v, want a bad reply error", err)
+	}
+}
+
+func TestParseReportsWrongResultCount(t *testing.T) {
+	c := startFake(t, "wrong-count")
+	_, err := c.Parse(context.Background(), []string{"It works!", "Redis"})
+	if err == nil || !strings.Contains(err.Error(), "0 results for 2 sentences") {
+		t.Fatalf("Parse() error = %v, want a result count error", err)
+	}
+}
+
+func TestParseReportsErrorReply(t *testing.T) {
+	c := startFake(t, "error-reply")
+	_, err := c.Parse(context.Background(), []string{"It works!"})
+	if err == nil || !strings.Contains(err.Error(), "malformed request: nope") {
+		t.Fatalf("Parse() error = %v, want the sidecar's error", err)
+	}
+}
+
+func TestParseTimesOutWhenNoReply(t *testing.T) {
+	cfg := fakeConfig(t, "hang")
+	cfg.RequestTimeout = 300 * time.Millisecond
+	c, err := Start(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	began := time.Now()
+	_, err = c.Parse(context.Background(), []string{"It works!"})
+	if err == nil || !strings.Contains(err.Error(), "within") {
+		t.Fatalf("Parse() error = %v, want a timeout", err)
+	}
+	if elapsed := time.Since(began); elapsed > 10*time.Second {
+		t.Fatalf("Parse() took %s, want it to stop at the timeout", elapsed)
+	}
+}
+
+func TestParseHonoursCancelledContext(t *testing.T) {
+	c := startFake(t, "ok")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := c.Parse(ctx, []string{"It works!"}); err == nil {
+		t.Fatal("Parse() error = nil, want the cancelled context")
+	}
+}
+
+func TestCloseIsIdempotent(t *testing.T) {
+	c := startFake(t, "ok")
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatalf("second Close() error = %v", err)
+	}
+}
+
+func TestDecodeReplyRejectsBadTUnits(t *testing.T) {
+	line := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 5, "end": 2}]}]}`)
+	if _, err := decodeReply(line, 1, 1); err == nil {
+		t.Fatal("decodeReply() error = nil, want a bad T-unit error")
+	}
+}
+
+func TestDecodeReplyRejectsWrongID(t *testing.T) {
+	line := []byte(`{"id": 2, "results": []}`)
+	if _, err := decodeReply(line, 1, 0); err == nil || !strings.Contains(err.Error(), "want 1") {
+		t.Fatalf("decodeReply() error = %v, want an id error", err)
+	}
+}
+
+func TestTailKeepsTheEnd(t *testing.T) {
+	tl := &tail{limit: 4}
+	_, _ = tl.Write([]byte("abcdefgh"))
+	_, _ = tl.Write([]byte("ij"))
+	if got := tl.String(); got != "ghij" {
+		t.Fatalf("tail = %q, want %q", got, "ghij")
+	}
+}
+
+// A grandchild that holds the pipes must not keep Start from returning once the
+// sidecar has exited.
+func TestStartDoesNotHangWhenAGrandchildHoldsThePipes(t *testing.T) {
+	cfg := fakeConfig(t, "grandchild-exit")
+	began := time.Now()
+	c, err := Start(context.Background(), cfg)
+	if err == nil {
+		_ = c.Close()
+		t.Fatal("Start() error = nil, want the early exit reported")
+	}
+	if !strings.Contains(err.Error(), "exited") {
+		t.Fatalf("Start() error = %v, want the exit reported", err)
+	}
+	if elapsed := time.Since(began); elapsed > 15*time.Second {
+		t.Fatalf("Start() took %s, want it to return within a few seconds", elapsed)
+	}
+}
+
+// A grandchild that holds the pipes must not keep a timed-out request, or its
+// Close, from returning.
+func TestParseDoesNotHangWhenAGrandchildHoldsThePipes(t *testing.T) {
+	cfg := fakeConfig(t, "grandchild-hang")
+	cfg.RequestTimeout = 300 * time.Millisecond
+	cfg.CloseTimeout = 300 * time.Millisecond
+	c, err := Start(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	began := time.Now()
+	_, err = c.Parse(context.Background(), []string{"It works!"})
+	if err == nil || !strings.Contains(err.Error(), "within") {
+		t.Fatalf("Parse() error = %v, want a timeout", err)
+	}
+	if elapsed := time.Since(began); elapsed > 15*time.Second {
+		t.Fatalf("Parse() took %s, want it to return within a few seconds of the timeout", elapsed)
+	}
+}
+
+func TestParseSendsBatchesThroughOneProcessAndKeepsOrder(t *testing.T) {
+	cfg := fakeConfig(t, "ok")
+	cfg.BatchSize = 2
+	c, err := Start(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	sentences := []string{"a", "bb", "ccc", "dddd", "eeeee"}
+	results, err := c.Parse(context.Background(), sentences)
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if len(results) != len(sentences) {
+		t.Fatalf("got %d results, want %d", len(results), len(sentences))
+	}
+	for i, result := range results {
+		if got, want := result.TUnits[0].End, len(sentences[i]); got != want {
+			t.Fatalf("results[%d] ends at %d, want %d", i, got, want)
+		}
+	}
+}
+
+func TestDecodeReplyRejectsNonFragmentWithoutTUnits(t *testing.T) {
+	line := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": []}]}`)
+	if _, err := decodeReply(line, 1, 1); err == nil || !strings.Contains(err.Error(), "no T-unit") {
+		t.Fatalf("decodeReply() error = %v, want a missing T-unit error", err)
+	}
+}
+
+func TestReasonTextKeepsLastLineCollapsedAndClipped(t *testing.T) {
+	traceback := "Traceback (most recent call last):\n  File \"x.py\", line 1\n\nValueError:   bad \t thing\n\n"
+	if got, want := reasonText(traceback), "ValueError: bad thing"; got != want {
+		t.Fatalf("reasonText() = %q, want %q", got, want)
+	}
+	long := reasonText(strings.Repeat("é", 300))
+	if len(long) > reasonLimit || !utf8.ValidString(long) {
+		t.Fatalf("reasonText() gave %d bytes, valid UTF-8 %v; want at most %d valid bytes", len(long), utf8.ValidString(long), reasonLimit)
+	}
+}

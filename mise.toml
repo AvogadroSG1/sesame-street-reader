@@ -1,9 +1,13 @@
+[env]
+SESAME_SIDECAR_PYTHON = "{{config_root}}/sidecar/.venv/bin/python"
+
 [tools]
-go = "1.26.8"
+go = "1.26.11"
 golangci-lint = "latest"
 "go:golang.org/x/vuln/cmd/govulncheck" = "latest"
 lefthook = "latest"
 "github:Dicklesworthstone/destructive_command_guard" = "latest"
+uv = "latest"
 
 [tasks.fmt]
 run = "gofmt -w $(find . -name '*.go' -not -path './.git/*')"
@@ -16,3 +20,37 @@ run = "go test -cover ./..."
 
 [tasks.ci]
 run = "mise run fmt && mise run lint && mise run test && govulncheck ./..."
+
+[tasks.setup]
+description = "Install everything needed to run the tool and its tests"
+run = """
+set -eu
+mise install
+go mod download
+uv sync --locked --project sidecar
+# beads (bd) is for task tracking, not for the tool. Its failure must not stop setup.
+if ! go install github.com/steveyegge/beads/cmd/bd@latest; then
+  echo "note: beads (bd) was not installed. It needs the ICU headers." >&2
+  echo "      Debian/Ubuntu: sudo apt-get install -y libicu-dev" >&2
+  echo "      macOS: brew install icu4c" >&2
+  echo "      Then rerun: go install github.com/steveyegge/beads/cmd/bd@latest" >&2
+  echo "setup continues without bd." >&2
+fi
+"""
+
+[tasks."setup:l2sca"]
+description = "Install the reference tool (NeoSCA, pinned) and the Stanford Parser into .tools/l2sca (comparison only)"
+run = "sh scripts/setup-l2sca.sh"
+
+[tasks."compare:l2sca"]
+description = "Compare Mean T-Unit Length and Clauses per T-Unit with NeoSCA on testdata/l2sca (add --write to save docs/plans/l2sca-comparison.md)"
+depends = ["setup:l2sca"]
+run = ".tools/l2sca/.venv/bin/python scripts/compare-l2sca.py \"$@\""
+
+[tasks."test:sidecar"]
+description = "Run the Python sidecar's tests (the parse rules against en_core_web_trf)"
+run = "uv run --project sidecar pytest sidecar/tests"
+
+[tasks.bdd]
+description = "Run the Gherkin acceptance contracts in features/ against the built command"
+run = "go test ./features/"

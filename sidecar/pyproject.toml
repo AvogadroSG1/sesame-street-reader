@@ -1,0 +1,31 @@
+[project]
+name = "sesame-sidecar"
+version = "0.1.0"
+description = "Python sidecar for the syntax-based Cognitive Load Metrics (spaCy transformer dependency parse)"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    # Pinned exactly. en_core_web_trf 3.8.0 requires spacy >=3.8.0,<3.9.0.
+    "spacy==3.8.8",
+    # The transformer pipeline's backbone. Its version range is the one en_core_web_trf 3.8.0 declares.
+    "spacy-curated-transformers>=0.2.2,<0.3.0",
+    # spaCy's cli imports click directly without declaring it; newer typer releases
+    # no longer pull it in, so spacy.load() fails without this line.
+    "click>=8.1",
+    # Transformer English model, installed from its release wheel. Matches spaCy 3.8.x.
+    "en-core-web-trf @ https://github.com/explosion/spacy-models/releases/download/en_core_web_trf-3.8.0/en_core_web_trf-3.8.0-py3-none-any.whl",
+    # CPU-only build on Linux (see the uv index below). Pinned to a version known to work with spaCy 3.8.8.
+    "torch==2.6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

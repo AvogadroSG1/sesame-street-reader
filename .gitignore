@@ -43,3 +43,14 @@ vendor/
 
 # APM dependencies
 apm_modules/
+
+# Python sidecar virtualenv, created by `mise run setup`
+sidecar/.venv/
+
+# Comparison reference (NeoSCA venv, Stanford Parser and Tregex, downloaded archives), created by `mise run setup:l2sca`
+.tools/
+
+# Python bytecode and test caches
+__pycache__/
+*.pyc
+.pytest_cache/

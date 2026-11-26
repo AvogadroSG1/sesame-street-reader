@@ -1,0 +1,210 @@
+package cogload
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+// fakeSyntax answers every Sentence with one T-unit spanning its text, or with a
+// fragment when the text has no letter 'x' in it. It records each batch it gets.
+type fakeSyntax struct {
+	batches [][]string
+	err     error
+	short   bool
+}
+
+func (f *fakeSyntax) Parse(_ context.Context, sentences []string) ([]SyntaxResult, error) {
+	f.batches = append(f.batches, append([]string(nil), sentences...))
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.short {
+		return []SyntaxResult{}, nil
+	}
+	out := make([]SyntaxResult, len(sentences))
+	for i, s := range sentences {
+		if strings.Contains(s, "x") {
+			out[i] = SyntaxResult{Fragment: true}
+			continue
+		}
+		n := len([]rune(s))
+		out[i] = SyntaxResult{TUnits: []SyntaxTUnit{{Clauses: 2, Start: 0, End: n}}}
+	}
+	return out, nil
+}
+
+func analyzeWithParser(t *testing.T, parser SyntaxParser, source string) Report {
+	t.Helper()
+	opts := []Option{}
+	if parser != nil {
+		opts = append(opts, WithSyntaxParser(parser))
+	}
+	report, err := New(opts...).Analyze(context.Background(), []byte(source))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	return report
+}
+
+func TestSyntaxParserGetsEverySentenceInOneBatch(t *testing.T) {
+	parser := &fakeSyntax{}
+	analyzeWithParser(t, parser, "# One\n\nIt works. Redis.\n\n# Two\n\n- Check the logs.\n")
+	if len(parser.batches) != 1 {
+		t.Fatalf("parser got %d batches, want 1", len(parser.batches))
+	}
+	want := []string{"It works.", "Redis.", "Check the logs."}
+	if strings.Join(parser.batches[0], "|") != strings.Join(want, "|") {
+		t.Fatalf("batch = %q, want %q", parser.batches[0], want)
+	}
+}
+
+func TestSyntaxTextReplacesCodeSpansAndURLs(t *testing.T) {
+	cases := []struct {
+		name, source, want string
+	}{
+		{"code span", "The service calls `POST /v1/events` when the queue fills.", "The service calls CODE when the queue fills."},
+		{"bare URL keeps its punctuation", "See https://example.com/a, then go.", "See CODE, then go."},
+		{"code span with punctuation", "Run `make test`; then stop.", "Run CODE; then stop."},
+		{"other punctuation is kept", "Wait; then, go: now!", "Wait; then, go: now!"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			parser := &fakeSyntax{}
+			analyzeWithParser(t, parser, tt.source+"\n")
+			if len(parser.batches) != 1 || len(parser.batches[0]) != 1 {
+				t.Fatalf("batches = %q", parser.batches)
+			}
+			if got := parser.batches[0][0]; got != tt.want {
+				t.Fatalf("parser text = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMeanTUnitLengthUsesWordsOfNonFragmentSentences(t *testing.T) {
+	// fakeSyntax makes a Sentence with an "x" a fragment. Alpha has 4 + 2 Words in
+	// two T-units; Beta's only Sentence is a fragment whose 4 Words are left out.
+	source := "# Alpha\n\nWe tested the build. Ship it.\n\n# Beta\n\nFix the box x.\n"
+	report := analyzeWithParser(t, &fakeSyntax{}, source)
+
+	if got, want := report.MeanTUnitLength.Value, 3.0; got != want {
+		t.Fatalf("Document Value = %v, want %v (Words over T-units)", got, want)
+	}
+	if report.MeanTUnitLength.TUnits != 2 || report.MeanTUnitLength.FragmentsExcluded != 1 {
+		t.Fatalf("Document counts = %+v", report.MeanTUnitLength)
+	}
+	if report.MeanTUnitLength.Clauses != 4 {
+		t.Fatalf("Clauses = %d, want 4", report.MeanTUnitLength.Clauses)
+	}
+	if got, want := report.Sections[0].MeanTUnitLength.Value, 3.0; got != want {
+		t.Fatalf("Section 0 Value = %v, want %v", got, want)
+	}
+	if got := report.Sections[1].MeanTUnitLength; !got.Available || got.Value != 0 || got.TUnits != 0 || got.FragmentsExcluded != 1 {
+		t.Fatalf("Section 1 = %+v, want zero T-units and one fragment", got)
+	}
+}
+
+func TestMeanTUnitLengthIsZeroWithNoTUnits(t *testing.T) {
+	report := analyzeWithParser(t, &fakeSyntax{}, "Fix the box x.\n")
+	m := report.MeanTUnitLength
+	if !m.Available || m.Value != 0 || m.TUnits != 0 {
+		t.Fatalf("MeanTUnitLength = %+v, want available with value 0", m)
+	}
+}
+
+func TestEmptyDocumentParsesNothing(t *testing.T) {
+	parser := &fakeSyntax{}
+	report := analyzeWithParser(t, parser, "")
+	if len(parser.batches) != 0 {
+		t.Fatalf("parser was called for an empty document")
+	}
+	if !report.MeanTUnitLength.Available || report.MeanTUnitLength.Value != 0 {
+		t.Fatalf("MeanTUnitLength = %+v, want available and 0", report.MeanTUnitLength)
+	}
+}
+
+func TestTUnitTextUsesCharacterOffsets(t *testing.T) {
+	// The parser reports character offsets. "café" has a multi-byte letter.
+	parser := parserFunc(func(sentences []string) []SyntaxResult {
+		return []SyntaxResult{{TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: 4}, {Clauses: 1, Start: 5, End: 99}}}}
+	})
+	report := analyzeWithParser(t, parser, "café runs fast.\n")
+	units := report.Blocks[0].Sentences[0].TUnits
+	if len(units) != 2 || units[0].Text != "café" || units[1].Text != "runs fast." {
+		t.Fatalf("T-units = %+v, want the characters 0-4 and 5 to the end", units)
+	}
+}
+
+type parserFunc func(sentences []string) []SyntaxResult
+
+func (f parserFunc) Parse(_ context.Context, sentences []string) ([]SyntaxResult, error) {
+	return f(sentences), nil
+}
+
+func TestParserErrorMakesSyntaxUnavailableAndKeepsTheRest(t *testing.T) {
+	parser := &fakeSyntax{err: errors.New("the Python sidecar failed: boom")}
+	report := analyzeWithParser(t, parser, "It works. Redis.\n")
+	m := report.MeanTUnitLength
+	if m.Available || m.Reason != "the Python sidecar failed: boom" {
+		t.Fatalf("MeanTUnitLength = %+v, want unavailable with the reason", m)
+	}
+	if report.Sections[0].MeanTUnitLength.Available {
+		t.Fatalf("Section should be unavailable too")
+	}
+	if report.Words != 3 || report.Sentences != 2 {
+		t.Fatalf("other metrics changed: words %d, sentences %d", report.Words, report.Sentences)
+	}
+}
+
+func TestNoParserIsUnavailableWithDefaultReason(t *testing.T) {
+	report, err := Analyze([]byte("It works.\n"))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if m := report.MeanTUnitLength; m.Available || m.Reason != defaultSyntaxReason {
+		t.Fatalf("MeanTUnitLength = %+v, want unavailable with the default reason", m)
+	}
+}
+
+func TestWithSyntaxUnavailableGivesTheReason(t *testing.T) {
+	report, err := New(WithSyntaxUnavailable("no sidecar here")).Analyze(context.Background(), []byte("It works.\n"))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if m := report.MeanTUnitLength; m.Available || m.Reason != "no sidecar here" {
+		t.Fatalf("MeanTUnitLength = %+v", m)
+	}
+}
+
+func TestWrongResultCountIsAnUnavailableParse(t *testing.T) {
+	report := analyzeWithParser(t, &fakeSyntax{short: true}, "It works.\n")
+	if m := report.MeanTUnitLength; m.Available || !strings.Contains(m.Reason, "0 results for 1 sentences") {
+		t.Fatalf("MeanTUnitLength = %+v, want a result count reason", m)
+	}
+}
+
+func TestOutOfRangeSpansAreClipped(t *testing.T) {
+	parser := parserFunc(func([]string) []SyntaxResult {
+		return []SyntaxResult{{TUnits: []SyntaxTUnit{{Clauses: 1, Start: 7, End: 3}, {Clauses: 1, Start: -4, End: 500}}}}
+	})
+	report := analyzeWithParser(t, parser, "It works.\n")
+	units := report.Blocks[0].Sentences[0].TUnits
+	if len(units) != 2 || units[0].Text != "" || units[1].Text != "It works." {
+		t.Fatalf("T-units = %+v, want clipped spans", units)
+	}
+}
+
+func TestCancelledContextDuringParseIsAnError(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stopped := parserFunc(func([]string) []SyntaxResult {
+		cancel()
+		return nil
+	})
+	_, err := New(WithSyntaxParser(stopped)).Analyze(ctx, []byte("It works.\n"))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Analyze() error = %v, want context.Canceled", err)
+	}
+}

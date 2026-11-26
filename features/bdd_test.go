@@ -1,0 +1,304 @@
+// Package features runs the Gherkin acceptance contracts in this directory
+// against the built command. Every scenario is end-to-end: it writes files to
+// a temporary workspace, runs the real binary and inspects what it printed.
+package features
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/cucumber/godog"
+	"github.com/tidwall/gjson"
+)
+
+var binary string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "ssr-bdd-bin")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	binary = filepath.Join(dir, "sesame-street-reader")
+	build := exec.Command("go", "build", "-o", binary, "..")
+	build.Stderr = os.Stderr
+	if err := build.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "build failed:", err)
+		os.Exit(1)
+	}
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+func TestFeatures(t *testing.T) {
+	suite := godog.TestSuite{
+		ScenarioInitializer: initializeScenario,
+		Options: &godog.Options{
+			Format:   "pretty",
+			Paths:    featurePaths(),
+			Tags:     os.Getenv("BDD_TAGS"),
+			Strict:   true,
+			TestingT: t,
+		},
+	}
+	if suite.Run() != 0 {
+		t.Fatal("acceptance contracts failed")
+	}
+}
+
+// featurePaths returns the feature files to run: every one by default, or
+// the comma-separated list in BDD_FEATURES.
+func featurePaths() []string {
+	if only := os.Getenv("BDD_FEATURES"); only != "" {
+		return strings.Split(only, ",")
+	}
+	return []string{"."}
+}
+
+// world is the state of one scenario.
+type world struct {
+	work     string // the docs repo the command runs in
+	config   string // XDG_CONFIG_HOME
+	env      []string
+	stdout   string
+	stderr   string
+	exitCode int
+}
+
+func initializeScenario(sc *godog.ScenarioContext) {
+	w := &world{}
+	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
+		root, err := os.MkdirTemp("", "ssr-bdd")
+		if err != nil {
+			return ctx, err
+		}
+		*w = world{work: filepath.Join(root, "repo"), config: filepath.Join(root, "config")}
+		for _, d := range []string{w.work, w.config} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				return ctx, err
+			}
+		}
+		return ctx, nil
+	})
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		_ = os.RemoveAll(filepath.Dir(w.work))
+		return ctx, nil
+	})
+
+	sc.Step(`^a file "([^"]*)" containing:$`, w.aFile)
+	sc.Step(`^a user config file "([^"]*)" containing:$`, w.aUserConfigFile)
+	sc.Step(`^the environment variable "([^"]*)" is "([^"]*)"$`, w.setEnv)
+	sc.Step(`^I run "([^"]*)"$`, w.iRun)
+	sc.Step(`^the exit code is (\d+)$`, w.exitCodeIs)
+	sc.Step(`^the exit code is not 0$`, w.exitCodeIsNotZero)
+	sc.Step(`^stdout contains "([^"]*)"$`, w.stdoutContains)
+	sc.Step(`^stdout does not contain "([^"]*)"$`, w.stdoutDoesNotContain)
+	sc.Step(`^stderr contains "([^"]*)"$`, w.stderrContains)
+	sc.Step(`^the JSON at "([^"]*)" is (-?\d+(?:\.\d+)?)$`, w.jsonNumber)
+	sc.Step(`^the JSON at "([^"]*)" is about (-?\d+(?:\.\d+)?)$`, w.jsonAbout)
+	sc.Step(`^the JSON at "([^"]*)" is "([^"]*)"$`, w.jsonString)
+	sc.Step(`^the JSON at "([^"]*)" has (\d+) items?$`, w.jsonLen)
+	sc.Step(`^the JSON at "([^"]*)" does not exist$`, w.jsonAbsent)
+	sc.Step(`^the sidecar is installed$`, w.sidecarIsInstalled)
+	sc.Step(`^the mise task "([^"]*)" is defined$`, miseTaskIsDefined)
+	sc.Step(`^the user config file "([^"]*)" exists$`, w.userConfigFileExists)
+	sc.Step(`^the user config file "([^"]*)" contains "([^"]*)"$`, w.userConfigFileContains)
+}
+
+func write(path, content string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(content+"\n"), 0o644)
+}
+
+func (w *world) aFile(name string, body *godog.DocString) error {
+	return write(filepath.Join(w.work, name), body.Content)
+}
+
+// User config files live under <config dir>/sesame-street-reader/.
+func (w *world) userConfigPath(name string) string {
+	return filepath.Join(w.config, "sesame-street-reader", name)
+}
+
+func (w *world) aUserConfigFile(name string, body *godog.DocString) error {
+	return write(w.userConfigPath(name), body.Content)
+}
+
+func (w *world) setEnv(key, value string) error {
+	w.env = append(w.env, key+"="+value)
+	return nil
+}
+
+func (w *world) iRun(command string) error {
+	cmd := exec.Command(binary, strings.Fields(command)...)
+	cmd.Dir = w.work
+	cmd.Env = append([]string{
+		"PATH=" + os.Getenv("PATH"),
+		"HOME=" + filepath.Dir(w.work),
+		"XDG_CONFIG_HOME=" + w.config,
+	}, w.env...)
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	w.stdout, w.stderr, w.exitCode = out.String(), errOut.String(), 0
+	var exit *exec.ExitError
+	switch {
+	case errors.As(err, &exit):
+		w.exitCode = exit.ExitCode()
+	case err != nil:
+		return err
+	}
+	return nil
+}
+
+func (w *world) exitCodeIs(want int) error {
+	if w.exitCode != want {
+		return fmt.Errorf("exit code %d, want %d\nstdout: %s\nstderr: %s", w.exitCode, want, w.stdout, w.stderr)
+	}
+	return nil
+}
+
+func (w *world) exitCodeIsNotZero() error {
+	if w.exitCode == 0 {
+		return fmt.Errorf("exit code 0, want a failure\nstdout: %s", w.stdout)
+	}
+	return nil
+}
+
+func (w *world) stdoutContains(want string) error {
+	if !strings.Contains(w.stdout, want) {
+		return fmt.Errorf("stdout does not contain %q:\n%s", want, w.stdout)
+	}
+	return nil
+}
+
+func (w *world) stdoutDoesNotContain(unwanted string) error {
+	if strings.Contains(w.stdout, unwanted) {
+		return fmt.Errorf("stdout contains %q:\n%s", unwanted, w.stdout)
+	}
+	return nil
+}
+
+func (w *world) stderrContains(want string) error {
+	if !strings.Contains(w.stderr, want) {
+		return fmt.Errorf("stderr does not contain %q:\n%s", want, w.stderr)
+	}
+	return nil
+}
+
+func (w *world) jsonAt(path string) (gjson.Result, error) {
+	if !gjson.Valid(w.stdout) {
+		return gjson.Result{}, fmt.Errorf("stdout is not JSON:\n%s\nstderr: %s", w.stdout, w.stderr)
+	}
+	got := gjson.Get(w.stdout, path)
+	if !got.Exists() {
+		return got, fmt.Errorf("no JSON value at %q in:\n%s", path, w.stdout)
+	}
+	return got, nil
+}
+
+func (w *world) jsonClose(path, want string, tolerance float64) error {
+	got, err := w.jsonAt(path)
+	if err != nil {
+		return err
+	}
+	wantNum, err := strconv.ParseFloat(want, 64)
+	if err != nil {
+		return err
+	}
+	if got.Type != gjson.Number || math.Abs(got.Float()-wantNum) > tolerance {
+		return fmt.Errorf("JSON at %q is %s, want %s", path, got.Raw, want)
+	}
+	return nil
+}
+
+func (w *world) jsonNumber(path, want string) error { return w.jsonClose(path, want, 1e-9) }
+
+// jsonAbout allows for a hand-rounded expectation such as 4.67 for 14/3.
+func (w *world) jsonAbout(path, want string) error { return w.jsonClose(path, want, 0.005) }
+
+func (w *world) jsonString(path, want string) error {
+	got, err := w.jsonAt(path)
+	if err != nil {
+		return err
+	}
+	if got.Type != gjson.String || got.String() != want {
+		return fmt.Errorf("JSON at %q is %s, want %q", path, got.Raw, want)
+	}
+	return nil
+}
+
+func (w *world) jsonLen(path string, want int) error {
+	got, err := w.jsonAt(path)
+	if err != nil {
+		return err
+	}
+	if !got.IsArray() || len(got.Array()) != want {
+		return fmt.Errorf("JSON at %q is %s, want %d items", path, got.Raw, want)
+	}
+	return nil
+}
+
+func (w *world) jsonAbsent(path string) error {
+	if !gjson.Valid(w.stdout) {
+		return fmt.Errorf("stdout is not JSON:\n%s", w.stdout)
+	}
+	if got := gjson.Get(w.stdout, path); got.Exists() {
+		return fmt.Errorf("JSON at %q exists: %s", path, got.Raw)
+	}
+	return nil
+}
+
+func (w *world) userConfigFileExists(name string) error {
+	_, err := os.Stat(w.userConfigPath(name))
+	return err
+}
+
+func (w *world) userConfigFileContains(name, want string) error {
+	data, err := os.ReadFile(w.userConfigPath(name))
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(data), want) {
+		return fmt.Errorf("%s does not contain %q:\n%s", name, want, data)
+	}
+	return nil
+}
+
+// miseTaskIsDefined checks the repository's mise.toml for a task table.
+func miseTaskIsDefined(name string) error {
+	data, err := os.ReadFile(filepath.Join("..", "mise.toml"))
+	if err != nil {
+		return err
+	}
+	for _, header := range []string{"[tasks." + name + "]", `[tasks."` + name + `"]`} {
+		if strings.Contains(string(data), header) {
+			return nil
+		}
+	}
+	return fmt.Errorf("mise.toml defines no task %q", name)
+}
+
+// sidecarIsInstalled points the command at the Python environment that
+// `mise run setup` creates. It fails, rather than skips, when that is missing.
+func (w *world) sidecarIsInstalled() error {
+	python, err := filepath.Abs(filepath.Join("..", "sidecar", ".venv", "bin", "python"))
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(python); err != nil {
+		return fmt.Errorf("the sidecar environment is missing (%s); run `mise run setup`", python)
+	}
+	return w.setEnv("SESAME_SIDECAR_PYTHON", python)
+}

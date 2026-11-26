@@ -1,0 +1,55 @@
+# ADR 0001: Python sidecar for the two syntax-based Cognitive Load Metrics
+
+- Status: Accepted
+- Date: 2026-11-26
+
+## Context and Problem Statement
+
+Mean T-Unit Length and Clauses per T-Unit need a syntactic parse of each Sentence.
+No pure-Go parser with a trained English model exists. The original plan for this
+tool required no Python at runtime and a single binary.
+
+## Decision Drivers
+
+- The two metrics MUST mean one thing wherever they are reported.
+- The other five Cognitive Load Metrics SHOULD work with nothing installed beyond the binary.
+- A single binary is not a requirement.
+- Install weight and speed matter, because the tool re-scores text interactively.
+
+## Considered Options
+
+- Pure-Go heuristics from part-of-speech tags, checked against a Python reference.
+- A Python sidecar using spaCy's dependency parse with our own clause and T-unit rules.
+- A Python sidecar using Stanza's constituency parse with the original L2SCA patterns.
+- The `neosca` package (GPL-3).
+
+## Decision Outcome
+
+Chosen option: "A Python sidecar using spaCy's dependency parse", because it gives a
+real parse at a small install cost, where Stanza brings PyTorch and neosca brings a
+GPL-3 dependency.
+
+- The sidecar serves only Mean T-Unit Length and Clauses per T-Unit. The other five
+  metrics are computed in Go.
+- The sidecar uses spaCy's transformer English model (`en_core_web_trf`) with CPU-only
+  PyTorch. On 14 engineering sentences the small model counted clauses correctly in 8,
+  the medium in 10, the large in 11 and the transformer in 14: the smaller models tag
+  verbs such as "cache", "ship" and "retries" as nouns and lose the clause.
+- Go starts the sidecar as a child process and exchanges JSON lines over stdin and
+  stdout, keeping it alive for the session.
+- When Python or the model is missing, the two metrics are reported as unavailable
+  with the reason. There is no heuristic fallback.
+
+## Consequences
+
+- Five of seven metrics keep the single-binary property; two need Python and a spaCy model.
+- The sidecar install is about 1 GB and parsing is several times slower than the small model.
+- Values will be close to L2SCA's but not identical. The agreed tolerance is 6% per metric
+  per sample, checked by `mise run compare:l2sca` against NeoSCA, a fork of L2SCA.
+- The "no Python at runtime" line in `PLAN.md` now holds only for the Simple Readability
+  Metrics and the five Go-computed Cognitive Load Metrics.
+
+## Links
+
+- `PLAN.md`
+- `CONTEXT.md`

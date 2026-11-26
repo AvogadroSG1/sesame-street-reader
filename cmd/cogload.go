@@ -1,0 +1,686 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/mattn/go-runewidth"
+	"github.com/spf13/cobra"
+	"go.opentelemetry.io/otel/metric"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/vocabulary"
+)
+
+// cogloadDocumentsCounter counts documents measured by the cogload command.
+const cogloadDocumentsCounter = "cogload.documents.analyzed"
+
+// cogloadOptions holds the flag values for one cogload invocation.
+type cogloadOptions struct {
+	asJSON    bool
+	precision int
+}
+
+var cogloadCmd = newCogloadCommand()
+
+func init() {
+	rootCmd.AddCommand(cogloadCmd)
+}
+
+// newCogloadCommand builds a fresh cogload command. Each call owns its own flag
+// state, so tests can run it repeatedly without leaking flags between runs.
+func newCogloadCommand() *cobra.Command {
+	opts := &cogloadOptions{}
+	command := &cobra.Command{
+		Use:   "cogload <file>",
+		Short: "Measure the cognitive load of Markdown prose",
+		Long: `Measure the cognitive load of a Markdown file.
+
+Finds the Prose Blocks (paragraphs and list items) and the Sections (the prose
+under each heading) and counts their Words. Front matter, headings, code,
+tables and HTML are not measured. Table output is the default; --json prints
+one object with the document, the Vocabulary Sets in effect, every Section and
+every Prose Block.
+
+Vocabulary Sets are TOML files of Immutable Terms, Canonical Preferred Terms and
+Identifiers. They are read from <config dir>/sesame-street-reader/vocabulary/,
+where the config dir is $XDG_CONFIG_HOME or the user config directory, and from
+.sesame-street-reader/vocabulary/ in the nearest directory above the file, up to
+the repo root (the first directory holding .git). A set in a later layer with
+the same name appends to an earlier one, unless its mode is "override". A
+conflict between sets stops the run and names both files.`,
+		Example: `  sesame-street-reader cogload docs/guide.md
+  sesame-street-reader cogload --json docs/guide.md`,
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) != 1 {
+				return newUsageError("cogload takes exactly one file, got %d", len(args))
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCogload(cmd, opts, args[0])
+		},
+	}
+	command.SetFlagErrorFunc(usageFlagError)
+	command.Flags().BoolVar(&opts.asJSON, "json", false, "print JSON instead of a table")
+	command.Flags().IntVar(&opts.precision, "precision", 2, "decimal places for table output")
+	return command
+}
+
+func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
+	if opts.precision < 0 {
+		return newUsageError("--precision must be zero or greater, got %d", opts.precision)
+	}
+
+	ctx, span := tracer().Start(commandContext(cmd), "cogload.analyze")
+	defer span.End()
+
+	source, err := os.ReadFile(file)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", file, err)
+	}
+	vocab, err := loadVocabulary(file)
+	if err != nil {
+		return err
+	}
+	syntax, stopSyntax := startSyntax()
+	defer stopSyntax()
+	report, err := cogload.New(cogload.WithVocabulary(vocab), syntax).Analyze(ctx, source)
+	if err != nil {
+		return fmt.Errorf("%s: %w", file, err)
+	}
+	if err := recordAnalyzedDocument(ctx); err != nil {
+		return err
+	}
+
+	if opts.asJSON {
+		return writeCogloadJSON(cmd.OutOrStdout(), report, vocab.Sets())
+	}
+	return writeCogloadTable(cmd.OutOrStdout(), report, opts.precision)
+}
+
+// loadVocabulary loads the Vocabulary Sets that apply to the document at file.
+func loadVocabulary(file string) (*vocabulary.Vocabulary, error) {
+	return loadVocabularyFor(filepath.Dir(file))
+}
+
+// recordAnalyzedDocument increments the analyzed-documents counter from the shared meter.
+func recordAnalyzedDocument(ctx context.Context) error {
+	counter, err := meter().Int64Counter(
+		cogloadDocumentsCounter,
+		metric.WithDescription("Documents measured by the cogload command."),
+		metric.WithUnit("{document}"),
+	)
+	if err != nil {
+		return fmt.Errorf("create %s counter: %w", cogloadDocumentsCounter, err)
+	}
+	counter.Add(ctx, 1)
+	return nil
+}
+
+// writeCogloadTable prints the Document part, a table with one row per Document
+// metric, then the Sections part, a table with one row per Section.
+func writeCogloadTable(out io.Writer, report cogload.Report, precision int) error {
+	w := &lineWriter{out: out}
+	w.line(fmt.Sprintf("Document: %s, %s", countOf(report.Words, "word"), countOf(report.Sentences, "sentence")))
+	w.line("")
+	documentTable(report, precision).write(w)
+	w.line("")
+	w.line(fmt.Sprintf("Sections: %d", len(report.Sections)))
+	w.line("")
+	sectionTable(report, precision).write(w)
+	if w.err != nil {
+		return fmt.Errorf("write table: %w", w.err)
+	}
+	return nil
+}
+
+// documentTable lists the Document's metrics, one labelled row each. The basis
+// column shows the count the metric is computed from. Later metrics add rows here.
+func documentTable(report cogload.Report, precision int) textTable {
+	longest := report.LongestSentence()
+	paragraphs := report.ParagraphLength()
+	return textTable{
+		columns: []tableColumn{{header: "METRIC"}, {header: "VALUE", right: true}, {header: "BASIS"}},
+		rows: [][]string{
+			{
+				"Mean Sentence Length",
+				formatValue(report.MeanSentenceLength(), precision),
+				countOf(report.Sentences, "sentence"),
+			},
+			{
+				"Max Sentence Length",
+				strconv.Itoa(longest.Words),
+				longestBasis(longest),
+			},
+			{
+				"Paragraph Length",
+				formatValue(paragraphs.Mean, precision),
+				paragraphBasis(paragraphs),
+			},
+			{
+				"MTLD",
+				mtldCell(report.MTLD, precision),
+				countOf(report.MTLD.EligibleWords, "eligible word"),
+			},
+			{
+				"Nominalization Density",
+				formatValue(report.NominalizationDensity.Value, precision),
+				nominalizationBasis(report.NominalizationDensity, report.Words, precision),
+			},
+			{
+				"Mean T-Unit Length",
+				tUnitCell(report.MeanTUnitLength, precision),
+				tUnitBasis(report.MeanTUnitLength),
+			},
+			{
+				"Clauses per T-Unit",
+				clausesCell(report.ClausesPerTUnit, precision),
+				clausesBasis(report.ClausesPerTUnit),
+			},
+		},
+	}
+}
+
+// clausesCell renders a Clauses per T-Unit value, or "unavailable".
+func clausesCell(m cogload.ClausesPerTUnit, precision int) string {
+	if !m.Available {
+		return "unavailable"
+	}
+	return formatValue(m.Value, precision)
+}
+
+// clausesBasis shows the Clause and T-unit counts, then the densest T-unit's Clause
+// count, line and text when there is one, or the reason the metric is unavailable.
+func clausesBasis(m cogload.ClausesPerTUnit) string {
+	if !m.Available {
+		return m.Reason
+	}
+	basis := fmt.Sprintf("%s in %s", countOf(m.Clauses, "clause"), countOf(m.TUnits, "T-unit"))
+	if d := m.Densest; d != nil {
+		basis += fmt.Sprintf("; densest %s, line %d: %s", countOf(d.Clauses, "clause"), d.Line, printable(d.Text))
+	}
+	return basis
+}
+
+// tUnitCell renders a Mean T-Unit Length value, or "unavailable".
+func tUnitCell(m cogload.MeanTUnitLength, precision int) string {
+	if !m.Available {
+		return "unavailable"
+	}
+	return formatValue(m.Value, precision)
+}
+
+// tUnitBasis shows the T-unit count and the fragments left out, or the reason the
+// metric is unavailable.
+func tUnitBasis(m cogload.MeanTUnitLength) string {
+	if !m.Available {
+		return m.Reason
+	}
+	basis := countOf(m.TUnits, "T-unit")
+	if m.FragmentsExcluded > 0 {
+		basis += "; " + countOf(m.FragmentsExcluded, "fragment") + " left out"
+	}
+	return basis
+}
+
+// nominalizationBasis shows the Nominalization count over the Document's Words,
+// the exempt count, the most frequent lemmas and the densest block, when there is one.
+func nominalizationBasis(d cogload.NominalizationDensity, words, precision int) string {
+	parts := []string{
+		fmt.Sprintf("%d of %s", d.Nominalizations, countOf(words, "word")),
+		fmt.Sprintf("%d exempt", d.Exempted),
+	}
+	if d.UntaggedSentences > 0 {
+		parts = append(parts, countOf(d.UntaggedSentences, "sentence")+" untagged")
+	}
+	if len(d.Top) > 0 {
+		terms := make([]string, len(d.Top))
+		for i, lemma := range d.Top {
+			terms[i] = fmt.Sprintf("%s (%d)", printable(lemma.Lemma), lemma.Count)
+		}
+		parts = append(parts, "top: "+strings.Join(terms, ", "))
+	}
+	if block := d.DensestBlock; block != nil {
+		parts = append(parts, fmt.Sprintf("densest block line %d (%s)", block.Line, formatValue(block.Value, precision)))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// mtldCell renders an MTLD value, or the reason it has none.
+func mtldCell(m cogload.MTLD, precision int) string {
+	switch m.Status {
+	case cogload.MTLDOK:
+		return formatValue(m.Value, precision)
+	case cogload.MTLDTooShort:
+		return "too short"
+	case cogload.MTLDUndefined:
+		return "undefined"
+	}
+	return "?"
+}
+
+// paragraphBasis shows the block count, then the longest block's Words, line and text.
+func paragraphBasis(paragraphs cogload.ParagraphLength) string {
+	blocks := countOf(paragraphs.Blocks, "block")
+	if paragraphs.Blocks == 0 {
+		return blocks
+	}
+	return fmt.Sprintf("%s; longest %s, line %d: %s",
+		blocks, countOf(paragraphs.Max.Words, "word"), paragraphs.Max.Line, printable(paragraphs.Max.Text))
+}
+
+// longestBasis shows where the longest Sentence starts and its text.
+func longestBasis(longest cogload.MaxSentence) string {
+	if longest.Words == 0 {
+		return "no sentences"
+	}
+	return fmt.Sprintf("line %d: %s", longest.Line, printable(longest.Text))
+}
+
+// printable replaces each control character, such as an ANSI escape, and each
+// format character, such as the right-to-left override U+202E, with "?". A title
+// or sentence cannot then move the cursor, change colour, reorder its text or
+// shift the columns. The zero-width joiner U+200D is a format character that
+// emoji sequences need, so it is kept.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '‍' {
+			return r
+		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return '?'
+		}
+		return r
+	}, s)
+}
+
+// sectionTable lists one row per Section. Later metrics add columns here.
+func sectionTable(report cogload.Report, precision int) textTable {
+	table := textTable{
+		columns: []tableColumn{
+			{header: "LINE", right: true},
+			{header: "SECTION"},
+			{header: "WORDS", right: true},
+			{header: "SENTENCES", right: true},
+			{header: "MEAN SENTENCE LENGTH", right: true},
+			{header: "MTLD", right: true},
+			{header: "MEAN T-UNIT LENGTH", right: true},
+			{header: "CLAUSES PER T-UNIT", right: true},
+		},
+	}
+	for _, section := range report.Sections {
+		title := printable(section.Title)
+		if title == "" {
+			title = "(untitled)"
+		}
+		table.rows = append(table.rows, []string{
+			strconv.Itoa(section.Line),
+			title,
+			strconv.Itoa(section.Words),
+			strconv.Itoa(section.Sentences),
+			formatValue(section.MeanSentenceLength(), precision),
+			mtldCell(section.MTLD, precision),
+			tUnitCell(section.MeanTUnitLength, precision),
+			clausesCell(section.ClausesPerTUnit, precision),
+		})
+	}
+	return table
+}
+
+// countOf renders a count with its noun, such as "1 sentence" or "5 sentences".
+func countOf(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// tableColumn is one column of a textTable. A right-aligned column holds numbers.
+type tableColumn struct {
+	header string
+	right  bool
+}
+
+// textTable is a table of aligned columns separated by two spaces.
+type textTable struct {
+	columns []tableColumn
+	rows    [][]string
+}
+
+// write prints the header line and then each row. A column is as wide as its
+// widest cell, measured in terminal columns so that East Asian wide characters
+// line up. A left-aligned last column is not padded, so no line ends in spaces.
+func (t textTable) write(w *lineWriter) {
+	headers := make([]string, len(t.columns))
+	for i, column := range t.columns {
+		headers[i] = column.header
+	}
+	rows := [][]string{t.fit(headers)}
+	for _, row := range t.rows {
+		rows = append(rows, t.fit(row))
+	}
+	widths := make([]int, len(t.columns))
+	for _, row := range rows {
+		for i, cell := range row {
+			widths[i] = max(widths[i], runewidth.StringWidth(cell))
+		}
+	}
+	for _, row := range rows {
+		w.line(t.join(row, widths))
+	}
+}
+
+// fit returns a row with exactly one cell per column. A missing cell is empty,
+// and a cell beyond the last column is not printed.
+func (t textTable) fit(row []string) []string {
+	cells := make([]string, len(t.columns))
+	copy(cells, row)
+	return cells
+}
+
+// join lays out one row of cells, which must have one cell per column.
+func (t textTable) join(cells []string, widths []int) string {
+	parts := make([]string, len(cells))
+	for i, cell := range cells {
+		last := i == len(cells)-1
+		if last && !t.columns[i].right {
+			parts[i] = cell
+			continue
+		}
+		gap := strings.Repeat(" ", max(0, widths[i]-runewidth.StringWidth(cell)))
+		if t.columns[i].right {
+			parts[i] = gap + cell
+		} else {
+			parts[i] = cell + gap
+		}
+	}
+	return strings.Join(parts, "  ")
+}
+
+// cogloadJSON is the --json object: the document, the Vocabulary Sets in effect,
+// every Section and every Prose Block.
+type cogloadJSON struct {
+	Document   cogloadDocumentJSON   `json:"document"`
+	Vocabulary cogloadVocabularyJSON `json:"vocabulary"`
+	Sections   []cogloadSectionJSON  `json:"sections"`
+	Blocks     []cogloadBlockJSON    `json:"blocks"`
+}
+
+// cogloadVocabularyJSON lists the Vocabulary Sets in effect, in layer order.
+type cogloadVocabularyJSON struct {
+	Sets []cogloadSetJSON `json:"sets"`
+}
+
+type cogloadSetJSON struct {
+	Name   string `json:"name"`
+	Source string `json:"source"`
+	Path   string `json:"path"`
+	Mode   string `json:"mode"`
+}
+
+type cogloadDocumentJSON struct {
+	Words                 int                       `json:"words"`
+	Sentences             int                       `json:"sentences"`
+	MeanSentenceLength    float64                   `json:"mean_sentence_length"`
+	MaxSentenceLength     cogloadLongestJSON        `json:"max_sentence_length"`
+	ParagraphLength       cogloadParagraphJSON      `json:"paragraph_length"`
+	MTLD                  cogloadMTLDJSON           `json:"mtld"`
+	NominalizationDensity cogloadNominalizationJSON `json:"nominalization_density"`
+	MeanTUnitLength       cogloadMeanTUnitJSON      `json:"mean_t_unit_length"`
+	ClausesPerTUnit       cogloadClausesJSON        `json:"clauses_per_t_unit"`
+	// The T-unit counts are present only when MeanTUnitLength is ok.
+	TUnits            *int `json:"t_units,omitempty"`
+	Clauses           *int `json:"clauses,omitempty"`
+	FragmentsExcluded *int `json:"fragments_excluded,omitempty"`
+}
+
+// cogloadMeanTUnitJSON is a Mean T-Unit Length. A value is present only when the
+// status is ok, and a reason only when it is unavailable.
+type cogloadMeanTUnitJSON struct {
+	Status string   `json:"status"`
+	Value  *float64 `json:"value,omitempty"`
+	Reason *string  `json:"reason,omitempty"`
+}
+
+// newCogloadMeanTUnitJSON converts a Mean T-Unit Length.
+func newCogloadMeanTUnitJSON(m cogload.MeanTUnitLength) cogloadMeanTUnitJSON {
+	if !m.Available {
+		reason := m.Reason
+		return cogloadMeanTUnitJSON{Status: "unavailable", Reason: &reason}
+	}
+	value := m.Value
+	return cogloadMeanTUnitJSON{Status: "ok", Value: &value}
+}
+
+// cogloadClausesJSON is a Clauses per T-Unit. A value is present only when the
+// status is ok, a reason only when it is unavailable, and densest only on the
+// Document when it has a T-unit.
+type cogloadClausesJSON struct {
+	Status  string                   `json:"status"`
+	Value   *float64                 `json:"value,omitempty"`
+	Reason  *string                  `json:"reason,omitempty"`
+	Densest *cogloadDensestTUnitJSON `json:"densest,omitempty"`
+}
+
+// cogloadDensestTUnitJSON is the T-unit with the most Clauses in the Document.
+type cogloadDensestTUnitJSON struct {
+	Clauses int    `json:"clauses"`
+	Line    int    `json:"line"`
+	Text    string `json:"text"`
+}
+
+// newCogloadClausesJSON converts a Clauses per T-Unit.
+func newCogloadClausesJSON(m cogload.ClausesPerTUnit) cogloadClausesJSON {
+	if !m.Available {
+		reason := m.Reason
+		return cogloadClausesJSON{Status: "unavailable", Reason: &reason}
+	}
+	value := m.Value
+	out := cogloadClausesJSON{Status: "ok", Value: &value}
+	if d := m.Densest; d != nil {
+		out.Densest = &cogloadDensestTUnitJSON{Clauses: d.Clauses, Line: d.Line, Text: d.Text}
+	}
+	return out
+}
+
+// cogloadNominalizationJSON is the Document's Nominalization Density. Top is an
+// empty list when there are no Nominalizations, and densest_block is left out
+// when no block has one. Untagged sentences are those the tagger could not align
+// with their Words.
+type cogloadNominalizationJSON struct {
+	Value             float64                  `json:"value"`
+	Nominalizations   int                      `json:"nominalizations"`
+	Exempted          int                      `json:"exempted"`
+	UntaggedSentences int                      `json:"untagged_sentences"`
+	Top               []cogloadLemmaCountJSON  `json:"top"`
+	DensestBlock      *cogloadDensestBlockJSON `json:"densest_block,omitempty"`
+}
+
+type cogloadLemmaCountJSON struct {
+	Word  string `json:"word"`
+	Count int    `json:"count"`
+}
+
+type cogloadDensestBlockJSON struct {
+	Line  int      `json:"line"`
+	Value float64  `json:"value"`
+	Words []string `json:"words"`
+}
+
+// newCogloadNominalizationJSON converts the Document's Nominalization Density.
+func newCogloadNominalizationJSON(d cogload.NominalizationDensity) cogloadNominalizationJSON {
+	out := cogloadNominalizationJSON{
+		Value:             d.Value,
+		Nominalizations:   d.Nominalizations,
+		Exempted:          d.Exempted,
+		UntaggedSentences: d.UntaggedSentences,
+		Top:               make([]cogloadLemmaCountJSON, 0, len(d.Top)),
+	}
+	for _, lemma := range d.Top {
+		out.Top = append(out.Top, cogloadLemmaCountJSON{Word: lemma.Lemma, Count: lemma.Count})
+	}
+	if block := d.DensestBlock; block != nil {
+		out.DensestBlock = &cogloadDensestBlockJSON{
+			Line:  block.Line,
+			Value: block.Value,
+			Words: append([]string{}, block.Lemmas...),
+		}
+	}
+	return out
+}
+
+// cogloadMTLDJSON is an MTLD. Its value is present only when the status is ok.
+type cogloadMTLDJSON struct {
+	Status        string   `json:"status"`
+	Value         *float64 `json:"value,omitempty"`
+	EligibleWords int      `json:"eligible_words"`
+}
+
+// newCogloadMTLDJSON converts an MTLD, leaving out the value unless it has one.
+func newCogloadMTLDJSON(m cogload.MTLD) cogloadMTLDJSON {
+	out := cogloadMTLDJSON{Status: string(m.Status), EligibleWords: m.EligibleWords}
+	if m.Status == cogload.MTLDOK {
+		value := m.Value
+		out.Value = &value
+	}
+	return out
+}
+
+// cogloadParagraphJSON summarises the Prose Blocks: their count, the mean Words
+// per block and the longest block. An empty Document has zeros.
+type cogloadParagraphJSON struct {
+	Blocks int                `json:"blocks"`
+	Mean   float64            `json:"mean"`
+	Max    cogloadLongestJSON `json:"max"`
+}
+
+// cogloadLongestJSON is a longest Sentence or Prose Block: its Word count, start
+// line and display text. An empty one has zeros and an empty text.
+type cogloadLongestJSON struct {
+	Words int    `json:"words"`
+	Line  int    `json:"line"`
+	Text  string `json:"text"`
+}
+
+type cogloadSectionJSON struct {
+	Title              string               `json:"title"`
+	Line               int                  `json:"line"`
+	Sentences          int                  `json:"sentences"`
+	Words              int                  `json:"words"`
+	MeanSentenceLength float64              `json:"mean_sentence_length"`
+	MTLD               cogloadMTLDJSON      `json:"mtld"`
+	MeanTUnitLength    cogloadMeanTUnitJSON `json:"mean_t_unit_length"`
+	ClausesPerTUnit    cogloadClausesJSON   `json:"clauses_per_t_unit"`
+}
+
+type cogloadBlockJSON struct {
+	Line                  int                            `json:"line"`
+	Kind                  string                         `json:"kind"`
+	Section               int                            `json:"section"`
+	Words                 int                            `json:"words"`
+	NominalizationDensity cogloadBlockNominalizationJSON `json:"nominalization_density"`
+}
+
+// cogloadBlockNominalizationJSON is a block's Nominalization Density. Its value
+// is present only when the status is ok.
+type cogloadBlockNominalizationJSON struct {
+	Status string   `json:"status"`
+	Value  *float64 `json:"value,omitempty"`
+}
+
+// newCogloadBlockNominalizationJSON converts a block's Nominalization Density,
+// leaving out the value unless it has one.
+func newCogloadBlockNominalizationJSON(n cogload.BlockNominalization) cogloadBlockNominalizationJSON {
+	out := cogloadBlockNominalizationJSON{Status: string(n.Status)}
+	if n.Status == cogload.NominalizationOK {
+		value := n.Value
+		out.Value = &value
+	}
+	return out
+}
+
+// writeCogloadJSON prints the report as one JSON object. Empty lists print as
+// [] rather than null.
+func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Set) error {
+	longest := report.LongestSentence()
+	paragraphs := report.ParagraphLength()
+	payload := cogloadJSON{
+		Document: cogloadDocumentJSON{
+			Words:              report.Words,
+			Sentences:          report.Sentences,
+			MeanSentenceLength: report.MeanSentenceLength(),
+			MaxSentenceLength: cogloadLongestJSON{
+				Words: longest.Words,
+				Line:  longest.Line,
+				Text:  longest.Text,
+			},
+			ParagraphLength: cogloadParagraphJSON{
+				Blocks: paragraphs.Blocks,
+				Mean:   paragraphs.Mean,
+				Max: cogloadLongestJSON{
+					Words: paragraphs.Max.Words,
+					Line:  paragraphs.Max.Line,
+					Text:  paragraphs.Max.Text,
+				},
+			},
+			MTLD:                  newCogloadMTLDJSON(report.MTLD),
+			NominalizationDensity: newCogloadNominalizationJSON(report.NominalizationDensity),
+			MeanTUnitLength:       newCogloadMeanTUnitJSON(report.MeanTUnitLength),
+			ClausesPerTUnit:       newCogloadClausesJSON(report.ClausesPerTUnit),
+		},
+		Vocabulary: cogloadVocabularyJSON{Sets: make([]cogloadSetJSON, 0, len(sets))},
+		Sections:   make([]cogloadSectionJSON, 0, len(report.Sections)),
+		Blocks:     make([]cogloadBlockJSON, 0, len(report.Blocks)),
+	}
+	if m := report.MeanTUnitLength; m.Available {
+		tunits, clauses, fragments := m.TUnits, m.Clauses, m.FragmentsExcluded
+		payload.Document.TUnits = &tunits
+		payload.Document.Clauses = &clauses
+		payload.Document.FragmentsExcluded = &fragments
+	}
+	for _, set := range sets {
+		payload.Vocabulary.Sets = append(payload.Vocabulary.Sets, cogloadSetJSON{
+			Name:   set.Name,
+			Source: string(set.Source),
+			Path:   set.Path,
+			Mode:   string(set.Mode),
+		})
+	}
+	for _, section := range report.Sections {
+		payload.Sections = append(payload.Sections, cogloadSectionJSON{
+			Title:              section.Title,
+			Line:               section.Line,
+			Sentences:          section.Sentences,
+			Words:              section.Words,
+			MeanSentenceLength: section.MeanSentenceLength(),
+			MTLD:               newCogloadMTLDJSON(section.MTLD),
+			MeanTUnitLength:    newCogloadMeanTUnitJSON(section.MeanTUnitLength),
+			ClausesPerTUnit:    newCogloadClausesJSON(section.ClausesPerTUnit),
+		})
+	}
+	for _, block := range report.Blocks {
+		payload.Blocks = append(payload.Blocks, cogloadBlockJSON{
+			Line:                  block.Line,
+			Kind:                  string(block.Kind),
+			Section:               block.Section,
+			Words:                 block.Words,
+			NominalizationDensity: newCogloadBlockNominalizationJSON(block.Nominalization),
+		})
+	}
+	encoded, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode json: %w", err)
+	}
+	if _, err := fmt.Fprintln(out, string(encoded)); err != nil {
+		return fmt.Errorf("write json: %w", err)
+	}
+	return nil
+}
