@@ -88,14 +88,14 @@ func TestVocabularyTemplatesLoadAsEmptySets(t *testing.T) {
 	var names []string
 	for _, set := range v.Sets() {
 		names = append(names, set.Name)
-		if len(set.Immutable)+len(set.Canonical)+len(set.Identifiers) != 0 {
+		if len(set.Immutable)+len(set.Canonical)+len(set.Identifiers)+len(set.Entities)+len(set.EntityIgnore) != 0 {
 			t.Fatalf("template %s is not empty: %+v", set.Name, set)
 		}
 	}
 	if got, want := strings.Join(names, ","), "engineering,org"; got != want {
 		t.Fatalf("template sets = %s, want %s", got, want)
 	}
-	if n := len(v.Immutables()) + len(v.Canonicals()) + len(v.Identifiers()); n != 0 {
+	if n := len(v.Immutables()) + len(v.Canonicals()) + len(v.Identifiers()) + len(v.Entities()) + len(v.EntityIgnores()); n != 0 {
 		t.Fatalf("templates hold %d spellings, want none", n)
 	}
 }
@@ -118,7 +118,11 @@ func useRepo(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeVocabularySet(t, filepath.Join(repo, ".sesame-street-reader", "vocabulary"), "team.toml", "immutable = [\"ledger\"]\n")
+	writeVocabularySet(t, filepath.Join(repo, ".sesame-street-reader", "vocabulary"), "team.toml", `immutable = ["ledger"]
+entity_ignore = ["the report"]
+[entities]
+"Data Platform" = ["platform"]
+`)
 	t.Chdir(repo)
 }
 
@@ -132,14 +136,14 @@ func TestVocabularyListShowsEverySetWithItsSource(t *testing.T) {
 		t.Fatalf("vocabulary list error = %v", err)
 	}
 	lines := strings.Split(strings.TrimSpace(stdout), "\n")
-	if got, want := strings.Fields(lines[0]), []string{"NAME", "SOURCE", "MODE", "IMMUTABLE", "CANONICAL", "IDENTIFIERS", "PATH"}; !reflect.DeepEqual(got, want) {
+	if got, want := strings.Fields(lines[0]), []string{"NAME", "SOURCE", "MODE", "IMMUTABLE", "CANONICAL", "IDENTIFIERS", "ENTITIES", "ENTITY_IGNORE", "PATH"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("header = %q, want %q", got, want)
 	}
-	// Each row is name, source, mode, immutable, canonical, identifiers, path.
+	// Each row is name, source, mode, immutable, canonical, identifiers, entities, ignored, path.
 	want := [][]string{
-		{"engineering", "built-in", "append", "24", "0", "7", "built-in/engineering.toml"},
-		{"org", "user", "append", "0", "0", "1", filepath.Join(userDir, "org.toml")},
-		{"team", "repo", "append", "1", "0", "0", filepath.Join(".sesame-street-reader", "vocabulary", "team.toml")},
+		{"engineering", "built-in", "append", "24", "0", "7", "0", "0", "built-in/engineering.toml"},
+		{"org", "user", "append", "0", "0", "1", "0", "0", filepath.Join(userDir, "org.toml")},
+		{"team", "repo", "append", "1", "0", "0", "1", "1", filepath.Join(".sesame-street-reader", "vocabulary", "team.toml")},
 	}
 	if len(lines)-1 != len(want) {
 		t.Fatalf("table has %d rows, want %d:\n%s", len(lines)-1, len(want), stdout)
@@ -149,11 +153,11 @@ func TestVocabularyListShowsEverySetWithItsSource(t *testing.T) {
 		if len(got) != len(row) {
 			t.Fatalf("row %d = %q, want %q", i, got, row)
 		}
-		if got[0] != row[0] || got[1] != row[1] || got[2] != row[2] || !reflect.DeepEqual(got[3:6], row[3:6]) {
-			t.Fatalf("row %d = %q, want %q", i, got, row)
+		if !reflect.DeepEqual(got[:8], row[:8]) {
+			t.Fatalf("row %d prefix = %q, want %q", i, got[:8], row[:8])
 		}
-		if !strings.HasSuffix(got[6], row[6]) {
-			t.Fatalf("row %d path = %q, want it to end with %q", i, got[6], row[6])
+		if !strings.HasSuffix(got[8], row[8]) {
+			t.Fatalf("row %d path = %q, want it to end with %q", i, got[8], row[8])
 		}
 	}
 }
@@ -167,13 +171,15 @@ func TestVocabularyListJSONMatchesTheTable(t *testing.T) {
 		t.Fatalf("vocabulary list --json error = %v", err)
 	}
 	var payload []struct {
-		Name        string `json:"name"`
-		Source      string `json:"source"`
-		Mode        string `json:"mode"`
-		Immutable   int    `json:"immutable"`
-		Canonical   int    `json:"canonical"`
-		Identifiers int    `json:"identifiers"`
-		Path        string `json:"path"`
+		Name         string `json:"name"`
+		Source       string `json:"source"`
+		Mode         string `json:"mode"`
+		Immutable    int    `json:"immutable"`
+		Canonical    int    `json:"canonical"`
+		Identifiers  int    `json:"identifiers"`
+		Entities     int    `json:"entities"`
+		EntityIgnore int    `json:"entity_ignore"`
+		Path         string `json:"path"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
@@ -183,11 +189,13 @@ func TestVocabularyListJSONMatchesTheTable(t *testing.T) {
 	}
 	first := payload[0]
 	if first.Name != "engineering" || first.Source != "built-in" || first.Mode != "append" ||
-		first.Immutable != 24 || first.Canonical != 0 || first.Identifiers != 7 || first.Path != "built-in/engineering.toml" {
+		first.Immutable != 24 || first.Canonical != 0 || first.Identifiers != 7 ||
+		first.Entities != 0 || first.EntityIgnore != 0 || first.Path != "built-in/engineering.toml" {
 		t.Fatalf("first set = %+v", first)
 	}
-	if payload[1].Source != "repo" || payload[1].Immutable != 1 {
-		t.Fatalf("second set = %+v, want the repo set with one immutable term", payload[1])
+	if payload[1].Source != "repo" || payload[1].Immutable != 1 ||
+		payload[1].Entities != 1 || payload[1].EntityIgnore != 1 {
+		t.Fatalf("second set = %+v, want the repo set with one immutable, Entity and ignore", payload[1])
 	}
 }
 

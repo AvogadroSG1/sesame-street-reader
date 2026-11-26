@@ -38,10 +38,15 @@ func TestLoadParsesEverySetKey(t *testing.T) {
 mode = "override"
 immutable = ["idempotency", "net dollar retention"]
 identifiers = ["Order Service", "prod-west"]
+entity_ignore = ["the Platform"]
 
 [canonical]
 failover = ["fail over", "fail-over"]
 cache = ["store"]
+
+[entities]
+"Knowledge Layer" = ["KL", "knowledge layer"]
+"Slack" = []
 `)
 	v, err := Load(DirLayer(SourceUser, dir))
 	if err != nil {
@@ -53,15 +58,20 @@ cache = ["store"]
 	}
 	got := sets[0]
 	want := Set{
-		Name:        "org",
-		Source:      SourceUser,
-		Path:        path,
-		Mode:        ModeOverride,
-		Immutable:   []string{"idempotency", "net dollar retention"},
-		Identifiers: []string{"Order Service", "prod-west"},
+		Name:         "org",
+		Source:       SourceUser,
+		Path:         path,
+		Mode:         ModeOverride,
+		Immutable:    []string{"idempotency", "net dollar retention"},
+		Identifiers:  []string{"Order Service", "prod-west"},
+		EntityIgnore: []string{"the Platform"},
 		Canonical: []Canonical{
 			{Term: "cache", Variants: []string{"store"}},
 			{Term: "failover", Variants: []string{"fail over", "fail-over"}},
+		},
+		Entities: []Entity{
+			{Name: "Knowledge Layer", Aliases: []string{"KL", "knowledge layer"}},
+			{Name: "Slack", Aliases: []string{}},
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -81,7 +91,7 @@ func TestLoadEmptyFileIsEmptyAppendSet(t *testing.T) {
 	if len(sets) != 1 || sets[0].Name != "empty" || sets[0].Mode != ModeAppend {
 		t.Fatalf("Sets() = %+v, want one append set named empty", sets)
 	}
-	if len(v.Identifiers())+len(v.Canonicals())+len(v.Immutables()) != 0 {
+	if len(v.Identifiers())+len(v.Canonicals())+len(v.Immutables())+len(v.Entities())+len(v.EntityIgnores()) != 0 {
 		t.Fatalf("empty set has spellings")
 	}
 }
@@ -93,7 +103,9 @@ func TestLoadRejectsMalformedSetsNamingTheFile(t *testing.T) {
 		content string
 		want    string // substring of the error, besides the file name
 	}{
-		{name: "unknown key", content: `colour = ["red"]`, want: `unknown key "colour"`},
+		{name: "unknown key", content: `colour = ["red"]`, want: `unknown top-level key "colour"`},
+		{name: "dotted case-duplicate entities", content: "entities.Slack = [\"Team Chat\"]\nENTITIES.Slack = [\"Messaging\"]", want: `duplicate top-level key "ENTITIES"`},
+		{name: "Unicode case-folded key", content: `"entitieſ" = "Slack"`, want: `unknown top-level key "entitieſ"`},
 		{name: "list given as string", content: `immutable = "backlog"`, want: `last key "immutable"`},
 		{name: "mode not a string", content: `mode = 1`, want: `last key "mode"`},
 		{name: "unknown mode", content: `mode = "replace"`, want: `mode "replace"`},
@@ -101,7 +113,12 @@ func TestLoadRejectsMalformedSetsNamingTheFile(t *testing.T) {
 		{name: "blank identifier", content: `identifiers = [""]`, want: "empty term"},
 		{name: "blank canonical term", content: "[canonical]\n\"\" = [\"x\"]\n", want: "empty term"},
 		{name: "blank variant", content: "[canonical]\nqueue = [\" \"]\n", want: "empty term"},
+		{name: "blank entity ignore", content: `entity_ignore = ["  "]`, want: "entity_ignore holds an empty term"},
+		{name: "blank entity name", content: "[entities]\n\" \" = []\n", want: "entities holds an empty term"},
+		{name: "blank entity alias", content: "[entities]\nSlack = [\"\"]\n", want: "entities holds an empty term"},
 		{name: "canonical variants not a list", content: "[canonical]\nqueue = \"buffer\"\n", want: `last key "canonical.queue"`},
+		{name: "entities is not a table", content: `entities = "Slack"`, want: "entities must be a table"},
+		{name: "case-duplicate entity_ignore", content: "entity_ignore = [\"Slack\"]\nENTITY_IGNORE = []", want: `duplicate top-level key "ENTITY_IGNORE"`},
 		{name: "malformed toml", content: `immutable = [`, want: "expected value"},
 	}
 	for _, tt := range tests {
@@ -199,6 +216,76 @@ func TestLoadLayering(t *testing.T) {
 			}
 			if got := setNames(v); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("sets = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadLayersEntitiesAndEntityIgnore(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		repo string
+		want []Set
+	}{
+		{
+			name: "append combines entity and ignore lists",
+			repo: `entity_ignore = ["the Platform"]
+[entities]
+"Platform Team" = ["PT"]
+`,
+			want: []Set{
+				{
+					Entities:     []Entity{{Name: "Knowledge Layer", Aliases: []string{"KL"}}},
+					EntityIgnore: []string{"noise"},
+				},
+				{
+					Entities:     []Entity{{Name: "Platform Team", Aliases: []string{"PT"}}},
+					EntityIgnore: []string{"the Platform"},
+				},
+			},
+		},
+		{
+			name: "override replaces lower entities and ignores",
+			repo: `mode = "override"
+entity_ignore = ["noise"]
+[entities]
+Slack = []
+`,
+			want: []Set{
+				{
+					Mode:         ModeOverride,
+					Entities:     []Entity{{Name: "Slack", Aliases: []string{}}},
+					EntityIgnore: []string{"noise"},
+				},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			user := writeAll(t, filepath.Join(root, "user"), map[string]string{
+				"org.toml": `entity_ignore = ["noise"]
+[entities]
+"Knowledge Layer" = ["KL"]
+`,
+			})
+			repo := writeAll(t, filepath.Join(root, "repo"), map[string]string{"org.toml": tt.repo})
+			v, err := Load(DirLayer(SourceUser, user), DirLayer(SourceRepo, repo))
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			got := v.Sets()
+			if len(got) != len(tt.want) {
+				t.Fatalf("Sets() has %d entries, want %d: %+v", len(got), len(tt.want), got)
+			}
+			for i := range tt.want {
+				if !reflect.DeepEqual(got[i].Entities, tt.want[i].Entities) ||
+					!reflect.DeepEqual(got[i].EntityIgnore, tt.want[i].EntityIgnore) {
+					t.Errorf("Set %d entities/ignore = %+v / %v, want %+v / %v",
+						i, got[i].Entities, got[i].EntityIgnore, tt.want[i].Entities, tt.want[i].EntityIgnore)
+				}
 			}
 		})
 	}
@@ -327,6 +414,95 @@ func conflictFiles(t *testing.T, err error) []string {
 	return paths
 }
 
+func TestLoadEntityConflicts(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		files     map[string]string
+		wantTerms []string
+	}{
+		{
+			name: "different entities claim one case-folded alias",
+			files: map[string]string{
+				"org.toml": `[entities]
+"Knowledge Layer" = ["KL"]
+"Content Layer" = ["kl"]
+`,
+			},
+			wantTerms: []string{"KL", "Knowledge Layer", "Content Layer"},
+		},
+		{
+			name: "one entity name is another entity alias",
+			files: map[string]string{
+				"org.toml": `[entities]
+"Knowledge Layer" = ["KL"]
+"KL" = []
+`,
+			},
+			wantTerms: []string{"KL"},
+		},
+		{
+			name: "duplicate alias across files",
+			files: map[string]string{
+				"engineering.toml": "[entities]\nSlack = [\"Chat\"]\n",
+				"org.toml":         "[entities]\nTeams = [\"chat\"]\n",
+			},
+			wantTerms: []string{"Chat", "Slack", "Teams"},
+		},
+		{
+			name: "entity name conflicts with ignore in one file",
+			files: map[string]string{
+				"org.toml": "entity_ignore = [\"knowledge layer\"]\n[entities]\n\"Knowledge Layer\" = []\n",
+			},
+			wantTerms: []string{"Knowledge Layer", "entity_ignore"},
+		},
+		{
+			name: "entity alias conflicts with ignore across files",
+			files: map[string]string{
+				"engineering.toml": "[entities]\nSlack = [\"Team Chat\"]\n",
+				"org.toml":         "entity_ignore = [\"team   chat\"]\n",
+			},
+			wantTerms: []string{"Team Chat", "Slack", "entity_ignore"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := writeAll(t, t.TempDir(), tt.files)
+			_, err := Load(DirLayer(SourceUser, dir))
+			if err == nil {
+				t.Fatal("Load() error = nil, want an Entity conflict")
+			}
+			for name := range tt.files {
+				path := filepath.Join(dir, name)
+				if count := strings.Count(err.Error(), path); count != 1 {
+					t.Errorf("error %q names %s %d times, want once", err, path, count)
+				}
+			}
+			for _, term := range tt.wantTerms {
+				if !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(term)) {
+					t.Errorf("error %q does not contain %q", err, term)
+				}
+			}
+		})
+	}
+}
+
+func TestLoadAllowsEntityOverlapWithImmutableAndIdentifier(t *testing.T) {
+	t.Parallel()
+	dir := writeAll(t, t.TempDir(), map[string]string{
+		"org.toml": `immutable = ["Content Ingestion"]
+identifiers = ["Slack"]
+[entities]
+"Content Ingestion" = ["Ingestion Pipeline"]
+Slack = []
+`,
+	})
+	if _, err := Load(DirLayer(SourceUser, dir)); err != nil {
+		t.Fatalf("Load() error = %v, want Entity overlap with immutable and identifier", err)
+	}
+}
+
 func TestLoadAcceptsTheSameVariantUnderTheSameCanonicalTerm(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -355,15 +531,40 @@ func TestLoadTreatsDifferentSpellingsAsDifferentTerms(t *testing.T) {
 	}
 }
 
+func TestEntitiesUseOneCanonicalNamePerFoldedIdentity(t *testing.T) {
+	t.Parallel()
+	dir := writeAll(t, t.TempDir(), map[string]string{
+		"org.toml": "[entities]\nSlack = [\"Team Chat\"]\nSLACK = [\"Messaging\"]\n",
+	})
+	v, err := Load(DirLayer(SourceUser, dir))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	got := v.Entities()
+	want := []Spelling{
+		{Words: []string{"team", "chat"}, Canonical: "Slack"},
+		{Words: []string{"slack"}, Canonical: "Slack"},
+		{Words: []string{"messaging"}, Canonical: "Slack"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Entities() = %+v, want %+v", got, want)
+	}
+}
+
 func TestSpellings(t *testing.T) {
 	t.Parallel()
 	dir := writeAll(t, t.TempDir(), map[string]string{
 		"org.toml": `
 immutable = ["Net Dollar Retention"]
 identifiers = ["Order Service"]
+entity_ignore = ["the Platform", "Platform"]
 
 [canonical]
 Failover = ["Fail-Over", "fail over"]
+
+[entities]
+"Knowledge Layer" = ["KL", "knowledge layer"]
+Slack = []
 `,
 	})
 	v, err := Load(DirLayer(SourceUser, dir))
@@ -384,12 +585,27 @@ Failover = ["Fail-Over", "fail over"]
 	if got := v.Canonicals(); !reflect.DeepEqual(got, wantCanonicals) {
 		t.Errorf("Canonicals() = %+v, want %+v", got, wantCanonicals)
 	}
+	wantEntities := []Spelling{
+		{Words: []string{"knowledge", "layer"}, Canonical: "Knowledge Layer"},
+		{Words: []string{"kl"}, Canonical: "Knowledge Layer"},
+		{Words: []string{"slack"}, Canonical: "Slack"},
+	}
+	if got := v.Entities(); !reflect.DeepEqual(got, wantEntities) {
+		t.Errorf("Entities() = %+v, want %+v", got, wantEntities)
+	}
+	wantIgnores := []Spelling{
+		{Words: []string{"the", "platform"}},
+		{Words: []string{"platform"}},
+	}
+	if got := v.EntityIgnores(); !reflect.DeepEqual(got, wantIgnores) {
+		t.Errorf("EntityIgnores() = %+v, want %+v", got, wantIgnores)
+	}
 }
 
 func TestNilVocabularyHoldsNothing(t *testing.T) {
 	t.Parallel()
 	var v *Vocabulary
-	if len(v.Sets())+len(v.Identifiers())+len(v.Canonicals())+len(v.Immutables()) != 0 {
+	if len(v.Sets())+len(v.Identifiers())+len(v.Canonicals())+len(v.Immutables())+len(v.Entities())+len(v.EntityIgnores()) != 0 {
 		t.Fatal("nil Vocabulary holds terms")
 	}
 }
@@ -465,5 +681,22 @@ func TestLoadBuiltinBelowUserOverride(t *testing.T) {
 	}
 	if got, want := setNames(v), []string{"org:user"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("sets = %v, want %v", got, want)
+	}
+}
+
+func TestLoadAcceptsDottedEntitiesTableAndLegacyASCIICasing(t *testing.T) {
+	t.Parallel()
+	dir := writeAll(t, t.TempDir(), map[string]string{
+		"org.toml": "Immutable = [\"ledger\"]\nentities.Slack = [\"Team Chat\"]\n",
+	})
+	v, err := Load(DirLayer(SourceUser, dir))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(v.Immutables()) != 1 {
+		t.Fatalf("Immutables() = %d, want 1", len(v.Immutables()))
+	}
+	if len(v.Entities()) != 2 {
+		t.Fatalf("Entities() = %d, want 2", len(v.Entities()))
 	}
 }

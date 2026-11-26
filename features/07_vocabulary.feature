@@ -139,3 +139,80 @@ Feature: Vocabulary Sets
     When I run "cogload --json doc.md"
     Then the exit code is not 0
     And stderr contains "team.toml"
+
+  Scenario: An Entity may overlap with an Immutable Term or Identifier without conflict
+    Given a user config file "vocabulary/org.toml" containing:
+      """
+      immutable = ["Content Ingestion"]
+      identifiers = ["Knowledge Layer"]
+
+      [entities]
+      "Content Ingestion" = ["ingestion pipeline"]
+      "Knowledge Layer" = ["KL"]
+      """
+    And a file "doc.md" containing:
+      """
+      The Content Ingestion service feeds Knowledge Layer.
+      """
+    When I run "vocabulary list --json"
+    Then the exit code is 0
+    And the JSON at "#(name==org).entities" is 2
+    When I run "cogload --json doc.md"
+    Then the exit code is 0
+
+  Scenario: Two canonical Entities claiming the same alias stop the run and name both files
+    Given a user config file "vocabulary/engineering.toml" containing:
+      """
+      [entities]
+      "Knowledge Layer" = ["KL"]
+      """
+    And a user config file "vocabulary/org.toml" containing:
+      """
+      [entities]
+      "Kernel Loader" = ["KL"]
+      """
+    When I run "vocabulary list"
+    Then the exit code is not 0
+    And stderr contains "engineering.toml"
+    And stderr contains "org.toml"
+    And stderr contains "KL"
+
+  Scenario: An Entity or alias listed in entity_ignore stops the run and names both files
+    Given a user config file "vocabulary/engineering.toml" containing:
+      """
+      [entities]
+      "Knowledge Layer" = ["KL"]
+      """
+    And a user config file "vocabulary/org.toml" containing:
+      """
+      entity_ignore = ["KL"]
+      """
+    When I run "vocabulary list"
+    Then the exit code is not 0
+    And stderr contains "engineering.toml"
+    And stderr contains "org.toml"
+    And stderr contains "KL"
+
+  Scenario: Repo entity_ignore and [entities] merge with append and override modes
+    Given a user config file "vocabulary/org.toml" containing:
+      """
+      entity_ignore = ["foo"]
+
+      [entities]
+      "Knowledge Layer" = ["KL"]
+      """
+    And a file ".sesame-street-reader/vocabulary/org.toml" containing:
+      """
+      mode = "override"
+      entity_ignore = ["bar"]
+
+      [entities]
+      "Trust Layer" = ["TL"]
+      "Slack" = []
+      """
+    When I run "vocabulary list --json"
+    Then the exit code is 0
+    And the JSON at "#(name==org).entities" is 2
+    When I run "vocabulary list"
+    Then the exit code is 0
+    And stdout contains "ENTITIES"

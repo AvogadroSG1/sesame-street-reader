@@ -4,24 +4,37 @@
 # names, team names or service names. Keep it out of public repositories: the
 # terms it holds describe your organisation.
 #
-# Three lists, as in the engineering set:
-#   immutable    Immutable Terms: words or phrases whose meaning is fixed in your
-#                organisation. They must not be reworded and are never counted
-#                as nominalizations.
-#   identifiers  Identifiers: names of technical things. Each counts as one Word
-#                and matches exactly, case included.
-#   [canonical]  Canonical Preferred Terms: the one spelling chosen for a group
-#                of variants, then the variants that stand for it.
+# Four lists, as in the engineering set:
+#   immutable     Immutable Terms: words or phrases whose meaning is fixed in
+#                 your organisation. They must not be reworded and are never
+#                 counted as nominalizations.
+#   identifiers   Identifiers: names of technical things. Each counts as one
+#                 Word and matches exactly.
+#   [canonical]   Canonical Preferred Terms: the one spelling chosen for a group
+#                 of variants, then the variants that stand for it.
+#   [entities]    Entities: canonical names and optional aliases for named
+#                 actors, systems, architectural layers or platforms. An Entity
+#                 may also be an Immutable Term or an Identifier.
+#
+# entity_ignore is an optional list of phrases to suppress when they would
+# otherwise be detected as Entities.
 #
 # Terms match whole words, ignoring case, and may be more than one word. A term
 # cannot be both Immutable and a canonical term or variant, in any set, or the
-# run stops and names both files.
+# run stops and names both files. Different Entities cannot claim the same
+# spelling, and Entity spellings cannot also appear in entity_ignore.
 #
 # mode = "override" drops a lower-layer set of the same name, such as an org.toml
 # in a docs repo. Leave it out to add to that set instead.
 
 immutable = []
 identifiers = []
+entity_ignore = []
 
 [canonical]
 # failover = ["fail over", "fail-over"]
+
+[entities]
+# "Knowledge Layer" = ["KL", "knowledge layer"]
+# "Content Ingestion" = ["ingestion pipeline"]
+# "Slack" = []

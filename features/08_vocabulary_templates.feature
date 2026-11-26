@@ -11,6 +11,8 @@ Feature: Vocabulary templates and the starter engineering set
     And the user config file "vocabulary/engineering.toml" contains "[canonical]"
     And the user config file "vocabulary/engineering.toml" contains "identifiers"
     And the user config file "vocabulary/org.toml" contains "immutable"
+    And the user config file "vocabulary/org.toml" contains "[entities]"
+    And the user config file "vocabulary/org.toml" contains "entity_ignore"
 
   Scenario: The init command never overwrites an existing file
     Given a user config file "vocabulary/engineering.toml" containing:

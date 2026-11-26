@@ -17,10 +17,12 @@ const setExtension = ".toml"
 
 // setFile is the shape of one Vocabulary Set file. Every key is optional.
 type setFile struct {
-	Mode        string              `toml:"mode"`
-	Immutable   []string            `toml:"immutable"`
-	Identifiers []string            `toml:"identifiers"`
-	Canonical   map[string][]string `toml:"canonical"`
+	Mode         string              `toml:"mode"`
+	Immutable    []string            `toml:"immutable"`
+	Identifiers  []string            `toml:"identifiers"`
+	Canonical    map[string][]string `toml:"canonical"`
+	Entities     map[string][]string `toml:"entities"`
+	EntityIgnore []string            `toml:"entity_ignore"`
 }
 
 // readLayer loads every *.toml file directly under the layer's root, sorted by
@@ -69,12 +71,36 @@ func readSet(layer Layer, file, name string) (Set, error) {
 	if err != nil {
 		return Set{}, fmt.Errorf("read vocabulary set %s: %w", display, err)
 	}
-	var doc setFile
-	meta, err := toml.Decode(string(data), &doc)
+	text := string(data)
+	var raw map[string]any
+	meta, err := toml.Decode(text, &raw)
 	if err != nil {
 		return Set{}, fmt.Errorf("vocabulary set %s: %w", display, err)
 	}
-	if undecoded := meta.Undecoded(); len(undecoded) > 0 {
+	keys := meta.Keys()
+	seenRoots := make(map[string]string, len(raw))
+	for _, key := range keys {
+		root := key[0]
+		lower, ok := asciiLowerSchemaKey(root)
+		if !ok {
+			return Set{}, fmt.Errorf("vocabulary set %s: unknown top-level key %q", display, root)
+		}
+		if prev, dup := seenRoots[lower]; dup && prev != root {
+			return Set{}, fmt.Errorf("vocabulary set %s: duplicate top-level key %q (conflicts with %q)", display, root, prev)
+		}
+		seenRoots[lower] = root
+		if lower == "entities" {
+			if _, isTable := raw[root].(map[string]any); !isTable {
+				return Set{}, fmt.Errorf("vocabulary set %s: entities must be a table", display)
+			}
+		}
+	}
+	var doc setFile
+	docMeta, err := toml.Decode(text, &doc)
+	if err != nil {
+		return Set{}, fmt.Errorf("vocabulary set %s: %w", display, err)
+	}
+	if undecoded := docMeta.Undecoded(); len(undecoded) > 0 {
 		return Set{}, fmt.Errorf("vocabulary set %s: unknown key %q", display, undecoded[0].String())
 	}
 	setName := strings.TrimSuffix(name, setExtension)
@@ -86,17 +112,21 @@ func readSet(layer Layer, file, name string) (Set, error) {
 		return Set{}, fmt.Errorf("vocabulary set %s: %w", display, err)
 	}
 	set := Set{
-		Name:        setName,
-		Source:      layer.Source,
-		Path:        display,
-		Mode:        mode,
-		Immutable:   doc.Immutable,
-		Identifiers: doc.Identifiers,
+		Name:         setName,
+		Source:       layer.Source,
+		Path:         display,
+		Mode:         mode,
+		Immutable:    doc.Immutable,
+		Identifiers:  doc.Identifiers,
+		EntityIgnore: doc.EntityIgnore,
 	}
 	if err := checkTerms(display, "immutable", set.Immutable); err != nil {
 		return Set{}, err
 	}
 	if err := checkTerms(display, "identifiers", set.Identifiers); err != nil {
+		return Set{}, err
+	}
+	if err := checkTerms(display, "entity_ignore", set.EntityIgnore); err != nil {
 		return Set{}, err
 	}
 	for term, variants := range doc.Canonical {
@@ -108,7 +138,36 @@ func readSet(layer Layer, file, name string) (Set, error) {
 	slices.SortFunc(set.Canonical, func(a, b Canonical) int {
 		return strings.Compare(a.Term, b.Term)
 	})
+	for _, key := range keys {
+		if len(key) != 2 || !strings.EqualFold(key[0], "entities") {
+			continue
+		}
+		entityName := key[1]
+		aliases := doc.Entities[entityName]
+		if err := checkTerms(display, "entities", append([]string{entityName}, aliases...)); err != nil {
+			return Set{}, err
+		}
+		set.Entities = append(set.Entities, Entity{Name: entityName, Aliases: aliases})
+	}
 	return set, nil
+}
+
+// asciiLowerSchemaKey checks that root is an unambiguous ASCII case variant of
+// one of the six Vocabulary Set top-level keys, preventing Unicode case-fold
+// lookalikes from bypassing validation.
+func asciiLowerSchemaKey(root string) (string, bool) {
+	for i := range len(root) {
+		if root[i] >= 0x80 {
+			return "", false
+		}
+	}
+	lower := strings.ToLower(root)
+	switch lower {
+	case "mode", "immutable", "identifiers", "canonical", "entities", "entity_ignore":
+		return lower, true
+	default:
+		return "", false
+	}
 }
 
 // parseMode reads the mode key. An absent mode is append.
