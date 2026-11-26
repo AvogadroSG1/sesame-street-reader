@@ -25,7 +25,7 @@ capitals are defined in `CONTEXT.md`. The sidecar decision is in
 | Max Sentence Length | Document | Word count, line, opening words; first wins a tie |
 | Mean T-Unit Length | Document, Section | none |
 | Clauses per T-Unit | Document, Section | T-unit with the most clauses, with location |
-| Nominalization Density | Document, Prose Block of 20+ Words | not yet decided |
+| Nominalization Density | Document, Prose Block of 20+ Words | densest block with line and its nominalizations; most frequent nominalizations in the Document |
 | Paragraph Length | Prose Block | longest block, with location |
 | MTLD | Document and Section, each only at 100+ eligible Words | none |
 
@@ -48,10 +48,29 @@ Paragraph Length.
   Words that take part.
 - A Section under the minimum is reported as too short.
 
+## Nominalization Density
+
+- Computed in Go. A Word is a nominalization when all three hold: the part-of-speech
+  tagger (prose) marks it a noun; it ends in -tion, -sion, -ment, -ance, -ence, -ity,
+  -ism, -ness, -al or -ure, or the plural of one; and removing the suffix gives a known
+  verb or adjective.
+- An Immutable Term is never a nominalization but still counts in total Words. The
+  report shows how many Words were exempted.
+- Density = nominalizations / total Words x 100.
+
 ## Syntax metrics
 
 - Mean T-Unit Length and Clauses per T-Unit come from a Python sidecar (spaCy dependency
   parse). Without it they are reported as unavailable, with the reason.
+- A clause is finite: a subject plus a tensed verb. Infinitive, participle and gerund
+  phrases are not clauses.
+- A Sentence splits into more than one T-unit only where parts joined by and, but, or,
+  so or a semicolon each have their own subject and tensed verb. "We tested the build
+  and shipped it" is one T-unit; "We tested the build, and the team shipped it" is two.
+- A verbless fragment is not a T-unit and its Words are not counted. The report shows
+  how many Sentences were left out.
+- Reference: L2SCA, compared on full-sentence samples of 300+ words with no fragments.
+  The tolerance is set after the first measured comparison.
 
 ## Locked Vocabulary
 
@@ -61,6 +80,10 @@ Paragraph Length.
 - A docs repo MAY carry its own sets. Each is marked `append` (default) or `override` in
   the file. `override` replaces only the user set of the same name.
 - When loaded sets disagree, the run stops and names both files.
+- Files are TOML, one per set: `sesame-street-reader/vocabulary/` in the user config
+  directory, and `.sesame-street-reader/vocabulary/` at a docs repo root.
+- Immutable Terms and Canonical Preferred Terms match whole words, ignoring case,
+  including plurals, and may be multi-word. Identifiers match exactly, case included.
 - The tool ships a starter engineering set, and a command writes engineering and org
   templates into user config without overwriting existing files.
 
@@ -76,7 +99,5 @@ Paragraph Length.
 
 ## Open
 
-- Nominalization Density rules.
-- Clause and T-unit rules for the sidecar, and the tolerance against L2SCA.
-- Vocabulary Set file format and locations.
+- The L2SCA tolerance, once measured.
 - Follow-up work: build the engineering Immutable Terms list; build the org list.

@@ -62,3 +62,15 @@ _Avoid_: protected term, locked term
 ### Section
 
 The Prose Blocks directly under one heading, up to the next heading of any level. Prose before the first heading is an untitled Section, and a document with no headings is one Section. Sections do not nest, so every Sentence belongs to exactly one.
+
+### Clause
+
+A subject together with a tensed verb. Infinitive, participle and gerund phrases are not Clauses.
+
+### T-Unit
+
+One main Clause plus every Clause attached to or embedded in it. Parts of a Sentence joined by a conjunction or semicolon are separate T-Units only when each has its own subject and tensed verb.
+
+### Nominalization
+
+A noun formed from a verb or adjective, such as "decision" from "decide". An Immutable Term is never counted as a Nominalization.
