@@ -61,7 +61,7 @@ Paragraph Length.
 ## Syntax metrics
 
 - Mean T-Unit Length and Clauses per T-Unit come from a Python sidecar (spaCy dependency
-  parse). Without it they are reported as unavailable, with the reason.
+  parse, transformer model `en_core_web_trf` on CPU-only PyTorch). Without it they are reported as unavailable, with the reason.
 - A clause is finite: a subject plus a tensed verb. Infinitive, participle and gerund
   phrases are not clauses.
 - A Sentence splits into more than one T-unit only where parts joined by and, but, or,
@@ -114,5 +114,6 @@ Paragraph Length.
   still stuck the orchestrator finishes it. Each finished piece is one commit.
 - GitHub Actions CI is broken and is not relied on. Format, lint, tests and the
   contracts are run locally.
-- `mise run setup` installs everything needed to run; `mise run setup:l2sca` installs
+- `mise run setup` installs everything needed to run, including the
+  transformer model; `mise run setup:l2sca` installs
   Java and L2SCA for the comparison only.
