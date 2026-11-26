@@ -1,0 +1,46 @@
+# Engineering Vocabulary Set: the starter set that ships with sesame-street-reader.
+#
+# It is the lowest layer, loaded on every run, so its terms apply to every
+# document. To extend it, add terms to the engineering.toml in your user config
+# directory: a set of the same name there is appended to this one. To replace
+# it, set mode = "override" in that file, and these terms are dropped.
+# `sesame-street-reader vocabulary init` writes an empty template to extend.
+#
+# This starter set holds Immutable Terms and Identifiers only.
+
+immutable = [
+  "abstraction",
+  "availability",
+  "idempotency",
+  "latency",
+  "throughput",
+  "backpressure",
+  "retention",
+  "concurrency",
+  "consistency",
+  "durability",
+  "encryption",
+  "authentication",
+  "authorization",
+  "replication",
+  "serialization",
+  "virtualization",
+  "orchestration",
+  "observability",
+  "telemetry",
+  "redundancy",
+  "partition tolerance",
+  "SLA",
+  "SLO",
+  "SLI",
+]
+
+identifiers = [
+  "gRPC",
+  "OAuth2",
+  "HTTP/2",
+  "Node.js",
+  "C++",
+  "C#",
+  ".NET",
+]

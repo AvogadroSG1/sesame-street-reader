@@ -104,19 +104,9 @@ func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
 	return writeCogloadTable(cmd.OutOrStdout(), report, opts.precision)
 }
 
-// loadVocabulary loads the Vocabulary Sets that apply to the document at file:
-// the user's sets, then the repo sets found above the document. Later layers
-// take precedence, so repo sets can override user sets of the same name.
+// loadVocabulary loads the Vocabulary Sets that apply to the document at file.
 func loadVocabulary(file string) (*vocabulary.Vocabulary, error) {
-	user, err := vocabulary.UserLayer()
-	if err != nil {
-		return nil, err
-	}
-	repo, err := vocabulary.RepoLayer(filepath.Dir(file))
-	if err != nil {
-		return nil, err
-	}
-	return vocabulary.Load(user, repo)
+	return loadVocabularyFor(filepath.Dir(file))
 }
 
 // recordAnalyzedDocument increments the analyzed-documents counter from the shared meter.

@@ -51,7 +51,7 @@ The one spelling or name chosen to stand for a group of variants, such as "failo
 
 ### Vocabulary Set
 
-One named collection of locked vocabulary from a single owner, such as engineering or one organization. It holds three lists: Immutable Terms, Canonical Preferred Terms and Identifiers.
+One named collection of locked vocabulary from a single owner, such as engineering or one organization. It holds three lists: Immutable Terms, Canonical Preferred Terms and Identifiers. Sets come from three places: the starter set shipped with the tool, the user's own configuration, and the docs repo being measured.
 _Avoid_: dictionary, lexicon, word list
 
 ### Immutable Term

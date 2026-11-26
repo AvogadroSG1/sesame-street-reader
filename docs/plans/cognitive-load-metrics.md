@@ -76,16 +76,19 @@ Paragraph Length.
 
 - A Vocabulary Set is one file from one owner, with three lists: Immutable Terms,
   Canonical Preferred Terms and Identifiers.
-- A user's sets (engineering, org) live in user config.
-- A docs repo MAY carry its own sets. Each is marked `append` (default) or `override` in
-  the file. `override` replaces only the user set of the same name.
+- Sets load in three layers, lowest first: the built-in starter `engineering` set shipped
+  in the tool, a user's sets (engineering, org) in user config, and sets a docs repo MAY
+  carry.
+- A set in a higher layer with the same name as one below is marked `append` (default)
+  or `override` in the file. `override` replaces every lower set of that name, the
+  built-in one included; sets with other names are untouched.
 - When loaded sets disagree, the run stops and names both files.
 - Files are TOML, one per set: `sesame-street-reader/vocabulary/` in the user config
   directory, and `.sesame-street-reader/vocabulary/` at a docs repo root.
 - Immutable Terms and Canonical Preferred Terms match whole words, ignoring case,
   including plurals, and may be multi-word. Identifiers match exactly, case included.
-- The tool ships a starter engineering set, and a command writes engineering and org
-  templates into user config without overwriting existing files.
+- `vocabulary init` writes engineering and org templates into user config without
+  overwriting existing files. `vocabulary list` shows the sets that would load.
 
 ## Build order
 

@@ -9,19 +9,28 @@ import (
 	"syscall"
 )
 
-// UserLayer returns the user's layer, <config dir>/sesame-street-reader/vocabulary.
+// UserDir returns the user's vocabulary directory, <config dir>/sesame-street-reader/vocabulary.
 // The config dir is $XDG_CONFIG_HOME when it is set, and os.UserConfigDir
 // otherwise.
-func UserLayer() (Layer, error) {
+func UserDir() (string, error) {
 	base := os.Getenv("XDG_CONFIG_HOME")
 	if base == "" {
 		dir, err := os.UserConfigDir()
 		if err != nil {
-			return Layer{}, fmt.Errorf("find the user config directory: %w", err)
+			return "", fmt.Errorf("find the user config directory: %w", err)
 		}
 		base = dir
 	}
-	return DirLayer(SourceUser, filepath.Join(base, "sesame-street-reader", "vocabulary")), nil
+	return filepath.Join(base, "sesame-street-reader", "vocabulary"), nil
+}
+
+// UserLayer returns the user's layer, the directory UserDir names.
+func UserLayer() (Layer, error) {
+	dir, err := UserDir()
+	if err != nil {
+		return Layer{}, err
+	}
+	return DirLayer(SourceUser, dir), nil
 }
 
 // RepoLayer returns the layer of the nearest directory at or above docDir that

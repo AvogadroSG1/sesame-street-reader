@@ -89,7 +89,7 @@ func TestCogloadRepoSetOverridesUserSet(t *testing.T) {
 	for _, set := range payload.Vocabulary.Sets {
 		names = append(names, set.Name+":"+set.Source+":"+set.Mode)
 	}
-	if got, want := strings.Join(names, ","), "engineering:user:append,org:repo:override"; got != want {
+	if got, want := strings.Join(names, ","), "engineering:built-in:append,engineering:user:append,org:repo:override"; got != want {
 		t.Fatalf("vocabulary sets = %s, want %s", got, want)
 	}
 }
@@ -100,13 +100,16 @@ func writeVocabularyDoc(t *testing.T, dir, content string) string {
 	return writeVocabularySet(t, dir, "doc.md", content)
 }
 
-func TestCogloadJSONListsNoSetsAsEmptyArray(t *testing.T) {
+func TestCogloadJSONListsOnlyTheBuiltinSetWithNoUserSets(t *testing.T) {
 	useUserConfig(t)
 	out, err := executeCogload(t, "--json", writeTemp(t, "doc.md", "Words here.\n"))
 	if err != nil {
 		t.Fatalf("cogload error = %v", err)
 	}
-	if !strings.Contains(out, `"vocabulary": {`) || !strings.Contains(out, `"sets": []`) {
-		t.Fatalf("stdout does not list an empty vocabulary:\n%s", out)
+	if !strings.Contains(out, `"vocabulary": {`) || strings.Contains(out, `"sets": []`) {
+		t.Fatalf("stdout does not list the built-in vocabulary:\n%s", out)
+	}
+	if !strings.Contains(out, `"name": "engineering",`) || !strings.Contains(out, `"source": "built-in"`) {
+		t.Fatalf("stdout does not list the built-in engineering set:\n%s", out)
 	}
 }

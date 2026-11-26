@@ -1,0 +1,28 @@
+# Engineering Vocabulary Set: your team's own terms.
+#
+# The tool ships a starter engineering set, which is loaded on every run. This
+# file EXTENDS that starter set: its terms are added to the built-in terms and
+# both apply. Setting mode = "override" below would REPLACE the starter set
+# instead, so its terms would no longer apply.
+#
+# Three lists:
+#   immutable    Immutable Terms: words or phrases whose meaning is fixed in
+#                engineering. They must not be reworded and are never counted
+#                as nominalizations.
+#   identifiers  Identifiers: names of technical things, such as a service or
+#                a region. Each counts as one Word and matches exactly, case
+#                included.
+#   [canonical]  Canonical Preferred Terms: the one spelling chosen for a group
+#                of variants, then the variants that stand for it.
+#
+# Terms match whole words, ignoring case, and may be more than one word. A term
+# cannot be both Immutable and a canonical term or variant, in any set, or the
+# run stops and names both files.
+#
+# mode = "override"
+
+immutable = []
+identifiers = []
+
+[canonical]
+# failover = ["fail over", "fail-over"]
