@@ -101,3 +101,18 @@ Paragraph Length.
 
 - The L2SCA tolerance, once measured.
 - Follow-up work: build the engineering Immutable Terms list; build the org list.
+
+## How the work is run
+
+- Command: `sesame-street-reader cogload <file>`, separate from `analyze`.
+- Each piece of work has a bead (exported in `docs/plans/cognitive-load-beads.jsonl`,
+  importable into any beads database) and a Gherkin contract in `features/`, run by
+  godog against the built command (`go test ./features/`).
+- Per piece: the orchestrator writes the failing contract; an implementer agent
+  (Haiku 5.5, high effort) makes it pass; a reviewer agent (Opus 5.5) reviews for at
+  most three rounds, plus one more at the orchestrator's discretion; if the piece is
+  still stuck the orchestrator finishes it. Each finished piece is one commit.
+- GitHub Actions CI is broken and is not relied on. Format, lint, tests and the
+  contracts are run locally.
+- `mise run setup` installs everything needed to run; `mise run setup:l2sca` installs
+  Java and L2SCA for the comparison only.
