@@ -109,6 +109,7 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the JSON at "([^"]*)" is "([^"]*)"$`, w.jsonString)
 	sc.Step(`^the JSON at "([^"]*)" has (\d+) items?$`, w.jsonLen)
 	sc.Step(`^the JSON at "([^"]*)" does not exist$`, w.jsonAbsent)
+	sc.Step(`^the sidecar is installed$`, w.sidecarIsInstalled)
 	sc.Step(`^the mise task "([^"]*)" is defined$`, miseTaskIsDefined)
 	sc.Step(`^the user config file "([^"]*)" exists$`, w.userConfigFileExists)
 	sc.Step(`^the user config file "([^"]*)" contains "([^"]*)"$`, w.userConfigFileContains)
@@ -287,4 +288,17 @@ func miseTaskIsDefined(name string) error {
 		}
 	}
 	return fmt.Errorf("mise.toml defines no task %q", name)
+}
+
+// sidecarIsInstalled points the command at the Python environment that
+// `mise run setup` creates. It fails, rather than skips, when that is missing.
+func (w *world) sidecarIsInstalled() error {
+	python, err := filepath.Abs(filepath.Join("..", "sidecar", ".venv", "bin", "python"))
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(python); err != nil {
+		return fmt.Errorf("the sidecar environment is missing (%s); run `mise run setup`", python)
+	}
+	return w.setEnv("SESAME_SIDECAR_PYTHON", python)
 }
