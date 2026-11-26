@@ -39,8 +39,13 @@ fi
 """
 
 [tasks."setup:l2sca"]
-description = "Install Java and L2SCA with the Stanford parser into .tools/l2sca (comparison only)"
+description = "Install the reference tool (NeoSCA, pinned) and the Stanford Parser into .tools/l2sca (comparison only)"
 run = "sh scripts/setup-l2sca.sh"
+
+[tasks."compare:l2sca"]
+description = "Compare Mean T-Unit Length and Clauses per T-Unit with NeoSCA on testdata/l2sca (add --write to save docs/plans/l2sca-comparison.md)"
+depends = ["setup:l2sca"]
+run = ".tools/l2sca/.venv/bin/python scripts/compare-l2sca.py \"$@\""
 
 [tasks."test:sidecar"]
 description = "Run the Python sidecar's tests (the parse rules against en_core_web_trf)"

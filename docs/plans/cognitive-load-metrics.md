@@ -111,7 +111,8 @@ Paragraph Length.
 
 ## Open
 
-- The L2SCA tolerance, once measured.
+- The L2SCA tolerance is not chosen yet. The measured values on the sample texts, against
+  NeoSCA, are in `docs/plans/l2sca-comparison.md`; the tolerance is chosen from them.
 - Follow-up work: build the engineering Immutable Terms list; build the org list.
 
 ## How the work is run
@@ -127,5 +128,9 @@ Paragraph Length.
 - GitHub Actions CI is broken and is not relied on. Format, lint, tests and the
   contracts are run locally.
 - `mise run setup` installs everything needed to run, including the
-  transformer model; `mise run setup:l2sca` installs
-  Java and L2SCA for the comparison only.
+  transformer model; `mise run setup:l2sca` installs the comparison reference only:
+  NeoSCA 0.0.55 (a fork of L2SCA) in `.tools/l2sca/.venv`, with the Stanford Parser and
+  Tregex it runs on, installed from hash-pinned requirements and archives checked against
+  pinned SHA-256 sums. It uses the Java on PATH, or installs Temurin 21 with mise when no
+  Java is on PATH. `mise run compare:l2sca` runs the comparison on `testdata/l2sca/`; add
+  `-- --write` to replace `docs/plans/l2sca-comparison.md` with the report.

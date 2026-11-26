@@ -47,5 +47,5 @@ apm_modules/
 # Python sidecar virtualenv, created by `mise run setup`
 sidecar/.venv/
 
-# L2SCA comparison tools (Java, L2SCA, Stanford parser), created by `mise run setup:l2sca`
+# Comparison reference (NeoSCA venv, Stanford Parser and Tregex, downloaded archives), created by `mise run setup:l2sca`
 .tools/
