@@ -149,10 +149,11 @@ func splitSentences(infos []tokenInfo, units []unit, visible string, lineOf func
 			if len(words) > 0 {
 				start := infos[first].start
 				sentences = append(sentences, Sentence{
-					Line:    lineOf(infos[first].offset),
-					Text:    collapse(visible[start:info.end]),
-					Words:   words,
-					opening: openingWords(visible, start, info.end, ends, openingWordCount),
+					Line:       lineOf(infos[first].offset),
+					Text:       collapse(visible[start:info.end]),
+					Words:      words,
+					opening:    openingWords(visible, start, info.end, ends, openingWordCount),
+					syntaxText: syntaxText(visible, start, info.end, infos[first:i+1]),
 				})
 			}
 			words = nil

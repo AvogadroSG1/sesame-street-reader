@@ -1,0 +1,455 @@
+// Package sidecar runs the Python sidecar that parses Sentences for the
+// syntax-based Cognitive Load Metrics. The sidecar is a child process that
+// exchanges JSON lines with this package over stdin and stdout. Its program is
+// tunits.py, which is embedded in the binary.
+//
+// A Client is not safe for concurrent use. Every failure is returned as an error.
+// A failed Client is closed, and each later call returns the same error.
+package sidecar
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+// script is the sidecar program. It is run as `python -c script`.
+//
+//go:embed tunits.py
+var script string
+
+// Defaults for a Config that leaves a setting at zero.
+const (
+	// DefaultStartupTimeout bounds the wait for the ready line. The model is slow to load.
+	DefaultStartupTimeout = 180 * time.Second
+	// DefaultRequestTimeout bounds one batch: its send and its reply.
+	DefaultRequestTimeout = 120 * time.Second
+	// DefaultBatchSize is the number of Sentences sent to the sidecar in one batch.
+	DefaultBatchSize = 500
+	// DefaultCloseTimeout is how long Close waits for the sidecar to exit after its stdin closes.
+	DefaultCloseTimeout = 5 * time.Second
+)
+
+const (
+	// waitDelay bounds how long Wait waits for the pipes once the sidecar has exited.
+	// A grandchild that inherited the pipes can hold them open.
+	waitDelay       = 2 * time.Second
+	exitGrace       = 2 * time.Second // how long a failure waits for the exit status
+	stderrTailLimit = 4 << 10         // bytes of stderr kept for error messages
+	reasonLimit     = 200             // bytes of a message quoted from the sidecar
+)
+
+// Config says how to start the sidecar.
+type Config struct {
+	// Python is the interpreter to run, such as sidecar/.venv/bin/python.
+	Python string
+	// StartupTimeout bounds the wait for the ready line. Zero means DefaultStartupTimeout.
+	StartupTimeout time.Duration
+	// RequestTimeout bounds one batch: its send and its reply. Zero means DefaultRequestTimeout.
+	RequestTimeout time.Duration
+	// BatchSize is the number of Sentences per batch. Zero means DefaultBatchSize.
+	BatchSize int
+	// CloseTimeout bounds how long Close waits before it kills the sidecar. Zero means DefaultCloseTimeout.
+	CloseTimeout time.Duration
+}
+
+// Result is the parse of one Sentence.
+type Result struct {
+	// Fragment reports whether the Sentence has no T-unit.
+	Fragment bool `json:"fragment"`
+	// TUnits lists the T-units in order. It is empty for a fragment.
+	TUnits []TUnit `json:"t_units"`
+}
+
+// TUnit is one T-unit of a Sentence.
+type TUnit struct {
+	// Clauses is the number of Clauses that belong to the T-unit.
+	Clauses int `json:"clauses"`
+	// Start is the character offset where the T-unit starts in the Sentence.
+	Start int `json:"start"`
+	// End is the character offset just after the T-unit, in the Sentence.
+	End int `json:"end"`
+}
+
+// Client is a running sidecar.
+type Client struct {
+	cfg     Config
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	stdoutR *io.PipeReader
+	stdoutW *io.PipeWriter // the sidecar's stdout, copied here by os/exec
+	lines   chan []byte    // reply lines; closed when stdout ends
+	stderr  *tail
+
+	exited  chan struct{} // closed once the process has been waited for
+	waitErr error         // written before exited is closed
+	quit    chan struct{} // closed by Close
+
+	nextID    int
+	broken    error
+	closeOnce sync.Once
+	closeErr  error
+}
+
+// Start runs the sidecar and waits for its ready line. The wait ends when the
+// ready line arrives, when the process exits, when ctx is done or when the
+// startup timeout passes. On failure the process is stopped.
+func Start(ctx context.Context, cfg Config) (*Client, error) {
+	if cfg.Python == "" {
+		return nil, errors.New("no Python interpreter is set")
+	}
+	cfg = withDefaults(cfg)
+
+	cmd := exec.Command(cfg.Python, "-c", script)
+	configureProcess(cmd)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, fmt.Errorf("open sidecar stdin: %w", err)
+	}
+	// Stdout and stderr are not *os.File values, so os/exec copies them and Wait
+	// waits for the copies. Wait returns within waitDelay even when a grandchild
+	// still holds the pipes.
+	stdoutR, stdoutW := io.Pipe()
+	stderr := &tail{limit: stderrTailLimit}
+	cmd.Stdout = stdoutW
+	cmd.Stderr = stderr
+	cmd.WaitDelay = waitDelay
+	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
+		_ = stdoutW.Close()
+		_ = stdoutR.Close()
+		return nil, fmt.Errorf("start %s: %w", cfg.Python, err)
+	}
+
+	c := &Client{
+		cfg:     cfg,
+		cmd:     cmd,
+		stdin:   stdin,
+		stdoutR: stdoutR,
+		stdoutW: stdoutW,
+		lines:   make(chan []byte),
+		stderr:  stderr,
+		exited:  make(chan struct{}),
+		quit:    make(chan struct{}),
+	}
+	go c.readStdout()
+	go c.wait()
+
+	line, err := c.readLine(ctx, cfg.StartupTimeout, "ready line")
+	if err != nil {
+		_ = c.Close()
+		return nil, fmt.Errorf("the sidecar did not start: %w", err)
+	}
+	var ready readyLine
+	if err := json.Unmarshal(line, &ready); err != nil {
+		_ = c.Close()
+		return nil, fmt.Errorf("the sidecar sent a bad ready line %q: %w", reasonText(string(line)), err)
+	}
+	if !ready.Ready {
+		_ = c.Close()
+		reason := ready.Error
+		if reason == "" {
+			reason = "it reported that it is not ready"
+		}
+		return nil, fmt.Errorf("the sidecar is not ready: %s", reason)
+	}
+	return c, nil
+}
+
+// withDefaults fills the settings that a Config leaves at zero.
+func withDefaults(cfg Config) Config {
+	if cfg.StartupTimeout <= 0 {
+		cfg.StartupTimeout = DefaultStartupTimeout
+	}
+	if cfg.RequestTimeout <= 0 {
+		cfg.RequestTimeout = DefaultRequestTimeout
+	}
+	if cfg.BatchSize <= 0 {
+		cfg.BatchSize = DefaultBatchSize
+	}
+	if cfg.CloseTimeout <= 0 {
+		cfg.CloseTimeout = DefaultCloseTimeout
+	}
+	return cfg
+}
+
+// Parse sends the Sentences in batches of at most Config.BatchSize, all to the
+// same process, and returns one Result per Sentence, in order. An empty input
+// returns no results without a round trip. Any error stops the sidecar, and the
+// Client cannot be used again.
+func (c *Client) Parse(ctx context.Context, sentences []string) ([]Result, error) {
+	if c.broken != nil {
+		return nil, c.broken
+	}
+	results := make([]Result, 0, len(sentences))
+	for start := 0; start < len(sentences); start += c.cfg.BatchSize {
+		end := min(start+c.cfg.BatchSize, len(sentences))
+		batch, err := c.parseBatch(ctx, sentences[start:end])
+		if err != nil {
+			return nil, c.fail(err)
+		}
+		results = append(results, batch...)
+	}
+	return results, nil
+}
+
+// parseBatch sends one batch and reads its reply, within the request timeout each.
+func (c *Client) parseBatch(ctx context.Context, sentences []string) ([]Result, error) {
+	c.nextID++
+	id := c.nextID
+	body, err := json.Marshal(request{ID: id, Sentences: sentences})
+	if err != nil {
+		return nil, fmt.Errorf("encode the sidecar request: %w", err)
+	}
+	body = append(body, '\n')
+	if err := c.write(ctx, body); err != nil {
+		return nil, err
+	}
+	line, err := c.readLine(ctx, c.cfg.RequestTimeout, "reply")
+	if err != nil {
+		return nil, err
+	}
+	return decodeReply(line, id, len(sentences))
+}
+
+// Close asks the sidecar to exit by closing its stdin. If it has not exited within
+// CloseTimeout, its process group is killed. Any grandchild that holds the pipes
+// is killed too. It is safe to call more than once.
+func (c *Client) Close() error {
+	c.closeOnce.Do(func() {
+		close(c.quit)
+		// Closing the reader stops the copy from stdout, so Wait cannot block on it.
+		_ = c.stdoutR.Close()
+		_ = c.stdin.Close()
+		select {
+		case <-c.exited:
+		case <-time.After(c.cfg.CloseTimeout):
+			c.closeErr = killGroup(c.cmd)
+			<-c.exited
+		}
+		// Kill the group once more, so a grandchild that outlived the sidecar is not left behind.
+		if err := killGroup(c.cmd); err != nil && c.closeErr == nil {
+			c.closeErr = err
+		}
+	})
+	return c.closeErr
+}
+
+// fail marks the Client as broken, stops the process and returns err.
+func (c *Client) fail(err error) error {
+	c.broken = err
+	_ = c.Close()
+	return err
+}
+
+// write sends one batch. A send that the process does not take within the request
+// timeout is an error, because the pipe may be full and the process stuck.
+func (c *Client) write(ctx context.Context, body []byte) error {
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.stdin.Write(body)
+		done <- err
+	}()
+	timer := time.NewTimer(c.cfg.RequestTimeout)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		if err != nil {
+			return fmt.Errorf("send the request to the sidecar: %w", c.exitCause(err))
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return fmt.Errorf("the sidecar did not take the request within %s", c.cfg.RequestTimeout)
+	}
+}
+
+// readLine returns the next line from the sidecar. It waits at most timeout, and
+// stops early when ctx is done. what names the line in the timeout error.
+func (c *Client) readLine(ctx context.Context, timeout time.Duration, what string) ([]byte, error) {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case line, ok := <-c.lines:
+		if !ok {
+			return nil, c.exitError()
+		}
+		return line, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+		return nil, fmt.Errorf("no %s within %s", what, timeout)
+	}
+}
+
+// exitError explains that the sidecar's stdout ended. It adds the exit status and
+// the last line of stderr, when the process has been waited for in time.
+func (c *Client) exitError() error {
+	exited := false
+	select {
+	case <-c.exited:
+		exited = true
+	case <-time.After(exitGrace):
+	}
+	msg := "the sidecar exited"
+	if exited && c.waitErr != nil {
+		msg += ": " + c.waitErr.Error()
+	}
+	if text := reasonText(c.stderr.String()); text != "" {
+		msg += "; stderr: " + text
+	}
+	return errors.New(msg)
+}
+
+// exitCause returns the error to report for a failed send. A send fails when the
+// process has gone, and the exit explanation is more useful than the broken-pipe
+// error. The process may still be on its way out, so the wait is short.
+func (c *Client) exitCause(err error) error {
+	select {
+	case <-c.exited:
+		return c.exitError()
+	case <-time.After(exitGrace):
+		return err
+	}
+}
+
+// readStdout sends each line the process writes to stdout. It closes lines when
+// stdout ends, which happens when the process exits.
+func (c *Client) readStdout() {
+	defer close(c.lines)
+	br := bufio.NewReaderSize(c.stdoutR, 64<<10)
+	for {
+		line, err := br.ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		select {
+		case c.lines <- line:
+		case <-c.quit:
+			return
+		}
+	}
+}
+
+// wait reaps the process. Once it has gone, stdout ends for the reader.
+func (c *Client) wait() {
+	c.waitErr = c.cmd.Wait()
+	_ = c.stdoutW.Close()
+	close(c.exited)
+}
+
+type request struct {
+	ID        int      `json:"id"`
+	Sentences []string `json:"sentences"`
+}
+
+type readyLine struct {
+	Ready bool   `json:"ready"`
+	Model string `json:"model"`
+	Error string `json:"error"`
+}
+
+type reply struct {
+	ID      *int     `json:"id"`
+	Results []Result `json:"results"`
+	Error   *string  `json:"error"`
+}
+
+// decodeReply checks a reply against the request it answers: the id, the number
+// of results, the shape of each T-unit, and that a Sentence which is not a
+// fragment has at least one T-unit.
+func decodeReply(line []byte, id, sentences int) ([]Result, error) {
+	var r reply
+	if err := json.Unmarshal(line, &r); err != nil {
+		return nil, fmt.Errorf("the sidecar sent a bad reply %q: %w", reasonText(string(line)), err)
+	}
+	if r.Error != nil {
+		return nil, fmt.Errorf("the sidecar reported an error: %s", reasonText(*r.Error))
+	}
+	if r.ID == nil || *r.ID != id {
+		return nil, fmt.Errorf("the sidecar replied to request %v, want %d", idText(r.ID), id)
+	}
+	if len(r.Results) != sentences {
+		return nil, fmt.Errorf("the sidecar returned %d results for %d sentences", len(r.Results), sentences)
+	}
+	for i, result := range r.Results {
+		if !result.Fragment && len(result.TUnits) == 0 {
+			return nil, fmt.Errorf("the sidecar returned no T-unit for sentence %d, which is not a fragment", i+1)
+		}
+		for _, t := range result.TUnits {
+			if t.Clauses < 0 || t.Start < 0 || t.End < t.Start {
+				return nil, fmt.Errorf("the sidecar returned a bad T-unit %+v", t)
+			}
+		}
+	}
+	return r.Results, nil
+}
+
+func idText(id *int) string {
+	if id == nil {
+		return "null"
+	}
+	return fmt.Sprint(*id)
+}
+
+// reasonText makes one short line of text for an error message. Only the last
+// non-empty line is kept, whitespace is collapsed to single spaces, and the result
+// is clipped to reasonLimit bytes on a rune boundary.
+func reasonText(text string) string {
+	last := ""
+	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) != "" {
+			last = line
+		}
+	}
+	line := strings.Join(strings.Fields(last), " ")
+	if len(line) <= reasonLimit {
+		return line
+	}
+	const ellipsis = "…"
+	cut := reasonLimit - len(ellipsis)
+	for cut > 0 && !utf8.RuneStart(line[cut]) {
+		cut--
+	}
+	return line[:cut] + ellipsis
+}
+
+// tail keeps the last limit bytes written to it.
+type tail struct {
+	mu    sync.Mutex
+	limit int
+	buf   []byte
+}
+
+// Write keeps the end of p. It reports all of p as written, as io.Writer requires,
+// so that a copy from stderr never stops early.
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	n := len(p)
+	if len(p) > t.limit {
+		p = p[len(p)-t.limit:]
+	}
+	t.buf = append(t.buf, p...)
+	if over := len(t.buf) - t.limit; over > 0 {
+		t.buf = bytes.Clone(t.buf[over:])
+	}
+	return n, nil
+}
+
+func (t *tail) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.TrimSpace(string(t.buf))
+}

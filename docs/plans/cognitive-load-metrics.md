@@ -67,8 +67,17 @@ Paragraph Length.
 - A Sentence splits into more than one T-unit only where parts joined by and, but, or,
   so or a semicolon each have their own subject and tensed verb. "We tested the build
   and shipped it" is one T-unit; "We tested the build, and the team shipped it" is two.
-- A verbless fragment is not a T-unit and its Words are not counted. The report shows
-  how many Sentences were left out.
+- A clause placed before the main clause with no conjunction or semicolon, such as
+  quoted or reported speech ("It works," she said.), stays inside the same T-unit.
+- An imperative counts as one Clause and one T-unit.
+- A verbless fragment, or a subordinate clause standing alone ("Because the disk was
+  full."), is not a T-unit and its Words are not counted. The report shows how many
+  Sentences were left out.
+- Code Spans and bare URLs are sent to the parser as the placeholder word CODE.
+- The sidecar is found through `SESAME_SIDECAR_PYTHON`, which mise sets. Sentences are
+  sent in batches of 500 to one process, started only when there is something to parse.
+- Measured on 58 hand-checked engineering sentences before the last rule fixes: 50
+  correct, 5 wrong by rule (4 since fixed), 3 wrong because the parser misread a word.
 - Reference: L2SCA, compared on full-sentence samples of 300+ words with no fragments.
   The tolerance is set after the first measured comparison.
 

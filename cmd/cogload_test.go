@@ -29,19 +29,20 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cogload error = %v", err)
 	}
-	// The VALUE column is as wide as "too short", the MTLD of a short Document. The
-	// METRIC column is as wide as "Nominalization Density".
+	// The VALUE column is as wide as "unavailable", the Mean T-Unit Length of this
+	// Document with no sidecar. The METRIC column is as wide as "Nominalization Density".
 	want := "Document: 5 words, 2 sentences\n\n" +
-		"METRIC                      VALUE  BASIS\n" +
-		"Mean Sentence Length         2.50  2 sentences\n" +
-		"Max Sentence Length             3  line 5: Alpha words here.\n" +
-		"Paragraph Length             2.50  2 blocks; longest 3 words, line 5: Alpha words here.\n" +
-		"MTLD                    too short  5 eligible words\n" +
-		"Nominalization Density       0.00  0 of 5 words; 0 exempt\n\n" +
+		"METRIC                        VALUE  BASIS\n" +
+		"Mean Sentence Length           2.50  2 sentences\n" +
+		"Max Sentence Length               3  line 5: Alpha words here.\n" +
+		"Paragraph Length               2.50  2 blocks; longest 3 words, line 5: Alpha words here.\n" +
+		"MTLD                      too short  5 eligible words\n" +
+		"Nominalization Density         0.00  0 of 5 words; 0 exempt\n" +
+		"Mean T-Unit Length      unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n\n" +
 		"Sections: 2\n\n" +
-		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH       MTLD\n" +
-		"   1  (untitled)      2          1                  2.00  too short\n" +
-		"   3  Alpha           3          1                  3.00  too short\n"
+		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH       MTLD  MEAN T-UNIT LENGTH\n" +
+		"   1  (untitled)      2          1                  2.00  too short         unavailable\n" +
+		"   3  Alpha           3          1                  3.00  too short         unavailable\n"
 	if out != want {
 		t.Fatalf("table = %q, want %q", out, want)
 	}

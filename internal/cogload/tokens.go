@@ -33,6 +33,12 @@ type token struct {
 	end    int    // byte offset just after the token in the block's visible text
 	code   bool   // contains a Code Span
 	url    bool   // contains a bare URL
+	atoms  []span // visible offsets of each Code Span and URL in the token, in order
+}
+
+// span is a half-open range of byte offsets.
+type span struct {
+	start, end int
 }
 
 // tokenInfo is a token with its reading as a Word. A token that is only
@@ -112,6 +118,7 @@ func hyphenRun(s string) int {
 // in backticks in the visible text.
 func (z *tokenizer) atomic(seg segment) {
 	z.cur.begin(z.visible.Len(), seg.offset)
+	at := z.visible.Len()
 	if seg.kind == segmentCode {
 		z.visible.WriteString("`" + seg.text + "`")
 		z.cur.code = true
@@ -119,6 +126,7 @@ func (z *tokenizer) atomic(seg segment) {
 		z.visible.WriteString(seg.text)
 		z.cur.url = true
 	}
+	z.cur.atoms = append(z.cur.atoms, span{start: at, end: z.visible.Len()})
 	z.cur.text.WriteString(seg.text)
 	z.cur.tailAt = z.cur.text.Len()
 	z.cur.last = 0
@@ -153,6 +161,7 @@ func (z *tokenizer) finish() {
 		end:    z.visible.Len(),
 		code:   z.cur.code,
 		url:    z.cur.url,
+		atoms:  z.cur.atoms,
 	})
 	z.cur = tokenBuilder{}
 }
@@ -166,6 +175,7 @@ type tokenBuilder struct {
 	last   rune // last rune of ordinary text, or 0 after an atomic piece
 	code   bool
 	url    bool
+	atoms  []span
 	active bool
 }
 

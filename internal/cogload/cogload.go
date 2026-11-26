@@ -43,6 +43,8 @@ type Report struct {
 	MTLD MTLD
 	// NominalizationDensity is the Nominalization Density of the Document.
 	NominalizationDensity NominalizationDensity
+	// MeanTUnitLength is the Mean T-Unit Length of the Document.
+	MeanTUnitLength MeanTUnitLength
 }
 
 // Section is the Prose Blocks directly under one heading.
@@ -57,6 +59,8 @@ type Section struct {
 	Words int
 	// MTLD is the lexical diversity of the Section's eligible Words.
 	MTLD MTLD
+	// MeanTUnitLength is the Mean T-Unit Length of the Section.
+	MeanTUnitLength MeanTUnitLength
 }
 
 // Block is one Prose Block.
@@ -87,8 +91,16 @@ type Sentence struct {
 	Text string
 	// Words lists the Words of the Sentence in order.
 	Words []Word
+	// Fragment reports whether the syntax parser found no T-unit in the Sentence.
+	// It is false when the Sentences were not parsed.
+	Fragment bool
+	// TUnits lists the T-units of the Sentence in order. It is empty for a
+	// fragment, and when the Sentences were not parsed.
+	TUnits []TUnit
 	// opening is the Sentence's opening Words, as Block.opening is for a block.
 	opening string
+	// syntaxText is the Sentence's text as the syntax parser reads it.
+	syntaxText string
 }
 
 // Word is one countable unit of prose.
@@ -123,6 +135,9 @@ type Analyzer struct {
 	vocab      *vocabMatcher
 	lemmatizer Lemmatizer
 	tagger     Tagger
+	syntax     SyntaxParser
+	// syntaxReason is why the syntax metrics are unavailable when syntax is nil.
+	syntaxReason string
 }
 
 // Option configures an Analyzer built by New.
@@ -147,7 +162,7 @@ func WithLemmatizer(l Lemmatizer) Option {
 
 // New returns an Analyzer with the given options.
 func New(opts ...Option) *Analyzer {
-	a := &Analyzer{lemmatizer: defaultLemmatizer(), tagger: defaultTagger()}
+	a := &Analyzer{lemmatizer: defaultLemmatizer(), tagger: defaultTagger(), syntaxReason: defaultSyntaxReason}
 	for _, opt := range opts {
 		opt(a)
 	}
@@ -170,16 +185,21 @@ func (a *Analyzer) Analyze(ctx context.Context, source []byte) (Report, error) {
 	doc := markdown.Parser().Parse(text.NewReader(src))
 
 	w := &walker{
-		ctx:        ctx,
-		vocab:      a.vocab,
-		lemmatizer: a.lemmatizer,
-		tagger:     a.tagger,
-		src:        src,
-		lines:      indexLines(src),
-		cursor:     1,
-		current:    -1,
+		ctx:          ctx,
+		vocab:        a.vocab,
+		lemmatizer:   a.lemmatizer,
+		tagger:       a.tagger,
+		syntax:       a.syntax,
+		syntaxReason: a.syntaxReason,
+		src:          src,
+		lines:        indexLines(src),
+		cursor:       1,
+		current:      -1,
 	}
 	if err := ast.Walk(doc, w.visit); err != nil {
+		return Report{}, err
+	}
+	if err := w.parseSyntax(); err != nil {
 		return Report{}, err
 	}
 	return w.report(), nil
@@ -198,6 +218,11 @@ type walker struct {
 	vocab      *vocabMatcher
 	lemmatizer Lemmatizer
 	tagger     Tagger
+	syntax     SyntaxParser
+	// syntaxReason is why the syntax metrics are unavailable, when they are not parsed.
+	syntaxReason string
+	// syntaxParsed reports whether every Sentence got its syntax from the parser.
+	syntaxParsed bool
 	// untagged counts the Sentences whose tokens could not be aligned with their Words.
 	untagged int
 	src      []byte
@@ -347,7 +372,32 @@ func (w *walker) report() Report {
 	w.result.MTLD = measureMTLD(documentTypes)
 	w.result.NominalizationDensity = measureNominalizations(w.result.Blocks, defaultBaseLexicon())
 	w.result.NominalizationDensity.UntaggedSentences = w.untagged
+	w.measureTUnits()
 	return w.result
+}
+
+// measureTUnits sets the Mean T-Unit Length of the Document and of each Section.
+// When the Sentences were not parsed, each is unavailable with the reason.
+func (w *walker) measureTUnits() {
+	if !w.syntaxParsed {
+		for i := range w.result.Sections {
+			w.result.Sections[i].MeanTUnitLength = unavailableTUnits(w.syntaxReason)
+		}
+		w.result.MeanTUnitLength = unavailableTUnits(w.syntaxReason)
+		return
+	}
+	sectionTallies := make([]tunitTally, len(w.result.Sections))
+	var document tunitTally
+	for _, block := range w.result.Blocks {
+		for _, sentence := range block.Sentences {
+			document.add(sentence)
+			sectionTallies[block.Section].add(sentence)
+		}
+	}
+	for i := range w.result.Sections {
+		w.result.Sections[i].MeanTUnitLength = sectionTallies[i].metric()
+	}
+	w.result.MeanTUnitLength = document.metric()
 }
 
 // mtldType returns the type a Word counts as in MTLD, and whether the Word takes

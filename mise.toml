@@ -1,3 +1,6 @@
+[env]
+SESAME_SIDECAR_PYTHON = "{{config_root}}/sidecar/.venv/bin/python"
+
 [tools]
 go = "1.26.8"
 golangci-lint = "latest"
@@ -38,6 +41,10 @@ fi
 [tasks."setup:l2sca"]
 description = "Install Java and L2SCA with the Stanford parser into .tools/l2sca (comparison only)"
 run = "sh scripts/setup-l2sca.sh"
+
+[tasks."test:sidecar"]
+description = "Run the Python sidecar's tests (the parse rules against en_core_web_trf)"
+run = "uv run --project sidecar pytest sidecar/tests"
 
 [tasks.bdd]
 description = "Run the Gherkin acceptance contracts in features/ against the built command"
