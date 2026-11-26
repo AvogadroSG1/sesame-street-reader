@@ -4,6 +4,7 @@
 package cogload
 
 import (
+	"context"
 	"errors"
 	"unicode/utf8"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/yuin/goldmark/extension"
 	fast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/vocabulary"
 )
 
 // BlockKind names the kind of a Prose Block.
@@ -82,19 +85,57 @@ type Sentence struct {
 
 // Word is one countable unit of prose.
 type Word struct {
-	// Text is the Word as written in the visible text.
+	// Text is the Word as written in the visible text. A Word merged from
+	// several tokens by the Vocabulary is the source text from its first token
+	// to its last.
 	Text string
 	// Lower is Text in lowercase.
 	Lower string
-	// Kind is the kind of the Word.
+	// Kind is the kind of the Word. A Word matched as an Identifier has kind
+	// identifier, and a Word matched as a Canonical Preferred Term variant has
+	// kind word.
 	Kind WordKind
+	// Canonical is the lowercase Canonical Preferred Term this Word stands for,
+	// or "" when it is not a variant or the term itself.
+	Canonical string
+	// Immutable reports whether the Word is part of an Immutable Term. Each Word
+	// of an Immutable Term is a separate Word.
+	Immutable bool
+}
+
+// Analyzer measures documents with the options it was built with.
+type Analyzer struct {
+	vocab *vocabMatcher
+}
+
+// Option configures an Analyzer built by New.
+type Option func(*Analyzer)
+
+// WithVocabulary matches the Vocabulary's Identifiers, Canonical Preferred
+// Terms and Immutable Terms against the prose. A nil Vocabulary matches nothing.
+func WithVocabulary(v *vocabulary.Vocabulary) Option {
+	return func(a *Analyzer) {
+		a.vocab = newVocabMatcher(v)
+	}
+}
+
+// New returns an Analyzer with the given options.
+func New(opts ...Option) *Analyzer {
+	a := &Analyzer{}
+	for _, opt := range opts {
+		opt(a)
+	}
+	return a
 }
 
 // Analyze parses Markdown source and returns its Prose Blocks, Sections,
 // Sentences and Words. YAML front matter at the top of the source is ignored,
 // and line numbers refer to the original source. It returns an error when
-// source is not valid UTF-8.
-func Analyze(source []byte) (Report, error) {
+// source is not valid UTF-8, or when ctx is done before the source is measured.
+func (a *Analyzer) Analyze(ctx context.Context, source []byte) (Report, error) {
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
 	if !utf8.Valid(source) {
 		return Report{}, errors.New("input is not valid UTF-8")
 	}
@@ -102,16 +143,24 @@ func Analyze(source []byte) (Report, error) {
 	markdown := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote))
 	doc := markdown.Parser().Parse(text.NewReader(src))
 
-	w := &walker{src: src, lines: indexLines(src), cursor: 1, current: -1}
+	w := &walker{ctx: ctx, vocab: a.vocab, src: src, lines: indexLines(src), cursor: 1, current: -1}
 	if err := ast.Walk(doc, w.visit); err != nil {
 		return Report{}, err
 	}
 	return w.report(), nil
 }
 
+// Analyze measures source with no options: no Vocabulary is matched. It is
+// New().Analyze with a background context.
+func Analyze(source []byte) (Report, error) {
+	return New().Analyze(context.Background(), source)
+}
+
 // walker collects Sections and Blocks while it walks the syntax tree in
 // document order.
 type walker struct {
+	ctx   context.Context
+	vocab *vocabMatcher
 	src   []byte
 	lines lineIndex
 	// cursor is the first line after the last block placed. It locates an empty
@@ -125,6 +174,9 @@ type walker struct {
 func (w *walker) visit(n ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering || n.Type() != ast.TypeBlock {
 		return ast.WalkContinue, nil
+	}
+	if err := w.ctx.Err(); err != nil {
+		return ast.WalkStop, err
 	}
 	switch node := n.(type) {
 	case *fast.FootnoteList, *fast.Footnote:
@@ -164,7 +216,8 @@ func (w *walker) addBlock(n ast.Node) {
 	}
 	tokens, visible := tokenize(blockSegments(n, w.src))
 	infos := classifyTokens(tokens)
-	sentences := splitSentences(infos, visible, w.lines.lineOf)
+	units := buildUnits(infos, visible, w.vocab)
+	sentences := splitSentences(infos, units, visible, w.lines.lineOf)
 	words := 0
 	for _, s := range sentences {
 		words += len(s.Words)
@@ -175,7 +228,7 @@ func (w *walker) addBlock(n ast.Node) {
 		Section:   w.current,
 		Words:     words,
 		Sentences: sentences,
-		opening:   blockOpening(infos, visible),
+		opening:   blockOpening(units, visible),
 	}
 	w.result.Blocks = append(w.result.Blocks, block)
 

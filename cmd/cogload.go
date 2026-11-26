@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode"
@@ -15,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/vocabulary"
 )
 
 // cogloadDocumentsCounter counts documents measured by the cogload command.
@@ -44,7 +46,16 @@ func newCogloadCommand() *cobra.Command {
 Finds the Prose Blocks (paragraphs and list items) and the Sections (the prose
 under each heading) and counts their Words. Front matter, headings, code,
 tables and HTML are not measured. Table output is the default; --json prints
-one object with the document, every Section and every Prose Block.`,
+one object with the document, the Vocabulary Sets in effect, every Section and
+every Prose Block.
+
+Vocabulary Sets are TOML files of Immutable Terms, Canonical Preferred Terms and
+Identifiers. They are read from <config dir>/sesame-street-reader/vocabulary/,
+where the config dir is $XDG_CONFIG_HOME or the user config directory, and from
+.sesame-street-reader/vocabulary/ in the nearest directory above the file, up to
+the repo root (the first directory holding .git). A set in a later layer with
+the same name appends to an earlier one, unless its mode is "override". A
+conflict between sets stops the run and names both files.`,
 		Example: `  sesame-street-reader cogload docs/guide.md
   sesame-street-reader cogload --json docs/guide.md`,
 		Args: func(_ *cobra.Command, args []string) error {
@@ -75,7 +86,11 @@ func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", file, err)
 	}
-	report, err := cogload.Analyze(source)
+	vocab, err := loadVocabulary(file)
+	if err != nil {
+		return err
+	}
+	report, err := cogload.New(cogload.WithVocabulary(vocab)).Analyze(ctx, source)
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
@@ -84,9 +99,24 @@ func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
 	}
 
 	if opts.asJSON {
-		return writeCogloadJSON(cmd.OutOrStdout(), report)
+		return writeCogloadJSON(cmd.OutOrStdout(), report, vocab.Sets())
 	}
 	return writeCogloadTable(cmd.OutOrStdout(), report, opts.precision)
+}
+
+// loadVocabulary loads the Vocabulary Sets that apply to the document at file:
+// the user's sets, then the repo sets found above the document. Later layers
+// take precedence, so repo sets can override user sets of the same name.
+func loadVocabulary(file string) (*vocabulary.Vocabulary, error) {
+	user, err := vocabulary.UserLayer()
+	if err != nil {
+		return nil, err
+	}
+	repo, err := vocabulary.RepoLayer(filepath.Dir(file))
+	if err != nil {
+		return nil, err
+	}
+	return vocabulary.Load(user, repo)
 }
 
 // recordAnalyzedDocument increments the analyzed-documents counter from the shared meter.
@@ -279,11 +309,25 @@ func (t textTable) join(cells []string, widths []int) string {
 	return strings.Join(parts, "  ")
 }
 
-// cogloadJSON is the --json object: the document, every Section and every Prose Block.
+// cogloadJSON is the --json object: the document, the Vocabulary Sets in effect,
+// every Section and every Prose Block.
 type cogloadJSON struct {
-	Document cogloadDocumentJSON  `json:"document"`
-	Sections []cogloadSectionJSON `json:"sections"`
-	Blocks   []cogloadBlockJSON   `json:"blocks"`
+	Document   cogloadDocumentJSON   `json:"document"`
+	Vocabulary cogloadVocabularyJSON `json:"vocabulary"`
+	Sections   []cogloadSectionJSON  `json:"sections"`
+	Blocks     []cogloadBlockJSON    `json:"blocks"`
+}
+
+// cogloadVocabularyJSON lists the Vocabulary Sets in effect, in layer order.
+type cogloadVocabularyJSON struct {
+	Sets []cogloadSetJSON `json:"sets"`
+}
+
+type cogloadSetJSON struct {
+	Name   string `json:"name"`
+	Source string `json:"source"`
+	Path   string `json:"path"`
+	Mode   string `json:"mode"`
 }
 
 type cogloadDocumentJSON struct {
@@ -327,7 +371,7 @@ type cogloadBlockJSON struct {
 
 // writeCogloadJSON prints the report as one JSON object. Empty lists print as
 // [] rather than null.
-func writeCogloadJSON(out io.Writer, report cogload.Report) error {
+func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Set) error {
 	longest := report.LongestSentence()
 	paragraphs := report.ParagraphLength()
 	payload := cogloadJSON{
@@ -350,8 +394,17 @@ func writeCogloadJSON(out io.Writer, report cogload.Report) error {
 				},
 			},
 		},
-		Sections: make([]cogloadSectionJSON, 0, len(report.Sections)),
-		Blocks:   make([]cogloadBlockJSON, 0, len(report.Blocks)),
+		Vocabulary: cogloadVocabularyJSON{Sets: make([]cogloadSetJSON, 0, len(sets))},
+		Sections:   make([]cogloadSectionJSON, 0, len(report.Sections)),
+		Blocks:     make([]cogloadBlockJSON, 0, len(report.Blocks)),
+	}
+	for _, set := range sets {
+		payload.Vocabulary.Sets = append(payload.Vocabulary.Sets, cogloadSetJSON{
+			Name:   set.Name,
+			Source: string(set.Source),
+			Path:   set.Path,
+			Mode:   string(set.Mode),
+		})
 	}
 	for _, section := range report.Sections {
 		payload.Sections = append(payload.Sections, cogloadSectionJSON{

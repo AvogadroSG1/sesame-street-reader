@@ -122,24 +122,28 @@ func newWord(info tokenInfo) Word {
 	return Word{Text: text, Lower: lower, Kind: info.kind}
 }
 
-// splitSentences groups the tokens of one Prose Block into Sentences. A
-// Sentence ends at a sentence ender, and the block's end always ends one. A run
-// with no Words is not a Sentence and is dropped. A Sentence's Text is the
-// visible text from its first token to its last, with whitespace collapsed.
-func splitSentences(infos []tokenInfo, visible string, lineOf func(int) int) []Sentence {
+// splitSentences groups the units of one Prose Block into Sentences. A Sentence
+// ends at a sentence ender, and the block's end always ends one. A run with no
+// Words is not a Sentence and is dropped. A Sentence's Text is the visible text
+// from its first token to its last, with whitespace collapsed. A unit that spans
+// several tokens has no sentence ender before its last token, so a Sentence
+// never ends inside one.
+func splitSentences(infos []tokenInfo, units []unit, visible string, lineOf func(int) int) []Sentence {
 	var sentences []Sentence
 	var words []Word
-	// ends holds the visible offset just after each of the open Sentence's first
-	// Words, as far as its opening text needs them.
+	// ends holds the visible offset just after the open Sentence's first Words,
+	// as far as its opening text needs them.
 	var ends []int
 	first := -1
+	next := 0
 	for i, info := range infos {
 		if first < 0 {
 			first = i
 		}
-		if info.isWord {
-			words = append(words, newWord(info))
-			ends = appendOpeningEnd(ends, wordEnd(info))
+		if next < len(units) && units[next].first == i {
+			words = append(words, units[next].word)
+			ends = appendOpeningEnd(ends, units[next].end)
+			next++
 		}
 		if i == len(infos)-1 || endsSentence(infos, i) {
 			if len(words) > 0 {

@@ -1,13 +1,11 @@
 package cogload
 
-// blockOpening returns the opening text of a Prose Block from its classified
-// tokens and visible text. Its Words are the same Words that its Sentences hold.
-func blockOpening(infos []tokenInfo, visible string) string {
+// blockOpening returns the opening text of a Prose Block from its units and
+// visible text. Its Words are the same Words that its Sentences hold.
+func blockOpening(units []unit, visible string) string {
 	var ends []int // visible offsets just after the block's first Words
-	for _, info := range infos {
-		if info.isWord {
-			ends = appendOpeningEnd(ends, wordEnd(info))
-		}
+	for _, u := range units {
+		ends = appendOpeningEnd(ends, u.end)
 	}
 	return openingWords(visible, 0, len(visible), ends, openingWordCount)
 }
