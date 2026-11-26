@@ -1,0 +1,158 @@
+package cogload
+
+import (
+	"bytes"
+	"strings"
+
+	"github.com/yuin/goldmark/ast"
+	fast "github.com/yuin/goldmark/extension/ast"
+)
+
+// segmentKind says how a piece of inline text is read.
+type segmentKind int
+
+const (
+	// segmentProse is ordinary text, including link text and line breaks.
+	segmentProse segmentKind = iota
+	// segmentCode is the content of a Code Span. It is always one Word.
+	segmentCode
+	// segmentURL is a bare URL or an autolink. It is always one Word.
+	segmentURL
+)
+
+// breakTags are raw HTML tags that separate Words. Other inline HTML is
+// transparent, so foo<b>bar</b> is one Word.
+var breakTags = keySet("br", "hr", "img", "p", "div")
+
+// segment is one piece of the visible inline text of a block. offset is the
+// byte offset in the source where the piece starts.
+type segment struct {
+	text   string
+	offset int
+	kind   segmentKind
+}
+
+// blockSegments returns the visible inline text of a block in reading order.
+// Emphasis is transparent, link text is prose and the destination is dropped.
+// Images and <br>-style raw HTML are word breaks. Other raw HTML, and footnote
+// references, contribute nothing.
+func blockSegments(block ast.Node, src []byte) []segment {
+	r := &inlineReader{src: src}
+	if lines := block.Lines(); lines.Len() > 0 {
+		r.pos = lines.At(0).Start
+	}
+	r.children(block)
+	return r.segments
+}
+
+// inlineReader collects segments. pos is the source offset just after the last
+// text read, which places nodes that carry no segment of their own.
+type inlineReader struct {
+	src      []byte
+	pos      int
+	segments []segment
+}
+
+func (r *inlineReader) children(n ast.Node) {
+	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
+		r.node(child)
+	}
+}
+
+func (r *inlineReader) node(n ast.Node) {
+	switch node := n.(type) {
+	case *ast.Text:
+		r.pos = node.Segment.Stop
+		r.add(segmentProse, string(node.Segment.Value(r.src)), node.Segment.Start)
+		if node.SoftLineBreak() || node.HardLineBreak() {
+			r.add(segmentProse, " ", r.pos)
+		}
+	case *ast.String:
+		r.add(segmentProse, string(node.Value), r.pos)
+	case *ast.CodeSpan:
+		r.codeSpan(node)
+	case *ast.AutoLink:
+		label := string(node.Label(r.src))
+		offset := r.pos
+		if i := bytes.Index(r.src[r.pos:], []byte(label)); i >= 0 {
+			offset += i
+		}
+		r.add(segmentURL, label, offset)
+		r.pos = offset + len(label)
+	case *ast.Image:
+		r.add(segmentProse, " ", r.pos)
+	case *ast.RawHTML:
+		r.rawHTML(node)
+	case *fast.FootnoteLink, *fast.FootnoteBacklink:
+		// A footnote reference contributes nothing to the visible text.
+	default:
+		r.children(node)
+	}
+}
+
+// rawHTML adds a word break for a <br>-style tag and nothing for other tags.
+func (r *inlineReader) rawHTML(node *ast.RawHTML) {
+	var raw strings.Builder
+	for i := range node.Segments.Len() {
+		piece := node.Segments.At(i)
+		raw.Write(piece.Value(r.src))
+		r.pos = piece.Stop
+	}
+	if breakTags[rawHTMLTagName(raw.String())] {
+		r.add(segmentProse, " ", r.pos)
+	}
+}
+
+// rawHTMLTagName returns the lowercase name of an HTML tag, such as "br" for
+// "<br/>" or "</br>". It returns "" for text that is not a tag name.
+func rawHTMLTagName(raw string) string {
+	s := strings.TrimPrefix(raw, "<")
+	s = strings.TrimPrefix(s, "/")
+	end := 0
+	for end < len(s) && (s[end] >= 'a' && s[end] <= 'z' || s[end] >= 'A' && s[end] <= 'Z' || s[end] >= '0' && s[end] <= '9') {
+		end++
+	}
+	return strings.ToLower(s[:end])
+}
+
+// codeSpan adds the content of a Code Span as one segment. Line breaks inside
+// the span become spaces, and a span with no content adds nothing.
+func (r *inlineReader) codeSpan(span *ast.CodeSpan) {
+	var content strings.Builder
+	offset := -1
+	for child := span.FirstChild(); child != nil; child = child.NextSibling() {
+		text, ok := child.(*ast.Text)
+		if !ok {
+			continue
+		}
+		if offset < 0 {
+			offset = text.Segment.Start
+		}
+		r.pos = text.Segment.Stop
+		content.Write(text.Segment.Value(r.src))
+		if text.SoftLineBreak() || text.HardLineBreak() {
+			content.WriteByte(' ')
+		}
+	}
+	if offset < 0 {
+		offset = r.pos
+	}
+	r.add(segmentCode, strings.Join(strings.Fields(content.String()), " "), offset)
+}
+
+func (r *inlineReader) add(kind segmentKind, text string, offset int) {
+	if text == "" {
+		return
+	}
+	r.segments = append(r.segments, segment{text: text, offset: offset, kind: kind})
+}
+
+// segmentsText joins the visible text of segments, with runs of whitespace
+// collapsed to one space. It gives a heading its title.
+func segmentsText(segments []segment) string {
+	var b strings.Builder
+	for _, s := range segments {
+		b.WriteString(s.text)
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}

@@ -28,10 +28,10 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cogload error = %v", err)
 	}
-	want := "Document words: 5\n\n" +
-		"LINE  WORDS  SECTION\n" +
-		"   1      2  (untitled)\n" +
-		"   3      3  Alpha\n"
+	want := "Document words: 5, sentences: 2\n\n" +
+		"LINE  WORDS  SENTENCES  SECTION\n" +
+		"   1      2          1  (untitled)\n" +
+		"   3      3          1  Alpha\n"
 	if out != want {
 		t.Fatalf("table = %q, want %q", out, want)
 	}
@@ -46,12 +46,14 @@ func TestCogloadJSONIsOneObject(t *testing.T) {
 	}
 	var got struct {
 		Document struct {
-			Words int `json:"words"`
+			Words     int `json:"words"`
+			Sentences int `json:"sentences"`
 		} `json:"document"`
 		Sections []struct {
-			Title string `json:"title"`
-			Line  int    `json:"line"`
-			Words int    `json:"words"`
+			Title     string `json:"title"`
+			Line      int    `json:"line"`
+			Sentences int    `json:"sentences"`
+			Words     int    `json:"words"`
 		} `json:"sections"`
 		Blocks []struct {
 			Line    int    `json:"line"`
@@ -63,11 +65,12 @@ func TestCogloadJSONIsOneObject(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("output is not JSON: %v\n%s", err, out)
 	}
-	if got.Document.Words != 2 {
-		t.Errorf("document.words = %d, want 2", got.Document.Words)
+	if got.Document.Words != 2 || got.Document.Sentences != 1 {
+		t.Errorf("document = %+v, want 2 words and 1 sentence", got.Document)
 	}
-	if len(got.Sections) != 1 || got.Sections[0].Title != "Alpha" || got.Sections[0].Line != 1 || got.Sections[0].Words != 2 {
-		t.Errorf("sections = %+v, want one Alpha section at line 1 with 2 words", got.Sections)
+	if len(got.Sections) != 1 || got.Sections[0].Title != "Alpha" || got.Sections[0].Line != 1 ||
+		got.Sections[0].Words != 2 || got.Sections[0].Sentences != 1 {
+		t.Errorf("sections = %+v, want one Alpha section at line 1 with 2 words and 1 sentence", got.Sections)
 	}
 	if len(got.Blocks) != 1 || got.Blocks[0].Kind != "list_item" || got.Blocks[0].Line != 3 || got.Blocks[0].Section != 0 {
 		t.Errorf("blocks = %+v, want one list_item at line 3 in section 0", got.Blocks)

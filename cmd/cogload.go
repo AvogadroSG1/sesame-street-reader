@@ -93,18 +93,18 @@ func recordAnalyzedDocument(ctx context.Context) error {
 	return nil
 }
 
-// writeCogloadTable prints the document word count, then one row per Section.
+// writeCogloadTable prints the document counts, then one row per Section.
 func writeCogloadTable(out io.Writer, report cogload.Report) error {
 	w := &lineWriter{out: out}
-	w.line(fmt.Sprintf("Document words: %d", report.Words))
+	w.line(fmt.Sprintf("Document words: %d, sentences: %d", report.Words, report.Sentences))
 	w.line("")
-	w.line(fmt.Sprintf("%4s  %5s  %s", "LINE", "WORDS", "SECTION"))
+	w.line(fmt.Sprintf("%4s  %5s  %9s  %s", "LINE", "WORDS", "SENTENCES", "SECTION"))
 	for _, section := range report.Sections {
 		title := section.Title
 		if title == "" {
 			title = "(untitled)"
 		}
-		w.line(fmt.Sprintf("%4d  %5d  %s", section.Line, section.Words, title))
+		w.line(fmt.Sprintf("%4d  %5d  %9d  %s", section.Line, section.Words, section.Sentences, title))
 	}
 	if w.err != nil {
 		return fmt.Errorf("write table: %w", w.err)
@@ -120,13 +120,15 @@ type cogloadJSON struct {
 }
 
 type cogloadDocumentJSON struct {
-	Words int `json:"words"`
+	Words     int `json:"words"`
+	Sentences int `json:"sentences"`
 }
 
 type cogloadSectionJSON struct {
-	Title string `json:"title"`
-	Line  int    `json:"line"`
-	Words int    `json:"words"`
+	Title     string `json:"title"`
+	Line      int    `json:"line"`
+	Sentences int    `json:"sentences"`
+	Words     int    `json:"words"`
 }
 
 type cogloadBlockJSON struct {
@@ -140,15 +142,16 @@ type cogloadBlockJSON struct {
 // [] rather than null.
 func writeCogloadJSON(out io.Writer, report cogload.Report) error {
 	payload := cogloadJSON{
-		Document: cogloadDocumentJSON{Words: report.Words},
+		Document: cogloadDocumentJSON{Words: report.Words, Sentences: report.Sentences},
 		Sections: make([]cogloadSectionJSON, 0, len(report.Sections)),
 		Blocks:   make([]cogloadBlockJSON, 0, len(report.Blocks)),
 	}
 	for _, section := range report.Sections {
 		payload.Sections = append(payload.Sections, cogloadSectionJSON{
-			Title: section.Title,
-			Line:  section.Line,
-			Words: section.Words,
+			Title:     section.Title,
+			Line:      section.Line,
+			Sentences: section.Sentences,
+			Words:     section.Words,
 		})
 	}
 	for _, block := range report.Blocks {

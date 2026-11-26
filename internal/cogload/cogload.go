@@ -1,16 +1,16 @@
 // Package cogload measures the Cognitive Load Reading and Writing Metrics. This
-// first slice finds the Prose Blocks and Sections of a Markdown document and
-// counts their Words. The metrics themselves are added in later slices.
+// slice finds the Prose Blocks, Sections, Sentences and Words of a Markdown
+// document. The metrics themselves are added in later slices.
 package cogload
 
 import (
 	"errors"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	fast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 )
 
@@ -30,6 +30,8 @@ const (
 type Report struct {
 	// Words is the number of Words in all Prose Blocks.
 	Words int
+	// Sentences is the number of Sentences in all Prose Blocks.
+	Sentences int
 	// Sections lists the Sections in document order.
 	Sections []Section
 	// Blocks lists the Prose Blocks in document order.
@@ -42,7 +44,9 @@ type Section struct {
 	Title string
 	// Line is the 1-based line of the heading, or 1 for the untitled Section.
 	Line int
-	// Words is the number of Words in the Section's Prose Blocks.
+	// Sentences is the number of Sentences in the Section.
+	Sentences int
+	// Words is the number of Words in the Section.
 	Words int
 }
 
@@ -56,17 +60,41 @@ type Block struct {
 	Section int
 	// Words is the number of Words in the block.
 	Words int
+	// Sentences lists the Sentences of the block in order.
+	Sentences []Sentence
 }
 
-// Analyze parses Markdown source and returns its Prose Blocks and Sections.
-// YAML front matter at the top of the source is ignored, and line numbers refer
-// to the original source. It returns an error when source is not valid UTF-8.
+// Sentence is a run of Words ending at a sentence ender, or at the end of its
+// Prose Block.
+type Sentence struct {
+	// Line is the 1-based line of the original file where the Sentence starts.
+	Line int
+	// Text is the visible text of the Sentence.
+	Text string
+	// Words lists the Words of the Sentence in order.
+	Words []Word
+}
+
+// Word is one countable unit of prose.
+type Word struct {
+	// Text is the Word as written in the visible text.
+	Text string
+	// Lower is Text in lowercase.
+	Lower string
+	// Kind is the kind of the Word.
+	Kind WordKind
+}
+
+// Analyze parses Markdown source and returns its Prose Blocks, Sections,
+// Sentences and Words. YAML front matter at the top of the source is ignored,
+// and line numbers refer to the original source. It returns an error when
+// source is not valid UTF-8.
 func Analyze(source []byte) (Report, error) {
 	if !utf8.Valid(source) {
 		return Report{}, errors.New("input is not valid UTF-8")
 	}
 	src := blankFrontMatter(source)
-	markdown := goldmark.New(goldmark.WithExtensions(extension.GFM))
+	markdown := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote))
 	doc := markdown.Parser().Parse(text.NewReader(src))
 
 	w := &walker{src: src, lines: indexLines(src), cursor: 1, current: -1}
@@ -94,6 +122,9 @@ func (w *walker) visit(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		return ast.WalkContinue, nil
 	}
 	switch node := n.(type) {
+	case *fast.FootnoteList, *fast.Footnote:
+		// Footnote definitions are not Prose Blocks.
+		return ast.WalkSkipChildren, nil
 	case *ast.Heading:
 		w.startSection(node)
 	case *ast.Paragraph, *ast.TextBlock:
@@ -110,7 +141,7 @@ func (w *walker) visit(n ast.Node, entering bool) (ast.WalkStatus, error) {
 // previous Section ends here.
 func (w *walker) startSection(heading *ast.Heading) {
 	line := w.place(heading)
-	title := strings.Join(strings.Fields(visibleText(heading, w.src)), " ")
+	title := segmentsText(blockSegments(heading, w.src))
 	w.result.Sections = append(w.result.Sections, Section{Title: title, Line: line})
 	w.current = len(w.result.Sections) - 1
 }
@@ -126,25 +157,35 @@ func (w *walker) addBlock(n ast.Node) {
 	if _, inItem := n.Parent().(*ast.ListItem); inItem {
 		kind = KindListItem
 	}
-	words := countWords(visibleText(n, w.src))
-	w.result.Blocks = append(w.result.Blocks, Block{
-		Line:    w.place(n),
-		Kind:    kind,
-		Section: w.current,
-		Words:   words,
-	})
-	w.result.Sections[w.current].Words += words
+	tokens, visible := tokenize(blockSegments(n, w.src))
+	sentences := splitSentences(classifyTokens(tokens), visible, w.lines.lineOf)
+	words := 0
+	for _, s := range sentences {
+		words += len(s.Words)
+	}
+	block := Block{
+		Line:      w.place(n),
+		Kind:      kind,
+		Section:   w.current,
+		Words:     words,
+		Sentences: sentences,
+	}
+	w.result.Blocks = append(w.result.Blocks, block)
+
+	section := &w.result.Sections[w.current]
+	section.Sentences += len(sentences)
+	section.Words += words
+	w.result.Sentences += len(sentences)
 	w.result.Words += words
 }
 
 // place returns the 1-based line where a block's text starts and moves the
-// cursor past the block.
+// cursor past the block. A node with no segment is an empty heading, and its
+// line is found from the cursor.
 func (w *walker) place(n ast.Node) int {
 	segments := n.Lines()
 	if segments.Len() == 0 {
-		// An empty ATX heading such as "#" has no segment. It is the first
-		// non-blank line after the previous block.
-		line := w.lines.firstNonBlankFrom(w.cursor)
+		line := w.lines.emptyHeadingFrom(w.cursor)
 		w.cursor = line + 1
 		return line
 	}

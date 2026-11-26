@@ -2,12 +2,15 @@ package cogload
 
 import (
 	"bytes"
+	"regexp"
 	"sort"
 	"strings"
 )
 
-// frontMatterDelimiter opens and closes a YAML front matter block.
-const frontMatterDelimiter = "---"
+// emptyHeadingPattern matches a line that is an ATX heading with no text, such
+// as "#" or "## ##", optionally inside blockquotes or list items.
+var emptyHeadingPattern = regexp.MustCompile(
+	`^(?:(?:>|[-*+]|[0-9]+[.)])[ \t]*)*#{1,6}(?:[ \t]+#+)?[ \t]*$`)
 
 // blankFrontMatter returns a copy of source in which a YAML front matter block
 // at the top is replaced by spaces. Newlines are kept, so every line keeps its
@@ -26,16 +29,21 @@ func blankFrontMatter(source []byte) []byte {
 	return blanked
 }
 
-// frontMatterEnd returns the offset just past the closing delimiter line of
-// front matter at the top of source, or 0 when there is none.
+// frontMatterEnd returns the offset just past the closing line of front matter
+// at the top of source, or 0 when there is none. Front matter opens with a
+// "---" line that is line 1 and is followed by a non-blank line. It closes with
+// "---" or "...".
 func frontMatterEnd(source []byte) int {
-	line, next := splitLine(source)
-	if !isDelimiter(line) {
+	opener, next := splitLine(source)
+	if lineText(opener) != "---" || next >= len(source) {
+		return 0
+	}
+	if first, _ := splitLine(source[next:]); strings.TrimSpace(string(first)) == "" {
 		return 0
 	}
 	for next < len(source) {
 		line, after := splitLine(source[next:])
-		if isDelimiter(line) {
+		if closer := lineText(line); closer == "---" || closer == "..." {
 			return next + after
 		}
 		next += after
@@ -52,8 +60,9 @@ func splitLine(b []byte) (line []byte, next int) {
 	return b, len(b)
 }
 
-func isDelimiter(line []byte) bool {
-	return strings.TrimRight(string(line), " \t\r") == frontMatterDelimiter
+// lineText returns a line without trailing whitespace, for comparing delimiters.
+func lineText(line []byte) string {
+	return strings.TrimRight(string(line), " \t\r")
 }
 
 // lineIndex maps byte offsets in a source to 1-based line numbers.
@@ -77,15 +86,16 @@ func (l lineIndex) lineOf(offset int) int {
 	return sort.Search(len(l.starts), func(i int) bool { return l.starts[i] > offset })
 }
 
-// firstNonBlankFrom returns the first line at or after line that has text. It
-// returns the last line when no line qualifies.
-func (l lineIndex) firstNonBlankFrom(line int) int {
-	for ; line < len(l.starts); line++ {
-		if l.text(line) != "" {
+// emptyHeadingFrom returns the first line at or after from that is an empty
+// ATX heading. Thematic breaks, empty code blocks and blank lines before the
+// heading are skipped. It returns from when no line qualifies.
+func (l lineIndex) emptyHeadingFrom(from int) int {
+	for line := from; line <= len(l.starts); line++ {
+		if emptyHeadingPattern.MatchString(l.text(line)) {
 			return line
 		}
 	}
-	return len(l.starts)
+	return from
 }
 
 // text returns the trimmed text of a 1-based line.

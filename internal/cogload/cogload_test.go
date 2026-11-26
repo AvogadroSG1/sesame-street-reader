@@ -4,6 +4,14 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+)
+
+// ignoreSentences leaves Sentence detail out of comparisons that test Blocks or Sections
+// for other reasons. Sentences have their own tests.
+var (
+	ignoreBlockSentences   = cmpopts.IgnoreFields(Block{}, "Sentences")
+	ignoreSectionSentences = cmpopts.IgnoreFields(Section{}, "Sentences")
 )
 
 func TestAnalyzeBlocks(t *testing.T) {
@@ -83,7 +91,7 @@ func TestAnalyzeBlocks(t *testing.T) {
 			for i := range report.Blocks {
 				report.Blocks[i].Section = 0
 			}
-			if diff := cmp.Diff(tt.want, report.Blocks); diff != "" {
+			if diff := cmp.Diff(tt.want, report.Blocks, ignoreBlockSentences); diff != "" {
 				t.Errorf("Blocks (-want +got):\n%s", diff)
 			}
 		})
@@ -168,7 +176,7 @@ func TestAnalyzeSections(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Analyze() error = %v", err)
 			}
-			if diff := cmp.Diff(tt.want, report.Sections); diff != "" {
+			if diff := cmp.Diff(tt.want, report.Sections, ignoreSectionSentences); diff != "" {
 				t.Errorf("Sections (-want +got):\n%s", diff)
 			}
 		})
@@ -187,7 +195,7 @@ func TestAnalyzeBlocksBelongToTheirSection(t *testing.T) {
 		{Line: 7, Kind: KindListItem, Section: 1, Words: 1},
 		{Line: 11, Kind: KindParagraph, Section: 2, Words: 1},
 	}
-	if diff := cmp.Diff(want, report.Blocks); diff != "" {
+	if diff := cmp.Diff(want, report.Blocks, ignoreBlockSentences); diff != "" {
 		t.Errorf("Blocks (-want +got):\n%s", diff)
 	}
 	if got, want := report.Words, 4; got != want {
@@ -284,7 +292,7 @@ func TestAnalyzeFrontMatter(t *testing.T) {
 			for i := range report.Blocks {
 				report.Blocks[i].Section = 0
 			}
-			if diff := cmp.Diff(tt.want, report.Blocks); diff != "" {
+			if diff := cmp.Diff(tt.want, report.Blocks, ignoreBlockSentences); diff != "" {
 				t.Errorf("Blocks (-want +got):\n%s", diff)
 			}
 		})
@@ -298,26 +306,131 @@ func TestAnalyzeRejectsInvalidUTF8(t *testing.T) {
 	}
 }
 
-func TestCountWords(t *testing.T) {
+func TestEmptyHeadingLineAfterOtherBlocks(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name string
-		text string
-		want int
+		name   string
+		source string
+		want   []int // lines of the Sections, in order
 	}{
-		{name: "empty", text: "", want: 0},
-		{name: "plain words", text: "Intro paragraph here.", want: 3},
-		{name: "punctuation alone is not a word", text: "-- ... ?!", want: 0},
-		{name: "digits are words", text: "2024 is 4 digits", want: 4},
-		{name: "non-ASCII letters are words", text: "café naïve", want: 2},
-		{name: "non-breaking space separates", text: "one two", want: 2},
+		{
+			name:   "after a thematic break",
+			source: "para\n\n***\n\n#\n\ntext\n",
+			want:   []int{1, 5},
+		},
+		{
+			name:   "after an empty fenced code block",
+			source: "para\n\n```\n```\n\n#\n\ntext\n",
+			want:   []int{1, 6},
+		},
+		{
+			name:   "after an empty heading with a closing sequence",
+			source: "para\n\n## ##\n\n#\n\ntext\n",
+			want:   []int{1, 3, 5},
+		},
+		{
+			name:   "inside a blockquote",
+			source: "para\n\n> #\n> body\n",
+			want:   []int{1, 3},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := countWords(tt.text); got != tt.want {
-				t.Errorf("countWords(%q) = %d, want %d", tt.text, got, tt.want)
+			report, err := Analyze([]byte(tt.source))
+			if err != nil {
+				t.Fatalf("Analyze() error = %v", err)
+			}
+			var got []int
+			for _, section := range report.Sections {
+				got = append(got, section.Line)
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("section lines (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestFrontMatterOpenerNeedsContentOnTheNextLine(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		source string
+		want   []int // lines of the Blocks, in order
+	}{
+		{
+			name:   "a rule with a blank line after it is not front matter",
+			source: "---\n\nText para.\n\n---\n\nMore.\n",
+			want:   []int{3, 7},
+		},
+		{
+			name:   "front matter may close with an ellipsis",
+			source: "---\ntitle: x\n...\nBody here.\n",
+			want:   []int{4},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			report, err := Analyze([]byte(tt.source))
+			if err != nil {
+				t.Fatalf("Analyze() error = %v", err)
+			}
+			var got []int
+			for _, block := range report.Blocks {
+				got = append(got, block.Line)
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("block lines (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestFootnotesAreNotProseButReferencesCountNothing(t *testing.T) {
+	t.Parallel()
+	report, err := Analyze([]byte("Claim[^1] here.\n\n[^1]: The note text words.\n"))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if len(report.Blocks) != 1 {
+		t.Fatalf("blocks = %d, want 1 (the footnote definition is not a block)", len(report.Blocks))
+	}
+	block := report.Blocks[0]
+	if block.Words != 2 || len(block.Sentences) != 1 || block.Sentences[0].Text != "Claim here." {
+		t.Errorf("block = %+v, want one sentence \"Claim here.\" with 2 words", block)
+	}
+	if report.Words != 2 {
+		t.Errorf("Words = %d, want 2", report.Words)
+	}
+}
+
+func TestParagraphInBlockquoteInsideListItemIsParagraph(t *testing.T) {
+	t.Parallel()
+	report, err := Analyze([]byte("- > quoted words here\n"))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if len(report.Blocks) != 1 {
+		t.Fatalf("blocks = %d, want 1", len(report.Blocks))
+	}
+	if got := report.Blocks[0].Kind; got != KindParagraph {
+		t.Errorf("Kind = %q, want %q", got, KindParagraph)
+	}
+	if got := report.Blocks[0].Words; got != 3 {
+		t.Errorf("Words = %d, want 3", got)
+	}
+}
+
+func TestHeadingInsideBlockquoteOpensASection(t *testing.T) {
+	t.Parallel()
+	report, err := Analyze([]byte("> # Quoted\n> body words\n"))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	want := []Section{{Title: "Quoted", Line: 1, Sentences: 1, Words: 2}}
+	if diff := cmp.Diff(want, report.Sections); diff != "" {
+		t.Errorf("sections (-want +got):\n%s", diff)
 	}
 }
