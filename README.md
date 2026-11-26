@@ -1,75 +1,139 @@
 # sesame-street-reader
 
-## Getting Started
+`sesame-street-reader` is a Go CLI for English text analysis with two metric families: **Simple Readability Metrics** (`analyze`, with exact Python `textstat` 0.7.13 parity) and **Cognitive Load Metrics** (`cogload`, seven Markdown-focused measures of reading and writing load).
+
+## Prerequisites & Getting Started
+
+- **With [`mise`](https://mise.jdx.dev/) (recommended):** `mise` installs Go `1.26.11`, `golangci-lint`, `govulncheck`, `lefthook`, and `uv`.
+- **Without `mise`:** Go `1.26.11`, plus `uv` and Python `>=3.11,<3.14` if you want the optional syntax Sidecar.
 
 ```bash
-mise run setup      # tools, Go modules, the Python sidecar (about 1.5 GB) and beads
-mise run ci         # format, lint, tests, acceptance contracts, vulnerability check
+mise run setup      # installs tools, Go modules, the Python Sidecar (~1.5 GB), and optionally bd
+```
+
+`mise run setup` continues if `bd` fails to install (for example, when ICU headers are absent). It does **not** build or install the `sesame-street-reader` binary itself.
+
+Build, install, or run the CLI directly with Go:
+
+```bash
+go build .                                   # builds ./sesame-street-reader
+go install .                                 # installs sesame-street-reader into GOBIN
+go run . analyze doc.txt                     # runs directly without installing
+```
+
+Verification tasks:
+
+```bash
+mise run ci            # format, lint, unit + BDD tests with coverage, vulnerability check
+mise run bdd           # Gherkin acceptance contracts in features/
+mise run test:sidecar  # pytest suite for the Python Sidecar against en_core_web_trf
 ```
 
 ## Commands
 
+### `analyze [file...]`
+
+Computes Simple Readability Metrics with exact `textstat` 0.7.13 parity. Reads stdin when no file is given or `-` is passed, and accepts multiple files.
+
 ```bash
-sesame-street-reader analyze doc.txt          # Simple Readability Metrics (textstat parity)
-sesame-street-reader cogload doc.md           # Cognitive Load Metrics, as a table
-sesame-street-reader cogload --json doc.md    # every Section and Prose Block as JSON
-sesame-street-reader vocabulary init          # write engineering.toml and org.toml templates
-sesame-street-reader vocabulary list          # show the Vocabulary Sets that would load
+sesame-street-reader analyze doc.txt
+cat doc.txt | sesame-street-reader analyze
+sesame-street-reader analyze -m flesch_reading_ease,gunning_fog --json doc.txt
 ```
 
-`cogload` reads Markdown and reports seven measures: Mean Sentence Length, Max Sentence
-Length, Paragraph Length, MTLD, Nominalization Density, Mean T-Unit Length and Clauses per
-T-Unit. Definitions are in `docs/plans/cognitive-load-metrics.md`; terms are in `CONTEXT.md`.
+Flags:
 
-The last two need the Python sidecar. Under `mise` it is found automatically; elsewhere set
-`SESAME_SIDECAR_PYTHON` to the interpreter in `sidecar/.venv`. Without it those two report
-"unavailable" and the other five still work.
+- `--json`: emit JSON instead of a table.
+- `-m`, `--metric <names>`: select specific metrics (comma-separated, repeatable).
+- `--precision <n>`: decimal places for table output (default `2`).
 
-Vocabulary Sets are TOML files of Immutable Terms, Canonical Preferred Terms and
-Identifiers. Yours live in `<config dir>/sesame-street-reader/vocabulary/`; a docs repo may
-carry its own in `.sesame-street-reader/vocabulary/`.
+Selectable metric names (20):
 
-`mise run setup:l2sca` and `mise run compare:l2sca` measure the two T-unit metrics against
-a reference tool; see `docs/plans/l2sca-comparison.md`.
+`flesch_reading_ease`, `flesch_kincaid_grade`, `gunning_fog`, `smog_index`, `coleman_liau_index`, `automated_readability_index`, `dale_chall_readability_score`, `spache_readability`, `linsear_write_formula`, `text_standard`, `text_standard_label`, `difficult_words`, `reading_time`, `syllable_count`, `lexicon_count`, `sentence_count`, `char_count`, `letter_count`, `polysyllabcount`, `monosyllabcount`.
 
-Data licences for the embedded dictionaries and models are listed in `NOTICE`.
+### `cogload <file>`
+
+Reads a single Markdown file (stdin is not supported) and reports seven Cognitive Load Metrics: **Mean Sentence Length**, **Max Sentence Length**, **Paragraph Length**, **MTLD**, **Nominalization Density**, **Mean T-Unit Length**, and **Clauses per T-Unit**. Definitions are in [`docs/plans/cognitive-load-metrics.md`](docs/plans/cognitive-load-metrics.md); terms are in [`CONTEXT.md`](CONTEXT.md).
+
+```bash
+sesame-street-reader cogload doc.md           # Document, Section, and extreme tables
+sesame-street-reader cogload --json doc.md    # full JSON report
+```
+
+Flags:
+
+- `--json`: emit JSON with top-level keys `document`, `vocabulary`, `sections`, and `blocks`.
+- `--precision <n>`: decimal places for table output (default `2`).
+
+Mean T-Unit Length and Clauses per T-Unit use the Python Sidecar (`en_core_web_trf`). Under `mise` the Sidecar is found automatically; outside `mise`, set `SESAME_SIDECAR_PYTHON` to the interpreter in `sidecar/.venv`. When the Sidecar is unavailable, those two metrics report as `unavailable` with the reason while the other five still run in Go.
+
+### `vocabulary init` and `vocabulary list`
+
+```bash
+sesame-street-reader vocabulary init          # write engineering.toml and org.toml templates to user config
+sesame-street-reader vocabulary list          # show the Vocabulary Sets that would load
+sesame-street-reader vocabulary list --json   # same, as JSON
+```
+
+## Vocabulary Sets
+
+Vocabulary Sets are TOML files holding three lists: **Immutable Terms**, **Canonical Preferred Terms**, and **Identifiers**. They load and merge in three layers, lowest first:
+
+1. **Built-in**: the starter `engineering` set compiled into the binary.
+2. **User**: `<config dir>/sesame-street-reader/vocabulary/` (honoring an absolute `XDG_CONFIG_HOME`).
+3. **Repository**: the nearest ancestor `.sesame-street-reader/vocabulary/` directory, walking up to `.git`.
+
+A higher-layer file with the same name as a lower-layer set defaults to `mode = "append"` (extending the lower set). Setting `mode = "override"` replaces all lower layers of that set name, including the built-in set. If any loaded sets conflict (for example, a term listed as both an Immutable Term and a Canonical Preferred Term or variant), the run fails and names both files.
+
+Example `engineering.toml`:
+
+```toml
+# mode = "override"   # omit or use "append" to extend lower layers
+
+immutable = ["latency", "idempotency"]
+identifiers = ["us-east-1"]
+
+[canonical]
+failover = ["fail over", "fail-over"]
+```
+
+## Environment Variables & Exit Codes
+
+Environment variables:
+
+- `SESAME_SIDECAR_PYTHON`: path to the Python interpreter in `sidecar/.venv` (set automatically by `mise`).
+- `XDG_CONFIG_HOME`: overrides the user configuration base directory when set to an absolute path.
+- `OTEL_SERVICE_NAME`: OpenTelemetry service name (defaults to the repository slug; under `mise`, set in `mise.local.toml`).
+- `OTEL_EXPORTER_OTLP_*`: OpenTelemetry OTLP exporter configuration (see [Observability](#observability)).
+
+Exit codes:
+
+- `0`: success.
+- `1`: runtime, I/O, TOML parse, or Vocabulary Set conflict error.
+- `2`: usage, flag, or unknown-metric error.
+
+## L2SCA Comparison
+
+`mise run setup:l2sca` and `mise run compare:l2sca` measure Mean T-Unit Length and Clauses per T-Unit against NeoSCA (a fork of L2SCA) on `testdata/l2sca/`; see [`docs/plans/l2sca-comparison.md`](docs/plans/l2sca-comparison.md).
+
+`setup:l2sca` downloads NeoSCA, the Stanford Parser, and Tregex into `.tools/l2sca/`. It requires Java 11+ on `PATH`, or automatically installs Temurin 21 via `mise` when no Java is found.
 
 ## Development
 
-See `AGENTS.md` for contributor workflow.
+See [`AGENTS.md`](AGENTS.md) for repository layout, coding patterns, and contributor workflow.
 
 ## Observability
 
-OpenTelemetry traces and metrics are wired in from day one. The service name comes from
-`OTEL_SERVICE_NAME` (default: the repository slug; under `mise` an inherited value is ignored —
-set it in `mise.local.toml`); browser bundles cannot read the environment, so vite/sveltekit use
-build-time `VITE_OTEL_SERVICE_NAME` and Angular uses `environment.serviceName`.
+OpenTelemetry traces and metrics are wired in from day one. The service name comes from `OTEL_SERVICE_NAME` (default: the repository slug; under `mise` an inherited value is ignored — set it in `mise.local.toml`).
 
-Run `mise run otel` to start the shared system-wide Collector + Aspire Dashboard stack (Docker
-required). `mise` then sets `OTEL_EXPORTER_OTLP_ENDPOINT` and the per-signal endpoint variables
-automatically. Open `http://127.0.0.1:18888` and use Aspire's Traces, Metrics, and Structured Logs
-pages to inspect received telemetry. Viewer data is memory-only and resets when the dashboard
-container restarts.
+Run `mise run otel` to start the shared system-wide Collector + Aspire Dashboard stack (Docker required). `mise` then sets `OTEL_EXPORTER_OTLP_ENDPOINT` and the per-signal endpoint variables automatically. Open `http://127.0.0.1:18888` and use Aspire's Traces, Metrics, and Structured Logs pages to inspect received telemetry. Viewer data is memory-only and resets when the dashboard container restarts.
 
-Use `mise run otel:status` to check Collector health and viewer reachability separately,
-`mise run otel:logs` to tail the raw Collector output, and `mise run otel:down` to stop the whole
-stack. Retained raw data also lands as newline-delimited JSON in the `forge-otel-data` Docker
-volume (`/data/traces.jsonl`, `metrics.jsonl`, and `logs.jsonl`). The Structured Logs page contains
-only logs an application exports over OTLP; its presence does not mean every stack has an
-application log bridge.
+Use `mise run otel:status` to check Collector health and viewer reachability separately, `mise run otel:logs` to tail the raw Collector output, and `mise run otel:down` to stop the whole stack. Retained raw data also lands as newline-delimited JSON in the `forge-otel-data` Docker volume (`/data/traces.jsonl`, `metrics.jsonl`, and `logs.jsonl`). The Structured Logs page contains only logs an application exports over OTLP; its presence does not mean this CLI has an application log bridge.
 
-Browser bundles cannot read the environment, so the endpoint is inlined at build time. Vite and
-SvelteKit read `VITE_OTEL_EXPORTER_OTLP_ENDPOINT`. Angular uses `mise run dev` / `mise run build`
-(fullstack: `mise run web-dev` / `mise run web-build`), which pass `OTEL_EXPORTER_OTLP_ENDPOINT`
-to `ng` via `--define`; plain `npm start` / `ng build` stays silent by design. Those Angular tasks
-refuse an endpoint containing `"`, `\` or control characters.
+To point at a different collector, set `OTEL_EXPORTER_OTLP_ENDPOINT` (and any per-signal variables you use) under `[env]` in `mise.local.toml`. Under `mise`, `mise.local.toml` wins over `.config/mise/conf.d/otel.toml`, which wins over your shell, so an `export` in the shell is ignored for tasks `mise` runs.
 
-To point at a different collector, set `OTEL_EXPORTER_OTLP_ENDPOINT` (and the per-signal and
-`VITE_` variables you use) under `[env]` in `mise.local.toml`. Under `mise`, `mise.local.toml`
-wins over `.config/mise/conf.d/otel.toml`, which wins over your shell, so an `export` in the
-shell is ignored for tasks `mise` runs.
+Outside `mise` (for example a bare `go run`, an IDE run configuration, or a CI job that does not shell through `mise`), nothing is exported unless you set `OTEL_EXPORTER_OTLP_ENDPOINT` yourself.
 
-Outside `mise` (for example a bare `go run`, an IDE run configuration, or a CI job that does not
-shell through `mise`), nothing is exported unless you set `OTEL_EXPORTER_OTLP_ENDPOINT` yourself
-(Vite and SvelteKit: `VITE_OTEL_EXPORTER_OTLP_ENDPOINT`; Angular exports only through its `mise`
-tasks).
+## License & Notices
+
+`sesame-street-reader` is licensed under the MIT License; see [`LICENSE`](LICENSE). Third-party software and data licences for the embedded linguistic data and models are listed in [`NOTICE`](NOTICE).

@@ -24,7 +24,7 @@ capitals are defined in `CONTEXT.md`. The sidecar decision is in
 | Mean Sentence Length | Document, Section | none |
 | Max Sentence Length | Document | Word count, line, opening words; first wins a tie |
 | Mean T-Unit Length | Document, Section | none |
-| Clauses per T-Unit | Document, Section | T-unit with the most clauses, with location |
+| Clauses per T-Unit | Document, Section | T-Unit with the most clauses, with location |
 | Nominalization Density | Document, Prose Block of 20+ Words | densest block with line and its nominalizations; most frequent nominalizations in the Document |
 | Paragraph Length | Prose Block | longest block, with location |
 | MTLD | Document and Section, each only at 100+ eligible Words | none |
@@ -67,20 +67,20 @@ Paragraph Length.
   parse, transformer model `en_core_web_trf` on CPU-only PyTorch). Without it they are reported as unavailable, with the reason.
 - A clause is finite: a subject plus a tensed verb. Infinitive, participle and gerund
   phrases are not clauses.
-- A Sentence splits into more than one T-unit only where parts joined by and, but, or,
+- A Sentence splits into more than one T-Unit only where parts joined by and, but, or,
   so or a semicolon each have their own subject and tensed verb. "We tested the build
-  and shipped it" is one T-unit; "We tested the build, and the team shipped it" is two.
+  and shipped it" is one T-Unit; "We tested the build, and the team shipped it" is two.
 - A clause placed before the main clause with no conjunction or semicolon, such as
-  quoted or reported speech ("It works," she said.), stays inside the same T-unit.
-- An imperative counts as one Clause and one T-unit. A bare-verb root with no subject is
+  quoted or reported speech ("It works," she said.), stays inside the same T-Unit.
+- An imperative counts as one Clause and one T-Unit. A bare-verb root with no subject is
   an imperative when its only auxiliary is "do", so "Don't restart the service." and
   "Do not delete the logs." count; "To restart the service." does not.
-- A Clause with no T-unit head above it is not counted. A Sentence is a fragment only when
-  none of its roots yields a T-unit head.
-- The densest T-unit is reported on the line where that T-unit starts, which can be later
+- A Clause with no T-Unit head above it is not counted. A Sentence is a fragment only when
+  none of its roots yields a T-Unit head.
+- The densest T-Unit is reported on the line where that T-Unit starts, which can be later
   than the line where its Sentence starts.
 - A verbless fragment, or a subordinate clause standing alone ("Because the disk was
-  full."), is not a T-unit and its Words are not counted. The report shows how many
+  full."), is not a T-Unit and its Words are not counted. The report shows how many
   Sentences were left out.
 - Code Spans and bare URLs are sent to the parser as the placeholder word CODE.
 - The sidecar is found through `SESAME_SIDECAR_PYTHON`, which mise sets. Sentences are
@@ -125,7 +125,7 @@ All thirteen pieces are built and their twelve acceptance contracts pass.
 
 ## Open
 
-- Follow-up work: build the engineering Immutable Terms list; build the org list.
+- Follow-up work: expand the built-in engineering Immutable Terms list; build the org list.
 
 ## How the work is run
 
@@ -133,14 +133,10 @@ All thirteen pieces are built and their twelve acceptance contracts pass.
 - Each piece of work has a bead (exported in `docs/plans/cognitive-load-beads.jsonl`,
   importable into any beads database) and a Gherkin contract in `features/`, run by
   godog against the built command (`go test ./features/`).
-- Per piece: the orchestrator writes the failing contract; an implementer agent
-  (Haiku 5.5, high effort) makes it pass; a reviewer agent (Opus 5.5) reviews for at
-  most three rounds, plus one more at the orchestrator's discretion; if the piece is
-  still stuck the orchestrator finishes it. Each finished piece is one commit.
-- GitHub Actions CI was failing before this work began and was not relied on. Format,
-  lint, tests, the contracts and the vulnerability check were run locally with
-  `mise run ci`, which passes. The workflow now runs `mise run setup` first, because the
-  sidecar contracts need the Python environment.
+- Verification uses `mise run ci` (format, lint, unit + BDD tests with coverage, and
+  `govulncheck`), `mise run bdd` (`go test ./features/`), and `mise run test:sidecar`
+  (pytest against `en_core_web_trf`). GitHub Actions CI runs `mise run setup` first so
+  the sidecar contracts have the Python environment.
 - `mise run setup` installs everything needed to run, including the
   transformer model; `mise run setup:l2sca` installs the comparison reference only:
   NeoSCA 0.0.55 (a fork of L2SCA) in `.tools/l2sca/.venv`, with the Stanford Parser and

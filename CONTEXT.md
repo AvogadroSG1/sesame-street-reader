@@ -59,17 +59,25 @@ _Avoid_: dictionary, lexicon, word list
 A word or phrase whose exact meaning is fixed in engineering or in an organization, so it must not be reworded and is not counted as a nominalization.
 _Avoid_: protected term, locked term
 
+### Document
+
+The complete Markdown input measured by the Cognitive Load Reading and Writing Metrics, made up of one or more Sections.
+
 ### Section
 
 The Prose Blocks directly under one heading, up to the next heading of any level. Prose before the first heading is an untitled Section, and a document with no headings is one Section. Sections do not nest, so every Sentence belongs to exactly one.
 
 ### Clause
 
-A subject together with a tensed verb. Infinitive, participle and gerund phrases are not Clauses.
+A subject together with a tensed verb, or an imperative (a subjectless bare-verb root whose only auxiliary, if any, is "do"). Infinitive, participle and gerund phrases are not Clauses. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`.
 
 ### T-Unit
 
-One main Clause plus every Clause attached to or embedded in it. Parts of a Sentence joined by a conjunction or semicolon are separate T-Units only when each has its own subject and tensed verb.
+One main Clause plus every Clause attached to or embedded in it. Parts of a Sentence joined by a conjunction or semicolon are separate T-Units only when each has its own subject and tensed verb. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`.
+
+### Sidecar
+
+The local Python subprocess (spaCy `en_core_web_trf`) that parses Sentences for Mean T-Unit Length and Clauses per T-Unit over JSON lines; when absent, those two metrics report as unavailable while the other five still run in Go. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`.
 
 ### Nominalization
 

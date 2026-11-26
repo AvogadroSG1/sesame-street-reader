@@ -1,3 +1,5 @@
+> **Status: Historical / Superseded** — `analyze` and `internal/textstat/` are implemented (with 27-estimate `text_standard`, binary name `sesame-street-reader`, and attributions in root `NOTICE`). The Bubble Tea TUI was not built, and Python is now used only by the optional syntax sidecar (see `docs/adr/0001-python-sidecar-for-syntax-metrics.md`).
+
 # Plan: Go CLI + TUI for textstat readability metrics (English)
 
 ## Context
@@ -110,17 +112,6 @@ Counts: `syllable_count`, `lexicon_count`, `sentence_count`, `char_count`, `lett
       remove serve/config and rename the root; update the tests.
 - [ ] 5. TUI command (Bubble Tea) with model tests (`Update` driven by key messages, no TTY).
 - [ ] 6. Docs: README usage, CONTEXT glossary, ADR for "native port with golden parity".
-- [ ] 7. Ship: committing and pushing directly to `main` is explicitly authorized by the user
-      for this work only; it overrides AGENTS.md's conservative default for this task.
-      - `mise run ci` MUST be green before **every** commit, not just the last one.
-      - Commit each step on `main` with a Conventional Commit message and `Co-Authored-By`
-        footers for Peter O'Connor and the agent, then `git push origin main`. No branches or
-        PRs.
-      - Force-push is never allowed. If the push is rejected, `git pull --rebase origin main`.
-        If the rebase conflicts or the tests fail afterward, stop and report instead of
-        resolving it on my own.
-      - Close the `bd` issues, then `bd dolt push` to sync the issue data. Finish with
-        `git status` and `git log origin/main -1` confirming the push landed.
 
 ## Verification
 - `go test ./...`: golden parity tests (every fixture × every metric), unit tests for pitfalls,
