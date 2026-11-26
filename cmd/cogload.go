@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 	"go.opentelemetry.io/otel/metric"
@@ -18,7 +21,8 @@ const cogloadDocumentsCounter = "cogload.documents.analyzed"
 
 // cogloadOptions holds the flag values for one cogload invocation.
 type cogloadOptions struct {
-	asJSON bool
+	asJSON    bool
+	precision int
 }
 
 var cogloadCmd = newCogloadCommand()
@@ -54,10 +58,15 @@ one object with the document, every Section and every Prose Block.`,
 	}
 	command.SetFlagErrorFunc(usageFlagError)
 	command.Flags().BoolVar(&opts.asJSON, "json", false, "print JSON instead of a table")
+	command.Flags().IntVar(&opts.precision, "precision", 2, "decimal places for table output")
 	return command
 }
 
 func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
+	if opts.precision < 0 {
+		return newUsageError("--precision must be zero or greater, got %d", opts.precision)
+	}
+
 	ctx, span := tracer().Start(commandContext(cmd), "cogload.analyze")
 	defer span.End()
 
@@ -76,7 +85,7 @@ func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
 	if opts.asJSON {
 		return writeCogloadJSON(cmd.OutOrStdout(), report)
 	}
-	return writeCogloadTable(cmd.OutOrStdout(), report)
+	return writeCogloadTable(cmd.OutOrStdout(), report, opts.precision)
 }
 
 // recordAnalyzedDocument increments the analyzed-documents counter from the shared meter.
@@ -93,23 +102,119 @@ func recordAnalyzedDocument(ctx context.Context) error {
 	return nil
 }
 
-// writeCogloadTable prints the document counts, then one row per Section.
-func writeCogloadTable(out io.Writer, report cogload.Report) error {
+// writeCogloadTable prints the Document part, a table with one row per Document
+// metric, then the Sections part, a table with one row per Section.
+func writeCogloadTable(out io.Writer, report cogload.Report, precision int) error {
 	w := &lineWriter{out: out}
-	w.line(fmt.Sprintf("Document words: %d, sentences: %d", report.Words, report.Sentences))
+	w.line(fmt.Sprintf("Document: %s, %s", countOf(report.Words, "word"), countOf(report.Sentences, "sentence")))
 	w.line("")
-	w.line(fmt.Sprintf("%4s  %5s  %9s  %s", "LINE", "WORDS", "SENTENCES", "SECTION"))
+	documentTable(report, precision).write(w)
+	w.line("")
+	w.line(fmt.Sprintf("Sections: %d", len(report.Sections)))
+	w.line("")
+	sectionTable(report, precision).write(w)
+	if w.err != nil {
+		return fmt.Errorf("write table: %w", w.err)
+	}
+	return nil
+}
+
+// documentTable lists the Document's metrics, one labelled row each. The basis
+// column shows the count the metric is computed from. Later metrics add rows here.
+func documentTable(report cogload.Report, precision int) textTable {
+	return textTable{
+		columns: []tableColumn{{header: "METRIC"}, {header: "VALUE", right: true}, {header: "BASIS"}},
+		rows: [][]string{
+			{
+				"Mean Sentence Length",
+				formatValue(report.MeanSentenceLength(), precision),
+				countOf(report.Sentences, "sentence"),
+			},
+		},
+	}
+}
+
+// sectionTable lists one row per Section. Later metrics add columns here.
+func sectionTable(report cogload.Report, precision int) textTable {
+	table := textTable{
+		columns: []tableColumn{
+			{header: "LINE", right: true},
+			{header: "SECTION"},
+			{header: "WORDS", right: true},
+			{header: "SENTENCES", right: true},
+			{header: "MEAN SENTENCE LENGTH", right: true},
+		},
+	}
 	for _, section := range report.Sections {
 		title := section.Title
 		if title == "" {
 			title = "(untitled)"
 		}
-		w.line(fmt.Sprintf("%4d  %5d  %9d  %s", section.Line, section.Words, section.Sentences, title))
+		table.rows = append(table.rows, []string{
+			strconv.Itoa(section.Line),
+			title,
+			strconv.Itoa(section.Words),
+			strconv.Itoa(section.Sentences),
+			formatValue(section.MeanSentenceLength(), precision),
+		})
 	}
-	if w.err != nil {
-		return fmt.Errorf("write table: %w", w.err)
+	return table
+}
+
+// countOf renders a count with its noun, such as "1 sentence" or "5 sentences".
+func countOf(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
 	}
-	return nil
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// tableColumn is one column of a textTable. A right-aligned column holds numbers.
+type tableColumn struct {
+	header string
+	right  bool
+}
+
+// textTable is a table of aligned columns separated by two spaces.
+type textTable struct {
+	columns []tableColumn
+	rows    [][]string
+}
+
+// write prints the header line and then each row. A column is as wide as its
+// widest cell. A left-aligned last column is not padded, so no line ends in spaces.
+func (t textTable) write(w *lineWriter) {
+	headers := make([]string, len(t.columns))
+	widths := make([]int, len(t.columns))
+	for i, column := range t.columns {
+		headers[i] = column.header
+		widths[i] = utf8.RuneCountInString(column.header)
+		for _, row := range t.rows {
+			widths[i] = max(widths[i], utf8.RuneCountInString(row[i]))
+		}
+	}
+	w.line(t.join(headers, widths))
+	for _, row := range t.rows {
+		w.line(t.join(row, widths))
+	}
+}
+
+func (t textTable) join(cells []string, widths []int) string {
+	parts := make([]string, len(cells))
+	for i, cell := range cells {
+		last := i == len(cells)-1
+		if last && !t.columns[i].right {
+			parts[i] = cell
+			continue
+		}
+		gap := strings.Repeat(" ", max(0, widths[i]-utf8.RuneCountInString(cell)))
+		if t.columns[i].right {
+			parts[i] = gap + cell
+		} else {
+			parts[i] = cell + gap
+		}
+	}
+	return strings.Join(parts, "  ")
 }
 
 // cogloadJSON is the --json object: the document, every Section and every Prose Block.
@@ -120,15 +225,17 @@ type cogloadJSON struct {
 }
 
 type cogloadDocumentJSON struct {
-	Words     int `json:"words"`
-	Sentences int `json:"sentences"`
+	Words              int     `json:"words"`
+	Sentences          int     `json:"sentences"`
+	MeanSentenceLength float64 `json:"mean_sentence_length"`
 }
 
 type cogloadSectionJSON struct {
-	Title     string `json:"title"`
-	Line      int    `json:"line"`
-	Sentences int    `json:"sentences"`
-	Words     int    `json:"words"`
+	Title              string  `json:"title"`
+	Line               int     `json:"line"`
+	Sentences          int     `json:"sentences"`
+	Words              int     `json:"words"`
+	MeanSentenceLength float64 `json:"mean_sentence_length"`
 }
 
 type cogloadBlockJSON struct {
@@ -142,16 +249,21 @@ type cogloadBlockJSON struct {
 // [] rather than null.
 func writeCogloadJSON(out io.Writer, report cogload.Report) error {
 	payload := cogloadJSON{
-		Document: cogloadDocumentJSON{Words: report.Words, Sentences: report.Sentences},
+		Document: cogloadDocumentJSON{
+			Words:              report.Words,
+			Sentences:          report.Sentences,
+			MeanSentenceLength: report.MeanSentenceLength(),
+		},
 		Sections: make([]cogloadSectionJSON, 0, len(report.Sections)),
 		Blocks:   make([]cogloadBlockJSON, 0, len(report.Blocks)),
 	}
 	for _, section := range report.Sections {
 		payload.Sections = append(payload.Sections, cogloadSectionJSON{
-			Title:     section.Title,
-			Line:      section.Line,
-			Sentences: section.Sentences,
-			Words:     section.Words,
+			Title:              section.Title,
+			Line:               section.Line,
+			Sentences:          section.Sentences,
+			Words:              section.Words,
+			MeanSentenceLength: section.MeanSentenceLength(),
 		})
 	}
 	for _, block := range report.Blocks {
