@@ -89,6 +89,8 @@ type Result struct {
 	Fragment bool `json:"fragment"`
 	// TUnits lists the T-units in order. It is empty for a fragment.
 	TUnits []TUnit `json:"t_units"`
+	// ActionUnits is the number of distinct action predicates in the Sentence.
+	ActionUnits int `json:"action_units"`
 }
 
 // TUnit is one T-unit of a Sentence.

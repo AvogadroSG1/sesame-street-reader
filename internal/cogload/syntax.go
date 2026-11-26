@@ -22,6 +22,8 @@ type SyntaxResult struct {
 	Fragment bool
 	// TUnits lists the T-units in order. It is empty for a fragment.
 	TUnits []SyntaxTUnit
+	// ActionUnits is the number of distinct action predicates in the Sentence.
+	ActionUnits int
 }
 
 // SyntaxTUnit is one T-unit as a parser found it. Start and End are character
@@ -173,6 +175,7 @@ func (w *walker) parseSyntax() error {
 // parse cannot panic.
 func (s *Sentence) setSyntax(r SyntaxResult, text string) {
 	s.Fragment = r.Fragment
+	s.ActionUnits = r.ActionUnits
 	runes := []rune(text)
 	for _, t := range r.TUnits {
 		start, end := clipSpan(t.Start, t.End, len(runes))

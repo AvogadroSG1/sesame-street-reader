@@ -13,16 +13,27 @@ import (
 // A Block's Nominalization Density has its own tests too.
 var (
 	ignoreBlockSentences = cmp.Options{
-		cmpopts.IgnoreFields(Block{}, "Sentences", "Nominalization"),
+		cmpopts.IgnoreFields(Block{}, "Sentences", "Nominalization", "ActionDensity"),
 		cmpopts.IgnoreUnexported(Block{}),
 	}
 	// ignoreSectionSentencesAndMTLD leaves out each Section's Sentences, which have
-	// their own tests, and its MTLD, Mean T-Unit Length and Clauses per T-Unit, which
-	// have their own tests.
-	ignoreSectionSentencesAndMTLD = cmpopts.IgnoreFields(Section{}, "Sentences", "MTLD", "MeanTUnitLength", "ClausesPerTUnit")
-	// ignoreSectionMTLD leaves out each Section's MTLD, Mean T-Unit Length and Clauses
-	// per T-Unit, which have their own tests.
-	ignoreSectionMTLD = cmpopts.IgnoreFields(Section{}, "MTLD", "MeanTUnitLength", "ClausesPerTUnit")
+	// their own tests, and its metric summaries, which have their own tests.
+	ignoreSectionSentencesAndMTLD = cmpopts.IgnoreFields(
+		Section{},
+		"Sentences",
+		"MTLD",
+		"MeanTUnitLength",
+		"ClausesPerTUnit",
+		"RequirementActionDensity",
+	)
+	// ignoreSectionMTLD leaves out Section metric summaries, which have their own tests.
+	ignoreSectionMTLD = cmpopts.IgnoreFields(
+		Section{},
+		"MTLD",
+		"MeanTUnitLength",
+		"ClausesPerTUnit",
+		"RequirementActionDensity",
+	)
 	// ignoreWordLemma leaves out each Word's Lemma, which has its own tests.
 	ignoreWordLemma = cmpopts.IgnoreFields(Word{}, "Lemma")
 	// ignoreWordPOS leaves out each Word's POS, which has its own tests.

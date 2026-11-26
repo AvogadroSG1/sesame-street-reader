@@ -185,6 +185,11 @@ func documentTable(report cogload.Report, precision int) textTable {
 				clausesCell(report.ClausesPerTUnit, precision),
 				clausesBasis(report.ClausesPerTUnit),
 			},
+			{
+				"Requirement / Action Density",
+				actionDensityCell(report.RequirementActionDensity, precision),
+				actionDensityBasis(report.RequirementActionDensity),
+			},
 		},
 	}
 }
@@ -195,6 +200,31 @@ func clausesCell(m cogload.ClausesPerTUnit, precision int) string {
 		return "unavailable"
 	}
 	return formatValue(m.Value, precision)
+}
+
+// actionDensityCell renders the requirement/action mean, or "unavailable".
+func actionDensityCell(m cogload.RequirementActionDensity, precision int) string {
+	if !m.Available {
+		return "unavailable"
+	}
+	return formatValue(m.Value, precision)
+}
+
+// actionDensityBasis shows the total and densest Sentence or the unavailable reason.
+func actionDensityBasis(m cogload.RequirementActionDensity) string {
+	if !m.Available {
+		return m.Reason
+	}
+	basis := countOf(m.Total, "action unit")
+	if d := m.Densest; d != nil {
+		basis += fmt.Sprintf(
+			"; densest %s, line %d: %s",
+			countOf(d.ActionUnits, "action unit"),
+			d.Line,
+			printable(d.Text),
+		)
+	}
+	return basis
 }
 
 // clausesBasis shows the Clause and T-unit counts, then the densest T-unit's Clause
@@ -314,6 +344,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			{header: "MTLD", right: true},
 			{header: "MEAN T-UNIT LENGTH", right: true},
 			{header: "CLAUSES PER T-UNIT", right: true},
+			{header: "ACTION DENSITY", right: true},
 		},
 	}
 	for _, section := range report.Sections {
@@ -330,6 +361,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			mtldCell(section.MTLD, precision),
 			tUnitCell(section.MeanTUnitLength, precision),
 			clausesCell(section.ClausesPerTUnit, precision),
+			actionDensityCell(section.RequirementActionDensity, precision),
 		})
 	}
 	return table
@@ -427,15 +459,16 @@ type cogloadSetJSON struct {
 }
 
 type cogloadDocumentJSON struct {
-	Words                 int                       `json:"words"`
-	Sentences             int                       `json:"sentences"`
-	MeanSentenceLength    float64                   `json:"mean_sentence_length"`
-	MaxSentenceLength     cogloadLongestJSON        `json:"max_sentence_length"`
-	ParagraphLength       cogloadParagraphJSON      `json:"paragraph_length"`
-	MTLD                  cogloadMTLDJSON           `json:"mtld"`
-	NominalizationDensity cogloadNominalizationJSON `json:"nominalization_density"`
-	MeanTUnitLength       cogloadMeanTUnitJSON      `json:"mean_t_unit_length"`
-	ClausesPerTUnit       cogloadClausesJSON        `json:"clauses_per_t_unit"`
+	Words                    int                       `json:"words"`
+	Sentences                int                       `json:"sentences"`
+	MeanSentenceLength       float64                   `json:"mean_sentence_length"`
+	MaxSentenceLength        cogloadLongestJSON        `json:"max_sentence_length"`
+	ParagraphLength          cogloadParagraphJSON      `json:"paragraph_length"`
+	MTLD                     cogloadMTLDJSON           `json:"mtld"`
+	NominalizationDensity    cogloadNominalizationJSON `json:"nominalization_density"`
+	MeanTUnitLength          cogloadMeanTUnitJSON      `json:"mean_t_unit_length"`
+	ClausesPerTUnit          cogloadClausesJSON        `json:"clauses_per_t_unit"`
+	RequirementActionDensity cogloadActionDensityJSON  `json:"requirement_action_density"`
 	// The T-unit counts are present only when MeanTUnitLength is ok.
 	TUnits            *int `json:"t_units,omitempty"`
 	Clauses           *int `json:"clauses,omitempty"`
@@ -487,6 +520,38 @@ func newCogloadClausesJSON(m cogload.ClausesPerTUnit) cogloadClausesJSON {
 	out := cogloadClausesJSON{Status: "ok", Value: &value}
 	if d := m.Densest; d != nil {
 		out.Densest = &cogloadDensestTUnitJSON{Clauses: d.Clauses, Line: d.Line, Text: d.Text}
+	}
+	return out
+}
+
+// cogloadActionDensityJSON is a Requirement / Action Density summary.
+type cogloadActionDensityJSON struct {
+	Status  string                            `json:"status"`
+	Value   *float64                          `json:"value,omitempty"`
+	Total   *int                              `json:"total,omitempty"`
+	Densest *cogloadDensestActionSentenceJSON `json:"densest,omitempty"`
+	Reason  *string                           `json:"reason,omitempty"`
+}
+
+type cogloadDensestActionSentenceJSON struct {
+	ActionUnits int    `json:"action_units"`
+	Line        int    `json:"line"`
+	Text        string `json:"text"`
+}
+
+func newCogloadActionDensityJSON(m cogload.RequirementActionDensity) cogloadActionDensityJSON {
+	if !m.Available {
+		reason := m.Reason
+		return cogloadActionDensityJSON{Status: "unavailable", Reason: &reason}
+	}
+	value, total := m.Value, m.Total
+	out := cogloadActionDensityJSON{Status: "ok", Value: &value, Total: &total}
+	if d := m.Densest; d != nil {
+		out.Densest = &cogloadDensestActionSentenceJSON{
+			ActionUnits: d.ActionUnits,
+			Line:        d.Line,
+			Text:        d.Text,
+		}
 	}
 	return out
 }
@@ -570,23 +635,54 @@ type cogloadLongestJSON struct {
 	Text  string `json:"text"`
 }
 
+type cogloadBlockActionDensityJSON struct {
+	Status string   `json:"status"`
+	Mean   *float64 `json:"mean,omitempty"`
+	Max    *int     `json:"max,omitempty"`
+	Total  *int     `json:"total,omitempty"`
+	Reason *string  `json:"reason,omitempty"`
+}
+
+func newCogloadBlockActionDensityJSON(m cogload.BlockActionDensity) cogloadBlockActionDensityJSON {
+	if !m.Available {
+		reason := m.Reason
+		return cogloadBlockActionDensityJSON{Status: "unavailable", Reason: &reason}
+	}
+	mean, max, total := m.Mean, m.Max, m.Total
+	return cogloadBlockActionDensityJSON{
+		Status: "ok",
+		Mean:   &mean,
+		Max:    &max,
+		Total:  &total,
+	}
+}
+
+type cogloadSentenceJSON struct {
+	Line        int    `json:"line"`
+	Text        string `json:"text"`
+	ActionUnits *int   `json:"action_units,omitempty"`
+}
+
 type cogloadSectionJSON struct {
-	Title              string               `json:"title"`
-	Line               int                  `json:"line"`
-	Sentences          int                  `json:"sentences"`
-	Words              int                  `json:"words"`
-	MeanSentenceLength float64              `json:"mean_sentence_length"`
-	MTLD               cogloadMTLDJSON      `json:"mtld"`
-	MeanTUnitLength    cogloadMeanTUnitJSON `json:"mean_t_unit_length"`
-	ClausesPerTUnit    cogloadClausesJSON   `json:"clauses_per_t_unit"`
+	Title                    string                   `json:"title"`
+	Line                     int                      `json:"line"`
+	Sentences                int                      `json:"sentences"`
+	Words                    int                      `json:"words"`
+	MeanSentenceLength       float64                  `json:"mean_sentence_length"`
+	MTLD                     cogloadMTLDJSON          `json:"mtld"`
+	MeanTUnitLength          cogloadMeanTUnitJSON     `json:"mean_t_unit_length"`
+	ClausesPerTUnit          cogloadClausesJSON       `json:"clauses_per_t_unit"`
+	RequirementActionDensity cogloadActionDensityJSON `json:"requirement_action_density"`
 }
 
 type cogloadBlockJSON struct {
-	Line                  int                            `json:"line"`
-	Kind                  string                         `json:"kind"`
-	Section               int                            `json:"section"`
-	Words                 int                            `json:"words"`
-	NominalizationDensity cogloadBlockNominalizationJSON `json:"nominalization_density"`
+	Line                     int                            `json:"line"`
+	Kind                     string                         `json:"kind"`
+	Section                  int                            `json:"section"`
+	Words                    int                            `json:"words"`
+	NominalizationDensity    cogloadBlockNominalizationJSON `json:"nominalization_density"`
+	RequirementActionDensity cogloadBlockActionDensityJSON  `json:"requirement_action_density"`
+	Sentences                []cogloadSentenceJSON          `json:"sentences"`
 }
 
 // cogloadBlockNominalizationJSON is a block's Nominalization Density. Its value
@@ -631,10 +727,11 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 					Text:  paragraphs.Max.Text,
 				},
 			},
-			MTLD:                  newCogloadMTLDJSON(report.MTLD),
-			NominalizationDensity: newCogloadNominalizationJSON(report.NominalizationDensity),
-			MeanTUnitLength:       newCogloadMeanTUnitJSON(report.MeanTUnitLength),
-			ClausesPerTUnit:       newCogloadClausesJSON(report.ClausesPerTUnit),
+			MTLD:                     newCogloadMTLDJSON(report.MTLD),
+			NominalizationDensity:    newCogloadNominalizationJSON(report.NominalizationDensity),
+			MeanTUnitLength:          newCogloadMeanTUnitJSON(report.MeanTUnitLength),
+			ClausesPerTUnit:          newCogloadClausesJSON(report.ClausesPerTUnit),
+			RequirementActionDensity: newCogloadActionDensityJSON(report.RequirementActionDensity),
 		},
 		Vocabulary: cogloadVocabularyJSON{Sets: make([]cogloadSetJSON, 0, len(sets))},
 		Sections:   make([]cogloadSectionJSON, 0, len(report.Sections)),
@@ -656,24 +753,41 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 	}
 	for _, section := range report.Sections {
 		payload.Sections = append(payload.Sections, cogloadSectionJSON{
-			Title:              section.Title,
-			Line:               section.Line,
-			Sentences:          section.Sentences,
-			Words:              section.Words,
-			MeanSentenceLength: section.MeanSentenceLength(),
-			MTLD:               newCogloadMTLDJSON(section.MTLD),
-			MeanTUnitLength:    newCogloadMeanTUnitJSON(section.MeanTUnitLength),
-			ClausesPerTUnit:    newCogloadClausesJSON(section.ClausesPerTUnit),
+			Title:                    section.Title,
+			Line:                     section.Line,
+			Sentences:                section.Sentences,
+			Words:                    section.Words,
+			MeanSentenceLength:       section.MeanSentenceLength(),
+			MTLD:                     newCogloadMTLDJSON(section.MTLD),
+			MeanTUnitLength:          newCogloadMeanTUnitJSON(section.MeanTUnitLength),
+			ClausesPerTUnit:          newCogloadClausesJSON(section.ClausesPerTUnit),
+			RequirementActionDensity: newCogloadActionDensityJSON(section.RequirementActionDensity),
 		})
 	}
 	for _, block := range report.Blocks {
-		payload.Blocks = append(payload.Blocks, cogloadBlockJSON{
-			Line:                  block.Line,
-			Kind:                  string(block.Kind),
-			Section:               block.Section,
-			Words:                 block.Words,
-			NominalizationDensity: newCogloadBlockNominalizationJSON(block.Nominalization),
-		})
+		blockJSON := cogloadBlockJSON{
+			Line:                     block.Line,
+			Kind:                     string(block.Kind),
+			Section:                  block.Section,
+			Words:                    block.Words,
+			NominalizationDensity:    newCogloadBlockNominalizationJSON(block.Nominalization),
+			RequirementActionDensity: newCogloadBlockActionDensityJSON(block.ActionDensity),
+			Sentences:                make([]cogloadSentenceJSON, 0, len(block.Sentences)),
+		}
+		for _, sentence := range block.Sentences {
+			text := sentence.Text
+			var actionUnits *int
+			if block.ActionDensity.Available {
+				value := sentence.ActionUnits
+				actionUnits = &value
+			}
+			blockJSON.Sentences = append(blockJSON.Sentences, cogloadSentenceJSON{
+				Line:        sentence.Line,
+				Text:        text,
+				ActionUnits: actionUnits,
+			})
+		}
+		payload.Blocks = append(payload.Blocks, blockJSON)
 	}
 	encoded, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {

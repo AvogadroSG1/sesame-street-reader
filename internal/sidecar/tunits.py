@@ -135,15 +135,217 @@ def nearest_head(token, head_ids):
     return None
 
 
+
+
+def _is_obligation_predicate(token):
+    return (
+        token.lower_
+        in {
+            "require",
+            "requires",
+            "required",
+            "requiring",
+            "expect",
+            "expects",
+            "expected",
+            "expecting",
+            "need",
+            "needs",
+            "needed",
+            "needing",
+        }
+        and token.pos_ in {"VERB", "ADJ"}
+        and token.dep_ != "amod"
+    )
+
+
+def _is_passive(token):
+    return any(child.dep_ in {"auxpass", "nsubjpass"} for child in token.children)
+
+
+def _is_passive_obligation(token):
+    return _is_obligation_predicate(token) and _is_passive(token)
+
+
+def _is_object_coordinated_verb(token, finite_heads, modal_heads):
+    """Recognizes a coordinated action mis-tagged as a noun by the model."""
+    if (
+        token.pos_ != "NOUN"
+        or token.dep_ != "conj"
+        or token.head.dep_ not in {"dobj", "obj"}
+        or token.head.head.i not in finite_heads
+    ):
+        return False
+    has_object = any(child.dep_ in {"dobj", "obj"} for child in token.children)
+    has_compound_verb = any(
+        child.dep_ == "compound" and child.pos_ == "VERB" for child in token.children
+    )
+    # In the modal action pattern, spaCy can attach the intended verb as a
+    # compound modifier of the noun conjunct (for example, "verify ... and log
+    # failures"). Ordinary noun compounds such as "database credentials" do not
+    # indicate a second action.
+    return has_object or (has_compound_verb and token.head.head.i in modal_heads)
+
+
+
+BE_FORMS = {"am", "are", "be", "been", "being", "is", "was", "were"}
+
+
+def guarded_token_indices(doc, immutable_spans):
+    """Returns token indices overlapping sorted, non-overlapping character spans."""
+    guarded = set()
+    span_index = 0
+    for token in doc:
+        token_start = token.idx
+        token_end = token_start + len(token.text)
+        while (
+            span_index < len(immutable_spans)
+            and immutable_spans[span_index][1] <= token_start
+        ):
+            span_index += 1
+        if (
+            span_index < len(immutable_spans)
+            and token_start < immutable_spans[span_index][1]
+            and immutable_spans[span_index][0] < token_end
+        ):
+            guarded.add(token.i)
+    return guarded
+
+
+def count_action_units(doc, immutable_spans=()):
+    """Counts distinct imperative, obligation, and active action predicates."""
+    action_tokens = set()
+    guarded_indices = guarded_token_indices(doc, immutable_spans)
+    imperative_roots = {
+        token.i
+        for token in doc
+        if token.dep_ == "ROOT"
+        and token.i not in guarded_indices
+        and is_imperative(token)
+    }
+    finite_heads = set()
+    modal_heads = {
+        token.head.i
+        for token in doc
+        if token.tag_ == "MD"
+        and token.lower_ in {"must", "shall", "should"}
+        and token.i not in guarded_indices
+    }
+    for token in doc:
+        if (
+            token.pos_ == "VERB"
+            and token.lower_ not in BE_FORMS
+            and is_finite(token)
+            and token.dep_ not in AUX_DEPS
+            and token.i not in guarded_indices
+            and not _is_passive(token)
+        ):
+            finite_heads.add(token.i)
+
+    # Conjuncts inherit finiteness or imperative force from their head, except
+    # copular conjuncts, which need an obligation modal to count as actions.
+    inherited_heads = set()
+    for token in doc:
+        if (
+            token.dep_ != "conj"
+            or token.lower_ in BE_FORMS
+            or token.i in guarded_indices
+        ):
+            continue
+        is_verb = token.pos_ == "VERB"
+        is_mistagged_verb = token.pos_ == "NOUN" and any(
+            child.dep_ in {"dobj", "obj"} for child in token.children
+        )
+        if not (is_verb or is_mistagged_verb):
+            continue
+        head = token.head
+        is_obligation_governed = (
+            head.i in modal_heads or _is_obligation_predicate(head)
+        )
+        if _is_passive(token) and not is_obligation_governed:
+            continue
+        if head.i in finite_heads or head.i in imperative_roots or head.i in modal_heads:
+            inherited_heads.add(token.i)
+        elif head.i in inherited_heads:
+            inherited_heads.add(token.i)
+
+    for token in doc:
+        if token.i in guarded_indices:
+            continue
+        if token.i in imperative_roots or token.i in inherited_heads:
+            action_tokens.add(token.i)
+            continue
+        if token.pos_ == "VERB" and (
+            token.i in finite_heads or token.i in inherited_heads
+        ):
+            action_tokens.add(token.i)
+        elif _is_obligation_predicate(token):
+            action_tokens.add(token.i)
+        elif _is_object_coordinated_verb(token, finite_heads, modal_heads):
+            action_tokens.add(token.i)
+
+    # Obligation modals make otherwise descriptive copular clauses actionable.
+    # Their governed predicate is the unit, not the modal auxiliary itself.
+    for token in doc:
+        if token.tag_ != "MD" or token.i in guarded_indices:
+            continue
+        if token.lower_ not in {"must", "shall", "should"}:
+            continue
+        head = token.head
+        if head.i in guarded_indices:
+            action_tokens.add(token.i)
+        elif head.pos_ == "AUX" or head.lower_ in BE_FORMS:
+            action_tokens.add(head.i)
+        elif head.i not in action_tokens:
+            action_tokens.add(head.i)
+        # A coordinated copula shares the modal force of its verbal head.
+        # Count the copula (or a directly coordinated predicate adjective) as
+        # one unit without making an unmodalled descriptive conjunct actionable.
+        for conjunct in head.children:
+            if conjunct.dep_ != "conj" or conjunct.i in guarded_indices:
+                continue
+            if conjunct.lower_ in BE_FORMS and conjunct.pos_ in {"AUX", "VERB"}:
+                action_tokens.add(conjunct.i)
+            elif conjunct.pos_ == "ADJ":
+                action_tokens.add(conjunct.i)
+
+    # Count infinitival action complements, except complements of a passive
+    # obligation predicate, where the predicate and complement form one unit.
+    xcomp_heads = set()
+    for token in doc:
+        if token.dep_ != "xcomp" or token.pos_ != "VERB":
+            continue
+        if token.i in guarded_indices:
+            continue
+        # Even when the passive obligation and xcomp share one unit, retain
+        # the xcomp as a coordination head for any verbal conjuncts it governs.
+        xcomp_heads.add(token.i)
+        if _is_passive_obligation(token.head) and token.head.i in action_tokens:
+            continue
+        action_tokens.add(token.i)
+
+    # A verbal conjunct coordinated under an eligible xcomp is another action.
+    inherited_xcomp_heads = set()
+    for token in doc:
+        if token.dep_ != "conj" or token.pos_ != "VERB" or token.i in guarded_indices:
+            continue
+        if token.head.i in xcomp_heads or token.head.i in inherited_xcomp_heads:
+            action_tokens.add(token.i)
+            inherited_xcomp_heads.add(token.i)
+
+    return len(action_tokens)
+
+
 def analyse(doc, immutable_spans=()):
     """Returns the Sentence's result as the protocol describes it.
 
     A Clause with no T-unit head above it is not counted. A Sentence is a fragment
     only when none of its roots yields a T-unit head.
     """
+    action_units = count_action_units(doc, immutable_spans)
     heads = t_unit_heads(doc)
     if not heads:
-        return {"fragment": True, "t_units": []}
+        return {"fragment": True, "t_units": [], "action_units": action_units}
 
     head_ids = {head.i for head in heads}
     clauses = {head.i: 0 for head in heads}
@@ -173,7 +375,9 @@ def analyse(doc, immutable_spans=()):
         start = min(token.idx for token in tokens)
         end = max(token.idx + len(token.text) for token in tokens)
         t_units.append({"clauses": clauses[head.i], "start": start, "end": end})
-    return {"fragment": False, "t_units": t_units}
+    return {"fragment": False, "t_units": t_units, "action_units": action_units}
+
+
 
 
 def own_tokens(head, head_ids):

@@ -21,7 +21,7 @@ _Avoid_: textstat metrics, readability formulas
 
 ### Cognitive Load Reading and Writing Metrics
 
-The family of ten measures of how much a reader must hold in mind: seven currently implemented in `cogload` (Mean Sentence Length, Max Sentence Length, Mean T-Unit Length, Clauses per T-Unit, Nominalization Density, Paragraph Length, and MTLD) and three planned (Requirement / Action Density per Sentence, List-as-Prose / Enumeration Density, and Entity / Layer Churn). They use their own definitions of Sentence and Word, independent of the Simple Readability Metrics. Short form: Cognitive Load Metrics. See `docs/cognitive-load-metrics-reference.md` for the factual definitions, formulas, directional mechanics, and inspection granularity of each metric.
+The family of ten measures of how much a reader must hold in mind: eight currently implemented in `cogload` (Mean Sentence Length, Max Sentence Length, Mean T-Unit Length, Clauses per T-Unit, Nominalization Density, Paragraph Length, MTLD, and Requirement / Action Density per Sentence) and two planned (List-as-Prose / Enumeration Density and Entity / Layer Churn). They use their own definitions of Sentence and Word, independent of the Simple Readability Metrics. Short form: Cognitive Load Metrics. See `docs/cognitive-load-metrics-reference.md` for the factual definitions, formulas, directional mechanics, and inspection granularity of each metric.
 _Avoid_: golden metrics, style metrics
 
 ### Sentence

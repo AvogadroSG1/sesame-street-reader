@@ -123,7 +123,7 @@ func (c *recordingSidecarClient) ParseWithSpans(_ context.Context, sentences []s
 	for i := range spans {
 		c.spans[i] = append([]sidecar.Span(nil), spans[i]...)
 	}
-	return []sidecar.Result{{TUnits: []sidecar.TUnit{{Clauses: 1, Start: 0, End: 4}}}}, nil
+	return []sidecar.Result{{ActionUnits: 2, TUnits: []sidecar.TUnit{{Clauses: 1, Start: 0, End: 4}}}}, nil
 }
 
 func (c *recordingSidecarClient) Capabilities() sidecar.Capabilities {
@@ -151,7 +151,8 @@ func TestLazySidecarParseWithSpansForwardsImmutableSpans(t *testing.T) {
 	if !reflect.DeepEqual(client.spans, wantSpans) {
 		t.Fatalf("immutable spans sent to sidecar = %+v, want %+v", client.spans, wantSpans)
 	}
-	if len(results) != 1 || len(results[0].TUnits) != 1 || results[0].TUnits[0] != (cogload.SyntaxTUnit{Clauses: 1, Start: 0, End: 4}) {
-		t.Fatalf("results = %+v, want converted T-unit result", results)
+	if len(results) != 1 || results[0].ActionUnits != 2 || len(results[0].TUnits) != 1 ||
+		results[0].TUnits[0] != (cogload.SyntaxTUnit{Clauses: 1, Start: 0, End: 4}) {
+		t.Fatalf("results = %+v, want converted ActionUnits and T-unit result", results)
 	}
 }

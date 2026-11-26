@@ -27,6 +27,7 @@ All three metrics are strictly **local, offline, deterministic, and quantitative
   - **Per Sentence:** `action_units` (int).
   - **Per Prose Block:** mean and max `action_units` per Sentence.
   - **Per Section & Document:** mean `action_units` per Sentence (`total_action_units / total_sentences`, `0` when no Sentences), total Action Units, and worst-offender Sentence (highest Action Unit count, line number, opening text; first wins a tie).
+- **Measured accuracy & limits (`en_core_web_trf`):** 38/40 (95%) on a 40-sentence hand-labelled engineering benchmark. Two documented parser/rule limits: (1) noun-verb homographs in coordinated object position (e.g., *"verify signatures and log failures"*) can be parsed by `en_core_web_trf` identically to compound noun objects (*"store logs and database credentials"*) and are not heuristically promoted from `compound+NOUN` to avoid false positives; (2) fronted purpose infinitives (*"To avoid loops, ..."*, `advcl`) are not counted as `xcomp` action complements.
 
 ### 2. List-as-Prose / Enumeration Density
 

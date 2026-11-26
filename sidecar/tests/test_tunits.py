@@ -275,6 +275,7 @@ def test_parse_preserves_t_unit_analysis_with_immutable_spans(tunits, nlp):
 
     assert result["fragment"] is False
     assert result["t_units"] == [{"clauses": 1, "start": 0, "end": 26}]
+    assert result["action_units"] == 0
 
 def test_main_reports_unavailable_capabilities_when_pipeline_load_fails(tunits, monkeypatch):
     def fail_load():
@@ -333,3 +334,120 @@ def test_parse_forwards_normalized_immutable_spans_to_analyse(tunits, nlp, monke
     results = tunits.parse(nlp, sentences, spans)
     assert len(results) == 2
     assert seen == [[(8, 12)], [(8, 14)]]
+
+@needs_model
+@pytest.mark.parametrize(
+    "sentence, expected",
+    [
+        ("Restart the worker.", 1),
+        ("Restart the worker and clear the cache.", 2),
+        ("Validate input, persist the event, and emit a metric.", 3),
+        ("The service must verify signatures.", 1),
+        ("The client shall refresh the token.", 1),
+        ("Retries should be bounded.", 1),
+        ("The service requires clients to retry.", 2),
+        ("Engineers are expected to review changes.", 1),
+        ("Tokens are needed to expire.", 1),
+        ("Tokens are required to expire.", 1),
+        ("The router is a Go binary.", 0),
+        ("There are three regions.", 0),
+        ("The required field is present.", 0),
+        ("The expected value is stable.", 0),
+        ("The handler must be idempotent.", 1),
+        ("Retries should be bounded.", 1),
+        ("The service validates inputs and records failures.", 2),
+        ("The service must verify signatures and emit alerts.", 2),
+        ("The service attempts to restart workers.", 2),
+        ("The service asks the caller to retry.", 2),
+        ("Redis", 0),
+    ],
+    ids=[
+        "imperative",
+        "coordinated-imperatives",
+        "three-imperatives",
+        "must-modal",
+        "shall-modal",
+        "should-modal",
+        "active-obligation-with-complement",
+        "expected-obligation",
+        "needed-obligation",
+        "passive-required-obligation",
+        "bare-copular",
+        "existential",
+        "required-attributive-not-obligation",
+        "expected-attributive-not-obligation",
+        "modal-copular-must",
+        "modal-copular-should",
+        "active-finite-conjunction",
+        "modal-coordinated-verbs",
+        "action-xcomp",
+        "obligation-xcomp",
+        "fragment",
+    ],
+)
+def test_count_action_units(tunits, nlp, sentence, expected):
+    doc = nlp(sentence)
+    assert tunits.count_action_units(doc) == expected
+    assert tunits.analyse(doc)["action_units"] == expected
+
+
+@needs_model
+def test_immutable_term_suppresses_actions_inside_its_span(tunits, nlp):
+    sentence = "We manage build and deploy daily."
+    start = sentence.index("build and deploy")
+    doc = nlp(sentence)
+    spans = [(start, start + len("build and deploy"))]
+
+    assert tunits.count_action_units(doc, spans) == 1
+
+
+@needs_model
+def test_action_units_are_returned_for_fragments(tunits, nlp):
+    result = tunits.analyse(nlp("Redis"))
+
+    assert result == {"fragment": True, "t_units": [], "action_units": 0}
+
+
+@needs_model
+def test_parse_returns_action_units_with_t_unit_results(tunits, nlp):
+    sentence = "Validate input and persist the event."
+
+    result = tunits.parse(nlp, [sentence])[0]
+
+    assert result["fragment"] is False
+
+    assert result["action_units"] == 2
+
+
+@needs_model
+@pytest.mark.parametrize(
+    "sentence,spans,expected",
+    [
+        ("The service stores logs and database credentials.", [], 1),
+        ("The policy has required operators to rotate keys.", [], 2),
+        ("The policy requires operators to rotate keys and verify signatures.", [], 3),
+        ("The value was stored by the service.", [], 0),
+        ("The Must Service is a Go binary.", [{"start": 4, "end": 16}], 0),
+        ("The service logs errors and is a Go binary.", [], 1),
+        ("The service must store logs and database credentials.", [], 1),
+        ("The worker starts and is monitored by the supervisor.", [], 1),
+        ("Operators are required to rotate keys and verify signatures.", [], 2),
+        ("The handler must start and be idempotent.", [], 2),
+        ("The handler must be idempotent and start on boot.", [], 2),
+        ("Tokens are required to expire.", [{"start": 11, "end": 19}], 1),
+    ],
+)
+def test_count_action_units_review_regressions(tunits, nlp, sentence, spans, expected):
+    doc = nlp(sentence)
+    guarded = tunits.normalize_immutable_spans(doc, spans)
+    assert tunits.count_action_units(doc, guarded) == expected
+
+
+@needs_model
+@pytest.mark.xfail(
+    strict=True,
+    reason="en_core_web_trf parses noun-verb homograph 'log' as compound noun of 'failures'",
+)
+def test_count_action_units_documented_homograph_limit(tunits, nlp):
+    doc = nlp("The service must verify signatures and log failures.")
+    assert tunits.count_action_units(doc) == 2

@@ -115,6 +115,7 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 	}
 	out := make([]cogload.SyntaxResult, len(results))
 	for i, result := range results {
+		out[i].ActionUnits = result.ActionUnits
 		out[i].Fragment = result.Fragment
 		for _, unit := range result.TUnits {
 			out[i].TUnits = append(out[i].TUnits, cogload.SyntaxTUnit{

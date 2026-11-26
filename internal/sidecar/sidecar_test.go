@@ -141,8 +141,9 @@ func serveFakeWithSpanCheck(stdin *bufio.Reader, checkEmptySpans bool) bool {
 			start = len(req.ImmutableSpans[i])
 		}
 		results[i] = map[string]any{
-			"fragment": false,
-			"t_units":  []map[string]any{{"clauses": 1, "start": start, "end": len(sentence)}},
+			"fragment":     false,
+			"t_units":      []map[string]any{{"clauses": 1, "start": start, "end": len(sentence)}},
+			"action_units": i + 1,
 		}
 	}
 	out, _ := json.Marshal(map[string]any{"id": req.ID, "results": results})
@@ -207,7 +208,8 @@ func TestParseReturnsOneResultPerSentence(t *testing.T) {
 	if len(results) != 2 {
 		t.Fatalf("got %d results, want 2", len(results))
 	}
-	if results[0].Fragment || len(results[0].TUnits) != 1 || results[0].TUnits[0].Clauses != 1 || results[0].TUnits[0].End != len("It works!") {
+	if results[0].Fragment || len(results[0].TUnits) != 1 || results[0].TUnits[0].Clauses != 1 ||
+		results[0].TUnits[0].End != len("It works!") || results[0].ActionUnits != 1 {
 		t.Fatalf("results[0] = %+v", results[0])
 	}
 	if err := c.Close(); err != nil {
