@@ -98,14 +98,16 @@ func runVocabularyInit(cmd *cobra.Command) error {
 	var errs []error
 	for _, template := range vocabularyTemplates {
 		path := filepath.Join(dir, template.name)
-		written, err := writeTemplate(path, template.text)
+		written, existing, err := writeTemplate(path, template.text)
 		switch {
 		case err != nil:
 			errs = append(errs, err)
 		case written:
 			out.line("wrote " + path)
-		default:
+		case existing.Mode().IsRegular():
 			errOut.line("kept " + path + ": the file exists and was not overwritten")
+		default:
+			errOut.line("kept " + path + ": a file or directory already exists at this path and was not overwritten")
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
@@ -117,24 +119,29 @@ func runVocabularyInit(cmd *cobra.Command) error {
 	return nil
 }
 
-// writeTemplate creates path holding text and reports whether it wrote the file.
-// The file is created exclusively, so an existing file, or one that appears
-// after a check, is left as it is and reported as not written.
-func writeTemplate(path, text string) (bool, error) {
+// writeTemplate creates path holding text. The file is created exclusively, so
+// an existing entry, or one that appears after a check, is never overwritten.
+// It reports whether the file was written; when it was not, existing describes
+// the entry that is there, read without following symbolic links.
+func writeTemplate(path, text string) (written bool, existing fs.FileInfo, err error) {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if errors.Is(err, fs.ErrExist) {
-		return false, nil
+		info, statErr := os.Lstat(path)
+		if statErr != nil {
+			return false, nil, fmt.Errorf("inspect %s: %w", path, statErr)
+		}
+		return false, info, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("create %s: %w", path, err)
+		return false, nil, fmt.Errorf("create %s: %w", path, err)
 	}
 	if _, err := io.WriteString(file, text); err != nil {
-		return false, errors.Join(fmt.Errorf("write %s: %w", path, err), file.Close(), os.Remove(path))
+		return false, nil, errors.Join(fmt.Errorf("write %s: %w", path, err), file.Close(), os.Remove(path))
 	}
 	if err := file.Close(); err != nil {
-		return false, fmt.Errorf("close %s: %w", path, err)
+		return false, nil, fmt.Errorf("close %s: %w", path, err)
 	}
-	return true, nil
+	return true, nil, nil
 }
 
 func newVocabularyListCommand() *cobra.Command {

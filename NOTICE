@@ -1,0 +1,39 @@
+sesame-street-reader includes third-party software and data.
+
+1. golem, a dictionary-based lemmatizer
+   Module: github.com/aaaton/golem/v4 (v4.0.2)
+   Copyright (c) 2019 Anton Södergren
+   Licence: MIT. The full licence text follows.
+
+2. English lemma dictionary
+   Module: github.com/aaaton/golem/v4/dicts/en (v1.0.1), which embeds the
+   dictionary that golem uses to lemmatize English words.
+   Source: the lemmatization lists at https://github.com/michmech/lemmatization-lists
+   Licence: the lists are available under the Open Database License (ODbL) v1.0,
+   as golem's README states: https://opendatacommons.org/licenses/odbl/
+   The dictionary is compiled into the sesame-street-reader binary. The package
+   code is MIT licensed, with the same copyright notice as golem.
+
+MIT License text for golem and dicts/en:
+
+MIT License
+
+Copyright (c) 2019 Anton Södergren
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

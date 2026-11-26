@@ -163,8 +163,26 @@ func documentTable(report cogload.Report, precision int) textTable {
 				formatValue(paragraphs.Mean, precision),
 				paragraphBasis(paragraphs),
 			},
+			{
+				"MTLD",
+				mtldCell(report.MTLD, precision),
+				countOf(report.MTLD.EligibleWords, "eligible word"),
+			},
 		},
 	}
+}
+
+// mtldCell renders an MTLD value, or the reason it has none.
+func mtldCell(m cogload.MTLD, precision int) string {
+	switch m.Status {
+	case cogload.MTLDOK:
+		return formatValue(m.Value, precision)
+	case cogload.MTLDTooShort:
+		return "too short"
+	case cogload.MTLDUndefined:
+		return "undefined"
+	}
+	return "?"
 }
 
 // paragraphBasis shows the block count, then the longest block's Words, line and text.
@@ -211,6 +229,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			{header: "WORDS", right: true},
 			{header: "SENTENCES", right: true},
 			{header: "MEAN SENTENCE LENGTH", right: true},
+			{header: "MTLD", right: true},
 		},
 	}
 	for _, section := range report.Sections {
@@ -224,6 +243,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			strconv.Itoa(section.Words),
 			strconv.Itoa(section.Sentences),
 			formatValue(section.MeanSentenceLength(), precision),
+			mtldCell(section.MTLD, precision),
 		})
 	}
 	return table
@@ -326,6 +346,24 @@ type cogloadDocumentJSON struct {
 	MeanSentenceLength float64              `json:"mean_sentence_length"`
 	MaxSentenceLength  cogloadLongestJSON   `json:"max_sentence_length"`
 	ParagraphLength    cogloadParagraphJSON `json:"paragraph_length"`
+	MTLD               cogloadMTLDJSON      `json:"mtld"`
+}
+
+// cogloadMTLDJSON is an MTLD. Its value is present only when the status is ok.
+type cogloadMTLDJSON struct {
+	Status        string   `json:"status"`
+	Value         *float64 `json:"value,omitempty"`
+	EligibleWords int      `json:"eligible_words"`
+}
+
+// newCogloadMTLDJSON converts an MTLD, leaving out the value unless it has one.
+func newCogloadMTLDJSON(m cogload.MTLD) cogloadMTLDJSON {
+	out := cogloadMTLDJSON{Status: string(m.Status), EligibleWords: m.EligibleWords}
+	if m.Status == cogload.MTLDOK {
+		value := m.Value
+		out.Value = &value
+	}
+	return out
 }
 
 // cogloadParagraphJSON summarises the Prose Blocks: their count, the mean Words
@@ -345,11 +383,12 @@ type cogloadLongestJSON struct {
 }
 
 type cogloadSectionJSON struct {
-	Title              string  `json:"title"`
-	Line               int     `json:"line"`
-	Sentences          int     `json:"sentences"`
-	Words              int     `json:"words"`
-	MeanSentenceLength float64 `json:"mean_sentence_length"`
+	Title              string          `json:"title"`
+	Line               int             `json:"line"`
+	Sentences          int             `json:"sentences"`
+	Words              int             `json:"words"`
+	MeanSentenceLength float64         `json:"mean_sentence_length"`
+	MTLD               cogloadMTLDJSON `json:"mtld"`
 }
 
 type cogloadBlockJSON struct {
@@ -383,6 +422,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 					Text:  paragraphs.Max.Text,
 				},
 			},
+			MTLD: newCogloadMTLDJSON(report.MTLD),
 		},
 		Vocabulary: cogloadVocabularyJSON{Sets: make([]cogloadSetJSON, 0, len(sets))},
 		Sections:   make([]cogloadSectionJSON, 0, len(report.Sections)),
@@ -403,6 +443,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			Sentences:          section.Sentences,
 			Words:              section.Words,
 			MeanSentenceLength: section.MeanSentenceLength(),
+			MTLD:               newCogloadMTLDJSON(section.MTLD),
 		})
 	}
 	for _, block := range report.Blocks {

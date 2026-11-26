@@ -15,7 +15,13 @@ var (
 		cmpopts.IgnoreFields(Block{}, "Sentences"),
 		cmpopts.IgnoreUnexported(Block{}),
 	}
-	ignoreSectionSentences = cmpopts.IgnoreFields(Section{}, "Sentences")
+	// ignoreSectionSentencesAndMTLD leaves out each Section's Sentences, which have
+	// their own tests, and its MTLD, which has its own tests.
+	ignoreSectionSentencesAndMTLD = cmpopts.IgnoreFields(Section{}, "Sentences", "MTLD")
+	// ignoreSectionMTLD leaves out each Section's MTLD, which has its own tests.
+	ignoreSectionMTLD = cmpopts.IgnoreFields(Section{}, "MTLD")
+	// ignoreWordLemma leaves out each Word's Lemma, which has its own tests.
+	ignoreWordLemma = cmpopts.IgnoreFields(Word{}, "Lemma")
 )
 
 func TestAnalyzeBlocks(t *testing.T) {
@@ -180,7 +186,7 @@ func TestAnalyzeSections(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Analyze() error = %v", err)
 			}
-			if diff := cmp.Diff(tt.want, report.Sections, ignoreSectionSentences); diff != "" {
+			if diff := cmp.Diff(tt.want, report.Sections, ignoreSectionSentencesAndMTLD); diff != "" {
 				t.Errorf("Sections (-want +got):\n%s", diff)
 			}
 		})
@@ -434,7 +440,7 @@ func TestHeadingInsideBlockquoteOpensASection(t *testing.T) {
 		t.Fatalf("Analyze() error = %v", err)
 	}
 	want := []Section{{Title: "Quoted", Line: 1, Sentences: 1, Words: 2}}
-	if diff := cmp.Diff(want, report.Sections); diff != "" {
+	if diff := cmp.Diff(want, report.Sections, ignoreSectionMTLD); diff != "" {
 		t.Errorf("sections (-want +got):\n%s", diff)
 	}
 }

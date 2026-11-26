@@ -19,6 +19,21 @@ func TestUserLayerUsesXDGConfigHome(t *testing.T) {
 	}
 }
 
+func TestUserDirIgnoresARelativeXDGConfigHome(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "relative/config")
+	base, err := os.UserConfigDir()
+	if err != nil {
+		t.Skipf("no user config directory on this system: %v", err)
+	}
+	dir, err := UserDir()
+	if err != nil {
+		t.Fatalf("UserDir() error = %v", err)
+	}
+	if want := filepath.Join(base, "sesame-street-reader", "vocabulary"); dir != want {
+		t.Fatalf("UserDir() = %s, want %s: a relative XDG_CONFIG_HOME is ignored", dir, want)
+	}
+}
+
 func TestUserLayerFallsBackToUserConfigDir(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	base, err := os.UserConfigDir()

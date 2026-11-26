@@ -29,15 +29,17 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cogload error = %v", err)
 	}
+	// The VALUE column is as wide as "too short", the MTLD of a short Document.
 	want := "Document: 5 words, 2 sentences\n\n" +
-		"METRIC                VALUE  BASIS\n" +
-		"Mean Sentence Length   2.50  2 sentences\n" +
-		"Max Sentence Length" + strings.Repeat(" ", 7) + "3  line 5: Alpha words here.\n" +
-		"Paragraph Length" + strings.Repeat(" ", 7) + "2.50  2 blocks; longest 3 words, line 5: Alpha words here.\n\n" +
+		"METRIC                    VALUE  BASIS\n" +
+		"Mean Sentence Length       2.50  2 sentences\n" +
+		"Max Sentence Length           3  line 5: Alpha words here.\n" +
+		"Paragraph Length           2.50  2 blocks; longest 3 words, line 5: Alpha words here.\n" +
+		"MTLD                  too short  5 eligible words\n\n" +
 		"Sections: 2\n\n" +
-		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH\n" +
-		"   1  (untitled)      2          1                  2.00\n" +
-		"   3  Alpha           3          1                  3.00\n"
+		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH       MTLD\n" +
+		"   1  (untitled)      2          1                  2.00  too short\n" +
+		"   3  Alpha           3          1                  3.00  too short\n"
 	if out != want {
 		t.Fatalf("table = %q, want %q", out, want)
 	}

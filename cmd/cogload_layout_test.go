@@ -37,9 +37,9 @@ func TestCogloadTableAlignsEastAsianWideTitles(t *testing.T) {
 		t.Fatalf("cogload error = %v", err)
 	}
 	// 日本語 is six terminal columns wide, so its column is seven wide.
-	want := "LINE  SECTION  WORDS  SENTENCES  MEAN SENTENCE LENGTH\n" +
+	want := "LINE  SECTION  WORDS  SENTENCES  MEAN SENTENCE LENGTH       MTLD\n" +
 		"   1  日本語" + strings.Repeat(" ", 7) + "2" + strings.Repeat(" ", 10) + "1" +
-		strings.Repeat(" ", 18) + "2.00\n"
+		strings.Repeat(" ", 18) + "2.00  too short\n"
 	if !strings.Contains(out, want) {
 		t.Fatalf("table does not align wide titles:\n%s\nwant rows:\n%s", out, want)
 	}
@@ -70,7 +70,8 @@ func TestCogloadTableShowsLongestSentence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cogload error = %v", err)
 	}
-	want := "Max Sentence Length" + strings.Repeat(" ", 7) + "9  line 2: This second sentence is the longest of them…"
+	// The VALUE column is as wide as "too short", the MTLD of this short Document.
+	want := "Max Sentence Length" + strings.Repeat(" ", 11) + "9  line 2: This second sentence is the longest of them…"
 	if !strings.Contains(out, want) {
 		t.Fatalf("table has no longest-sentence row %q:\n%s", want, out)
 	}

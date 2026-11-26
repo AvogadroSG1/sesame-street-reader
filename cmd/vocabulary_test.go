@@ -233,3 +233,88 @@ func TestVocabularyListRejectsArguments(t *testing.T) {
 		t.Fatalf("ExitCode() = %d, want %d", code, exitUsage)
 	}
 }
+
+func TestVocabularyInitFailsWhenTheConfigDirCannotBeCreated(t *testing.T) {
+	// The config dir is a file, so the vocabulary directory under it cannot exist.
+	config := filepath.Join(t.TempDir(), "config-is-a-file")
+	if err := os.WriteFile(config, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", config)
+	_, _, err := executeVocabulary(t, "init")
+	if err == nil {
+		t.Fatal("vocabulary init error = nil, want a failure")
+	}
+	if code := ExitCode(err); code != exitFailure {
+		t.Fatalf("ExitCode() = %d, want %d", code, exitFailure)
+	}
+}
+
+func TestVocabularyInitKeepsASymlinkAtTheTargetPath(t *testing.T) {
+	dir := useUserConfig(t)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := writeVocabularySet(t, t.TempDir(), "elsewhere.toml", "identifiers = [\"Order Service\"]\n")
+	link := filepath.Join(dir, "engineering.toml")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+
+	_, stderr, err := executeVocabulary(t, "init")
+	if err != nil {
+		t.Fatalf("vocabulary init error = %v, want exit 0", err)
+	}
+	info, err := os.Lstat(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("engineering.toml is no longer a symbolic link")
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "identifiers = [\"Order Service\"]\n" {
+		t.Fatalf("the symbolic link's target was changed:\n%s", data)
+	}
+	if !strings.Contains(stderr, link) || !strings.Contains(stderr, "a file or directory already exists at this path") {
+		t.Fatalf("stderr does not say the path is kept:\n%s", stderr)
+	}
+}
+
+func TestVocabularyInitSaysWhenADirectoryBlocksATemplate(t *testing.T) {
+	dir := useUserConfig(t)
+	blocker := filepath.Join(dir, "org.toml")
+	if err := os.MkdirAll(blocker, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, stderr, err := executeVocabulary(t, "init")
+	if err != nil {
+		t.Fatalf("vocabulary init error = %v, want exit 0", err)
+	}
+	if !strings.Contains(stderr, blocker) || !strings.Contains(stderr, "a file or directory already exists at this path") {
+		t.Fatalf("stderr does not explain the blocked path:\n%s", stderr)
+	}
+	if info, err := os.Stat(blocker); err != nil || !info.IsDir() {
+		t.Fatalf("the directory was changed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "engineering.toml")); err != nil {
+		t.Fatalf("engineering.toml was not written beside the blocked path: %v", err)
+	}
+}
+
+func TestVocabularyInitSaysWhenARegularFileIsKept(t *testing.T) {
+	dir := useUserConfig(t)
+	writeVocabularySet(t, dir, "org.toml", "identifiers = [\"Billing Hub\"]\n")
+
+	_, stderr, err := executeVocabulary(t, "init")
+	if err != nil {
+		t.Fatalf("vocabulary init error = %v", err)
+	}
+	if !strings.Contains(stderr, "the file exists and was not overwritten") {
+		t.Fatalf("stderr does not say the file was kept:\n%s", stderr)
+	}
+}

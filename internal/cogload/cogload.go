@@ -39,6 +39,8 @@ type Report struct {
 	Sections []Section
 	// Blocks lists the Prose Blocks in document order.
 	Blocks []Block
+	// MTLD is the lexical diversity of all eligible Words in the Document.
+	MTLD MTLD
 }
 
 // Section is the Prose Blocks directly under one heading.
@@ -51,6 +53,8 @@ type Section struct {
 	Sentences int
 	// Words is the number of Words in the Section.
 	Words int
+	// MTLD is the lexical diversity of the Section's eligible Words.
+	MTLD MTLD
 }
 
 // Block is one Prose Block.
@@ -101,11 +105,15 @@ type Word struct {
 	// Immutable reports whether the Word is part of an Immutable Term. Each Word
 	// of an Immutable Term is a separate Word.
 	Immutable bool
+	// Lemma is the lowercase base form of a Word of kind word, looked up with a
+	// possessive "'s" removed. It is "" for other kinds.
+	Lemma string
 }
 
 // Analyzer measures documents with the options it was built with.
 type Analyzer struct {
-	vocab *vocabMatcher
+	vocab      *vocabMatcher
+	lemmatizer Lemmatizer
 }
 
 // Option configures an Analyzer built by New.
@@ -119,9 +127,18 @@ func WithVocabulary(v *vocabulary.Vocabulary) Option {
 	}
 }
 
+// WithLemmatizer sets the lemmatizer that gives each Word its Lemma. The default
+// is the English dictionary. A nil Lemmatizer leaves each Lemma as the Word's
+// lowercase text.
+func WithLemmatizer(l Lemmatizer) Option {
+	return func(a *Analyzer) {
+		a.lemmatizer = l
+	}
+}
+
 // New returns an Analyzer with the given options.
 func New(opts ...Option) *Analyzer {
-	a := &Analyzer{}
+	a := &Analyzer{lemmatizer: defaultLemmatizer()}
 	for _, opt := range opts {
 		opt(a)
 	}
@@ -143,7 +160,15 @@ func (a *Analyzer) Analyze(ctx context.Context, source []byte) (Report, error) {
 	markdown := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote))
 	doc := markdown.Parser().Parse(text.NewReader(src))
 
-	w := &walker{ctx: ctx, vocab: a.vocab, src: src, lines: indexLines(src), cursor: 1, current: -1}
+	w := &walker{
+		ctx:        ctx,
+		vocab:      a.vocab,
+		lemmatizer: a.lemmatizer,
+		src:        src,
+		lines:      indexLines(src),
+		cursor:     1,
+		current:    -1,
+	}
 	if err := ast.Walk(doc, w.visit); err != nil {
 		return Report{}, err
 	}
@@ -159,10 +184,11 @@ func Analyze(source []byte) (Report, error) {
 // walker collects Sections and Blocks while it walks the syntax tree in
 // document order.
 type walker struct {
-	ctx   context.Context
-	vocab *vocabMatcher
-	src   []byte
-	lines lineIndex
+	ctx        context.Context
+	vocab      *vocabMatcher
+	lemmatizer Lemmatizer
+	src        []byte
+	lines      lineIndex
 	// cursor is the first line after the last block placed. It locates an empty
 	// heading, which goldmark gives no text segment.
 	cursor int
@@ -218,6 +244,7 @@ func (w *walker) addBlock(n ast.Node) {
 	infos := classifyTokens(tokens)
 	units := buildUnits(infos, visible, w.vocab)
 	sentences := splitSentences(infos, units, visible, w.lines.lineOf)
+	w.lemmatize(sentences)
 	words := 0
 	for _, s := range sentences {
 		words += len(s.Words)
@@ -237,6 +264,18 @@ func (w *walker) addBlock(n ast.Node) {
 	section.Words += words
 	w.result.Sentences += len(sentences)
 	w.result.Words += words
+}
+
+// lemmatize sets the Lemma of each Word of kind word in the Sentences.
+func (w *walker) lemmatize(sentences []Sentence) {
+	for i := range sentences {
+		words := sentences[i].Words
+		for j := range words {
+			if words[j].Kind == WordKindWord {
+				words[j].Lemma = lemmaOf(w.lemmatizer, words[j].Lower)
+			}
+		}
+	}
 }
 
 // place returns the 1-based line where a block's text starts and moves the
@@ -262,5 +301,40 @@ func (w *walker) report() Report {
 	if len(w.result.Sections) == 0 {
 		w.result.Sections = []Section{{Title: "", Line: 1}}
 	}
+	sectionTypes := make([][]string, len(w.result.Sections))
+	var documentTypes []string
+	for _, block := range w.result.Blocks {
+		for _, sentence := range block.Sentences {
+			for _, word := range sentence.Words {
+				t, ok := mtldType(word)
+				if !ok {
+					continue
+				}
+				sectionTypes[block.Section] = append(sectionTypes[block.Section], t)
+				documentTypes = append(documentTypes, t)
+			}
+		}
+	}
+	for i := range w.result.Sections {
+		w.result.Sections[i].MTLD = measureMTLD(sectionTypes[i])
+	}
+	w.result.MTLD = measureMTLD(documentTypes)
 	return w.result
+}
+
+// mtldType returns the type a Word counts as in MTLD, and whether the Word takes
+// part at all. Identifiers, Code Spans and numbers do not. A Word that stands
+// for a Canonical Preferred Term has that term as its type; any other Word has
+// its lemma.
+func mtldType(word Word) (string, bool) {
+	if word.Kind != WordKindWord {
+		return "", false
+	}
+	if word.Canonical != "" {
+		return word.Canonical, true
+	}
+	if word.Lemma != "" {
+		return word.Lemma, true
+	}
+	return word.Lower, true
 }

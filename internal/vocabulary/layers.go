@@ -10,11 +10,12 @@ import (
 )
 
 // UserDir returns the user's vocabulary directory, <config dir>/sesame-street-reader/vocabulary.
-// The config dir is $XDG_CONFIG_HOME when it is set, and os.UserConfigDir
-// otherwise.
+// The config dir is $XDG_CONFIG_HOME when it is set to an absolute path, and
+// os.UserConfigDir otherwise. The XDG Base Directory spec says a relative value
+// is invalid and must be ignored.
 func UserDir() (string, error) {
 	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
+	if !filepath.IsAbs(base) {
 		dir, err := os.UserConfigDir()
 		if err != nil {
 			return "", fmt.Errorf("find the user config directory: %w", err)

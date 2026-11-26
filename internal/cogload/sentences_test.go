@@ -207,7 +207,7 @@ func TestWordsCarryTheirKindAndLowercaseForm(t *testing.T) {
 		{Text: "Config.yaml", Lower: "config.yaml", Kind: WordKindIdentifier},
 		{Text: "file", Lower: "file", Kind: WordKindWord},
 	}
-	if diff := cmp.Diff(want, words); diff != "" {
+	if diff := cmp.Diff(want, words, ignoreWordLemma); diff != "" {
 		t.Errorf("words (-want +got):\n%s", diff)
 	}
 }
@@ -233,7 +233,7 @@ func TestWordTextAndLowerAreCleaned(t *testing.T) {
 		{Text: "make test", Lower: "make test", Kind: WordKindCode},
 		{Text: "https://example.com/x.y", Lower: "https://example.com/x.y", Kind: WordKindIdentifier},
 	}
-	if diff := cmp.Diff(want, got); diff != "" {
+	if diff := cmp.Diff(want, got, ignoreWordLemma); diff != "" {
 		t.Errorf("words (-want +got):\n%s", diff)
 	}
 }
