@@ -57,6 +57,9 @@ Paragraph Length.
 - An Immutable Term is never a nominalization but still counts in total Words. The
   report shows how many Words were exempted.
 - Density = nominalizations / total Words x 100.
+- A built-in list of common plain nouns that fit the pattern (such as `documentation`,
+  `organization`, `security`, `environment`) never counts. The list was reviewed and
+  accepted by the project owner on 2026-11-26.
 
 ## Syntax metrics
 
@@ -85,7 +88,8 @@ Paragraph Length.
 - Measured on 58 hand-checked engineering sentences before the last rule fixes: 50
   correct, 5 wrong by rule (4 since fixed), 3 wrong because the parser misread a word.
 - Reference: L2SCA, compared on full-sentence samples of 300+ words with no fragments.
-  The tolerance is set after the first measured comparison.
+  Tolerance: each metric on each sample must be within 6% of the reference;
+  `mise run compare:l2sca` fails when one is not.
 
 ## Locked Vocabulary
 
@@ -121,8 +125,6 @@ All thirteen pieces are built and their twelve acceptance contracts pass.
 
 ## Open
 
-- The L2SCA tolerance is not chosen yet. The measured values on the sample texts, against
-  NeoSCA, are in `docs/plans/l2sca-comparison.md`; the tolerance is chosen from them.
 - Follow-up work: build the engineering Immutable Terms list; build the org list.
 
 ## How the work is run

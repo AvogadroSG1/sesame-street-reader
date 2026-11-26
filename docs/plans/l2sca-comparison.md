@@ -16,7 +16,11 @@ Versions:
 
 The measured binary is built from the working tree when this report is generated, not from a commit.
 
-No tolerance has been chosen. This file records measurements only: it neither interprets them nor recommends a tolerance.
+Tolerance: each metric on each sample must be within 6% of NeoSCA. The comparison exits with an error when any value falls outside it.
+
+## Tolerance
+
+Every value is within the 6% tolerance.
 
 ## Summary
 

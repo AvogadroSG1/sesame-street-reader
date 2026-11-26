@@ -200,10 +200,46 @@ def measure_neosca(env, sample, directory):
     }
 
 
-def gap(ours, reference):
+# The agreed tolerance: each metric on each sample must be within this many
+# percent of the reference. Chosen by the project owner on 2026-11-26.
+TOLERANCE_PERCENT = 6.0
+
+
+def gap_percent(ours, reference):
     if reference == 0:
+        return None
+    return (ours - reference) / reference * 100
+
+
+def gap(ours, reference):
+    percent = gap_percent(ours, reference)
+    if percent is None:
         return "n/a"
-    return f"{(ours - reference) / reference * 100:+.1f}%"
+    return f"{percent:+.1f}%"
+
+
+def outside_tolerance(rows):
+    """Return (sample, metric, gap) for every value beyond the tolerance."""
+    failures = []
+    for name, ours, reference in rows:
+        for key, label in (("mlt", "Mean T-Unit Length"), ("c_t", "Clauses per T-Unit")):
+            percent = gap_percent(ours[key], reference[key])
+            if percent is None or abs(percent) > TOLERANCE_PERCENT:
+                failures.append((name, label, gap(ours[key], reference[key])))
+    return failures
+
+
+def verdict(rows):
+    failures = outside_tolerance(rows)
+    lines = ["## Tolerance", ""]
+    if not failures:
+        lines.append(f"Every value is within the {TOLERANCE_PERCENT:g}% tolerance.")
+    else:
+        lines.append(f"Outside the {TOLERANCE_PERCENT:g}% tolerance:")
+        lines.append("")
+        lines.extend(f"- {name}: {label} {value}" for name, label, value in failures)
+    lines.append("")
+    return "\n".join(lines)
 
 
 def signed(ours, reference):
@@ -234,8 +270,8 @@ def header(version, java_line, parser_jars, tregex_jars, spacy, model):
         "The measured binary is built from the working tree when this report is generated, not "
         "from a commit.",
         "",
-        "No tolerance has been chosen. This file records measurements only: it neither "
-        "interprets them nor recommends a tolerance.",
+        f"Tolerance: each metric on each sample must be within {TOLERANCE_PERCENT:g}% of NeoSCA. "
+        "The comparison exits with an error when any value falls outside it.",
         "",
     ]
     return "\n".join(lines)
@@ -310,10 +346,10 @@ def run_comparison():
             rows.append((sample.name, ours, reference))
 
     head = header(version, java_line, parser_jars, tregex_jars, spacy, model)
-    sections = [summary_table(rows)] + [
+    sections = [verdict(rows), summary_table(rows)] + [
         sample_table(name, ours, reference) for name, ours, reference in rows
     ]
-    return head + "\n" + "\n".join(sections)
+    return head + "\n" + "\n".join(sections), outside_tolerance(rows)
 
 
 def main(argv=None):
@@ -324,7 +360,7 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
     try:
-        report = run_comparison()
+        report, failures = run_comparison()
     except Stop as error:
         print(f"compare-l2sca: error: {error}", file=sys.stderr)
         return 1
@@ -333,6 +369,12 @@ def main(argv=None):
         REPORT.parent.mkdir(parents=True, exist_ok=True)
         REPORT.write_text(report.rstrip() + "\n", encoding="utf-8")
         print(f"compare-l2sca: wrote {REPORT.relative_to(ROOT)}", file=sys.stderr)
+    if failures:
+        print(
+            f"compare-l2sca: error: {len(failures)} value(s) outside the {TOLERANCE_PERCENT:g}% tolerance",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

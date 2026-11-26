@@ -44,7 +44,8 @@ GPL-3 dependency.
 
 - Five of seven metrics keep the single-binary property; two need Python and a spaCy model.
 - The sidecar install is about 1 GB and parsing is several times slower than the small model.
-- Values will be close to L2SCA's but not identical, so tests state a tolerance.
+- Values will be close to L2SCA's but not identical. The agreed tolerance is 6% per metric
+  per sample, checked by `mise run compare:l2sca` against NeoSCA, a fork of L2SCA.
 - The "no Python at runtime" line in `PLAN.md` now holds only for the Simple Readability
   Metrics and the five Go-computed Cognitive Load Metrics.
 
