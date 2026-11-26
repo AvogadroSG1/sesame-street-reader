@@ -57,3 +57,15 @@ Feature: Clauses per T-Unit
     When I run "cogload --json doc.md"
     Then the JSON at "document.clauses_per_t_unit.status" is "unavailable"
     And the JSON at "document.clauses_per_t_unit.value" does not exist
+
+  Scenario: The densest T-Unit is located on the line where it starts
+    Given the sidecar is installed
+    And a file "lines.md" containing:
+      """
+      We shipped the build;
+      the dashboard shows that traffic fell.
+      """
+    When I run "cogload --json lines.md"
+    Then the JSON at "document.clauses_per_t_unit.densest.clauses" is 2
+    And the JSON at "document.clauses_per_t_unit.densest.line" is 2
+    And the JSON at "document.clauses_per_t_unit.densest.text" is "the dashboard shows that traffic fell."

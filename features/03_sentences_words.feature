@@ -66,3 +66,21 @@ Feature: Sentences, Words and Identifiers
     When I run "cogload --json doc.md"
     Then the JSON at "document.sentences" is 3
     And the JSON at "document.words" is 7
+
+  Scenario: Adjacent Code Spans are one Word each
+    Given a file "doc.md" containing:
+      """
+      Choose `foo`/`bar`.
+      """
+    When I run "cogload --json doc.md"
+    Then the JSON at "document.sentences" is 1
+    And the JSON at "document.words" is 3
+
+  Scenario: Character references are read as the characters they stand for
+    Given a file "doc.md" containing:
+      """
+      Latency&nbsp;rose&#46; We restarted.
+      """
+    When I run "cogload --json doc.md"
+    Then the JSON at "document.sentences" is 2
+    And the JSON at "document.words" is 4

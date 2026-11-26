@@ -64,3 +64,28 @@ Feature: Mean T-Unit Length
     And stdout contains "Mean T-Unit Length"
     And stdout contains "unavailable"
     And stdout contains "Mean Sentence Length"
+
+  Scenario: A Sentence the parser splits into a subordinate clause and a main clause
+    Given the sidecar is installed
+    And a file "split.md" containing:
+      """
+      Because the truck broke down on Fifth St. We sent a replacement.
+      """
+    When I run "cogload --json split.md"
+    Then the exit code is 0
+    And the JSON at "document.sentences" is 1
+    And the JSON at "document.mean_t_unit_length.status" is "ok"
+    And the JSON at "document.t_units" is 1
+    And the JSON at "document.fragments_excluded" is 0
+    And the JSON at "document.mean_t_unit_length.value" is 12
+
+  Scenario: A negative imperative is a T-Unit with one Clause
+    Given the sidecar is installed
+    And a file "imperative.md" containing:
+      """
+      Don't restart the service. Do not delete the logs.
+      """
+    When I run "cogload --json imperative.md"
+    Then the JSON at "document.t_units" is 2
+    And the JSON at "document.clauses" is 2
+    And the JSON at "document.fragments_excluded" is 0
