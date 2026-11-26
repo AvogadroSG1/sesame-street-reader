@@ -90,6 +90,15 @@ type InlineEnumeration struct {
 	Items int `json:"items"`
 }
 
+// EntitySpan is a GLiNER entity within one Sentence.
+type EntitySpan struct {
+	Text       string  `json:"text"`
+	Normalized string  `json:"normalized"`
+	Start      int     `json:"start"`
+	End        int     `json:"end"`
+	Score      float64 `json:"score"`
+}
+
 // Result is the parse of one Sentence.
 type Result struct {
 	// Fragment reports whether the Sentence has no T-unit.
@@ -100,6 +109,12 @@ type Result struct {
 	ActionUnits int `json:"action_units"`
 	// InlineEnumerations lists detected inline enumeration chains.
 	InlineEnumerations []InlineEnumeration `json:"inline_enumerations"`
+	// Entities lists normalized GLiNER entity spans when GLiNER is available.
+	Entities []EntitySpan `json:"entities,omitempty"`
+	// GlinerError reports an inference error without affecting spaCy results.
+	GlinerError string `json:"gliner_error,omitempty"`
+	// NsubjSpan is the root clause's grammatical subject span, when present.
+	NsubjSpan *Span `json:"nsubj_span"`
 }
 
 // TUnit is one T-unit of a Sentence.

@@ -27,7 +27,12 @@ set -eu
 mise install
 go mod download
 uv sync --locked --project sidecar
+uv run --locked --project sidecar python sidecar/prefetch_gliner.py
 """
+
+[tasks."setup:gliner"]
+description = "Pre-fetch the pinned GLiNER model and backbone for offline runs"
+run = "uv run --locked --project sidecar python sidecar/prefetch_gliner.py"
 
 [tasks.install]
 description = "Build and install sesame-street-reader and its Python sidecar for local use"

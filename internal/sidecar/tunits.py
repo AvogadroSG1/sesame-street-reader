@@ -26,15 +26,23 @@ alone, so it is not a head. A Clause with no T-unit head above it is not counted
 and a Sentence is a fragment only when none of its roots yields a T-unit head.
 """
 
+import contextlib
 import json
+import os
 import sys
 
 MODEL = "en_core_web_trf"
-GLINER_UNAVAILABLE_REASON = "GLiNER is not yet enabled in this sidecar build"
+GLINER_MODEL = "urchade/gliner_medium-v2.1"
+GLINER_REVISION = "40ec419335d09393f298636f471328b722c6da9e"
+DEBERTA_MODEL = "microsoft/deberta-v3-base"
+DEBERTA_REVISION = "8ccc9b6f36199bec6961081d44eb72fb3f7353f3"
+GLINER_LABELS = ["software system", "architectural layer", "platform", "service", "actor"]
+GLINER_THRESHOLD = 0.5
+GLINER_UNAVAILABLE_REASON = "pinned GLiNER weights are unavailable; run mise run setup"
 
-# Pipeline components the parse does not use. The lemmatizer and the named entity
-# recogniser are excluded so that they are neither loaded nor run.
-EXCLUDED = ["ner", "lemmatizer"]
+# Pipeline components the parse does not use. The named entity recogniser is
+# excluded, while the lookup lemmatizer normalizes common plural nouns.
+EXCLUDED = ["ner"]
 
 FINITE_TAGS = {"VBD", "VBP", "VBZ", "MD"}
 SUBJECT_DEPS = {"nsubj", "nsubjpass", "csubj", "csubjpass", "expl"}
@@ -585,22 +593,132 @@ def find_inline_enumerations(doc, immutable_spans=()):
     return enumerations
 
 
-def analyse(doc, immutable_spans=()):
-    """Returns the Sentence's result as the protocol describes it.
+def root_nsubj_span(doc):
+    """Returns the first independent clause's subject span, if present."""
+    heads = t_unit_heads(doc)
+    root = heads[0] if heads else next(
+        (token for token in doc if token.head.i == token.i), None
+    )
+    if root is None:
+        return None
+    subject = next(
+        (child for child in root.children if child.dep_ in {"nsubj", "nsubjpass"}),
+        None,
+    )
+    if subject is None:
+        return None
+    return {"start": subject.idx, "end": subject.idx + len(subject.text)}
 
-    A Clause with no T-unit head above it is not counted. A Sentence is a fragment
-    only when none of its roots yields a T-unit head.
-    """
+
+def normalize_entity_span(doc, start, end):
+    """Strips a leading determiner and lemmatizes only a lowercase plural head."""
+    start = max(0, start)
+    end = min(len(doc.text), end)
+    if start >= end:
+        return ""
+
+    overlapping = [
+        token
+        for token in doc
+        if token.idx < end and start < token.idx + len(token.text)
+    ]
+    tokens = [
+        token
+        for token in overlapping
+        if start <= token.idx and token.idx + len(token.text) <= end
+    ]
+    surface_start = start
+    if (
+        tokens
+        and tokens[0].pos_ == "DET"
+        and tokens[0].text.casefold() in {"the", "a", "an"}
+    ):
+        surface_start = tokens[0].idx + len(tokens[0].text)
+        while surface_start < end and doc.text[surface_start].isspace():
+            surface_start += 1
+        dropped = tokens[0].i
+        tokens = tokens[1:]
+        overlapping = [token for token in overlapping if token.i != dropped]
+    surface = doc.text[surface_start:end]
+    if not surface:
+        return ""
+
+    overlap_ids = {token.i for token in overlapping}
+    contained_ids = {token.i for token in tokens}
+    head = next(
+        (
+            token
+            for token in overlapping
+            if token.head.i not in overlap_ids or token.head.i == token.i
+        ),
+        None,
+    )
+    if (
+        head is not None
+        and head.i in contained_ids
+        and head.tag_ == "NNS"
+        and head.text.islower()
+    ):
+        head_start = head.idx
+        head_end = head_start + len(head.text)
+        surface = (
+            doc.text[surface_start:head_start]
+            + head.lemma_
+            + doc.text[head_end:end]
+        )
+    return surface.casefold()
+
+
+def analyse(doc, immutable_spans=(), gliner_model=None):
+    """Returns the Sentence's result as the protocol describes it."""
     inline_enumerations = find_inline_enumerations(doc, immutable_spans)
     action_units = count_action_units(doc, immutable_spans)
     heads = t_unit_heads(doc)
+    result = {
+        "fragment": not heads,
+        "t_units": [],
+        "action_units": action_units,
+        "inline_enumerations": inline_enumerations,
+        "nsubj_span": root_nsubj_span(doc),
+    }
+    if gliner_model is not None:
+        try:
+            entities = []
+            if doc.text.strip():
+                for entity in gliner_model.predict_entities(
+                    doc.text,
+                    GLINER_LABELS,
+                    threshold=GLINER_THRESHOLD,
+                ):
+                    start, end = int(entity["start"]), int(entity["end"])
+                    if start < 0 or end > len(doc.text) or start >= end:
+                        continue
+                    if any(
+                        token.text == "CODE"
+                        and token.idx < end
+                        and start < token.idx + len(token.text)
+                        for token in doc
+                    ):
+                        continue
+                    text = str(entity["text"])
+                    normalized = normalize_entity_span(doc, start, end)
+                    if not normalized:
+                        continue
+                    entities.append(
+                        {
+                            "text": text,
+                            "normalized": normalized,
+                            "start": start,
+                            "end": end,
+                            "score": float(entity["score"]),
+                        }
+                    )
+            result["entities"] = entities
+        except Exception as err:
+            result["gliner_error"] = str(err).strip() or type(err).__name__
+
     if not heads:
-        return {
-            "fragment": True,
-            "t_units": [],
-            "action_units": action_units,
-            "inline_enumerations": inline_enumerations,
-        }
+        return result
 
     head_ids = {head.i for head in heads}
     clauses = {head.i: 0 for head in heads}
@@ -630,12 +748,67 @@ def analyse(doc, immutable_spans=()):
         start = min(token.idx for token in tokens)
         end = max(token.idx + len(token.text) for token in tokens)
         t_units.append({"clauses": clauses[head.i], "start": start, "end": end})
-    return {
-        "fragment": False,
-        "t_units": t_units,
-        "action_units": action_units,
-        "inline_enumerations": inline_enumerations,
-    }
+    result["fragment"] = False
+    result["t_units"] = t_units
+    return result
+
+
+def load_gliner():
+    """Loads the pinned GLiNER and DeBERTa snapshots only from the local cache."""
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    try:
+        import tempfile
+
+        from huggingface_hub import snapshot_download
+
+        gliner_dir = snapshot_download(
+            GLINER_MODEL,
+            revision=GLINER_REVISION,
+            local_files_only=True,
+        )
+        gliner_dir = os.path.abspath(gliner_dir)
+        deberta_dir = os.path.abspath(
+            snapshot_download(
+                DEBERTA_MODEL,
+                revision=DEBERTA_REVISION,
+                local_files_only=True,
+            )
+        )
+        from gliner import GLiNER
+
+        with tempfile.TemporaryDirectory() as model_dir:
+            with os.scandir(gliner_dir) as entries:
+                for entry in entries:
+                    if entry.name == "gliner_config.json":
+                        continue
+                    os.symlink(entry.path, os.path.join(model_dir, entry.name))
+            with open(
+                os.path.join(gliner_dir, "gliner_config.json"),
+                encoding="utf-8",
+            ) as source:
+                config = json.load(source)
+            config["model_name"] = deberta_dir
+            with open(
+                os.path.join(model_dir, "gliner_config.json"),
+                "w",
+                encoding="utf-8",
+            ) as target:
+                json.dump(config, target)
+            with contextlib.redirect_stdout(sys.stderr):
+                model = GLiNER.from_pretrained(
+                    model_dir,
+                    local_files_only=True,
+                )
+        return model, ""
+    except Exception as err:
+        return None, (
+            "could not load pinned GLiNER model %s at revision %s: %s; "
+            "run mise run setup to pre-fetch it"
+            % (GLINER_MODEL, GLINER_REVISION, err)
+        )
+
+
 
 
 
@@ -704,21 +877,23 @@ def immutable_span_for_token(token, immutable_spans):
     return None
 
 
-def parse(nlp, sentences, immutable_spans=None):
+def parse(nlp, sentences, immutable_spans=None, gliner_model=None):
     if immutable_spans is None:
         immutable_spans = [[] for _ in sentences]
     else:
         immutable_spans = validate_immutable_spans(sentences, immutable_spans)
+    nonempty_docs = iter(nlp.pipe([sentence for sentence in sentences if sentence.strip()]))
     results = []
-    for doc, spans in zip(nlp.pipe(sentences), immutable_spans):
+    for sentence, spans in zip(sentences, immutable_spans):
+        doc = next(nonempty_docs) if sentence.strip() else nlp.make_doc(sentence)
         guarded = normalize_immutable_spans(doc, spans)
-        results.append(analyse(doc, immutable_spans=guarded))
+        results.append(analyse(doc, immutable_spans=guarded, gliner_model=gliner_model))
     return results
 
 
 
 
-def serve(stdin, stdout, nlp):
+def serve(stdin, stdout, nlp, gliner_model=None):
     """Answers requests until stdin closes."""
 
     def send(message):
@@ -748,12 +923,19 @@ def serve(stdin, stdout, nlp):
             send({"id": None, "error": "malformed request: %s" % err})
             continue
         try:
-            send({"id": request_id, "results": parse(nlp, sentences, immutable_spans)})
+            send(
+                {
+                    "id": request_id,
+                    "results": parse(nlp, sentences, immutable_spans, gliner_model),
+                }
+            )
         except Exception as err:  # keep serving after a failed batch
             send({"id": request_id, "error": "parse failed: %s" % err})
 
 
 def main():
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
     # Protocol lines go to the real stdout. Anything else written by a library
     # goes to stderr instead of corrupting the stream.
     stdout = sys.stdout.buffer
@@ -763,23 +945,37 @@ def main():
     except Exception as err:
         capabilities = {
             "spacy": {"available": False, "model": MODEL, "reason": str(err)},
-            "gliner": {"available": False, "reason": GLINER_UNAVAILABLE_REASON},
+            "gliner": {
+                "available": False,
+                "model": GLINER_MODEL,
+                "revision": GLINER_REVISION,
+                "reason": GLINER_UNAVAILABLE_REASON,
+            },
         }
         handshake = {"ready": False, "error": str(err), "capabilities": capabilities}
         stdout.write((json.dumps(handshake) + "\n").encode("utf-8"))
         stdout.flush()
         sys.exit(1)
+
+    gliner_model, gliner_reason = load_gliner()
+    gliner_capability = {
+        "available": gliner_model is not None,
+        "model": GLINER_MODEL,
+        "revision": GLINER_REVISION,
+    }
+    if gliner_model is None:
+        gliner_capability["reason"] = gliner_reason
     ready = {
         "ready": True,
         "model": MODEL,
         "capabilities": {
             "spacy": {"available": True, "model": MODEL},
-            "gliner": {"available": False, "reason": GLINER_UNAVAILABLE_REASON},
+            "gliner": gliner_capability,
         },
     }
     stdout.write((json.dumps(ready) + "\n").encode("utf-8"))
     stdout.flush()
-    serve(sys.stdin.buffer, stdout, nlp)
+    serve(sys.stdin.buffer, stdout, nlp, gliner_model)
 
 
 if __name__ == "__main__":

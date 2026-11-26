@@ -117,6 +117,7 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 	for i, result := range results {
 		out[i].ActionUnits = result.ActionUnits
 		out[i].Fragment = result.Fragment
+		out[i].GlinerError = result.GlinerError
 		for _, enumeration := range result.InlineEnumerations {
 			out[i].InlineEnumerations = append(out[i].InlineEnumerations, cogload.InlineEnumeration{
 				Start: enumeration.Start,
@@ -131,6 +132,21 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 				End:     unit.End,
 			})
 		}
+		if result.NsubjSpan != nil {
+			out[i].NsubjSpan = &cogload.SyntaxSpan{
+				Start: result.NsubjSpan.Start,
+				End:   result.NsubjSpan.End,
+			}
+		}
+		for _, entity := range result.Entities {
+			out[i].Entities = append(out[i].Entities, cogload.EntitySpan{
+				Text:       entity.Text,
+				Normalized: entity.Normalized,
+				Start:      entity.Start,
+				End:        entity.End,
+				Score:      entity.Score,
+			})
+		}
 	}
 	return out, nil
 }
@@ -141,6 +157,24 @@ func (p *lazySidecar) Capabilities() sidecar.Capabilities {
 		return sidecar.Capabilities{}
 	}
 	return p.client.Capabilities()
+}
+
+// SyntaxCapabilities reports the independent models available to cogload.
+func (p *lazySidecar) SyntaxCapabilities() cogload.SyntaxCapabilities {
+	capabilities := p.Capabilities()
+	return cogload.SyntaxCapabilities{
+		Spacy:  syntaxModelCapability(capabilities.Spacy),
+		Gliner: syntaxModelCapability(capabilities.Gliner),
+	}
+}
+
+func syntaxModelCapability(capability sidecar.ModelCapability) cogload.SyntaxModelCapability {
+	return cogload.SyntaxModelCapability{
+		Available: capability.Available,
+		Model:     capability.Model,
+		Revision:  capability.Revision,
+		Reason:    capability.Reason,
+	}
 }
 
 // start runs the sidecar and waits for its model to load, inside its own span.

@@ -45,6 +45,7 @@ mv -f "$tmp_bin" "$INSTALL_DIR/sesame-street-reader"
 
 mkdir -p "$(dirname "$SIDECAR_VENV")"
 UV_PROJECT_ENVIRONMENT="$SIDECAR_VENV" uv sync --locked --no-dev --project sidecar
+UV_PROJECT_ENVIRONMENT="$SIDECAR_VENV" uv run --locked --no-dev --project sidecar python sidecar/prefetch_gliner.py
 
 if [ ! -x "$SIDECAR_VENV/bin/python" ]; then
     echo "error: expected executable sidecar Python at $SIDECAR_VENV/bin/python" >&2

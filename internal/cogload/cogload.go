@@ -51,6 +51,8 @@ type Report struct {
 	RequirementActionDensity RequirementActionDensity
 	// ListAsProse is the share of Sentences containing inline enumerations.
 	ListAsProse ListAsProse
+	// SyntaxCapabilities reports the sidecar models available during parsing.
+	SyntaxCapabilities SyntaxCapabilities
 }
 
 // Section is the Prose Blocks directly under one heading.
@@ -117,6 +119,10 @@ type Sentence struct {
 	TUnits []TUnit
 	// InlineEnumerations are the coordination chains found by the syntax parser.
 	InlineEnumerations []InlineEnumeration
+	// Entities are normalized entities found by the syntax parser.
+	Entities []EntitySpan
+	// NsubjSpan is the first independent clause's grammatical subject span.
+	NsubjSpan *SyntaxSpan
 	// opening is the Sentence's opening Words, as Block.opening is for a block.
 	opening string
 	// syntaxText is the Sentence's text as the syntax parser reads it.

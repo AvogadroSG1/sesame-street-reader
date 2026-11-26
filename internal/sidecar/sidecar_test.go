@@ -31,7 +31,7 @@ func runFake(mode string) {
 	ready := func() {
 		line := `{"ready": true, "model": "fake"}`
 		if mode == "capabilities" {
-			line = `{"ready": true, "model": "fake", "capabilities": {"spacy": {"available": true, "model": "spacy-fake", "revision": "spacy-rev"}, "gliner": {"available": false, "reason": "no GLiNER"}}}`
+			line = `{"ready": true, "model": "fake", "capabilities": {"spacy": {"available": true, "model": "spacy-fake", "revision": "spacy-rev"}, "gliner": {"available": false, "model": "gliner-fake", "revision": "gliner-rev", "reason": "no GLiNER"}}}`
 		}
 		_, _ = os.Stdout.WriteString(line + "\n")
 	}
@@ -233,7 +233,8 @@ func TestCapabilitiesDecodePerModelReadyLine(t *testing.T) {
 	if !got.Spacy.Available || got.Spacy.Model != "spacy-fake" || got.Spacy.Revision != "spacy-rev" {
 		t.Fatalf("Spacy capability = %+v", got.Spacy)
 	}
-	if got.Gliner.Available || got.Gliner.Reason != "no GLiNER" {
+	if got.Gliner.Available || got.Gliner.Model != "gliner-fake" ||
+		got.Gliner.Revision != "gliner-rev" || got.Gliner.Reason != "no GLiNER" {
 		t.Fatalf("Gliner capability = %+v", got.Gliner)
 	}
 }
@@ -427,6 +428,32 @@ func TestDecodeReplyReturnsInlineEnumerations(t *testing.T) {
 	if len(results) != 1 || len(results[0].InlineEnumerations) != 1 ||
 		results[0].InlineEnumerations[0] != (InlineEnumeration{Start: 2, End: 7, Items: 3}) {
 		t.Fatalf("inline enumerations = %+v, want [{Start:2 End:7 Items:3}]", results)
+	}
+}
+func TestDecodeReplyReturnsEntitiesAndRootSubject(t *testing.T) {
+	line := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 8}], "entities": [{"text": "Teams", "normalized": "teams", "start": 0, "end": 5, "score": 0.91}], "gliner_error": "inference failed", "nsubj_span": {"start": 0, "end": 5}}]}`)
+	results, err := decodeReply(line, 1, 1)
+	if err != nil {
+		t.Fatalf("decodeReply() error = %v", err)
+	}
+	if len(results) != 1 || len(results[0].Entities) != 1 {
+		t.Fatalf("entities = %+v, want one entity span", results)
+	}
+	wantEntity := EntitySpan{
+		Text:       "Teams",
+		Normalized: "teams",
+		Start:      0,
+		End:        5,
+		Score:      0.91,
+	}
+	if got := results[0].Entities[0]; got != wantEntity {
+		t.Fatalf("entity = %+v, want %+v", got, wantEntity)
+	}
+	if got := results[0].NsubjSpan; got == nil || *got != (Span{Start: 0, End: 5}) {
+		t.Fatalf("nsubj span = %+v, want {Start:0 End:5}", got)
+	}
+	if got := results[0].GlinerError; got != "inference failed" {
+		t.Fatalf("gliner error = %q, want inference failed", got)
 	}
 }
 

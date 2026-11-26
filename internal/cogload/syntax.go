@@ -9,11 +9,30 @@ import (
 	"unicode/utf8"
 )
 
-// SyntaxParser gives the syntax of Sentences: whether each is a fragment, and its
-// T-units. It receives the text as read by the parser and matched Immutable Term
-// spans in that text's character coordinates.
+// SyntaxParser gives the syntax of Sentences and syntax-backed spans. It receives
+// the text as read by the parser and matched Immutable Term spans in that text's
+// character coordinates.
 type SyntaxParser interface {
 	ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]SyntaxSpan) ([]SyntaxResult, error)
+}
+
+// SyntaxModelCapability describes whether one optional syntax model is available.
+type SyntaxModelCapability struct {
+	Available bool
+	Model     string
+	Revision  string
+	Reason    string
+}
+
+// SyntaxCapabilities reports independent availability for syntax-backed models.
+type SyntaxCapabilities struct {
+	Spacy  SyntaxModelCapability
+	Gliner SyntaxModelCapability
+}
+
+// SyntaxCapabilityProvider optionally reports model availability after parsing.
+type SyntaxCapabilityProvider interface {
+	SyntaxCapabilities() SyntaxCapabilities
 }
 
 // InlineEnumeration is a parsed chain of three or more parallel items.
@@ -21,6 +40,15 @@ type InlineEnumeration struct {
 	Start int
 	End   int
 	Items int
+}
+
+// EntitySpan is a normalized GLiNER entity within one Sentence.
+type EntitySpan struct {
+	Text       string
+	Normalized string
+	Start      int
+	End        int
+	Score      float64
 }
 
 // SyntaxResult is the parse of one Sentence.
@@ -33,6 +61,12 @@ type SyntaxResult struct {
 	ActionUnits int
 	// InlineEnumerations lists the Sentence's 3-or-more-item coordination chains.
 	InlineEnumerations []InlineEnumeration
+	// Entities are normalized GLiNER spans when GLiNER is available.
+	Entities []EntitySpan
+	// GlinerError reports an inference error without affecting spaCy results.
+	GlinerError string
+	// NsubjSpan is the root clause's grammatical subject span, when present.
+	NsubjSpan *SyntaxSpan
 }
 
 // SyntaxTUnit is one T-unit as a parser found it. Start and End are character
@@ -162,6 +196,9 @@ func (w *walker) parseSyntax() error {
 		return nil
 	}
 	results, err := w.syntax.ParseWithSpans(w.ctx, texts, immutableSpans)
+	if provider, ok := w.syntax.(SyntaxCapabilityProvider); ok {
+		w.result.SyntaxCapabilities = provider.SyntaxCapabilities()
+	}
 	if err == nil && len(results) != len(texts) {
 		err = fmt.Errorf("the syntax parser returned %d results for %d sentences", len(results), len(texts))
 	}
@@ -171,6 +208,13 @@ func (w *walker) parseSyntax() error {
 		}
 		w.syntaxReason = err.Error()
 		return nil
+	}
+	for _, result := range results {
+		if result.GlinerError != "" {
+			w.result.SyntaxCapabilities.Gliner.Available = false
+			w.result.SyntaxCapabilities.Gliner.Reason = result.GlinerError
+			break
+		}
 	}
 	for i, target := range targets {
 		target.setSyntax(results[i], texts[i])
@@ -186,6 +230,12 @@ func (s *Sentence) setSyntax(r SyntaxResult, text string) {
 	s.Fragment = r.Fragment
 	s.ActionUnits = r.ActionUnits
 	s.InlineEnumerations = append(s.InlineEnumerations[:0], r.InlineEnumerations...)
+	s.Entities = append(s.Entities[:0], r.Entities...)
+	if r.NsubjSpan == nil {
+		s.NsubjSpan = nil
+	} else {
+		s.NsubjSpan = &SyntaxSpan{Start: r.NsubjSpan.Start, End: r.NsubjSpan.End}
+	}
 	runes := []rune(text)
 	for _, t := range r.TUnits {
 		start, end := clipSpan(t.Start, t.End, len(runes))

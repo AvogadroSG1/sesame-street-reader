@@ -46,6 +46,43 @@ func (f *fakeSyntax) ParseWithSpans(_ context.Context, sentences []string, immut
 	return f.parse(sentences)
 }
 
+type capableFakeSyntax struct {
+	*fakeSyntax
+	capabilities SyntaxCapabilities
+}
+
+func (f *capableFakeSyntax) SyntaxCapabilities() SyntaxCapabilities {
+	return f.capabilities
+}
+
+type glinerFailureSyntax struct {
+	capableFakeSyntax
+}
+
+func (f *glinerFailureSyntax) ParseWithSpans(
+	ctx context.Context,
+	sentences []string,
+	spans [][]SyntaxSpan,
+) ([]SyntaxResult, error) {
+	results, err := f.capableFakeSyntax.ParseWithSpans(ctx, sentences, spans)
+	for i := range results {
+		results[i].GlinerError = "inference failed"
+	}
+	return results, err
+}
+
+func TestReportExposesIndependentSyntaxCapabilities(t *testing.T) {
+	want := SyntaxCapabilities{
+		Spacy:  SyntaxModelCapability{Available: true, Model: "spacy", Revision: "spacy-rev"},
+		Gliner: SyntaxModelCapability{Available: false, Model: "gliner", Revision: "gliner-rev", Reason: "not cached"},
+	}
+	parser := &capableFakeSyntax{fakeSyntax: &fakeSyntax{}, capabilities: want}
+	report := analyzeWithParser(t, parser, "Redis stores data.")
+	if report.SyntaxCapabilities != want {
+		t.Fatalf("SyntaxCapabilities = %+v, want %+v", report.SyntaxCapabilities, want)
+	}
+}
+
 func analyzeWithParser(t *testing.T, parser SyntaxParser, source string) Report {
 	t.Helper()
 	opts := []Option{}
@@ -302,5 +339,60 @@ func TestCancelledContextDuringParseIsAnError(t *testing.T) {
 	_, err := New(WithSyntaxParser(stopped)).Analyze(ctx, []byte("It works.\n"))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Analyze() error = %v, want context.Canceled", err)
+	}
+}
+
+func TestSetSyntaxKeepsEntitiesAndNsubjSpanOnSentence(t *testing.T) {
+	entity := EntitySpan{
+		Text:       "systems",
+		Normalized: "systems",
+		Start:      12,
+		End:        19,
+		Score:      0.9,
+	}
+	subject := SyntaxSpan{Start: 0, End: 5}
+	parser := parserFunc(func([]string) []SyntaxResult {
+		return []SyntaxResult{{
+			TUnits:   []SyntaxTUnit{{Clauses: 1, Start: 0, End: 20}},
+			Entities: []EntitySpan{entity},
+			NsubjSpan: &SyntaxSpan{
+				Start: subject.Start,
+				End:   subject.End,
+			},
+		}}
+	})
+	report := analyzeWithParser(t, parser, "Teams build systems.\n")
+	sentence := report.Blocks[0].Sentences[0]
+	if !reflect.DeepEqual(sentence.Entities, []EntitySpan{entity}) {
+		t.Fatalf("Sentence.Entities = %+v, want one entity span", sentence.Entities)
+	}
+	if sentence.NsubjSpan == nil || *sentence.NsubjSpan != subject {
+		t.Fatalf("Sentence.NsubjSpan = %+v, want %+v", sentence.NsubjSpan, subject)
+	}
+}
+
+func TestGlinerInferenceErrorOnlyDisablesGlinerCapability(t *testing.T) {
+	parser := &glinerFailureSyntax{capableFakeSyntax: capableFakeSyntax{
+		fakeSyntax: &fakeSyntax{},
+		capabilities: SyntaxCapabilities{
+			Spacy:  SyntaxModelCapability{Available: true, Model: "spacy"},
+			Gliner: SyntaxModelCapability{Available: true, Model: "gliner"},
+		},
+	}}
+	report := analyzeWithParser(t, parser, "We build systems.\n")
+	if !report.SyntaxCapabilities.Spacy.Available {
+		t.Fatalf("spaCy capability = %+v, want available", report.SyntaxCapabilities.Spacy)
+	}
+	if report.SyntaxCapabilities.Gliner.Available ||
+		report.SyntaxCapabilities.Gliner.Reason != "inference failed" {
+		t.Fatalf(
+			"GLiNER capability = %+v, want unavailable after inference error",
+			report.SyntaxCapabilities.Gliner,
+		)
+	}
+	if !report.MeanTUnitLength.Available || !report.ClausesPerTUnit.Available ||
+		!report.RequirementActionDensity.Available || !report.ListAsProse.Available {
+		t.Fatalf("spaCy metrics were disabled after GLiNER failure: T-unit=%+v clauses=%+v actions=%+v list=%+v",
+			report.MeanTUnitLength, report.ClausesPerTUnit, report.RequirementActionDensity, report.ListAsProse)
 	}
 }

@@ -127,11 +127,21 @@ func (c *recordingSidecarClient) ParseWithSpans(_ context.Context, sentences []s
 		ActionUnits:        2,
 		TUnits:             []sidecar.TUnit{{Clauses: 1, Start: 0, End: 4}},
 		InlineEnumerations: []sidecar.InlineEnumeration{{Start: 2, End: 5, Items: 3}},
+		Entities:           []sidecar.EntitySpan{{Text: "Slack", Normalized: "slack", Start: 10, End: 15, Score: 0.9}},
+		GlinerError:        "inference failed",
+		NsubjSpan:          &sidecar.Span{Start: 0, End: 2},
 	}}, nil
 }
 
 func (c *recordingSidecarClient) Capabilities() sidecar.Capabilities {
-	return sidecar.Capabilities{}
+	return sidecar.Capabilities{
+		Spacy: sidecar.ModelCapability{Available: true, Model: "spacy-fake"},
+		Gliner: sidecar.ModelCapability{
+			Available: true,
+			Model:     "gliner-fake",
+			Revision:  "gliner-rev",
+		},
+	}
 }
 
 func (c *recordingSidecarClient) Close() error {
@@ -155,10 +165,26 @@ func TestLazySidecarParseWithSpansForwardsImmutableSpans(t *testing.T) {
 	if !reflect.DeepEqual(client.spans, wantSpans) {
 		t.Fatalf("immutable spans sent to sidecar = %+v, want %+v", client.spans, wantSpans)
 	}
-	if len(results) != 1 || results[0].ActionUnits != 2 || len(results[0].TUnits) != 1 ||
+	if len(results) != 1 || results[0].ActionUnits != 2 || results[0].GlinerError != "inference failed" ||
+		len(results[0].TUnits) != 1 ||
 		results[0].TUnits[0] != (cogload.SyntaxTUnit{Clauses: 1, Start: 0, End: 4}) ||
 		len(results[0].InlineEnumerations) != 1 ||
-		results[0].InlineEnumerations[0] != (cogload.InlineEnumeration{Start: 2, End: 5, Items: 3}) {
-		t.Fatalf("results = %+v, want converted ActionUnits, T-unit and enumeration result", results)
+		results[0].InlineEnumerations[0] != (cogload.InlineEnumeration{Start: 2, End: 5, Items: 3}) ||
+		!reflect.DeepEqual(results[0].Entities, []cogload.EntitySpan{{
+			Text: "Slack", Normalized: "slack", Start: 10, End: 15, Score: 0.9,
+		}}) || results[0].NsubjSpan == nil ||
+		*results[0].NsubjSpan != (cogload.SyntaxSpan{Start: 0, End: 2}) {
+		t.Fatalf("results = %+v, want forwarded entity, error, and root-subject spans", results)
+	}
+}
+
+func TestLazySidecarSyntaxCapabilitiesAreIndependent(t *testing.T) {
+	parser := &lazySidecar{client: &recordingSidecarClient{}}
+	got := parser.SyntaxCapabilities()
+	if !got.Spacy.Available || got.Spacy.Model != "spacy-fake" {
+		t.Fatalf("Spacy capability = %+v", got.Spacy)
+	}
+	if !got.Gliner.Available || got.Gliner.Model != "gliner-fake" || got.Gliner.Revision != "gliner-rev" {
+		t.Fatalf("Gliner capability = %+v", got.Gliner)
 	}
 }

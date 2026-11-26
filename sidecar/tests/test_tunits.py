@@ -297,6 +297,30 @@ def test_main_reports_unavailable_capabilities_when_pipeline_load_fails(tunits, 
     assert handshake["capabilities"]["spacy"]["model"] == tunits.MODEL
     assert handshake["capabilities"]["spacy"]["reason"] == "spaCy model unavailable"
     assert handshake["capabilities"]["gliner"]["available"] is False
+    assert handshake["capabilities"]["gliner"]["model"] == tunits.GLINER_MODEL
+    assert handshake["capabilities"]["gliner"]["revision"] == tunits.GLINER_REVISION
+    assert "mise run setup" in handshake["capabilities"]["gliner"]["reason"]
+
+def test_main_enables_hf_offline_before_loading_spacy(tunits, monkeypatch):
+    monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    monkeypatch.delenv("TRANSFORMERS_OFFLINE", raising=False)
+
+    def load_pipeline():
+        assert tunits.os.environ["HF_HUB_OFFLINE"] == "1"
+        assert tunits.os.environ["TRANSFORMERS_OFFLINE"] == "1"
+        return object()
+
+    stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+    monkeypatch.setattr(tunits.sys, "stdout", stdout)
+    monkeypatch.setattr(tunits.sys, "stderr", io.StringIO())
+    monkeypatch.setattr(tunits, "load_pipeline", load_pipeline)
+    monkeypatch.setattr(tunits, "load_gliner", lambda: (None, "not cached"))
+    monkeypatch.setattr(tunits, "serve", lambda *args: None)
+
+    tunits.main()
+
+    assert json.loads(stdout.buffer.getvalue())["ready"] is True
+
 
 
 @needs_model
@@ -324,9 +348,9 @@ def test_parse_forwards_normalized_immutable_spans_to_analyse(tunits, nlp, monke
     seen = []
     real_analyse = tunits.analyse
 
-    def spy_analyse(doc, immutable_spans=()):
+    def spy_analyse(doc, immutable_spans=(), gliner_model=None):
         seen.append(list(immutable_spans))
-        return real_analyse(doc, immutable_spans=immutable_spans)
+        return real_analyse(doc, immutable_spans=immutable_spans, gliner_model=gliner_model)
 
     monkeypatch.setattr(tunits, "analyse", spy_analyse)
     sentences = ["We hire Ph.D.", "We need Plan B."]
@@ -334,6 +358,194 @@ def test_parse_forwards_normalized_immutable_spans_to_analyse(tunits, nlp, monke
     results = tunits.parse(nlp, sentences, spans)
     assert len(results) == 2
     assert seen == [[(8, 12)], [(8, 14)]]
+
+@needs_model
+def test_normalize_entity_span_lemmatizes_only_common_plural_heads(tunits, nlp):
+    sentence = "The routers forward requests."
+    doc = nlp(sentence)
+    assert tunits.normalize_entity_span(doc, 0, len("The routers")) == "router"
+
+    systems_sentence = "systems integration service"
+    systems_doc = nlp(systems_sentence)
+    assert (
+        tunits.normalize_entity_span(systems_doc, 0, len(systems_sentence))
+        == "systems integration service"
+    )
+
+    js_sentence = "Node.js runtime"
+    js_start = js_sentence.index("js runtime")
+    js_doc = nlp(js_sentence)
+    assert (
+        tunits.normalize_entity_span(js_doc, js_start, len(js_sentence))
+        == "js runtime"
+    )
+
+    proper_sentence = "Teams, Kubernetes, Redis, and Jenkins run here."
+    proper_doc = nlp(proper_sentence)
+    for proper in ("Teams", "Kubernetes", "Redis", "Jenkins"):
+        start = proper_sentence.index(proper)
+        assert (
+            tunits.normalize_entity_span(proper_doc, start, start + len(proper))
+            == proper.lower()
+        )
+
+
+@needs_model
+def test_root_nsubj_span_is_the_root_subject_token(tunits, nlp):
+    sentence = "Teams run here."
+    span = tunits.root_nsubj_span(nlp(sentence))
+    assert span == {"start": 0, "end": len("Teams")}
+    assert sentence[span["start"] : span["end"]] == "Teams"
+
+
+@needs_model
+def test_root_nsubj_prefers_the_first_independent_clause(tunits, nlp):
+    sentence = "Because the truck broke down on Fifth St. We sent a replacement."
+    span = tunits.root_nsubj_span(nlp(sentence))
+    assert span is not None
+    assert sentence[span["start"] : span["end"]] == "We"
+
+
+@needs_model
+def test_gliner_inference_error_keeps_spacy_analysis(tunits, nlp):
+    class FailingGLiNER:
+        def predict_entities(self, text, labels, threshold):
+            raise RuntimeError("inference failed")
+
+    result = tunits.analyse(
+        nlp("We validate input, record failures, and emit alerts."),
+        gliner_model=FailingGLiNER(),
+    )
+
+    assert result["gliner_error"] == "inference failed"
+    assert "entities" not in result
+    assert result["fragment"] is False
+    assert result["t_units"]
+    assert result["action_units"] > 0
+    assert "inline_enumerations" in result
+    assert result["nsubj_span"] is not None
+
+
+@needs_model
+def test_gliner_prediction_overlapping_code_placeholder_is_filtered(tunits, nlp):
+    class FakeGLiNER:
+        def predict_entities(self, text, labels, threshold):
+            start = text.index("the CODE")
+            return [
+                {
+                    "text": "the CODE",
+                    "start": start,
+                    "end": start + len("the CODE"),
+                    "score": 0.9,
+                }
+            ]
+
+    result = tunits.analyse(
+        nlp("Use the CODE to connect."),
+        gliner_model=FakeGLiNER(),
+    )
+    assert result["entities"] == []
+
+
+
+@needs_model
+def test_analyse_emits_normalized_gliner_entities_and_skips_code_and_empty_docs(tunits, nlp):
+    class FakeGLiNER:
+        def __init__(self):
+            self.calls = []
+
+        def predict_entities(self, text, labels, threshold):
+            self.calls.append((text, labels, threshold))
+            if not text.strip():
+                raise AssertionError("predict_entities called for whitespace")
+            return [
+                {"text": "The routers", "start": 0, "end": 11, "score": 0.9},
+                {"text": "CODE", "start": 16, "end": 20, "score": 0.8},
+            ]
+
+    model = FakeGLiNER()
+    sentence = "The routers use CODE."
+    result = tunits.analyse(nlp(sentence), gliner_model=model)
+    assert result["entities"] == [
+        {
+            "text": "The routers",
+            "normalized": "router",
+            "start": 0,
+            "end": 11,
+            "score": 0.9,
+        }
+    ]
+    assert result["nsubj_span"] is not None
+    assert model.calls == [(sentence, tunits.GLINER_LABELS, tunits.GLINER_THRESHOLD)]
+
+    results = tunits.parse(nlp, ["", "  \t"], gliner_model=model)
+    assert [item["entities"] for item in results] == [[], []]
+    assert [item["nsubj_span"] for item in results] == [None, None]
+    assert len(model.calls) == 1
+
+
+def test_load_gliner_uses_pinned_local_snapshots_not_a_cwd_model(
+    tunits, monkeypatch, tmp_path
+):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    gliner_dir = tmp_path / "cached-gliner"
+    gliner_dir.mkdir()
+    (gliner_dir / "gliner_config.json").write_text(
+        json.dumps({"model_name": tunits.DEBERTA_MODEL}),
+        encoding="utf-8",
+    )
+    (gliner_dir / "model.safetensors").write_bytes(b"")
+    deberta_dir = tmp_path / "cached-deberta"
+    dummy_model = tmp_path / tunits.GLINER_MODEL
+    dummy_model.mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+
+    downloads = []
+
+    def snapshot_download(repo_id, *, revision, local_files_only):
+        downloads.append((repo_id, revision, local_files_only))
+        return {
+            tunits.GLINER_MODEL: str(gliner_dir),
+            tunits.DEBERTA_MODEL: str(deberta_dir),
+        }[repo_id]
+
+    hub = ModuleType("huggingface_hub")
+    hub.snapshot_download = snapshot_download
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+
+    expected_model = object()
+    calls = []
+
+    def from_pretrained(path, **kwargs):
+        p = Path(path)
+        config = json.loads((p / "gliner_config.json").read_text(encoding="utf-8"))
+        calls.append((p, kwargs, config, (p / "model.safetensors").is_symlink()))
+        return expected_model
+
+    module = ModuleType("gliner")
+    module.GLiNER = SimpleNamespace(from_pretrained=from_pretrained)
+    monkeypatch.setitem(sys.modules, "gliner", module)
+    monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    monkeypatch.delenv("TRANSFORMERS_OFFLINE", raising=False)
+
+    model, reason = tunits.load_gliner()
+
+    assert tunits.os.environ["HF_HUB_OFFLINE"] == "1"
+    assert tunits.os.environ["TRANSFORMERS_OFFLINE"] == "1"
+    assert model is expected_model
+    assert reason == ""
+    assert downloads == [
+        (tunits.GLINER_MODEL, tunits.GLINER_REVISION, True),
+        (tunits.DEBERTA_MODEL, tunits.DEBERTA_REVISION, True),
+    ]
+    assert len(calls) == 1
+    model_path, kwargs, config, weights_linked = calls[0]
+    assert model_path != dummy_model
+    assert kwargs == {"local_files_only": True}
+    assert config["model_name"] == str(deberta_dir)
+    assert weights_linked
 
 @needs_model
 @pytest.mark.parametrize(
@@ -410,6 +622,7 @@ def test_action_units_are_returned_for_fragments(tunits, nlp):
         "t_units": [],
         "action_units": 0,
         "inline_enumerations": [],
+        "nsubj_span": None,
     }
 
 @needs_model
@@ -493,6 +706,7 @@ def test_inline_enumerations_are_returned_for_fragments(tunits, nlp):
         "t_units": [],
         "action_units": 0,
         "inline_enumerations": [],
+        "nsubj_span": None,
     }
 
 
