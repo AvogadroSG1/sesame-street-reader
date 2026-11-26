@@ -16,7 +16,8 @@ This repository was scaffolded by `forge`.
 
 - `CONTEXT.md`: canonical domain terms and `_Avoid_` list.
 - `docs/adr/0001-python-sidecar-for-syntax-metrics.md`: architectural decision for the Python Sidecar.
-- `docs/plans/cognitive-load-metrics.md`: agreed definitions for the seven Cognitive Load Metrics.
+- `docs/plans/cognitive-load-metrics.md`: agreed scope, measurement rules, and implementation decisions for the seven Cognitive Load Metrics.
+- `docs/cognitive-load-metrics-reference.md`: factual and definitional reference for the seven Cognitive Load Metrics (what each measures, why it matters, formulas, how values move higher/lower, and code-verified inspection granularity).
 
 ### Package Map
 
