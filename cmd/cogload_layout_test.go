@@ -71,7 +71,7 @@ func TestCogloadTableShowsLongestSentence(t *testing.T) {
 		t.Fatalf("cogload error = %v", err)
 	}
 	// The VALUE column is as wide as "too short", the MTLD of this short Document.
-	want := "Max Sentence Length" + strings.Repeat(" ", 11) + "9  line 2: This second sentence is the longest of them…"
+	want := "Max Sentence Length" + strings.Repeat(" ", 13) + "9  line 2: This second sentence is the longest of them…"
 	if !strings.Contains(out, want) {
 		t.Fatalf("table has no longest-sentence row %q:\n%s", want, out)
 	}

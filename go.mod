@@ -8,6 +8,7 @@ require (
 	github.com/aaaton/golem/v4/dicts/en v1.0.1
 	github.com/cucumber/godog v0.16.0
 	github.com/google/go-cmp v0.7.0
+	github.com/jdkato/prose/v3 v3.3.3
 	github.com/mattn/go-runewidth v0.0.16
 	github.com/spf13/cobra v1.10.2
 	github.com/tidwall/gjson v1.20.7

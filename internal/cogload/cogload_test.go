@@ -10,9 +10,10 @@ import (
 // ignoreSentences leaves Sentence detail out of comparisons that test Blocks or Sections
 // for other reasons. Sentences have their own tests. A Block's unexported opening
 // text is left out too, since those tests check the Block's position and counts.
+// A Block's Nominalization Density has its own tests too.
 var (
 	ignoreBlockSentences = cmp.Options{
-		cmpopts.IgnoreFields(Block{}, "Sentences"),
+		cmpopts.IgnoreFields(Block{}, "Sentences", "Nominalization"),
 		cmpopts.IgnoreUnexported(Block{}),
 	}
 	// ignoreSectionSentencesAndMTLD leaves out each Section's Sentences, which have
@@ -22,6 +23,8 @@ var (
 	ignoreSectionMTLD = cmpopts.IgnoreFields(Section{}, "MTLD")
 	// ignoreWordLemma leaves out each Word's Lemma, which has its own tests.
 	ignoreWordLemma = cmpopts.IgnoreFields(Word{}, "Lemma")
+	// ignoreWordPOS leaves out each Word's POS, which has its own tests.
+	ignoreWordPOS = cmpopts.IgnoreFields(Word{}, "POS")
 )
 
 func TestAnalyzeBlocks(t *testing.T) {

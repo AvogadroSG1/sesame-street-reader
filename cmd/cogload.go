@@ -168,8 +168,36 @@ func documentTable(report cogload.Report, precision int) textTable {
 				mtldCell(report.MTLD, precision),
 				countOf(report.MTLD.EligibleWords, "eligible word"),
 			},
+			{
+				"Nominalization Density",
+				formatValue(report.NominalizationDensity.Value, precision),
+				nominalizationBasis(report.NominalizationDensity, report.Words, precision),
+			},
 		},
 	}
+}
+
+// nominalizationBasis shows the Nominalization count over the Document's Words,
+// the exempt count, the most frequent lemmas and the densest block, when there is one.
+func nominalizationBasis(d cogload.NominalizationDensity, words, precision int) string {
+	parts := []string{
+		fmt.Sprintf("%d of %s", d.Nominalizations, countOf(words, "word")),
+		fmt.Sprintf("%d exempt", d.Exempted),
+	}
+	if d.UntaggedSentences > 0 {
+		parts = append(parts, countOf(d.UntaggedSentences, "sentence")+" untagged")
+	}
+	if len(d.Top) > 0 {
+		terms := make([]string, len(d.Top))
+		for i, lemma := range d.Top {
+			terms[i] = fmt.Sprintf("%s (%d)", printable(lemma.Lemma), lemma.Count)
+		}
+		parts = append(parts, "top: "+strings.Join(terms, ", "))
+	}
+	if block := d.DensestBlock; block != nil {
+		parts = append(parts, fmt.Sprintf("densest block line %d (%s)", block.Line, formatValue(block.Value, precision)))
+	}
+	return strings.Join(parts, "; ")
 }
 
 // mtldCell renders an MTLD value, or the reason it has none.
@@ -341,12 +369,59 @@ type cogloadSetJSON struct {
 }
 
 type cogloadDocumentJSON struct {
-	Words              int                  `json:"words"`
-	Sentences          int                  `json:"sentences"`
-	MeanSentenceLength float64              `json:"mean_sentence_length"`
-	MaxSentenceLength  cogloadLongestJSON   `json:"max_sentence_length"`
-	ParagraphLength    cogloadParagraphJSON `json:"paragraph_length"`
-	MTLD               cogloadMTLDJSON      `json:"mtld"`
+	Words                 int                       `json:"words"`
+	Sentences             int                       `json:"sentences"`
+	MeanSentenceLength    float64                   `json:"mean_sentence_length"`
+	MaxSentenceLength     cogloadLongestJSON        `json:"max_sentence_length"`
+	ParagraphLength       cogloadParagraphJSON      `json:"paragraph_length"`
+	MTLD                  cogloadMTLDJSON           `json:"mtld"`
+	NominalizationDensity cogloadNominalizationJSON `json:"nominalization_density"`
+}
+
+// cogloadNominalizationJSON is the Document's Nominalization Density. Top is an
+// empty list when there are no Nominalizations, and densest_block is left out
+// when no block has one. Untagged sentences are those the tagger could not align
+// with their Words.
+type cogloadNominalizationJSON struct {
+	Value             float64                  `json:"value"`
+	Nominalizations   int                      `json:"nominalizations"`
+	Exempted          int                      `json:"exempted"`
+	UntaggedSentences int                      `json:"untagged_sentences"`
+	Top               []cogloadLemmaCountJSON  `json:"top"`
+	DensestBlock      *cogloadDensestBlockJSON `json:"densest_block,omitempty"`
+}
+
+type cogloadLemmaCountJSON struct {
+	Word  string `json:"word"`
+	Count int    `json:"count"`
+}
+
+type cogloadDensestBlockJSON struct {
+	Line  int      `json:"line"`
+	Value float64  `json:"value"`
+	Words []string `json:"words"`
+}
+
+// newCogloadNominalizationJSON converts the Document's Nominalization Density.
+func newCogloadNominalizationJSON(d cogload.NominalizationDensity) cogloadNominalizationJSON {
+	out := cogloadNominalizationJSON{
+		Value:             d.Value,
+		Nominalizations:   d.Nominalizations,
+		Exempted:          d.Exempted,
+		UntaggedSentences: d.UntaggedSentences,
+		Top:               make([]cogloadLemmaCountJSON, 0, len(d.Top)),
+	}
+	for _, lemma := range d.Top {
+		out.Top = append(out.Top, cogloadLemmaCountJSON{Word: lemma.Lemma, Count: lemma.Count})
+	}
+	if block := d.DensestBlock; block != nil {
+		out.DensestBlock = &cogloadDensestBlockJSON{
+			Line:  block.Line,
+			Value: block.Value,
+			Words: append([]string{}, block.Lemmas...),
+		}
+	}
+	return out
 }
 
 // cogloadMTLDJSON is an MTLD. Its value is present only when the status is ok.
@@ -392,10 +467,29 @@ type cogloadSectionJSON struct {
 }
 
 type cogloadBlockJSON struct {
-	Line    int    `json:"line"`
-	Kind    string `json:"kind"`
-	Section int    `json:"section"`
-	Words   int    `json:"words"`
+	Line                  int                            `json:"line"`
+	Kind                  string                         `json:"kind"`
+	Section               int                            `json:"section"`
+	Words                 int                            `json:"words"`
+	NominalizationDensity cogloadBlockNominalizationJSON `json:"nominalization_density"`
+}
+
+// cogloadBlockNominalizationJSON is a block's Nominalization Density. Its value
+// is present only when the status is ok.
+type cogloadBlockNominalizationJSON struct {
+	Status string   `json:"status"`
+	Value  *float64 `json:"value,omitempty"`
+}
+
+// newCogloadBlockNominalizationJSON converts a block's Nominalization Density,
+// leaving out the value unless it has one.
+func newCogloadBlockNominalizationJSON(n cogload.BlockNominalization) cogloadBlockNominalizationJSON {
+	out := cogloadBlockNominalizationJSON{Status: string(n.Status)}
+	if n.Status == cogload.NominalizationOK {
+		value := n.Value
+		out.Value = &value
+	}
+	return out
 }
 
 // writeCogloadJSON prints the report as one JSON object. Empty lists print as
@@ -422,7 +516,8 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 					Text:  paragraphs.Max.Text,
 				},
 			},
-			MTLD: newCogloadMTLDJSON(report.MTLD),
+			MTLD:                  newCogloadMTLDJSON(report.MTLD),
+			NominalizationDensity: newCogloadNominalizationJSON(report.NominalizationDensity),
 		},
 		Vocabulary: cogloadVocabularyJSON{Sets: make([]cogloadSetJSON, 0, len(sets))},
 		Sections:   make([]cogloadSectionJSON, 0, len(report.Sections)),
@@ -448,10 +543,11 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 	}
 	for _, block := range report.Blocks {
 		payload.Blocks = append(payload.Blocks, cogloadBlockJSON{
-			Line:    block.Line,
-			Kind:    string(block.Kind),
-			Section: block.Section,
-			Words:   block.Words,
+			Line:                  block.Line,
+			Kind:                  string(block.Kind),
+			Section:               block.Section,
+			Words:                 block.Words,
+			NominalizationDensity: newCogloadBlockNominalizationJSON(block.Nominalization),
 		})
 	}
 	encoded, err := json.MarshalIndent(payload, "", "  ")

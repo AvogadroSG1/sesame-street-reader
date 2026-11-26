@@ -41,6 +41,8 @@ type Report struct {
 	Blocks []Block
 	// MTLD is the lexical diversity of all eligible Words in the Document.
 	MTLD MTLD
+	// NominalizationDensity is the Nominalization Density of the Document.
+	NominalizationDensity NominalizationDensity
 }
 
 // Section is the Prose Blocks directly under one heading.
@@ -69,6 +71,8 @@ type Block struct {
 	Words int
 	// Sentences lists the Sentences of the block in order.
 	Sentences []Sentence
+	// Nominalization is the Nominalization Density of the block.
+	Nominalization BlockNominalization
 	// opening is the block's opening Words: its whole text when it has eight
 	// Words or fewer, otherwise the text up to the eighth Word followed by "…".
 	opening string
@@ -108,12 +112,17 @@ type Word struct {
 	// Lemma is the lowercase base form of a Word of kind word, looked up with a
 	// possessive "'s" removed. It is "" for other kinds.
 	Lemma string
+	// POS is the Penn Treebank tag the tagger gave the Word. It is "" for a Word
+	// of any kind but word, and for every Word of a Sentence whose tokens could not
+	// be aligned with the Words.
+	POS string
 }
 
 // Analyzer measures documents with the options it was built with.
 type Analyzer struct {
 	vocab      *vocabMatcher
 	lemmatizer Lemmatizer
+	tagger     Tagger
 }
 
 // Option configures an Analyzer built by New.
@@ -138,7 +147,7 @@ func WithLemmatizer(l Lemmatizer) Option {
 
 // New returns an Analyzer with the given options.
 func New(opts ...Option) *Analyzer {
-	a := &Analyzer{lemmatizer: defaultLemmatizer()}
+	a := &Analyzer{lemmatizer: defaultLemmatizer(), tagger: defaultTagger()}
 	for _, opt := range opts {
 		opt(a)
 	}
@@ -164,6 +173,7 @@ func (a *Analyzer) Analyze(ctx context.Context, source []byte) (Report, error) {
 		ctx:        ctx,
 		vocab:      a.vocab,
 		lemmatizer: a.lemmatizer,
+		tagger:     a.tagger,
 		src:        src,
 		lines:      indexLines(src),
 		cursor:     1,
@@ -187,8 +197,11 @@ type walker struct {
 	ctx        context.Context
 	vocab      *vocabMatcher
 	lemmatizer Lemmatizer
-	src        []byte
-	lines      lineIndex
+	tagger     Tagger
+	// untagged counts the Sentences whose tokens could not be aligned with their Words.
+	untagged int
+	src      []byte
+	lines    lineIndex
 	// cursor is the first line after the last block placed. It locates an empty
 	// heading, which goldmark gives no text segment.
 	cursor int
@@ -245,6 +258,7 @@ func (w *walker) addBlock(n ast.Node) {
 	units := buildUnits(infos, visible, w.vocab)
 	sentences := splitSentences(infos, units, visible, w.lines.lineOf)
 	w.lemmatize(sentences)
+	w.tag(sentences)
 	words := 0
 	for _, s := range sentences {
 		words += len(s.Words)
@@ -274,6 +288,18 @@ func (w *walker) lemmatize(sentences []Sentence) {
 			if words[j].Kind == WordKindWord {
 				words[j].Lemma = lemmaOf(w.lemmatizer, words[j].Lower)
 			}
+		}
+	}
+}
+
+// tag sets the POS of the Words in the Sentences, when the walker has a tagger.
+func (w *walker) tag(sentences []Sentence) {
+	if w.tagger == nil {
+		return
+	}
+	for i := range sentences {
+		if !tagSentence(w.tagger, sentences[i].Words) {
+			w.untagged++
 		}
 	}
 }
@@ -319,6 +345,8 @@ func (w *walker) report() Report {
 		w.result.Sections[i].MTLD = measureMTLD(sectionTypes[i])
 	}
 	w.result.MTLD = measureMTLD(documentTypes)
+	w.result.NominalizationDensity = measureNominalizations(w.result.Blocks, defaultBaseLexicon())
+	w.result.NominalizationDensity.UntaggedSentences = w.untagged
 	return w.result
 }
 
