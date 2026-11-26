@@ -3,6 +3,7 @@ package cogload
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -50,6 +51,28 @@ type TUnit struct {
 	// opening is the T-unit's text as written, in full when it has eight Words or
 	// fewer, otherwise up to its eighth Word followed by "…".
 	opening string
+	// line is the 1-based source line where the T-unit's first character is. It is
+	// the line of its Sentence when the T-unit has no text.
+	line int
+}
+
+// tokenLine locates a token of a Sentence: end is the visible offset, relative to
+// the Sentence, just after the token, and line is the 1-based source line where the
+// token starts.
+type tokenLine struct {
+	end  int
+	line int
+}
+
+// lineAt returns the source line of the token that holds the character at visible
+// offset at, relative to the Sentence. A character between tokens takes the line
+// of the token after it. A Sentence with no token map gives its own line.
+func (s *Sentence) lineAt(at int) int {
+	i := sort.Search(len(s.tokenLines), func(i int) bool { return s.tokenLines[i].end > at })
+	if i == len(s.tokenLines) {
+		return s.Line
+	}
+	return s.tokenLines[i].line
 }
 
 // WithSyntaxParser sets the parser that gives each Sentence its fragment flag and
@@ -132,11 +155,12 @@ func (s *Sentence) setSyntax(r SyntaxResult, text string) {
 // with Code Spans as written. Its Words are the Sentence's Words that end inside the
 // span, so Words are counted by the same rules as everywhere else.
 func (s *Sentence) newTUnit(clauses int, parsed string, start, end int) TUnit {
-	unit := TUnit{Clauses: clauses, Text: parsed}
+	unit := TUnit{Clauses: clauses, Text: parsed, line: s.Line}
 	if start == end {
 		return unit
 	}
 	from, to := trimSpan(s.visible, s.syntaxAt[start].start, s.syntaxAt[end-1].end)
+	unit.line = s.lineAt(from)
 	var ends []int
 	for _, e := range s.wordEnds {
 		if e > from && e <= to {
@@ -195,6 +219,7 @@ func (w *walker) releaseSyntaxScratch() {
 			sentences[j].visible = ""
 			sentences[j].wordEnds = nil
 			sentences[j].syntaxAt = nil
+			sentences[j].tokenLines = nil
 		}
 	}
 }

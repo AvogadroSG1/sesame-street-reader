@@ -24,7 +24,7 @@ type ClausesPerTUnit struct {
 type DensestTUnit struct {
 	// Clauses is the number of Clauses in the T-unit.
 	Clauses int
-	// Line is the 1-based line where the Sentence holding the T-unit starts.
+	// Line is the 1-based line where the T-unit starts.
 	Line int
 	// Text is the T-unit's text as written, in full when it has eight Words or
 	// fewer, otherwise up to its eighth Word followed by "…".
@@ -65,7 +65,7 @@ func densestTUnit(blocks []Block) *DensestTUnit {
 					continue
 				}
 				if densest == nil || unit.Clauses > densest.Clauses {
-					densest = &DensestTUnit{Clauses: unit.Clauses, Line: sentence.Line, Text: unit.opening}
+					densest = &DensestTUnit{Clauses: unit.Clauses, Line: unit.line, Text: unit.opening}
 				}
 			}
 		}

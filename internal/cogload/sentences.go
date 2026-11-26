@@ -164,6 +164,7 @@ func splitSentences(infos []tokenInfo, units []unit, visible string, lineOf func
 					visible:    visible[start:info.end],
 					wordEnds:   wordEnds,
 					syntaxAt:   origins,
+					tokenLines: tokenLines(infos[first:i+1], start, lineOf),
 				})
 			}
 			words = nil
@@ -173,6 +174,16 @@ func splitSentences(infos []tokenInfo, units []unit, visible string, lineOf func
 		}
 	}
 	return sentences
+}
+
+// tokenLines maps each token of a Sentence to its source line. start is the
+// Sentence's visible start, so the ends it gives are relative to the Sentence.
+func tokenLines(tokens []tokenInfo, start int, lineOf func(int) int) []tokenLine {
+	lines := make([]tokenLine, len(tokens))
+	for i, t := range tokens {
+		lines[i] = tokenLine{end: t.end - start, line: lineOf(t.offset)}
+	}
+	return lines
 }
 
 // wordEnd returns the visible offset just after the Word that info reads as. Only

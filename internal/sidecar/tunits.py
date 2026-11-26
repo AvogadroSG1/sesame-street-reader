@@ -15,9 +15,15 @@ keeps running. It exits when stdin closes. Nothing but protocol lines goes to
 stdout; diagnostics go to stderr.
 
 The rules are those of the prototype: a Clause is a finite verb or auxiliary with
-a subject, or an imperative root. T-unit heads are the root and the Clauses
-attached to a head as conj or parataxis, or as a ccomp that comes before its head
-and has no mark child.
+a subject, or an imperative root. An imperative root is a bare verb (VB) with no
+subject whose only auxiliary, if any, is "do", so "Don't restart" and
+"Do not delete" are imperatives while "To restart" is not. T-unit heads are the
+root and the Clauses attached to a head as conj or parataxis, or as a ccomp that
+comes before its head and has no mark child.
+
+Two further rules. A root with a mark child is a subordinate clause standing
+alone, so it is not a head. A Clause with no T-unit head above it is not counted,
+and a Sentence is a fragment only when none of its roots yields a T-unit head.
 """
 
 import json
@@ -32,6 +38,9 @@ EXCLUDED = ["ner", "lemmatizer"]
 FINITE_TAGS = {"VBD", "VBP", "VBZ", "MD"}
 SUBJECT_DEPS = {"nsubj", "nsubjpass", "csubj", "csubjpass", "expl"}
 AUX_DEPS = {"aux", "auxpass"}
+# The only auxiliary an imperative may carry is "do", as in "Don't restart" and
+# "Do not delete". "Did" and "does" in that position make a fragment, not an imperative.
+DO = "do"
 # Coordinating conjunctions that join two clauses when a ccomp comes before its head.
 CONJUNCTIONS = {"and", "but", "or", "so", "yet", "nor"}
 
@@ -46,16 +55,15 @@ def has_subject(token):
     return any(child.dep_ in SUBJECT_DEPS for child in token.children)
 
 
-def has_aux(token):
-    return any(child.dep_ in AUX_DEPS for child in token.children)
-
-
 def is_imperative(token):
+    """Reports whether token is a subjectless bare-verb root. Its auxiliaries, if
+    any, must all be "do": do-support gives "Don't restart" and "Do not delete" as
+    imperatives. A modal, "to", "did" or "does" in that position does not make it one."""
     return (
         token.dep_ == "ROOT"
         and token.tag_ == "VB"
         and not has_subject(token)
-        and not has_aux(token)
+        and all(child.lower_ == DO for child in token.children if child.dep_ in AUX_DEPS)
     )
 
 
@@ -108,8 +116,30 @@ def t_unit_heads(doc):
     return heads
 
 
+def nearest_head(token, head_ids):
+    """Returns the T-unit head at or above token, or None when there is none.
+
+    The walk ends at a root. spaCy builds a new Python object for each access to
+    token.head, so a root is recognised by its index, not by identity. The walk also
+    takes at most len(doc) steps, so a cycle of heads that never reaches a root ends
+    the walk with None rather than looping forever.
+    """
+    owner = token
+    for _ in range(len(token.doc)):
+        if owner.i in head_ids:
+            return owner
+        if owner.head.i == owner.i:
+            return None
+        owner = owner.head
+    return None
+
+
 def analyse(doc):
-    """Returns the Sentence's result as the protocol describes it."""
+    """Returns the Sentence's result as the protocol describes it.
+
+    A Clause with no T-unit head above it is not counted. A Sentence is a fragment
+    only when none of its roots yields a T-unit head.
+    """
     heads = t_unit_heads(doc)
     if not heads:
         return {"fragment": True, "t_units": []}
@@ -119,10 +149,8 @@ def analyse(doc):
     for token in doc:
         if not is_clause(token):
             continue
-        owner = token
-        while owner.i not in head_ids and owner.head is not owner:
-            owner = owner.head
-        if owner.i in head_ids:
+        owner = nearest_head(token, head_ids)
+        if owner is not None:
             clauses[owner.i] += 1
 
     # Each token belongs to exactly one T-unit: the nearest head above it.

@@ -23,11 +23,13 @@ const (
 )
 
 // token is a run of visible text between whitespace, dashes or an unspaced
-// "--". A Code Span or URL is atomic: it never splits, and it sticks to any
-// prose glued to it.
+// "--". A Code Span or URL is atomic and is a Word of its own: it never splits,
+// and a second atomic piece always starts a new token, so `foo`/`bar` is two
+// Words. Prose glued to an atomic piece sticks to it, on either side.
 type token struct {
 	text   string // visible text of the token, without Code Span backticks
-	tail   string // prose after the last atomic piece, or all of text when there is none
+	head   string // prose before the atomic piece; "" when the token has none
+	tail   string // prose after the atomic piece, or all of text when there is none
 	offset int    // source offset where the token starts
 	start  int    // byte offset of the token in the block's visible text
 	end    int    // byte offset just after the token in the block's visible text
@@ -117,8 +119,14 @@ func hyphenRun(s string) int {
 // atomic adds a Code Span or URL to the current token. A Code Span is shown
 // in backticks in the visible text.
 func (z *tokenizer) atomic(seg segment) {
+	// A Code Span or URL that follows another atomic piece with no separator
+	// between them is a Word of its own, so it starts a new token.
+	if z.cur.active && (z.cur.code || z.cur.url) {
+		z.finish()
+	}
 	z.cur.begin(z.visible.Len(), seg.offset)
 	at := z.visible.Len()
+	z.cur.headAt = z.cur.text.Len()
 	if seg.kind == segmentCode {
 		z.visible.WriteString("`" + seg.text + "`")
 		z.cur.code = true
@@ -153,8 +161,13 @@ func (z *tokenizer) finish() {
 		return
 	}
 	text := z.cur.text.String()
+	var head string
+	if z.cur.code || z.cur.url {
+		head = text[:z.cur.headAt]
+	}
 	z.tokens = append(z.tokens, token{
 		text:   text,
+		head:   head,
 		tail:   text[z.cur.tailAt:],
 		offset: z.cur.offset,
 		start:  z.cur.start,
@@ -169,7 +182,8 @@ func (z *tokenizer) finish() {
 // tokenBuilder accumulates the token being read.
 type tokenBuilder struct {
 	text   strings.Builder
-	tailAt int
+	headAt int // length of text before the atomic piece
+	tailAt int // length of text after the atomic piece
 	offset int
 	start  int
 	last   rune // last rune of ordinary text, or 0 after an atomic piece
@@ -223,13 +237,17 @@ func classify(t token) (WordKind, bool) {
 	return WordKindWord, true
 }
 
-// wordText returns the text of a Word. A Code Span and a URL keep their text.
-// Other Words are the token without its edge punctuation, and an abbreviation
-// keeps its final period, as in "U.S." and "e.g.".
+// wordText returns the text of a Word. A Code Span and a URL keep their text, and
+// lose only the punctuation glued to them. Other Words are the token without its
+// edge punctuation, and an abbreviation keeps its final period, as in "U.S." and
+// "e.g.".
 func wordText(t token) string {
 	switch {
 	case t.code, t.url:
-		return t.text
+		// The atomic piece is kept whole, even when it has punctuation in it. Punctuation
+		// glued to either side is not part of the Word, so `foo`/`bar` gives "foo".
+		body := t.text[len(t.head) : len(t.text)-len(t.tail)]
+		return strings.TrimLeftFunc(t.head, notWordRune) + body + strings.TrimRightFunc(t.tail, notWordRune)
 	case isAbbreviation(t.text):
 		return strings.TrimLeftFunc(strings.TrimRightFunc(t.text, isTrailingNoise), isOpener)
 	}

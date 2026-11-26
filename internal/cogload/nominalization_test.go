@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 // nounWord is a Word of kind word that is tagged as a noun with the given lemma.
@@ -226,34 +225,34 @@ func TestEmptyDocumentHasNoNominalizations(t *testing.T) {
 
 // TestNominalizationDensityStaysFast analyses a Document of 100,000 Words.
 func TestNominalizationDensityStaysFast(t *testing.T) {
-	t.Parallel()
-	const sentence = "The team made a decision about the deployment last week. "
 	const sentencesPerLine = 100
 	const lines = 100
-	var b strings.Builder
-	for i := 0; i < lines; i++ {
-		b.WriteString(strings.Repeat(sentence, sentencesPerLine))
-		b.WriteString("\n\n")
-	}
-	source := []byte(b.String())
-
-	start := time.Now()
-	report, err := Analyze(source)
-	if err != nil {
-		t.Fatalf("Analyze() error = %v", err)
-	}
-	elapsed := time.Since(start)
-
+	var report Report
+	assertNoQuadraticGrowth(t, lines/4, func(n int) error {
+		r, err := Analyze(nominalizationDocument(n))
+		if n == lines {
+			report = r
+		}
+		return err
+	})
 	if want := 10 * sentencesPerLine * lines; report.Words != want {
 		t.Fatalf("Words = %d, want %d", report.Words, want)
 	}
 	if want := 2 * sentencesPerLine * lines; report.NominalizationDensity.Nominalizations != want {
 		t.Errorf("Nominalizations = %d, want %d", report.NominalizationDensity.Nominalizations, want)
 	}
-	if elapsed > 10*time.Second {
-		t.Fatalf("analysing 100,000 Words took %v, want under 10s", elapsed)
+}
+
+// nominalizationDocument returns a Document of the given number of lines, each a run
+// of 100 Sentences that hold two nominalizations each, with a blank line after it.
+func nominalizationDocument(lines int) []byte {
+	const sentence = "The team made a decision about the deployment last week. "
+	var b strings.Builder
+	for range lines {
+		b.WriteString(strings.Repeat(sentence, 100))
+		b.WriteString("\n\n")
 	}
-	t.Logf("analysed %d Words in %v", report.Words, elapsed)
+	return []byte(b.String())
 }
 
 func TestHyphenatedLemmaIsCheckedAfterItsLastHyphen(t *testing.T) {

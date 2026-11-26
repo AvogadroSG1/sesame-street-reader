@@ -3,7 +3,6 @@ package cogload
 import (
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestParagraphLengthOfHandBuiltReport checks that a Report built by hand, with
@@ -52,18 +51,24 @@ func TestParagraphOpeningThroughParsing(t *testing.T) {
 
 // TestLargeBlockStaysFast guards against quadratic work in one large Prose Block.
 func TestLargeBlockStaysFast(t *testing.T) {
-	t.Parallel()
-	source := []byte(strings.Repeat("word ", 200000) + "end.\n")
-	start := time.Now()
-	report, err := Analyze(source)
-	if err != nil {
-		t.Fatalf("Analyze() error = %v", err)
+	const words = 100000
+	var summary ParagraphLength
+	assertNoQuadraticGrowth(t, words/4, func(n int) error {
+		report, err := Analyze(largeBlock(n))
+		if err != nil {
+			return err
+		}
+		if n == words {
+			summary = report.ParagraphLength()
+		}
+		return nil
+	})
+	if got := summary.Max.Words; got != words+1 {
+		t.Fatalf("Words = %d, want %d", got, words+1)
 	}
-	summary := report.ParagraphLength()
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("analysing a 200,000-Word block took %v, want at most 2s", elapsed)
-	}
-	if summary.Max.Words != 200001 {
-		t.Fatalf("Words = %d, want 200001", summary.Max.Words)
-	}
+}
+
+// largeBlock returns a Prose Block of the given number of Words, ending in a period.
+func largeBlock(words int) []byte {
+	return []byte(strings.Repeat("word ", words) + "end.\n")
 }

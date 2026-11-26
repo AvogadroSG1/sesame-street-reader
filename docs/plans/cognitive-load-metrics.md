@@ -69,7 +69,13 @@ Paragraph Length.
   and shipped it" is one T-unit; "We tested the build, and the team shipped it" is two.
 - A clause placed before the main clause with no conjunction or semicolon, such as
   quoted or reported speech ("It works," she said.), stays inside the same T-unit.
-- An imperative counts as one Clause and one T-unit.
+- An imperative counts as one Clause and one T-unit. A bare-verb root with no subject is
+  an imperative when its only auxiliary is "do", so "Don't restart the service." and
+  "Do not delete the logs." count; "To restart the service." does not.
+- A Clause with no T-unit head above it is not counted. A Sentence is a fragment only when
+  none of its roots yields a T-unit head.
+- The densest T-unit is reported on the line where that T-unit starts, which can be later
+  than the line where its Sentence starts.
 - A verbless fragment, or a subordinate clause standing alone ("Because the disk was
   full."), is not a T-unit and its Words are not counted. The report shows how many
   Sentences were left out.

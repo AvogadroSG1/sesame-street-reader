@@ -137,3 +137,96 @@ func TestTokenOffsetsPointAtTheirFirstCharacter(t *testing.T) {
 		t.Errorf("offsets (-want +got):\n%s", diff)
 	}
 }
+
+// wordTexts returns the Text of each Word of a Markdown source.
+func wordTexts(t *testing.T, source string) []string {
+	t.Helper()
+	report, err := Analyze([]byte(source))
+	if err != nil {
+		t.Fatalf("Analyze(%q) error = %v", source, err)
+	}
+	var texts []string
+	for _, block := range report.Blocks {
+		for _, sentence := range block.Sentences {
+			for _, w := range sentence.Words {
+				texts = append(texts, w.Text)
+			}
+		}
+	}
+	return texts
+}
+
+func TestAdjacentCodeSpansAreWordsOfTheirOwn(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		source string
+		want   []string
+	}{
+		{name: "span, slash, span", source: "`a`/`b`\n", want: []string{"a", "b"}},
+		{name: "span, comma, span", source: "`a`,`b`\n", want: []string{"a", "b"}},
+		{name: "span, pipe, span", source: "`a`|`b`\n", want: []string{"a", "b"}},
+		// Goldmark reads a backtick run of another length as part of the span, so
+		// this is one Code Span, not two, and it is one Word.
+		{name: "double backtick inside one span", source: "`a``b`\n", want: []string{"a``b"}},
+		// Prose glued to a Code Span belongs to that span's Word, as it always has.
+		{name: "prose glued on both sides of a span", source: "pre`x`post\n", want: []string{"prexpost"}},
+		{name: "a span glued to trailing punctuation", source: "`a`.\n", want: []string{"a"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if diff := cmp.Diff(tt.want, wordTexts(t, tt.source)); diff != "" {
+				t.Errorf("Word texts of %q (-want +got):\n%s", tt.source, diff)
+			}
+		})
+	}
+}
+
+func TestAdjacentCodeSpanSegmentsAreTwoWords(t *testing.T) {
+	t.Parallel()
+	// No separator at all between the two spans, as the segments would come from
+	// goldmark for "`a``b`" written with the spans next to each other.
+	segments := []segment{
+		{text: "a", offset: 1, kind: segmentCode},
+		{text: "b", offset: 5, kind: segmentCode},
+	}
+	tokens, _ := tokenize(segments)
+	var got []string
+	for _, info := range classifyTokens(tokens) {
+		if info.isWord {
+			got = append(got, wordText(info.token))
+		}
+	}
+	if diff := cmp.Diff([]string{"a", "b"}, got); diff != "" {
+		t.Errorf("Word texts (-want +got):\n%s", diff)
+	}
+}
+
+func TestSentenceWithAdjacentCodeSpansKeepsItsText(t *testing.T) {
+	t.Parallel()
+	report, err := Analyze([]byte("Choose `foo`/`bar`.\n"))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.Words != 3 || report.Sentences != 1 {
+		t.Fatalf("Words = %d, Sentences = %d, want 3 and 1", report.Words, report.Sentences)
+	}
+	if got, want := report.Blocks[0].Sentences[0].Text, "Choose `foo`/`bar`."; got != want {
+		t.Errorf("Sentence Text = %q, want %q", got, want)
+	}
+}
+
+func TestTrailingPeriodAfterAdjacentSpansEndsTheSentence(t *testing.T) {
+	t.Parallel()
+	report, err := Analyze([]byte("Choose `foo`/`bar`. Then `baz`/`qux` runs.\n"))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.Sentences != 2 || report.Words != 7 {
+		t.Fatalf("Sentences = %d, Words = %d, want 2 and 7", report.Sentences, report.Words)
+	}
+	if got, want := report.Blocks[0].Sentences[1].Text, "Then `baz`/`qux` runs."; got != want {
+		t.Errorf("second Sentence Text = %q, want %q", got, want)
+	}
+}

@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 // types returns the types of the words, each a single letter given in order.
@@ -182,14 +181,32 @@ func TestMTLDTypeOfEachKind(t *testing.T) {
 	}
 }
 
-// TestThreeHundredThousandWordsStayFast guards the cost of a long document, which
+// TestOneHundredFiftyThousandWordsStayFast guards the cost of a long document, which
 // includes lemmatizing every Word and measuring MTLD for the Document and for
 // each Section.
-func TestThreeHundredThousandWordsStayFast(t *testing.T) {
-	t.Parallel()
-	const total = 300000
+func TestOneHundredFiftyThousandWordsStayFast(t *testing.T) {
+	const total = 150000
+	var report Report
+	assertNoQuadraticGrowth(t, total/4, func(n int) error {
+		r, err := Analyze(mtldDocument(n))
+		if n == total {
+			report = r
+		}
+		return err
+	})
+	if report.Words != total {
+		t.Fatalf("Words = %d, want %d", report.Words, total)
+	}
+	if report.MTLD.Status != MTLDOK || report.MTLD.EligibleWords != total {
+		t.Fatalf("MTLD = %+v, want ok over %d eligible Words", report.MTLD, total)
+	}
+}
+
+// mtldDocument returns a Document of n Words with a Sentence every ten Words and a
+// paragraph every fifty.
+func mtldDocument(n int) []byte {
 	var b strings.Builder
-	for i := range total {
+	for i := range n {
 		b.WriteString(lexicalWord((i * 7919) % 4000))
 		switch {
 		case (i+1)%50 == 0:
@@ -200,23 +217,7 @@ func TestThreeHundredThousandWordsStayFast(t *testing.T) {
 			b.WriteByte(' ')
 		}
 	}
-	source := []byte(b.String())
-
-	start := time.Now()
-	report, err := Analyze(source)
-	elapsed := time.Since(start)
-	if err != nil {
-		t.Fatalf("Analyze() error = %v", err)
-	}
-	if elapsed > 5*time.Second {
-		t.Fatalf("analysing %d Words took %v, want at most 5s", total, elapsed)
-	}
-	if report.Words != total {
-		t.Fatalf("Words = %d, want %d", report.Words, total)
-	}
-	if report.MTLD.Status != MTLDOK || report.MTLD.EligibleWords != total {
-		t.Fatalf("MTLD = %+v, want ok over %d eligible Words", report.MTLD, total)
-	}
+	return []byte(b.String())
 }
 
 // lexicalWord returns a distinct lowercase word of letters for index n in a

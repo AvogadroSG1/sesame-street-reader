@@ -340,3 +340,22 @@ func TestDensestTUnitSkipsAnEmptySpan(t *testing.T) {
 		t.Fatalf("Densest = %+v, want \"It works.\" with 2 clauses", d)
 	}
 }
+
+func TestDensestTUnitIsOnTheLineWhereItStarts(t *testing.T) {
+	t.Parallel()
+	// One Sentence spans two lines. The densest T-unit starts on line 2, so its line
+	// is 2, not the line 1 where the Sentence starts.
+	const text = "We shipped the build; the dashboard shows that traffic fell."
+	parser := tunitTable{}
+	parser.split(text,
+		tunitSpan(t, text, "We", "build;", 1),
+		tunitSpan(t, text, "the dashboard", "fell.", 2))
+	report := analyzeWithParser(t, parser, "We shipped the build;\nthe dashboard shows that traffic fell.\n")
+	if got := report.Blocks[0].Sentences[0].Line; got != 1 {
+		t.Fatalf("Sentence Line = %d, want 1", got)
+	}
+	want := DensestTUnit{Clauses: 2, Line: 2, Text: "the dashboard shows that traffic fell."}
+	if got := report.ClausesPerTUnit.Densest; got == nil || *got != want {
+		t.Fatalf("Densest = %+v, want %+v", got, want)
+	}
+}

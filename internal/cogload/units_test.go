@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/vocabulary"
 )
@@ -342,37 +341,26 @@ func TestAnalyzeStopsWhenContextIsDone(t *testing.T) {
 // growing with the number of spellings. Every spelling starts with "the", the
 // most common word, which is the worst case for a first-word index.
 func TestVocabularyStaysFastWithManySpellings(t *testing.T) {
-	t.Parallel()
-	const spellings = 9000
-	terms := make([]string, 0, spellings)
-	for i := range spellings {
-		terms = append(terms, fmt.Sprintf("\"the term%d word\"", i))
+	// Every spelling starts with "the", the most common word. The document is the same
+	// at both sizes, and only the number of spellings grows, so the time must stay flat.
+	const small = 2000
+	const large = 4 * small
+	analyzers := map[int]*Analyzer{
+		small: New(WithVocabulary(manySpellings(t, small))),
+		large: New(WithVocabulary(manySpellings(t, large))),
 	}
-	v := loadSet(t, "immutable = ["+strings.Join(terms, ", ")+"]\n")
-
-	var doc strings.Builder
-	const sentences = 30000 // ten Words each, so 300,000 Words
-	for i := range sentences {
-		if i%1000 == 0 {
-			doc.WriteString("The term42 word is here. ")
+	const sentences = 3000 // ten Words each, plus the term42 Sentences
+	doc := manySpellingsDocument(sentences)
+	var report Report
+	assertGrowthAtMost(t, small, maxFlatGrowth, func(n int) error {
+		r, err := analyzers[n].Analyze(context.Background(), doc)
+		if n == large {
+			report = r
 		}
-		doc.WriteString("The quick brown fox jumps over the lazy dog today. ")
-		if i%10 == 9 {
-			doc.WriteString("\n\n")
-		}
-	}
-
-	start := time.Now()
-	report, err := New(WithVocabulary(v)).Analyze(context.Background(), []byte(doc.String()))
-	elapsed := time.Since(start)
-	if err != nil {
-		t.Fatalf("Analyze() error = %v", err)
-	}
-	if elapsed > 5*time.Second {
-		t.Fatalf("analysing 300,000 Words with %d spellings took %v, want at most 5s", spellings, elapsed)
-	}
-	if report.Words < 300000 {
-		t.Fatalf("Words = %d, want at least 300,000", report.Words)
+		return err
+	})
+	if report.Words < 30000 {
+		t.Fatalf("Words = %d, want at least 30,000", report.Words)
 	}
 	immutable := 0
 	for _, block := range report.Blocks {
@@ -387,4 +375,30 @@ func TestVocabularyStaysFastWithManySpellings(t *testing.T) {
 	if immutable == 0 {
 		t.Fatal("no Word was marked Immutable, want the term42 spellings to match")
 	}
+}
+
+// manySpellings returns a Vocabulary of n Immutable Terms, each starting with "the".
+func manySpellings(t *testing.T, n int) *vocabulary.Vocabulary {
+	t.Helper()
+	terms := make([]string, 0, n)
+	for i := range n {
+		terms = append(terms, fmt.Sprintf("\"the term%d word\"", i))
+	}
+	return loadSet(t, "immutable = ["+strings.Join(terms, ", ")+"]\n")
+}
+
+// manySpellingsDocument returns a Document of n ten-Word Sentences, with the term42
+// spellings in every thousandth Sentence.
+func manySpellingsDocument(n int) []byte {
+	var doc strings.Builder
+	for i := range n {
+		if i%1000 == 0 {
+			doc.WriteString("The term42 word is here. ")
+		}
+		doc.WriteString("The quick brown fox jumps over the lazy dog today. ")
+		if i%10 == 9 {
+			doc.WriteString("\n\n")
+		}
+	}
+	return []byte(doc.String())
 }

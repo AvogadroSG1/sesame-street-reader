@@ -2,11 +2,18 @@ package cogload
 
 import (
 	"bytes"
+	"regexp"
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
 	fast "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/util"
 )
+
+// charRefPattern matches a character reference: a numeric one such as &#46; or
+// &#x2E;, or a named one such as &nbsp;. Whether it is a real reference is
+// settled by resolveCharRef.
+var charRefPattern = regexp.MustCompile(`&(?:#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[A-Za-z][A-Za-z0-9]{1,31});`)
 
 // segmentKind says how a piece of inline text is read.
 type segmentKind int
@@ -63,7 +70,7 @@ func (r *inlineReader) node(n ast.Node) {
 	switch node := n.(type) {
 	case *ast.Text:
 		r.pos = node.Segment.Stop
-		r.add(segmentProse, string(node.Segment.Value(r.src)), node.Segment.Start)
+		r.prose(node.Segment.Value(r.src), node.Segment.Start)
 		if node.SoftLineBreak() || node.HardLineBreak() {
 			r.add(segmentProse, " ", r.pos)
 		}
@@ -138,6 +145,44 @@ func (r *inlineReader) codeSpan(span *ast.CodeSpan) {
 		offset = r.pos
 	}
 	r.add(segmentCode, strings.Join(strings.Fields(content.String()), " "), offset)
+}
+
+// prose adds prose read from the source at offset. A character reference that
+// resolves is replaced by the characters it stands for. Each of those characters
+// is a segment of its own that starts at the reference, so every segment still
+// maps byte for byte onto the source it was read from. A reference that does not
+// resolve, such as &notareference;, is kept as written.
+func (r *inlineReader) prose(raw []byte, offset int) {
+	last := 0
+	for _, m := range charRefPattern.FindAllIndex(raw, -1) {
+		r.add(segmentProse, string(raw[last:m[0]]), offset+last)
+		ref := raw[m[0]:m[1]]
+		if resolved := resolveCharRef(ref); resolved != nil {
+			for _, ch := range string(resolved) {
+				r.add(segmentProse, string(ch), offset+m[0])
+			}
+		} else {
+			r.add(segmentProse, string(ref), offset+m[0])
+		}
+		last = m[1]
+	}
+	r.add(segmentProse, string(raw[last:]), offset+last)
+}
+
+// resolveCharRef returns the characters a character reference stands for, or nil
+// when ref is not a known reference. It uses the rules of goldmark, which follows
+// CommonMark: named references come from the HTML5 table.
+func resolveCharRef(ref []byte) []byte {
+	var resolved []byte
+	if ref[1] == '#' {
+		resolved = util.ResolveNumericReferences(ref)
+	} else {
+		resolved = util.ResolveEntityNames(ref)
+	}
+	if bytes.Equal(resolved, ref) {
+		return nil
+	}
+	return resolved
 }
 
 func (r *inlineReader) add(kind segmentKind, text string, offset int) {

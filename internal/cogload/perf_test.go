@@ -3,29 +3,34 @@ package cogload
 import (
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestLongSentenceStaysFast guards against quadratic work in building the
 // display text of one long Sentence.
 func TestLongSentenceStaysFast(t *testing.T) {
-	t.Parallel()
-	source := []byte(strings.Repeat("word ", 30000) + "end.\n")
-	start := time.Now()
-	report, err := Analyze(source)
-	if err != nil {
-		t.Fatalf("Analyze() error = %v", err)
-	}
-	longest := report.LongestSentence()
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("analysing a 30,000-Word Sentence took %v, want at most 2s", elapsed)
-	}
+	const words = 30000
+	var longest MaxSentence
+	assertNoQuadraticGrowth(t, words/4, func(n int) error {
+		report, err := Analyze(longSentence(n))
+		if err != nil {
+			return err
+		}
+		if n == words {
+			longest = report.LongestSentence()
+		}
+		return nil
+	})
 	if longest.Words != 30001 {
 		t.Fatalf("Words = %d, want 30001", longest.Words)
 	}
 	if want := strings.Repeat("word ", 7) + "word…"; longest.Text != want {
 		t.Fatalf("Text = %q, want %q", longest.Text, want)
 	}
+}
+
+// longSentence returns a Document with one Sentence of the given number of Words.
+func longSentence(words int) []byte {
+	return []byte(strings.Repeat("word ", words) + "end.\n")
 }
 
 func TestMidLineSentenceReportsItsLine(t *testing.T) {
