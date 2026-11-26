@@ -21,7 +21,7 @@ _Avoid_: textstat metrics, readability formulas
 
 ### Cognitive Load Reading and Writing Metrics
 
-The family of seven measures of how much a reader must hold in mind: Mean Sentence Length, Max Sentence Length, Mean T-Unit Length, Clauses per T-Unit, Nominalization Density, Paragraph Length and MTLD. They use their own definitions of Sentence and Word, independent of the Simple Readability Metrics. Short form: Cognitive Load Metrics. See `docs/cognitive-load-metrics-reference.md` for the factual definitions, formulas, directional mechanics, and inspection granularity of each metric.
+The family of ten measures of how much a reader must hold in mind: seven currently implemented in `cogload` (Mean Sentence Length, Max Sentence Length, Mean T-Unit Length, Clauses per T-Unit, Nominalization Density, Paragraph Length, and MTLD) and three planned (Requirement / Action Density per Sentence, List-as-Prose / Enumeration Density, and Entity / Layer Churn). They use their own definitions of Sentence and Word, independent of the Simple Readability Metrics. Short form: Cognitive Load Metrics. See `docs/cognitive-load-metrics-reference.md` for the factual definitions, formulas, directional mechanics, and inspection granularity of each metric.
 _Avoid_: golden metrics, style metrics
 
 ### Sentence
@@ -51,7 +51,7 @@ The one spelling or name chosen to stand for a group of variants, such as "failo
 
 ### Vocabulary Set
 
-One named collection of locked vocabulary from a single owner, such as engineering or one organization. It holds three lists: Immutable Terms, Canonical Preferred Terms and Identifiers. Sets come from three places: the starter set shipped with the tool, the user's own configuration, and the docs repo being measured.
+One named collection of locked vocabulary from a single owner, such as engineering or one organization. It holds four lists: Immutable Terms, Canonical Preferred Terms, Identifiers, and Entities (plus an optional ignore list for suppressing false-positive Entity matches). Sets come from three places: the starter set shipped with the tool, the user's own configuration, and the docs repo being measured.
 _Avoid_: dictionary, lexicon, word list
 
 ### Immutable Term
@@ -77,8 +77,24 @@ One main Clause plus every Clause attached to or embedded in it. Parts of a Sent
 
 ### Sidecar
 
-The local Python subprocess (spaCy `en_core_web_trf`) that parses Sentences for Mean T-Unit Length and Clauses per T-Unit over JSON lines; when absent, those two metrics report as unavailable while the other five still run in Go. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`.
+The local Python subprocess that parses Sentences for the syntax- and entity-based Cognitive Load Metrics over JSON lines; when a required model is absent, the metrics that depend on it report as unavailable while the remaining metrics still run. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md` and `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`.
 
 ### Nominalization
 
 A noun formed from a verb or adjective, such as "decision" from "decide". An Immutable Term is never counted as a Nominalization.
+
+### Entity
+
+A named actor, system, architectural layer, or platform referenced in prose (such as "Knowledge Layer", "Slack", or "Platform"). An Entity may be declared with aliases in a Vocabulary Set and, unlike a Canonical Preferred Term, may also appear as an Immutable Term or an Identifier.
+
+### Action Unit
+
+One distinct obligation or action predicate in a Sentence: an imperative, a modal obligation, an active finite or coordinated verb, or an action complement. A bare copular or existential description is not an Action Unit unless governed by an obligation modal or obligation predicate.
+
+### Inline Enumeration
+
+A coordination chain of three or more parallel items (nouns, phrases, or coordinated verbs or clauses) written inline within a single Sentence. Two-item pairings and Immutable Terms are not Inline Enumerations.
+
+### Churn Transition
+
+A change in primary Entity between two consecutive Entity-bearing Sentences within the same Prose Block. A Sentence with no Entities is skipped rather than breaking adjacency.

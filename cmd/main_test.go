@@ -10,5 +10,13 @@ import (
 // sidecar's own behaviour is tested in internal/sidecar and by the contracts.
 func TestMain(m *testing.M) {
 	_ = os.Unsetenv(sidecarPythonEnv)
-	os.Exit(m.Run())
+	dataDir, err := os.MkdirTemp("", "ssr-cmd-data")
+	if err == nil {
+		_ = os.Setenv(sidecarDataDirEnv, dataDir)
+	}
+	code := m.Run()
+	if dataDir != "" {
+		_ = os.RemoveAll(dataDir)
+	}
+	os.Exit(code)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -17,6 +18,9 @@ import (
 // interpreter of the syntax sidecar.
 const sidecarPythonEnv = "SESAME_SIDECAR_PYTHON"
 
+// sidecarDataDirEnv names the XDG Base Directory variable for user data.
+const sidecarDataDirEnv = "XDG_DATA_HOME"
+
 // sidecarMissingReason is why the syntax metrics are unavailable when no
 // interpreter is configured.
 const sidecarMissingReason = "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'"
@@ -26,12 +30,43 @@ const sidecarMissingReason = "the Python sidecar is not installed: set SESAME_SI
 // syntax metrics unavailable with the install reason. Otherwise the sidecar starts
 // on the first batch of Sentences, so a document with no Sentences never starts it.
 func startSyntax() (cogload.Option, func()) {
-	python := os.Getenv(sidecarPythonEnv)
+	python := resolveSidecarPython()
 	if python == "" {
 		return cogload.WithSyntaxUnavailable(sidecarMissingReason), func() {}
 	}
 	parser := &lazySidecar{python: python}
 	return cogload.WithSyntaxParser(parser), parser.stop
+}
+
+// resolveSidecarPython returns the configured sidecar Python interpreter,
+// preferring SESAME_SIDECAR_PYTHON and falling back to the user-level
+// installed sidecar when present.
+func resolveSidecarPython() string {
+	if python := os.Getenv(sidecarPythonEnv); python != "" {
+		return python
+	}
+	return defaultSidecarPython()
+}
+
+// defaultSidecarPython returns the installed user-level sidecar Python
+// interpreter (<data dir>/sesame-street-reader/sidecar/.venv/bin/python)
+// if it exists as a non-directory file, or "" otherwise. The data dir is
+// $XDG_DATA_HOME when set to an absolute path, and ~/.local/share otherwise.
+func defaultSidecarPython() string {
+	base := os.Getenv(sidecarDataDirEnv)
+	if !filepath.IsAbs(base) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		base = filepath.Join(home, ".local", "share")
+	}
+	candidate := filepath.Join(base, "sesame-street-reader", "sidecar", ".venv", "bin", "python")
+	info, err := os.Stat(candidate)
+	if err != nil || info.IsDir() {
+		return ""
+	}
+	return candidate
 }
 
 // lazySidecar is the cogload syntax parser backed by the Python sidecar. It starts

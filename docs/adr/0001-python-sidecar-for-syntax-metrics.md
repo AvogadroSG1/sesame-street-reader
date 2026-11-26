@@ -1,6 +1,6 @@
 # ADR 0001: Python sidecar for the two syntax-based Cognitive Load Metrics
 
-- Status: Accepted
+- Status: Accepted (amended by ADR 0002)
 - Date: 2026-11-26
 
 ## Context and Problem Statement
@@ -52,3 +52,4 @@ real parse without Stanza's constituency pipeline or neosca's GPL-3 dependency.
 
 - `docs/plans/textstat-go-cli.md`
 - `CONTEXT.md`
+- `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`

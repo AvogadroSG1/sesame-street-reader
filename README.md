@@ -8,10 +8,11 @@
 - **Without `mise`:** Go `1.26.11`, plus `uv` and Python `>=3.11,<3.14` if you want the optional syntax Sidecar.
 
 ```bash
-mise run setup      # installs tools, Go modules, and the Python Sidecar (~1.5 GB)
+mise run setup      # installs tools, Go modules, and the repo-local Python Sidecar (~1.5 GB)
+mise run install    # builds and installs sesame-street-reader (~/.local/bin) and a standalone Python Sidecar (~/.local/share/sesame-street-reader/sidecar/.venv)
 ```
 
-`mise run setup` does **not** build or install the `sesame-street-reader` binary itself.
+`mise run setup` prepares a development checkout without installing the `sesame-street-reader` binary. Use `mise run install` to install the CLI and a standalone runtime Sidecar for system-wide use outside the repository; override destinations with `INSTALL_DIR`, `XDG_DATA_HOME`, or `SIDECAR_VENV`.
 
 Build, install, or run the CLI directly with Go:
 
@@ -65,7 +66,7 @@ Flags:
 - `--json`: emit JSON with top-level keys `document`, `vocabulary`, `sections`, and `blocks`.
 - `--precision <n>`: decimal places for table output (default `2`).
 
-Mean T-Unit Length and Clauses per T-Unit use the Python Sidecar (`en_core_web_trf`). Under `mise` the Sidecar is found automatically; outside `mise`, set `SESAME_SIDECAR_PYTHON` to the interpreter in `sidecar/.venv`. When the Sidecar is unavailable, those two metrics report as `unavailable` with the reason while the other five still run in Go.
+Mean T-Unit Length and Clauses per T-Unit use the Python Sidecar (`en_core_web_trf`). Under `mise` the repo-local Sidecar is found automatically; outside `mise`, `sesame-street-reader` uses `SESAME_SIDECAR_PYTHON` if set and otherwise auto-discovers the user-level Sidecar installed by `mise run install` (`<data dir>/sesame-street-reader/sidecar/.venv/bin/python`). When the Sidecar is unavailable, those two metrics report as `unavailable` with the reason while the other five still run in Go.
 
 ### `vocabulary init` and `vocabulary list`
 
@@ -101,8 +102,10 @@ failover = ["fail over", "fail-over"]
 
 Environment variables:
 
-- `SESAME_SIDECAR_PYTHON`: path to the Python interpreter in `sidecar/.venv` (set automatically by `mise`).
+- `SESAME_SIDECAR_PYTHON`: overrides the Python interpreter used for the syntax Sidecar (set automatically to the repo-local venv by `mise`; when unset outside `mise`, the installed user-level Sidecar is auto-discovered).
 - `XDG_CONFIG_HOME`: overrides the user configuration base directory when set to an absolute path.
+- `XDG_DATA_HOME`: overrides the user data base directory for the installed Python Sidecar when set to an absolute path (defaults to `~/.local/share`).
+- `INSTALL_DIR` / `SIDECAR_VENV`: optional overrides for `mise run install` binary and sidecar venv locations.
 - `OTEL_SERVICE_NAME`: OpenTelemetry service name (defaults to the repository slug; under `mise`, set in `mise.local.toml`).
 - `OTEL_EXPORTER_OTLP_*`: OpenTelemetry OTLP exporter configuration (see [Observability](#observability)).
 

@@ -29,6 +29,10 @@ go mod download
 uv sync --locked --project sidecar
 """
 
+[tasks.install]
+description = "Build and install sesame-street-reader and its Python sidecar for local use"
+run = "sh scripts/install.sh"
+
 [tasks."setup:l2sca"]
 description = "Install the reference tool (NeoSCA, pinned) and the Stanford Parser into .tools/l2sca (comparison only)"
 run = "sh scripts/setup-l2sca.sh"
