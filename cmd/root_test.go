@@ -14,6 +14,7 @@ func TestRootCommandRegistersAnalyzeCommand(t *testing.T) {
 
 	want := map[string]bool{
 		"analyze": true,
+		"cogload": true,
 	}
 	got := map[string]bool{}
 	for name := range want {
