@@ -31,7 +31,8 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 	}
 	want := "Document: 5 words, 2 sentences\n\n" +
 		"METRIC                VALUE  BASIS\n" +
-		"Mean Sentence Length   2.50  2 sentences\n\n" +
+		"Mean Sentence Length   2.50  2 sentences\n" +
+		"Max Sentence Length" + strings.Repeat(" ", 7) + "3  line 5: Alpha words here.\n\n" +
 		"Sections: 2\n\n" +
 		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH\n" +
 		"   1  (untitled)      2          1                  2.00\n" +

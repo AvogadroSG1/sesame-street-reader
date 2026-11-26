@@ -8,8 +8,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"unicode/utf8"
+	"unicode"
 
+	"github.com/mattn/go-runewidth"
 	"github.com/spf13/cobra"
 	"go.opentelemetry.io/otel/metric"
 
@@ -122,6 +123,7 @@ func writeCogloadTable(out io.Writer, report cogload.Report, precision int) erro
 // documentTable lists the Document's metrics, one labelled row each. The basis
 // column shows the count the metric is computed from. Later metrics add rows here.
 func documentTable(report cogload.Report, precision int) textTable {
+	longest := report.LongestSentence()
 	return textTable{
 		columns: []tableColumn{{header: "METRIC"}, {header: "VALUE", right: true}, {header: "BASIS"}},
 		rows: [][]string{
@@ -130,8 +132,38 @@ func documentTable(report cogload.Report, precision int) textTable {
 				formatValue(report.MeanSentenceLength(), precision),
 				countOf(report.Sentences, "sentence"),
 			},
+			{
+				"Max Sentence Length",
+				strconv.Itoa(longest.Words),
+				longestBasis(longest),
+			},
 		},
 	}
+}
+
+// longestBasis shows where the longest Sentence starts and its text.
+func longestBasis(longest cogload.MaxSentence) string {
+	if longest.Words == 0 {
+		return "no sentences"
+	}
+	return fmt.Sprintf("line %d: %s", longest.Line, printable(longest.Text))
+}
+
+// printable replaces each control character, such as an ANSI escape, and each
+// format character, such as the right-to-left override U+202E, with "?". A title
+// or sentence cannot then move the cursor, change colour, reorder its text or
+// shift the columns. The zero-width joiner U+200D is a format character that
+// emoji sequences need, so it is kept.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '‍' {
+			return r
+		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return '?'
+		}
+		return r
+	}, s)
 }
 
 // sectionTable lists one row per Section. Later metrics add columns here.
@@ -146,7 +178,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 		},
 	}
 	for _, section := range report.Sections {
-		title := section.Title
+		title := printable(section.Title)
 		if title == "" {
 			title = "(untitled)"
 		}
@@ -182,23 +214,37 @@ type textTable struct {
 }
 
 // write prints the header line and then each row. A column is as wide as its
-// widest cell. A left-aligned last column is not padded, so no line ends in spaces.
+// widest cell, measured in terminal columns so that East Asian wide characters
+// line up. A left-aligned last column is not padded, so no line ends in spaces.
 func (t textTable) write(w *lineWriter) {
 	headers := make([]string, len(t.columns))
-	widths := make([]int, len(t.columns))
 	for i, column := range t.columns {
 		headers[i] = column.header
-		widths[i] = utf8.RuneCountInString(column.header)
-		for _, row := range t.rows {
-			widths[i] = max(widths[i], utf8.RuneCountInString(row[i]))
+	}
+	rows := [][]string{t.fit(headers)}
+	for _, row := range t.rows {
+		rows = append(rows, t.fit(row))
+	}
+	widths := make([]int, len(t.columns))
+	for _, row := range rows {
+		for i, cell := range row {
+			widths[i] = max(widths[i], runewidth.StringWidth(cell))
 		}
 	}
-	w.line(t.join(headers, widths))
-	for _, row := range t.rows {
+	for _, row := range rows {
 		w.line(t.join(row, widths))
 	}
 }
 
+// fit returns a row with exactly one cell per column. A missing cell is empty,
+// and a cell beyond the last column is not printed.
+func (t textTable) fit(row []string) []string {
+	cells := make([]string, len(t.columns))
+	copy(cells, row)
+	return cells
+}
+
+// join lays out one row of cells, which must have one cell per column.
 func (t textTable) join(cells []string, widths []int) string {
 	parts := make([]string, len(cells))
 	for i, cell := range cells {
@@ -207,7 +253,7 @@ func (t textTable) join(cells []string, widths []int) string {
 			parts[i] = cell
 			continue
 		}
-		gap := strings.Repeat(" ", max(0, widths[i]-utf8.RuneCountInString(cell)))
+		gap := strings.Repeat(" ", max(0, widths[i]-runewidth.StringWidth(cell)))
 		if t.columns[i].right {
 			parts[i] = gap + cell
 		} else {
@@ -225,9 +271,18 @@ type cogloadJSON struct {
 }
 
 type cogloadDocumentJSON struct {
-	Words              int     `json:"words"`
-	Sentences          int     `json:"sentences"`
-	MeanSentenceLength float64 `json:"mean_sentence_length"`
+	Words              int                    `json:"words"`
+	Sentences          int                    `json:"sentences"`
+	MeanSentenceLength float64                `json:"mean_sentence_length"`
+	MaxSentenceLength  cogloadMaxSentenceJSON `json:"max_sentence_length"`
+}
+
+// cogloadMaxSentenceJSON is the longest Sentence: its Word count, start line and
+// display text. An empty Document has zeros and an empty text.
+type cogloadMaxSentenceJSON struct {
+	Words int    `json:"words"`
+	Line  int    `json:"line"`
+	Text  string `json:"text"`
 }
 
 type cogloadSectionJSON struct {
@@ -248,11 +303,17 @@ type cogloadBlockJSON struct {
 // writeCogloadJSON prints the report as one JSON object. Empty lists print as
 // [] rather than null.
 func writeCogloadJSON(out io.Writer, report cogload.Report) error {
+	longest := report.LongestSentence()
 	payload := cogloadJSON{
 		Document: cogloadDocumentJSON{
 			Words:              report.Words,
 			Sentences:          report.Sentences,
 			MeanSentenceLength: report.MeanSentenceLength(),
+			MaxSentenceLength: cogloadMaxSentenceJSON{
+				Words: longest.Words,
+				Line:  longest.Line,
+				Text:  longest.Text,
+			},
 		},
 		Sections: make([]cogloadSectionJSON, 0, len(report.Sections)),
 		Blocks:   make([]cogloadBlockJSON, 0, len(report.Blocks)),

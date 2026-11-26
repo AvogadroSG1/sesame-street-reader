@@ -73,6 +73,9 @@ type Sentence struct {
 	Text string
 	// Words lists the Words of the Sentence in order.
 	Words []Word
+	// wordEnds holds, for each Word, the byte offset in Text just after the
+	// Word, leaving out punctuation that trails it. It is parallel to Words.
+	wordEnds []int
 }
 
 // Word is one countable unit of prose.

@@ -3,6 +3,7 @@ package cogload
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Sentence splitting supports only Latin-script terminators: ".", "!", "?" and
@@ -129,6 +130,9 @@ func newWord(info tokenInfo) Word {
 func splitSentences(infos []tokenInfo, visible string, lineOf func(int) int) []Sentence {
 	var sentences []Sentence
 	var words []Word
+	// wordVisibleEnds holds the visible offset just after each Word of the open
+	// Sentence.
+	var wordVisibleEnds []int
 	first := -1
 	for i, info := range infos {
 		if first < 0 {
@@ -136,18 +140,83 @@ func splitSentences(infos []tokenInfo, visible string, lineOf func(int) int) []S
 		}
 		if info.isWord {
 			words = append(words, newWord(info))
+			wordVisibleEnds = append(wordVisibleEnds, wordEnd(info))
 		}
 		if i == len(infos)-1 || endsSentence(infos, i) {
 			if len(words) > 0 {
+				start := infos[first].start
 				sentences = append(sentences, Sentence{
-					Line:  lineOf(infos[first].offset),
-					Text:  strings.Join(strings.Fields(visible[infos[first].start:info.end]), " "),
-					Words: words,
+					Line:     lineOf(infos[first].offset),
+					Text:     collapse(visible[start:info.end]),
+					Words:    words,
+					wordEnds: textOffsets(visible, start, wordVisibleEnds),
 				})
 			}
 			words = nil
+			wordVisibleEnds = nil
 			first = -1
 		}
 	}
 	return sentences
+}
+
+// wordEnd returns the visible offset just after the Word that info reads as. Only
+// the prose after a Code Span or URL is trimmed, so an atomic piece is never cut.
+// For other Words, trailing punctuation is left out, such as the comma in "them,".
+// Symbols that are part of a name are kept: "%" and "+" and "#" always, and "/"
+// in an Identifier. An abbreviation keeps its period.
+func wordEnd(info tokenInfo) int {
+	keepPeriod := !info.code && !info.url && isAbbreviation(info.text)
+	keepSlash := info.url || info.kind == WordKindIdentifier
+	trim := func(r rune) bool {
+		switch r {
+		case '%', '+', '#':
+			return false
+		case '.':
+			return !keepPeriod && notWordRune(r)
+		case '/':
+			return !keepSlash
+		}
+		return notWordRune(r)
+	}
+	// tail is the prose after the last atomic piece, or the whole token when it
+	// has none. Its end is the end of the Word.
+	trailing := info.tail
+	kept := len(strings.TrimRightFunc(trailing, trim))
+	return info.end - (len(trailing) - kept)
+}
+
+// collapse joins the fields of s with single spaces, as Sentence.Text does.
+func collapse(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// textOffsets converts visible offsets into byte offsets in the collapsed text of
+// visible[start:]. The ends are in increasing order and each follows a non-space
+// rune, so each offset is the collapsed length of the text before it. The
+// visible text is walked once, so the cost is linear in its length.
+func textOffsets(visible string, start int, ends []int) []int {
+	offsets := make([]int, 0, len(ends))
+	length := 0
+	pos := start
+	seenWord := false
+	pendingSpace := false
+	for _, end := range ends {
+		for pos < end {
+			r, size := utf8.DecodeRuneInString(visible[pos:])
+			pos += size
+			if unicode.IsSpace(r) {
+				pendingSpace = true
+				continue
+			}
+			if seenWord && pendingSpace {
+				length++ // the single space that collapse puts between two fields
+			}
+			length += size
+			seenWord = true
+			pendingSpace = false
+		}
+		offsets = append(offsets, length)
+	}
+	return offsets
 }
