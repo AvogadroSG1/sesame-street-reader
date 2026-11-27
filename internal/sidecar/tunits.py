@@ -830,6 +830,32 @@ def analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
 
 
 
+@contextlib.contextmanager
+def _skip_weight_init():
+    """Skip initializers for parameters that the saved weights replace."""
+    import torch
+
+    initializers = tuple(
+        (torch.nn.init, name)
+        for name in ("normal_", "uniform_", "kaiming_uniform_", "xavier_uniform_", "zeros_", "ones_")
+    ) + ((torch.Tensor, "normal_"),)
+    originals = [(owner, name, getattr(owner, name)) for owner, name in initializers]
+    skip_init = lambda tensor, *args, **kwargs: tensor
+    try:
+        for owner, name, _ in originals:
+            setattr(owner, name, skip_init)
+        yield
+    finally:
+        for owner, name, original in originals:
+            setattr(owner, name, original)
+
+
+def _inference_mode():
+    if "torch" in sys.modules:
+        return sys.modules["torch"].inference_mode()
+    return contextlib.nullcontext()
+
+
 def load_gliner():
     """Loads the pinned GLiNER and DeBERTa snapshots only from the local cache."""
     os.environ["HF_HUB_OFFLINE"] = "1"
@@ -876,7 +902,7 @@ def load_gliner():
                 encoding="utf-8",
             ) as target:
                 json.dump(config, target)
-            with contextlib.redirect_stdout(sys.stderr):
+            with contextlib.redirect_stdout(sys.stderr), _skip_weight_init():
                 model = GLiNER.from_pretrained(
                     model_dir,
                     local_files_only=True,
@@ -908,7 +934,8 @@ def own_tokens(head, head_ids):
 def load_pipeline():
     import spacy
 
-    return spacy.load(MODEL, exclude=EXCLUDED)
+    with _skip_weight_init():
+        return spacy.load(MODEL, exclude=EXCLUDED)
 
 
 def validate_immutable_spans(sentences, immutable_spans):
@@ -1031,6 +1058,8 @@ def _populate_gliner_results(
 
     use_batch = hasattr(gliner_model, "batch_predict_entities")
     step = max(1, int(batch_size)) if use_batch else 1
+    if use_batch and len(nonempty) > step:
+        nonempty.sort(key=lambda item: len(item[1].text))
 
     for pos in range(0, len(nonempty), step):
         if budget_seconds is not None and (time.monotonic() - start_time) >= budget_seconds:
@@ -1040,11 +1069,12 @@ def _populate_gliner_results(
         chunk = nonempty[pos : pos + step]
         if use_batch:
             try:
-                raw_batches = gliner_model.batch_predict_entities(
-                    [doc.text for _, doc in chunk],
-                    GLINER_LABELS,
-                    threshold=GLINER_THRESHOLD,
-                )
+                with _inference_mode():
+                    raw_batches = gliner_model.batch_predict_entities(
+                        [doc.text for _, doc in chunk],
+                        GLINER_LABELS,
+                        threshold=GLINER_THRESHOLD,
+                    )
                 if len(raw_batches) != len(chunk):
                     raise ValueError(
                         "GLiNER batch returned %d results for %d sentences"
@@ -1062,11 +1092,12 @@ def _populate_gliner_results(
         else:
             idx, doc = chunk[0]
             try:
-                raw_entities = gliner_model.predict_entities(
-                    doc.text,
-                    GLINER_LABELS,
-                    threshold=GLINER_THRESHOLD,
-                )
+                with _inference_mode():
+                    raw_entities = gliner_model.predict_entities(
+                        doc.text,
+                        GLINER_LABELS,
+                        threshold=GLINER_THRESHOLD,
+                    )
                 sentence_code_spans = code_spans[idx] if code_spans is not None else None
                 results[idx]["entities"] = _format_gliner_entities(
                     doc, raw_entities, code_spans=sentence_code_spans
@@ -1093,16 +1124,17 @@ def parse(
         code_spans = [None for _ in sentences]
     else:
         code_spans = validate_code_spans(sentences, code_spans)
-    nonempty_docs = iter(nlp.pipe([sentence for sentence in sentences if sentence.strip()]))
     docs = []
     results = []
-    for sentence, spans, sentence_code_spans in zip(sentences, immutable_spans, code_spans):
-        doc = next(nonempty_docs) if sentence.strip() else nlp.make_doc(sentence)
-        docs.append(doc)
-        guarded = normalize_immutable_spans(doc, spans)
-        results.append(
-            analyse(doc, immutable_spans=guarded, gliner_model=None, code_spans=sentence_code_spans)
-        )
+    with _inference_mode():
+        nonempty_docs = iter(nlp.pipe([sentence for sentence in sentences if sentence.strip()]))
+        for sentence, spans, sentence_code_spans in zip(sentences, immutable_spans, code_spans):
+            doc = next(nonempty_docs) if sentence.strip() else nlp.make_doc(sentence)
+            docs.append(doc)
+            guarded = normalize_immutable_spans(doc, spans)
+            results.append(
+                analyse(doc, immutable_spans=guarded, gliner_model=None, code_spans=sentence_code_spans)
+            )
     if gliner_model is not None:
         _populate_gliner_results(
             docs,

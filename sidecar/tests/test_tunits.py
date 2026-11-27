@@ -1114,3 +1114,69 @@ def test_parse_batches_gliner_and_degrades_on_budget(tunits, nlp):
     )
     assert all(not r["fragment"] and r["action_units"] == 1 for r in budget_results)
     assert all("budget" in r.get("gliner_error", "") for r in budget_results)
+
+
+@needs_model
+def test_pretrained_models_match_with_and_without_weight_init(tunits, nlp, monkeypatch):
+    from contextlib import nullcontext
+
+    sentences = ["Slack sends alerts to engineering.", "Postgres stores the delivery history."]
+    model, reason = tunits.load_gliner()
+    assert model is not None, reason
+    optimized = tunits.parse(nlp, sentences, gliner_model=model, gliner_budget_seconds=None)
+    assert all(result["entities"] for result in optimized)
+
+    monkeypatch.setattr(tunits, "_skip_weight_init", nullcontext)
+    baseline_nlp = tunits.load_pipeline()
+    baseline_model, reason = tunits.load_gliner()
+    assert baseline_model is not None, reason
+    baseline = tunits.parse(
+        baseline_nlp, sentences, gliner_model=baseline_model, gliner_budget_seconds=None
+    )
+    assert optimized == baseline
+
+
+@needs_model
+@pytest.mark.parametrize("budget", [None, 1.0])
+def test_parse_length_sorted_batches_keep_sentence_order(tunits, nlp, monkeypatch, budget):
+    sentences = [
+        "Postgres stores the delivery history for all outgoing notifications.",
+        "Redis caches keys.",
+        "Slack sends alerts to engineering.",
+        " ",
+    ]
+    calls = []
+
+    class BatchedGLiNER:
+        def batch_predict_entities(self, texts, labels, threshold):
+            calls.append(texts)
+            names = [text.split()[0] for text in texts]
+            return [
+                [{"text": name, "start": 0, "end": len(name), "score": 0.9}]
+                for name in names
+            ]
+
+    monkeypatch.setattr(tunits, "time", type("Clock", (), {"monotonic": lambda: float(len(calls))}))
+    results = tunits.parse(
+        nlp, sentences, gliner_model=BatchedGLiNER(), gliner_batch_size=2,
+        gliner_budget_seconds=budget,
+    )
+
+    assert calls[0] == sentences[1:3]
+    assert [result.get("gliner_error") for result in results] == [
+        None if budget is None else "GLiNER batch time budget exceeded",
+        None, None, None,
+    ]
+    expected_names = ["Postgres", "Redis", "Slack", None]
+    if budget is None:
+        assert calls == [sentences[1:3], sentences[:1]]
+    else:
+        assert calls == [sentences[1:3]]
+        assert "entities" not in results[0]
+        assert not results[0]["fragment"]
+        expected_names[0] = None
+    assert [
+        result["entities"][0]["text"] if result.get("entities") else None
+        for result in results
+    ] == expected_names
+    assert results[3]["entities"] == []
