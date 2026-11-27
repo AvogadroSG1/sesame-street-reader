@@ -230,7 +230,9 @@ func (s *Sentence) setSyntax(r SyntaxResult, text string) {
 	s.Fragment = r.Fragment
 	s.ActionUnits = r.ActionUnits
 	s.InlineEnumerations = append(s.InlineEnumerations[:0], r.InlineEnumerations...)
-	s.Entities = append(s.Entities[:0], r.Entities...)
+	s.syntaxEntities = append(s.syntaxEntities[:0], r.Entities...)
+	s.Entities = nil
+	s.PrimaryEntity = ""
 	if r.NsubjSpan == nil {
 		s.NsubjSpan = nil
 	} else {
@@ -303,8 +305,8 @@ func isTrimmable(r rune) bool {
 	return unicode.IsSpace(r) || strings.ContainsRune(";,:", r)
 }
 
-// releaseSyntaxScratch drops what building the T-units needed from each Sentence,
-// once every Sentence has its T-units. The Sentence's Text and T-units remain.
+// releaseSyntaxScratch drops temporary offset maps and raw GLiNER spans once
+// Entity mentions and T-units have been measured. The Sentence's Text and metrics remain.
 func (w *walker) releaseSyntaxScratch() {
 	for i := range w.result.Blocks {
 		sentences := w.result.Blocks[i].Sentences
@@ -312,6 +314,7 @@ func (w *walker) releaseSyntaxScratch() {
 			sentences[j].visible = ""
 			sentences[j].wordEnds = nil
 			sentences[j].syntaxAt = nil
+			sentences[j].syntaxEntities = nil
 			sentences[j].tokenLines = nil
 		}
 	}

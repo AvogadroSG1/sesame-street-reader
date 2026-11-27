@@ -136,7 +136,14 @@ func (w *world) aUserConfigFile(name string, body *godog.DocString) error {
 }
 
 func (w *world) setEnv(key, value string) error {
-	w.env = append(w.env, key+"="+value)
+	entry := key + "=" + value
+	for i, existing := range w.env {
+		if strings.HasPrefix(existing, key+"=") {
+			w.env[i] = entry
+			return nil
+		}
+	}
+	w.env = append(w.env, entry)
 	return nil
 }
 
@@ -299,6 +306,30 @@ func (w *world) sidecarIsInstalled() error {
 	}
 	if _, err := os.Stat(python); err != nil {
 		return fmt.Errorf("the sidecar environment is missing (%s); run `mise run setup`", python)
+	}
+	// Scenario HOME is temporary; preserve the installed model cache unless a
+	// scenario explicitly redirects HF_HOME.
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	hfHome := os.Getenv("HF_HOME")
+	if hfHome == "" {
+		if xdgCache := os.Getenv("XDG_CACHE_HOME"); xdgCache != "" {
+			hfHome = filepath.Join(xdgCache, "huggingface")
+		} else {
+			hfHome = filepath.Join(home, ".cache", "huggingface")
+		}
+	}
+	if err := w.setEnv("HF_HOME", hfHome); err != nil {
+		return err
+	}
+	for _, key := range []string{"HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"} {
+		if val := os.Getenv(key); val != "" {
+			if err := w.setEnv(key, val); err != nil {
+				return err
+			}
+		}
 	}
 	return w.setEnv("SESAME_SIDECAR_PYTHON", python)
 }

@@ -43,11 +43,12 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 		"Mean T-Unit Length                   unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
 		"Clauses per T-Unit                   unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
 		"Requirement / Action Density         unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
-		"List-as-Prose / Enumeration Density  unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n\n" +
+		"List-as-Prose / Enumeration Density  unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
+		"Entity / Layer Churn                 unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n\n" +
 		"Sections: 2\n\n" +
-		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT  ACTION DENSITY  LIST-AS-PROSE\n" +
-		"   1  (untitled)      2          1                  2.00  too short         unavailable         unavailable     unavailable    unavailable\n" +
-		"   3  Alpha           3          1                  3.00  too short         unavailable         unavailable     unavailable    unavailable\n"
+		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT  ACTION DENSITY  LIST-AS-PROSE  ENTITY CHURN\n" +
+		"   1  (untitled)      2          1                  2.00  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n" +
+		"   3  Alpha           3          1                  3.00  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n"
 	if out != want {
 		t.Fatalf("table = %q, want %q", out, want)
 	}

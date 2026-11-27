@@ -351,20 +351,16 @@ func TestSetSyntaxKeepsEntitiesAndNsubjSpanOnSentence(t *testing.T) {
 		Score:      0.9,
 	}
 	subject := SyntaxSpan{Start: 0, End: 5}
-	parser := parserFunc(func([]string) []SyntaxResult {
-		return []SyntaxResult{{
-			TUnits:   []SyntaxTUnit{{Clauses: 1, Start: 0, End: 20}},
-			Entities: []EntitySpan{entity},
-			NsubjSpan: &SyntaxSpan{
-				Start: subject.Start,
-				End:   subject.End,
-			},
-		}}
-	})
-	report := analyzeWithParser(t, parser, "Teams build systems.\n")
-	sentence := report.Blocks[0].Sentences[0]
-	if !reflect.DeepEqual(sentence.Entities, []EntitySpan{entity}) {
-		t.Fatalf("Sentence.Entities = %+v, want one entity span", sentence.Entities)
+	sentence := Sentence{}
+	sentence.setSyntax(SyntaxResult{
+		Entities: []EntitySpan{entity},
+		NsubjSpan: &SyntaxSpan{
+			Start: subject.Start,
+			End:   subject.End,
+		},
+	}, "Teams build systems.")
+	if !reflect.DeepEqual(sentence.syntaxEntities, []EntitySpan{entity}) {
+		t.Fatalf("Sentence syntaxEntities = %+v, want one raw entity span", sentence.syntaxEntities)
 	}
 	if sentence.NsubjSpan == nil || *sentence.NsubjSpan != subject {
 		t.Fatalf("Sentence.NsubjSpan = %+v, want %+v", sentence.NsubjSpan, subject)
