@@ -1,5 +1,6 @@
 """Cache the pinned GLiNER model and its transformer backbone for offline use."""
 
+import os
 
 GLINER_MODEL = "urchade/gliner_medium-v2.1"
 GLINER_REVISION = "40ec419335d09393f298636f471328b722c6da9e"
@@ -24,22 +25,41 @@ DEBERTA_FILES = [
 ]
 
 
+def _apply_model_cache_env(env=os.environ):
+    cache_dir = env.get("SESAME_MODEL_CACHE", "").strip()
+    if not cache_dir:
+        return ""
+    cache_dir = os.path.expanduser(cache_dir)
+    env["HF_HOME"] = cache_dir
+    env.pop("HF_HUB_CACHE", None)
+    env.pop("HUGGINGFACE_HUB_CACHE", None)
+    return cache_dir
+
+
 def main():
+    cache_dir = _apply_model_cache_env()
+    if cache_dir:
+        os.makedirs(cache_dir, exist_ok=True)
+
     import truststore
 
     truststore.inject_into_ssl()
     from huggingface_hub import snapshot_download
 
+    cache_kwargs = {"cache_dir": os.path.join(cache_dir, "hub")} if cache_dir else {}
     snapshot_download(
         repo_id=GLINER_MODEL,
         revision=GLINER_REVISION,
         allow_patterns=GLINER_FILES,
+        **cache_kwargs,
     )
     snapshot_download(
         repo_id=DEBERTA_MODEL,
         revision=DEBERTA_REVISION,
         allow_patterns=DEBERTA_FILES,
+        **cache_kwargs,
     )
+
 
 if __name__ == "__main__":
     main()

@@ -580,12 +580,56 @@ def test_analyse_emits_normalized_gliner_entities_and_skips_code_and_empty_docs(
     assert len(model.calls) == 1
 
 
+def test_apply_model_cache_env_overrides_huggingface_cache_variables(tunits):
+    env = {
+        "SESAME_MODEL_CACHE": " /tool/model-cache ",
+        "HF_HOME": "/ambient/home",
+        "HF_HUB_CACHE": "/ambient/hub",
+        "HUGGINGFACE_HUB_CACHE": "/ambient/legacy-hub",
+    }
+
+    assert tunits._apply_model_cache_env(env) == "/tool/model-cache"
+    assert env == {
+        "SESAME_MODEL_CACHE": " /tool/model-cache ",
+        "HF_HOME": "/tool/model-cache",
+    }
+
+
+def test_apply_model_cache_env_expands_home_relative_path(tunits, monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    env = {"SESAME_MODEL_CACHE": "~/.cache/model-cache"}
+
+    expected = str(tmp_path / ".cache" / "model-cache")
+    assert tunits._apply_model_cache_env(env) == expected
+    assert env["HF_HOME"] == expected
+
+
+def test_apply_model_cache_env_preserves_huggingface_cache_variables_when_unset(tunits):
+    env = {
+        "HF_HOME": "/ambient/home",
+        "HF_HUB_CACHE": "/ambient/hub",
+        "HUGGINGFACE_HUB_CACHE": "/ambient/legacy-hub",
+    }
+
+    assert tunits._apply_model_cache_env(env) == ""
+    assert env == {
+        "HF_HOME": "/ambient/home",
+        "HF_HUB_CACHE": "/ambient/hub",
+        "HUGGINGFACE_HUB_CACHE": "/ambient/legacy-hub",
+    }
+
+
 def test_load_gliner_uses_pinned_local_snapshots_not_a_cwd_model(
     tunits, monkeypatch, tmp_path
 ):
     import sys
     from types import ModuleType, SimpleNamespace
 
+    cache_root = tmp_path / "tool-model-cache"
+    monkeypatch.setenv("SESAME_MODEL_CACHE", str(cache_root))
+    monkeypatch.setenv("HF_HOME", "/ambient/home")
+    monkeypatch.setenv("HF_HUB_CACHE", "/ambient/hub")
+    monkeypatch.setenv("HUGGINGFACE_HUB_CACHE", "/ambient/legacy-hub")
     gliner_dir = tmp_path / "cached-gliner"
     gliner_dir.mkdir()
     (gliner_dir / "gliner_config.json").write_text(
@@ -600,8 +644,8 @@ def test_load_gliner_uses_pinned_local_snapshots_not_a_cwd_model(
 
     downloads = []
 
-    def snapshot_download(repo_id, *, revision, local_files_only):
-        downloads.append((repo_id, revision, local_files_only))
+    def snapshot_download(repo_id, *, revision, local_files_only, cache_dir=None):
+        downloads.append((repo_id, revision, local_files_only, cache_dir))
         return {
             tunits.GLINER_MODEL: str(gliner_dir),
             tunits.DEBERTA_MODEL: str(deberta_dir),
@@ -632,9 +676,12 @@ def test_load_gliner_uses_pinned_local_snapshots_not_a_cwd_model(
     assert tunits.os.environ["TRANSFORMERS_OFFLINE"] == "1"
     assert model is expected_model
     assert reason == ""
+    assert tunits.os.environ["HF_HOME"] == str(cache_root)
+    assert "HF_HUB_CACHE" not in tunits.os.environ
+    assert "HUGGINGFACE_HUB_CACHE" not in tunits.os.environ
     assert downloads == [
-        (tunits.GLINER_MODEL, tunits.GLINER_REVISION, True),
-        (tunits.DEBERTA_MODEL, tunits.DEBERTA_REVISION, True),
+        (tunits.GLINER_MODEL, tunits.GLINER_REVISION, True, str(cache_root / "hub")),
+        (tunits.DEBERTA_MODEL, tunits.DEBERTA_REVISION, True, str(cache_root / "hub")),
     ]
     assert len(calls) == 1
     model_path, kwargs, config, weights_linked = calls[0]

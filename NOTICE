@@ -220,3 +220,23 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Unlimited copying, redistribution and modification of this file is permitted
 with this copyright and license information.
+
+--------------------------------------------------------------------------------
+
+8. GLiNER medium-v2.1 model
+   Model: urchade/gliner_medium-v2.1
+   Pinned revision: 40ec419335d09393f298636f471328b722c6da9e
+   Licence: Apache-2.0
+   Downloaded by the optional Python Sidecar setup; not embedded in the Go binary.
+
+9. DeBERTa v3 base model
+   Model: microsoft/deberta-v3-base
+   Pinned revision: 8ccc9b6f36199bec6961081d44eb72fb3f7353f3
+   Licence: MIT
+   Downloaded by the optional Python Sidecar setup; not embedded in the Go binary.
+
+10. English transformer pipeline model
+    Model: en_core_web_trf (version 3.8.0)
+    Copyright 2021 ExplosionAI GmbH
+    Licence: MIT
+    Downloaded by the optional Python Sidecar setup; not embedded in the Go binary.

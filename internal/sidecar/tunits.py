@@ -46,6 +46,18 @@ GLINER_BATCH_SIZE = 16
 GLINER_TIME_BUDGET_SECONDS = 90.0
 GLINER_UNAVAILABLE_REASON = "pinned GLiNER weights are unavailable; run mise run setup"
 
+
+def _apply_model_cache_env(env=os.environ):
+    cache_dir = env.get("SESAME_MODEL_CACHE", "").strip()
+    if not cache_dir:
+        return ""
+    cache_dir = os.path.expanduser(cache_dir)
+    env["HF_HOME"] = cache_dir
+    env.pop("HF_HUB_CACHE", None)
+    env.pop("HUGGINGFACE_HUB_CACHE", None)
+    return cache_dir
+
+
 # Pipeline components the parse does not use. The named entity recogniser is
 # excluded, while the lookup lemmatizer normalizes common plural nouns.
 EXCLUDED = ["ner"]
@@ -825,12 +837,15 @@ def load_gliner():
     try:
         import tempfile
 
+        cache_dir = _apply_model_cache_env()
         from huggingface_hub import snapshot_download
 
+        cache_kwargs = {"cache_dir": os.path.join(cache_dir, "hub")} if cache_dir else {}
         gliner_dir = snapshot_download(
             GLINER_MODEL,
             revision=GLINER_REVISION,
             local_files_only=True,
+            **cache_kwargs,
         )
         gliner_dir = os.path.abspath(gliner_dir)
         deberta_dir = os.path.abspath(
@@ -838,6 +853,7 @@ def load_gliner():
                 DEBERTA_MODEL,
                 revision=DEBERTA_REVISION,
                 local_files_only=True,
+                **cache_kwargs,
             )
         )
         from gliner import GLiNER

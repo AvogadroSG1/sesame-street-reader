@@ -79,6 +79,7 @@ def test_gliner_absent_degrades_cleanly_while_serving_spacy_metrics(tmp_path):
     empty_cache.mkdir()
     proc, ready = start_sidecar(
         {
+            "SESAME_MODEL_CACHE": "",
             "HF_HOME": str(empty_cache),
             "HF_HUB_CACHE": str(empty_cache),
             "HUGGINGFACE_HUB_CACHE": str(empty_cache),
@@ -123,3 +124,91 @@ def test_nns_only_lemmatization_preserves_proper_nouns():
     for proper in ("Teams", "Kubernetes", "Redis", "Jenkins"):
         start = s2.index(proper)
         assert tunits.normalize_entity_span(doc2, start, start + len(proper)) == proper.lower()
+
+
+def test_uv_lock_includes_macos13_onnxruntime_wheels():
+    import tomllib
+
+    lock_path = Path(__file__).resolve().parents[1] / "uv.lock"
+    lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+    ort_packages = [p for p in lock.get("package", []) if p.get("name") == "onnxruntime"]
+    assert ort_packages, "onnxruntime not found in sidecar/uv.lock"
+    wheels = [w["url"] for p in ort_packages for w in p.get("wheels", [])]
+    assert any("macosx_13_0_arm64" in url for url in wheels), (
+        f"no macosx_13_0_arm64 wheel in uv.lock: {wheels[:5]}"
+    )
+    assert any("macosx_13_0_x86_64" in url for url in wheels), (
+        f"no macosx_13_0_x86_64 wheel in uv.lock: {wheels[:5]}"
+    )
+
+
+def test_sesame_model_cache_overrides_ambient_hf_cache(tmp_path):
+    empty_cache = tmp_path / "empty_sesame_cache"
+    empty_cache.mkdir()
+    proc, ready = start_sidecar({"SESAME_MODEL_CACHE": str(empty_cache)})
+    try:
+        assert ready.get("ready") is True
+        gliner_cap = ready["capabilities"]["gliner"]
+        assert gliner_cap["available"] is False, (
+            "expected SESAME_MODEL_CACHE pointing to empty dir to override ambient HF cache"
+        )
+    finally:
+        stop_sidecar(proc)
+
+    # Stage the two pinned snapshots from whichever local cache is active into
+    # a test-owned <root>/hub directory, then verify SESAME_MODEL_CACHE loads
+    # from it even when ambient HF_* vars point at an empty directory.
+    from huggingface_hub import snapshot_download
+
+    effective_cache_dir = None
+    if sesame_env := os.environ.get("SESAME_MODEL_CACHE", "").strip():
+        effective_cache_dir = os.path.join(os.path.expanduser(sesame_env), "hub")
+    gliner_snap = Path(
+        snapshot_download(
+            repo_id=EXPECTED_MODEL,
+            revision=EXPECTED_REVISION,
+            local_files_only=True,
+            cache_dir=effective_cache_dir,
+        )
+    )
+    deberta_snap = Path(
+        snapshot_download(
+            repo_id="microsoft/deberta-v3-base",
+            revision="8ccc9b6f36199bec6961081d44eb72fb3f7353f3",
+            local_files_only=True,
+            cache_dir=effective_cache_dir,
+        )
+    )
+    staged_root = tmp_path / "staged_sesame_cache"
+    staged_hub = staged_root / "hub"
+    staged_hub.mkdir(parents=True)
+    for snap in (gliner_snap, deberta_snap):
+        repo_dir = snap.resolve().parents[1]
+        (staged_hub / repo_dir.name).symlink_to(repo_dir)
+
+    proc2, ready2 = start_sidecar(
+        {
+            "SESAME_MODEL_CACHE": str(staged_root),
+            "HF_HOME": str(empty_cache),
+            "HF_HUB_CACHE": str(empty_cache),
+            "HUGGINGFACE_HUB_CACHE": str(empty_cache),
+        }
+    )
+    try:
+        assert ready2.get("ready") is True
+        assert ready2["capabilities"]["gliner"]["available"] is True, (
+            f"expected SESAME_MODEL_CACHE={staged_root!r} to load offline GLiNER: {ready2}"
+        )
+    finally:
+        stop_sidecar(proc2)
+
+
+def test_notice_documents_sidecar_model_licences():
+    notice = (Path(__file__).resolve().parents[2] / "NOTICE").read_text(encoding="utf-8")
+    assert EXPECTED_MODEL in notice
+    assert EXPECTED_REVISION in notice
+    assert "Apache" in notice
+    assert "microsoft/deberta-v3-base" in notice
+    assert "8ccc9b6f36199bec6961081d44eb72fb3f7353f3" in notice
+    assert "en_core_web_trf" in notice
+    assert "3.8.0" in notice

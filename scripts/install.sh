@@ -9,6 +9,8 @@
 #   XDG_DATA_HOME   base user data directory when absolute (default: $HOME/.local/share)
 #   SIDECAR_VENV    path for the standalone sidecar venv
 #                   (default: <data dir>/sesame-street-reader/sidecar/.venv)
+#   SESAME_MODEL_CACHE
+#                   optional directory for the sidecar's Hugging Face model cache
 set -eu
 
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"

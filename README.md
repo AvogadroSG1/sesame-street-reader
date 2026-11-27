@@ -107,6 +107,7 @@ failover = ["fail over", "fail-over"]
 Environment variables:
 
 - `SESAME_SIDECAR_PYTHON`: overrides the Python interpreter used for the syntax Sidecar (set automatically to the repo-local venv by `mise`; when unset outside `mise`, the installed user-level Sidecar is auto-discovered).
+- `SESAME_MODEL_CACHE`: optional Sidecar model cache root; when set, setup and runtime use `<path>/hub`, overriding ambient Hugging Face cache variables.
 - `XDG_CONFIG_HOME`: overrides the user configuration base directory when set to an absolute path.
 - `XDG_DATA_HOME`: overrides the user data base directory for the installed Python Sidecar when set to an absolute path (defaults to `~/.local/share`).
 - `INSTALL_DIR` / `SIDECAR_VENV`: optional overrides for `mise run install` binary and sidecar venv locations.

@@ -15,6 +15,8 @@ dependencies = [
     "gliner==0.2.21",
     # GLiNER 0.2.x uses the Transformers 4 API; keep it compatible with torch 2.6.
     "transformers>=4.38.2,<5",
+    # onnxruntime 1.23.2 is the last release with macOS 13 arm64 and x86_64 wheels.
+    "onnxruntime<1.24",
     # Use the host trust store when downloading the pinned models during setup.
     "truststore>=0.10.0,<0.11",
     # Transformer English model, installed from its release wheel. Matches spaCy 3.8.x.

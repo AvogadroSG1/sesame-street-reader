@@ -35,12 +35,14 @@ Chosen option: **Expand the existing Python Sidecar with spaCy syntax/lemmatizer
   - Powered by `en_core_web_trf` + `urchade/gliner_medium-v2.1` (1 metric): Entity / Layer Churn.
 - **Independent capability degradation:** The Sidecar reports readiness per model (`spacy` and `gliner`). If `en_core_web_trf` is available and GLiNER is absent, the four spaCy metrics run normally and only Entity / Layer Churn reports `unavailable` with the reason. There is no silent fallback to Vocabulary-only matching.
 - **Strict offline execution:** GLiNER weights MUST be pinned to an exact Hugging Face revision hash, pre-fetched during sidecar setup (`mise run setup:sidecar` / `scripts/install.sh`), and loaded with `local_files_only=True` at runtime. `cogload` MUST NEVER initiate network downloads during measurement.
+- **Tool-owned model cache:** Set `SESAME_MODEL_CACHE` to store the optional Sidecar's downloaded models in `<path>/hub`, overriding ambient Hugging Face cache variables for setup and runtime.
 - **Lemmatizer re-enabled:** `en_core_web_trf` removes `"lemmatizer"` from `EXCLUDED` (leaving `EXCLUDED = ["ner"]`) so unlisted GLiNER spans can lemmatize common plural head nouns (`NNS`) without mangling proper nouns (`PROPN`/`NNPS` such as *Teams*, *Kubernetes*, *Redis*).
 
 ## Consequences
 
 - Five of ten Cognitive Load Metrics remain pure-Go single-binary; four require `en_core_web_trf`; one additionally requires the pinned GLiNER model.
 - Sidecar install footprint increases by ~700–800 MB for `urchade/gliner_medium-v2.1` plus `gliner`/`transformers` dependencies, and per-document CPU latency increases when GLiNER runs.
+- `SESAME_MODEL_CACHE` optionally relocates the downloaded model cache; these model files are fetched for the Python Sidecar and are not embedded in the Go binary.
 - `CONTEXT.md` and Vocabulary Sets gain a fourth list (`[entities]`) plus optional `entity_ignore` suppression, separate from `[canonical]` so general writing-style canonicals never pollute Entity / Layer Churn.
 
 ## Links

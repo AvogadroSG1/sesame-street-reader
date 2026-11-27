@@ -69,6 +69,7 @@ Feature: Entity / Layer Churn
 
   Scenario: Missing GLiNER marks only Entity / Layer Churn unavailable while spaCy metrics run
     Given the sidecar is installed
+    And the environment variable "SESAME_MODEL_CACHE" is ""
     And the environment variable "HF_HOME" is "/nonexistent/hf-cache"
     And the environment variable "HF_HUB_CACHE" is "/nonexistent/hf-cache"
     And the environment variable "HUGGINGFACE_HUB_CACHE" is "/nonexistent/hf-cache"
@@ -118,3 +119,12 @@ Feature: Entity / Layer Churn
     Then the exit code is 0
     And the JSON at "blocks.0.entity_layer_churn.distinct_entities" is 1
     And the JSON at "blocks.0.sentences.0.primary_entity" is "Slack"
+
+  Scenario: SESAME_MODEL_CACHE overrides ambient Hugging Face cache
+    Given the sidecar is installed
+    And the environment variable "SESAME_MODEL_CACHE" is "/nonexistent/model-cache"
+    When I run "cogload --json doc.md"
+    Then the exit code is 0
+    And the JSON at "document.mean_t_unit_length.status" is "ok"
+    And the JSON at "document.entity_layer_churn.status" is "unavailable"
+    And the JSON at "document.entity_layer_churn.transition_rate" does not exist
