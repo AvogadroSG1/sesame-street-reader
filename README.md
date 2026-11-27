@@ -1,6 +1,6 @@
 # sesame-street-reader
 
-`sesame-street-reader` is a Go CLI for English text analysis with two metric families: **Simple Readability Metrics** (`analyze`, with exact Python `textstat` 0.7.13 parity) and **Cognitive Load Metrics** (`cogload`, seven Markdown-focused measures of reading and writing load).
+`sesame-street-reader` is a Go CLI for English text analysis with two metric families: **Simple Readability Metrics** (`analyze`, with exact Python `textstat` 0.7.13 parity) and **Cognitive Load Metrics** (`cogload`, ten Markdown-focused measures of reading and writing load).
 
 ## Prerequisites & Getting Started
 
@@ -8,8 +8,8 @@
 - **Without `mise`:** Go `1.26.11`, plus `uv` and Python `>=3.11,<3.14` if you want the optional syntax Sidecar.
 
 ```bash
-mise run setup      # installs tools, Go modules, and the repo-local Python Sidecar (~1.5 GB)
-mise run install    # builds and installs sesame-street-reader (~/.local/bin) and a standalone Python Sidecar (~/.local/share/sesame-street-reader/sidecar/.venv)
+mise run setup      # installs tools, Go modules, the repo-local Python Sidecar, and offline-pinned GLiNER (~2.3 GB)
+mise run install    # builds and installs sesame-street-reader (~/.local/bin), a standalone Python Sidecar, and offline-pinned GLiNER
 ```
 
 `mise run setup` prepares a development checkout without installing the `sesame-street-reader` binary. Use `mise run install` to install the CLI and a standalone runtime Sidecar for system-wide use outside the repository; override destinations with `INSTALL_DIR`, `XDG_DATA_HOME`, or `SIDECAR_VENV`.
@@ -54,7 +54,7 @@ Selectable metric names (20):
 
 ### `cogload <file>`
 
-Reads a single Markdown file (stdin is not supported) and reports seven Cognitive Load Metrics: **Mean Sentence Length**, **Max Sentence Length**, **Paragraph Length**, **MTLD**, **Nominalization Density**, **Mean T-Unit Length**, and **Clauses per T-Unit**. Definitions are in [`docs/plans/cognitive-load-metrics.md`](docs/plans/cognitive-load-metrics.md); terms are in [`CONTEXT.md`](CONTEXT.md).
+Reads a single Markdown file (stdin is not supported) and reports ten Cognitive Load Metrics: **Mean Sentence Length**, **Max Sentence Length**, **Paragraph Length**, **MTLD**, **Nominalization Density**, **Mean T-Unit Length**, **Clauses per T-Unit**, **Requirement / Action Density per Sentence**, **List-as-Prose / Enumeration Density**, and **Entity / Layer Churn**. Definitions are in [`docs/cognitive-load-metrics-reference.md`](docs/cognitive-load-metrics-reference.md), [`docs/plans/cognitive-load-metrics.md`](docs/plans/cognitive-load-metrics.md), and [`docs/plans/cognitive-load-new-metrics.md`](docs/plans/cognitive-load-new-metrics.md); terms are in [`CONTEXT.md`](CONTEXT.md).
 
 ```bash
 sesame-street-reader cogload doc.md           # Document, Section, and extreme tables
@@ -66,7 +66,7 @@ Flags:
 - `--json`: emit JSON with top-level keys `document`, `vocabulary`, `sections`, and `blocks`.
 - `--precision <n>`: decimal places for table output (default `2`).
 
-Mean T-Unit Length and Clauses per T-Unit use the Python Sidecar (`en_core_web_trf`). Under `mise` the repo-local Sidecar is found automatically; outside `mise`, `sesame-street-reader` uses `SESAME_SIDECAR_PYTHON` if set and otherwise auto-discovers the user-level Sidecar installed by `mise run install` (`<data dir>/sesame-street-reader/sidecar/.venv/bin/python`). When the Sidecar is unavailable, those two metrics report as `unavailable` with the reason while the other five still run in Go.
+Five metrics run purely in Go. Four syntax metrics (**Mean T-Unit Length**, **Clauses per T-Unit**, **Requirement / Action Density per Sentence**, and **List-as-Prose / Enumeration Density**) use the Python Sidecar (`en_core_web_trf`). **Entity / Layer Churn** additionally uses an offline-pinned local GLiNER model (`urchade/gliner_medium-v2.1`, loaded strictly offline with `local_files_only=True`). Under `mise` the repo-local Sidecar is found automatically; outside `mise`, `sesame-street-reader` uses `SESAME_SIDECAR_PYTHON` if set and otherwise auto-discovers the user-level Sidecar installed by `mise run install` (`<data dir>/sesame-street-reader/sidecar/.venv/bin/python`). The Sidecar reports `spacy` and `gliner` availability independently: if a required model is absent, only the metrics that depend on it report `unavailable` with the reason while the remaining metrics still run.
 
 ### `vocabulary init` and `vocabulary list`
 
@@ -78,7 +78,7 @@ sesame-street-reader vocabulary list --json   # same, as JSON
 
 ## Vocabulary Sets
 
-Vocabulary Sets are TOML files holding three lists: **Immutable Terms**, **Canonical Preferred Terms**, and **Identifiers**. They load and merge in three layers, lowest first:
+Vocabulary Sets are TOML files holding four lists—**Immutable Terms**, **Canonical Preferred Terms**, **Identifiers**, and **Entities**—plus an optional `entity_ignore` suppression list. They load and merge in three layers, lowest first:
 
 1. **Built-in**: the starter `engineering` set compiled into the binary.
 2. **User**: `<config dir>/sesame-street-reader/vocabulary/` (honoring an absolute `XDG_CONFIG_HOME`).
@@ -93,9 +93,13 @@ Example `engineering.toml`:
 
 immutable = ["latency", "idempotency"]
 identifiers = ["us-east-1"]
+entity_ignore = []
 
 [canonical]
 failover = ["fail over", "fail-over"]
+
+[entities]
+"Knowledge Layer" = ["KL"]
 ```
 
 ## Environment Variables & Exit Codes

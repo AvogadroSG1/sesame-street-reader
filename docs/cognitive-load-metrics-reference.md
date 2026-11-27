@@ -2,7 +2,7 @@
 
 Factual definitions for the ten **Cognitive Load Reading and Writing Metrics**, all implemented by `sesame-street-reader cogload`: what each measures, why it matters for working memory and reading load, how it is computed, how edits move its value higher or lower, and the granularity at which it is inspected.
 
-Terms in capitals are defined in [`CONTEXT.md`](../CONTEXT.md). Implementation details and edge-case rules are recorded in [`docs/plans/cognitive-load-metrics.md`](plans/cognitive-load-metrics.md) and [`docs/adr/0001-python-sidecar-for-syntax-metrics.md`](adr/0001-python-sidecar-for-syntax-metrics.md).
+Terms in capitals are defined in [`CONTEXT.md`](../CONTEXT.md). Implementation details and edge-case rules are recorded in [`docs/plans/cognitive-load-metrics.md`](plans/cognitive-load-metrics.md), [`docs/plans/cognitive-load-new-metrics.md`](plans/cognitive-load-new-metrics.md), [`docs/adr/0001-python-sidecar-for-syntax-metrics.md`](adr/0001-python-sidecar-for-syntax-metrics.md), and [`docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`](adr/0002-expand-sidecar-and-gliner-for-new-metrics.md).
 
 This document is purely factual and definitional. It does not set target ranges or pass/fail thresholds.
 
