@@ -68,6 +68,8 @@ Flags:
 
 Six metrics run purely in Go. Four syntax metrics (**Mean T-Unit Length**, **Clauses per T-Unit**, **Requirement / Action Density per Sentence**, and **List-as-Prose / Enumeration Density**) use the Python Sidecar (`en_core_web_trf`). **Entity / Layer Churn** additionally uses an offline-pinned local GLiNER model (`urchade/gliner_medium-v2.1`, loaded strictly offline with `local_files_only=True`). Under `mise` the repo-local Sidecar is found automatically; outside `mise`, `sesame-street-reader` uses `SESAME_SIDECAR_PYTHON` if set and otherwise auto-discovers the user-level Sidecar installed by `mise run install` (`<data dir>/sesame-street-reader/sidecar/.venv/bin/python`). The Sidecar reports `spacy` and `gliner` availability independently: if a required model is absent, only the metrics that depend on it report `unavailable` with the reason while the remaining metrics still run.
 
+On Unix, `cogload` automatically starts and reuses a per-user background Sidecar daemon over a local `0600` Unix socket (10-minute idle timeout) so repeated runs avoid Python and model startup latency, falling back transparently to a direct stdio subprocess if socket setup is unavailable. Set `SESAME_SIDECAR_NO_DAEMON=1` to force direct stdio mode or `SESAME_SIDECAR_IDLE_TIMEOUT` to change the idle TTL.
+
 ### `vocabulary init` and `vocabulary list`
 
 ```bash
@@ -108,6 +110,8 @@ Environment variables:
 
 - `SESAME_SIDECAR_PYTHON`: overrides the Python interpreter used for the syntax Sidecar (set automatically to the repo-local venv by `mise`; when unset outside `mise`, the installed user-level Sidecar is auto-discovered).
 - `SESAME_MODEL_CACHE`: optional Sidecar model cache root; when set, setup and runtime use `<path>/hub`, overriding ambient Hugging Face cache variables. Relative paths resolve against each command's working directory, so use an absolute shared path (for example, `$HOME/.cache/sesame-street-reader/models`) for setup and installed use across repositories.
+- `SESAME_SIDECAR_NO_DAEMON`: when set to `1`, `true`, or `yes` (case-insensitive), disables the background Sidecar Unix-socket daemon and runs a direct stdio subprocess per invocation.
+- `SESAME_SIDECAR_IDLE_TIMEOUT`: overrides the background Sidecar daemon idle timeout (integer seconds or Go duration such as `5m`; defaults to `10m`).
 - `XDG_CONFIG_HOME`: overrides the user configuration base directory when set to an absolute path.
 - `XDG_DATA_HOME`: overrides the user data base directory for the installed Python Sidecar when set to an absolute path (defaults to `~/.local/share`).
 - `INSTALL_DIR` / `SIDECAR_VENV`: optional overrides for `mise run install` binary and sidecar venv locations.
