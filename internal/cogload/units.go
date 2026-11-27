@@ -134,9 +134,13 @@ type vocabHit struct {
 // unit is one Word read from one token, or from a run of tokens that the
 // Vocabulary merged into one Word. Sentences are built from units.
 type unit struct {
-	first int // index of the first token of the Word
-	end   int // visible offset just after the Word
-	word  Word
+	first                 int // index of the first token of the Word
+	end                   int // visible offset just after the Word
+	word                  Word
+	immutableTermStart    bool
+	immutableTermEnd      bool
+	immutableTermRange    span
+	hasImmutableTermRange bool
 }
 
 // buildUnits reads the Words of one Prose Block, scanning its tokens from left
@@ -165,11 +169,24 @@ func buildUnits(infos []tokenInfo, visible string, m *vocabMatcher) []unit {
 			p++
 		case hit.kind == immutableMatch:
 			for q := p; q < p+hit.tokens; q++ {
-				units = append(units, singleUnit(infos, q, true))
+				word := singleUnit(infos, q, true)
+				word.immutableTermStart = q == p
+				word.immutableTermEnd = q == p+hit.tokens-1
+				units = append(units, word)
 			}
 			p += hit.tokens
 		default:
-			units = append(units, mergedUnit(infos, forms, visible, p, hit))
+			word := mergedUnit(infos, forms, visible, p, hit)
+			if hit.immutable {
+				last := p + hit.tokens - 1
+				start, _ := formSpan(infos[p], forms[p].raw(false))
+				_, end := formSpan(infos[last], forms[last].raw(false))
+				word.immutableTermStart = true
+				word.immutableTermEnd = true
+				word.immutableTermRange = span{start: start, end: end}
+				word.hasImmutableTermRange = true
+			}
+			units = append(units, word)
 			p += hit.tokens
 		}
 	}

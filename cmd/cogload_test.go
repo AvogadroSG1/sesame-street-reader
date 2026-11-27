@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
 )
 
 // executeCogload executes a fresh cogload command so flag state never leaks between
@@ -29,21 +31,24 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cogload error = %v", err)
 	}
-	// The VALUE column is as wide as "unavailable", the Mean T-Unit Length of this
-	// Document with no sidecar. The METRIC column is as wide as "Nominalization Density".
+	// The VALUE column is as wide as "unavailable". The METRIC column is as wide as
+	// "List-as-Prose / Enumeration Density".
 	want := "Document: 5 words, 2 sentences\n\n" +
-		"METRIC                        VALUE  BASIS\n" +
-		"Mean Sentence Length           2.50  2 sentences\n" +
-		"Max Sentence Length               3  line 5: Alpha words here.\n" +
-		"Paragraph Length               2.50  2 blocks; longest 3 words, line 5: Alpha words here.\n" +
-		"MTLD                      too short  5 eligible words\n" +
-		"Nominalization Density         0.00  0 of 5 words; 0 exempt\n" +
-		"Mean T-Unit Length      unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
-		"Clauses per T-Unit      unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n\n" +
+		"METRIC                                     VALUE  BASIS\n" +
+		"Mean Sentence Length                        2.50  2 sentences\n" +
+		"Max Sentence Length                            3  line 5: Alpha words here.\n" +
+		"Paragraph Length                            2.50  2 blocks; longest 3 words, line 5: Alpha words here.\n" +
+		"MTLD                                   too short  5 eligible words\n" +
+		"Nominalization Density                      0.00  0 of 5 words; 0 exempt\n" +
+		"Mean T-Unit Length                   unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
+		"Clauses per T-Unit                   unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
+		"Requirement / Action Density         unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
+		"List-as-Prose / Enumeration Density  unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
+		"Entity / Layer Churn                 unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n\n" +
 		"Sections: 2\n\n" +
-		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT\n" +
-		"   1  (untitled)      2          1                  2.00  too short         unavailable         unavailable\n" +
-		"   3  Alpha           3          1                  3.00  too short         unavailable         unavailable\n"
+		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT  ACTION DENSITY  LIST-AS-PROSE  ENTITY CHURN\n" +
+		"   1  (untitled)      2          1                  2.00  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n" +
+		"   3  Alpha           3          1                  3.00  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n"
 	if out != want {
 		t.Fatalf("table = %q, want %q", out, want)
 	}
@@ -297,5 +302,160 @@ func TestCogloadCommandRecordsSpanThroughRootHooks(t *testing.T) {
 		if !names[want] {
 			t.Fatalf("exported span names %v, missing %q", names, want)
 		}
+	}
+}
+
+func TestCogloadJSONReportsActionDensityAndSentenceDetails(t *testing.T) {
+	t.Parallel()
+	densest := &cogload.DensestActionSentence{
+		ActionUnits: 3,
+		Line:        2,
+		Text:        "Validate the input, persist the event, and emit…",
+	}
+	metric := cogload.RequirementActionDensity{
+		Available: true,
+		Value:     3,
+		Total:     3,
+		Densest:   densest,
+	}
+	blockMetric := cogload.BlockActionDensity{Available: true, Mean: 3, Max: 3, Total: 3}
+	report := cogload.Report{
+		RequirementActionDensity: metric,
+		Sections: []cogload.Section{{
+			Title:                    "Alpha",
+			RequirementActionDensity: metric,
+		}},
+		Blocks: []cogload.Block{{
+			Line:          2,
+			Kind:          cogload.KindParagraph,
+			Section:       0,
+			ActionDensity: blockMetric,
+			Sentences: []cogload.Sentence{{
+				Line:        2,
+				Text:        densest.Text,
+				ActionUnits: 3,
+			}},
+		}},
+	}
+	var output bytes.Buffer
+	if err := writeCogloadJSON(&output, report, nil); err != nil {
+		t.Fatalf("writeCogloadJSON() error = %v", err)
+	}
+	var got struct {
+		Document struct {
+			RequirementActionDensity struct {
+				Status  string   `json:"status"`
+				Value   *float64 `json:"value"`
+				Total   *int     `json:"total"`
+				Densest struct {
+					ActionUnits int    `json:"action_units"`
+					Line        int    `json:"line"`
+					Text        string `json:"text"`
+				} `json:"densest"`
+			} `json:"requirement_action_density"`
+		} `json:"document"`
+		Sections []struct {
+			RequirementActionDensity struct {
+				Status string `json:"status"`
+				Total  *int   `json:"total"`
+			} `json:"requirement_action_density"`
+		} `json:"sections"`
+		Blocks []struct {
+			RequirementActionDensity struct {
+				Status string   `json:"status"`
+				Mean   *float64 `json:"mean"`
+				Max    *int     `json:"max"`
+				Total  *int     `json:"total"`
+			} `json:"requirement_action_density"`
+			Sentences []struct {
+				Line        int    `json:"line"`
+				Text        string `json:"text"`
+				ActionUnits *int   `json:"action_units"`
+			} `json:"sentences"`
+		} `json:"blocks"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+		t.Fatalf("JSON output is invalid: %v\n%s", err, output.String())
+	}
+	document := got.Document.RequirementActionDensity
+	if document.Status != "ok" || document.Value == nil || *document.Value != 3 ||
+		document.Total == nil || *document.Total != 3 || document.Densest.ActionUnits != 3 ||
+		document.Densest.Line != 2 || document.Densest.Text != densest.Text {
+		t.Errorf("document action density = %+v, want populated status/value/count/densest", document)
+	}
+	if len(got.Sections) != 1 || got.Sections[0].RequirementActionDensity.Status != "ok" ||
+		got.Sections[0].RequirementActionDensity.Total == nil || *got.Sections[0].RequirementActionDensity.Total != 3 {
+		t.Errorf("section action density = %+v, want status ok and total 3", got.Sections)
+	}
+	if len(got.Blocks) != 1 {
+		t.Fatalf("got %d blocks, want 1", len(got.Blocks))
+	}
+	block := got.Blocks[0]
+	if block.RequirementActionDensity.Status != "ok" || block.RequirementActionDensity.Mean == nil ||
+		*block.RequirementActionDensity.Mean != 3 || block.RequirementActionDensity.Max == nil ||
+		*block.RequirementActionDensity.Max != 3 || block.RequirementActionDensity.Total == nil ||
+		*block.RequirementActionDensity.Total != 3 {
+		t.Errorf("block action density = %+v, want status ok, mean/max/total 3", block.RequirementActionDensity)
+	}
+	if len(block.Sentences) != 1 || block.Sentences[0].Line != 2 || block.Sentences[0].Text != densest.Text ||
+		block.Sentences[0].ActionUnits == nil || *block.Sentences[0].ActionUnits != 3 {
+		t.Errorf("block sentences = %+v, want line/text/action_units 2/expected/3", block.Sentences)
+	}
+}
+
+func TestCogloadJSONOmitsUnavailableActionValues(t *testing.T) {
+	t.Parallel()
+	metric := cogload.RequirementActionDensity{Reason: "sidecar unavailable"}
+	blockMetric := cogload.BlockActionDensity{Reason: "sidecar unavailable"}
+	var output bytes.Buffer
+	if err := writeCogloadJSON(&output, cogload.Report{
+		RequirementActionDensity: metric,
+		Sections: []cogload.Section{{
+			RequirementActionDensity: metric,
+		}},
+		Blocks: []cogload.Block{{
+			ActionDensity: blockMetric,
+			Sentences:     []cogload.Sentence{{Line: 1, Text: "The service runs."}},
+		}},
+	}, nil); err != nil {
+		t.Fatalf("writeCogloadJSON() error = %v", err)
+	}
+	var got struct {
+		Document struct {
+			Action struct {
+				Status string   `json:"status"`
+				Value  *float64 `json:"value"`
+				Total  *int     `json:"total"`
+				Reason string   `json:"reason"`
+			} `json:"requirement_action_density"`
+		} `json:"document"`
+		Blocks []struct {
+			Action struct {
+				Status string   `json:"status"`
+				Mean   *float64 `json:"mean"`
+				Max    *int     `json:"max"`
+				Total  *int     `json:"total"`
+				Reason string   `json:"reason"`
+			} `json:"requirement_action_density"`
+			Sentences []struct {
+				ActionUnits *int `json:"action_units"`
+			} `json:"sentences"`
+		} `json:"blocks"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+		t.Fatalf("JSON output is invalid: %v", err)
+	}
+	if got.Document.Action.Status != "unavailable" || got.Document.Action.Value != nil ||
+		got.Document.Action.Total != nil || got.Document.Action.Reason != "sidecar unavailable" {
+		t.Errorf("document action density = %+v, want unavailable without value/count", got.Document.Action)
+	}
+	if len(got.Blocks) != 1 || got.Blocks[0].Action.Status != "unavailable" ||
+		got.Blocks[0].Action.Mean != nil || got.Blocks[0].Action.Max != nil ||
+		got.Blocks[0].Action.Total != nil || got.Blocks[0].Action.Reason != "sidecar unavailable" {
+		t.Errorf("block action density = %+v, want unavailable without mean/max/total", got.Blocks)
+	}
+	if len(got.Blocks) == 1 && (len(got.Blocks[0].Sentences) != 1 ||
+		got.Blocks[0].Sentences[0].ActionUnits != nil) {
+		t.Errorf("unavailable sentence action_units = %+v, want omitted", got.Blocks[0].Sentences)
 	}
 }

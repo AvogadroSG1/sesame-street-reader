@@ -27,12 +27,15 @@ All three metrics are strictly **local, offline, deterministic, and quantitative
   - **Per Sentence:** `action_units` (int).
   - **Per Prose Block:** mean and max `action_units` per Sentence.
   - **Per Section & Document:** mean `action_units` per Sentence (`total_action_units / total_sentences`, `0` when no Sentences), total Action Units, and worst-offender Sentence (highest Action Unit count, line number, opening text; first wins a tie).
+- **Measured accuracy & limits (`en_core_web_trf`):** 38/40 (95%) on a 40-sentence hand-labelled engineering benchmark. Two documented parser/rule limits: (1) noun-verb homographs in coordinated object position (e.g., *"verify signatures and log failures"*) can be parsed by `en_core_web_trf` identically to compound noun objects (*"store logs and database credentials"*) and are not heuristically promoted from `compound+NOUN` to avoid false positives; (2) fronted purpose infinitives (*"To avoid loops, ..."*, `advcl`) are not counted as `xcomp` action complements.
 
 ### 2. List-as-Prose / Enumeration Density
 
 - **Runtime:** Python Sidecar (`en_core_web_trf` dependency parse). Reports `unavailable` if `en_core_web_trf` is unavailable.
 - **What counts as an Inline Enumeration:**
-  - Any syntactic coordination chain of **3 or more parallel items** (a head token with 2 or more `conj` siblings), covering nouns, noun phrases, adjectives, prepositional phrases, **and** coordinated verb/clause chains.
+  - Any syntactic coordination chain of **3 or more parallel items**, covering nouns, noun phrases, adjectives, prepositional phrases, **and** coordinated verb/clause chains. spaCy represents flat 3+ item lists as both fan-shaped
+    dependencies (`A -> conj(B), conj(C)`) and right-branching transitive `conj` chains (`A -> conj(B) -> conj(C)`),
+    so `find_inline_enumerations` walks transitive `conj` chains from each coordination head.
   - Parentheticals/appositives (`appos`, `relcl`), dates, and 2-item pairings (*input and output*) do not count.
   - Immutable Terms (such as *ingress and egress*) count as 1 unit, never 2.
   - Applies across **all Prose Blocks** (both `paragraph` and `list_item`).
@@ -107,7 +110,7 @@ entity_ignore = []
    ```
    If GLiNER weights are not cached locally (`local_files_only=True` fails), the sidecar still starts cleanly with `gliner.available = false` and an explicit `reason`.
 2. **Request / Response:** keep batched JSON-lines requests sending `syntaxText` (where Code Spans and bare URLs are replaced by the `CODE` placeholder, matching `internal/cogload/syntax.go`) plus per-Sentence `immutable_spans` (`[{"start": int, "end": int}]`, character offsets in `syntaxText`):
-   - **Immutable Term handling in Python:** `tunits.py` merges each `immutable_spans` range into a single token (via `doc.retokenize()` or span guard) before running `count_action_units` and `find_inline_enumerations`, so multi-word Immutable Terms such as *ingress and egress* stay one non-splittable unit without shifting character offsets.
+  - **Immutable Term handling in Python:** `tunits.py` validates and normalizes each Sentence's `immutable_spans` into sorted, non-overlapping protected character ranges (`normalize_immutable_spans(doc, spans)`) on the unmodified spaCy parse (avoiding `doc.retokenize()` mutations that can corrupt T-unit parses or incur quadratic split reindexing), so multi-word Immutable Terms such as *ingress and egress* are treated as single non-splittable units by `count_action_units` and `find_inline_enumerations` without shifting character offsets.
    - **Code Spans & offset alignment:** both spaCy and GLiNER run on `syntaxText`, so GLiNER spans and spaCy `nsubj_span` share the exact same character coordinate frame and map back to `visible` text via `syntaxAt`. Because Code Spans are masked as `CODE`, inline code identifiers (e.g., `` `user_id` ``, `` `/v1/tokens` ``, or backticked `` `Redis` ``) never reach GLiNER; prose mentions and Vocabulary `[entities]` matches remain unaffected.
    - Each per-Sentence result object extends the existing response with:
      - `t_units` / `fragment` (existing)

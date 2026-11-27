@@ -3,6 +3,7 @@ package cogload
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -10,12 +11,13 @@ import (
 // fakeSyntax answers every Sentence with one T-unit spanning its text, or with a
 // fragment when the text has no letter 'x' in it. It records each batch it gets.
 type fakeSyntax struct {
-	batches [][]string
-	err     error
-	short   bool
+	batches     [][]string
+	spanBatches [][][]SyntaxSpan
+	err         error
+	short       bool
 }
 
-func (f *fakeSyntax) Parse(_ context.Context, sentences []string) ([]SyntaxResult, error) {
+func (f *fakeSyntax) parse(sentences []string) ([]SyntaxResult, error) {
 	f.batches = append(f.batches, append([]string(nil), sentences...))
 	if f.err != nil {
 		return nil, f.err
@@ -33,6 +35,52 @@ func (f *fakeSyntax) Parse(_ context.Context, sentences []string) ([]SyntaxResul
 		out[i] = SyntaxResult{TUnits: []SyntaxTUnit{{Clauses: 2, Start: 0, End: n}}}
 	}
 	return out, nil
+}
+
+func (f *fakeSyntax) ParseWithSpans(_ context.Context, sentences []string, immutableSpans [][]SyntaxSpan) ([]SyntaxResult, error) {
+	batch := make([][]SyntaxSpan, len(immutableSpans))
+	for i, spans := range immutableSpans {
+		batch[i] = append([]SyntaxSpan(nil), spans...)
+	}
+	f.spanBatches = append(f.spanBatches, batch)
+	return f.parse(sentences)
+}
+
+type capableFakeSyntax struct {
+	*fakeSyntax
+	capabilities SyntaxCapabilities
+}
+
+func (f *capableFakeSyntax) SyntaxCapabilities() SyntaxCapabilities {
+	return f.capabilities
+}
+
+type glinerFailureSyntax struct {
+	capableFakeSyntax
+}
+
+func (f *glinerFailureSyntax) ParseWithSpans(
+	ctx context.Context,
+	sentences []string,
+	spans [][]SyntaxSpan,
+) ([]SyntaxResult, error) {
+	results, err := f.capableFakeSyntax.ParseWithSpans(ctx, sentences, spans)
+	for i := range results {
+		results[i].GlinerError = "inference failed"
+	}
+	return results, err
+}
+
+func TestReportExposesIndependentSyntaxCapabilities(t *testing.T) {
+	want := SyntaxCapabilities{
+		Spacy:  SyntaxModelCapability{Available: true, Model: "spacy", Revision: "spacy-rev"},
+		Gliner: SyntaxModelCapability{Available: false, Model: "gliner", Revision: "gliner-rev", Reason: "not cached"},
+	}
+	parser := &capableFakeSyntax{fakeSyntax: &fakeSyntax{}, capabilities: want}
+	report := analyzeWithParser(t, parser, "Redis stores data.")
+	if report.SyntaxCapabilities != want {
+		t.Fatalf("SyntaxCapabilities = %+v, want %+v", report.SyntaxCapabilities, want)
+	}
 }
 
 func analyzeWithParser(t *testing.T, parser SyntaxParser, source string) Report {
@@ -80,6 +128,91 @@ func TestSyntaxTextReplacesCodeSpansAndURLs(t *testing.T) {
 				t.Fatalf("parser text = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestImmutableSpansUseSyntaxTextRuneOffsets(t *testing.T) {
+	tests := []struct {
+		name      string
+		source    string
+		wantText  string
+		wantSpans []SyntaxSpan
+	}{
+		{
+			name:      "unicode before a multi-word immutable term",
+			source:    "café net dollar retention works.\n",
+			wantText:  "café net dollar retention works.",
+			wantSpans: []SyntaxSpan{{Start: 5, End: 25}},
+		},
+		{
+			name:      "terms on both sides of a code span",
+			source:    "We use net dollar retention near `details` and fail over daily.\n",
+			wantText:  "We use net dollar retention near CODE and fail over daily.",
+			wantSpans: []SyntaxSpan{{Start: 7, End: 27}, {Start: 42, End: 57}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			parser := &fakeSyntax{}
+			analyzer := New(
+				WithVocabulary(loadSet(t, `immutable = ["net dollar retention", "fail over daily"]`)),
+				WithSyntaxParser(parser),
+			)
+			if _, err := analyzer.Analyze(context.Background(), []byte(tt.source)); err != nil {
+				t.Fatalf("Analyze() error = %v", err)
+			}
+
+			if len(parser.batches) != 1 || len(parser.batches[0]) != 1 {
+				t.Fatalf("parser text batches = %q, want one Sentence", parser.batches)
+			}
+			if got := parser.batches[0][0]; got != tt.wantText {
+				t.Fatalf("parser text = %q, want %q", got, tt.wantText)
+			}
+			if len(parser.spanBatches) != 1 || len(parser.spanBatches[0]) != 1 {
+				t.Fatalf("immutable span batches = %+v, want one Sentence", parser.spanBatches)
+			}
+			if got := parser.spanBatches[0][0]; !reflect.DeepEqual(got, tt.wantSpans) {
+				t.Fatalf("immutable spans = %+v, want %+v", got, tt.wantSpans)
+			}
+		})
+	}
+}
+
+func TestIdentifierImmutableTermSendsItsSpanToParser(t *testing.T) {
+	parser := &fakeSyntax{}
+	analyzer := New(
+		WithVocabulary(loadSet(t, `identifiers = ["Order Service"]`+"\n"+`immutable = ["Order Service"]`)),
+		WithSyntaxParser(parser),
+	)
+	if _, err := analyzer.Analyze(context.Background(), []byte("Order Service.\n")); err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+
+	if len(parser.spanBatches) != 1 || len(parser.spanBatches[0]) != 1 {
+		t.Fatalf("immutable span batches = %+v, want one Sentence", parser.spanBatches)
+	}
+	want := []SyntaxSpan{{Start: 0, End: len("Order Service")}}
+	if got := parser.spanBatches[0][0]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("immutable spans = %+v, want %+v", got, want)
+	}
+}
+func TestIdentifierImmutableTermSendsImmutableTermBounds(t *testing.T) {
+	parser := &fakeSyntax{}
+	analyzer := New(
+		WithVocabulary(loadSet(t, `identifiers = [".NET"]`+"\n"+`immutable = ["NET"]`)),
+		WithSyntaxParser(parser),
+	)
+	if _, err := analyzer.Analyze(context.Background(), []byte("Use .NET.\n")); err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+
+	if len(parser.spanBatches) != 1 || len(parser.spanBatches[0]) != 1 {
+		t.Fatalf("immutable span batches = %+v, want one Sentence", parser.spanBatches)
+	}
+	want := []SyntaxSpan{{Start: 5, End: 8}}
+	if got := parser.spanBatches[0][0]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("immutable spans = %+v, want %+v", got, want)
 	}
 }
 
@@ -139,7 +272,7 @@ func TestTUnitTextUsesCharacterOffsets(t *testing.T) {
 
 type parserFunc func(sentences []string) []SyntaxResult
 
-func (f parserFunc) Parse(_ context.Context, sentences []string) ([]SyntaxResult, error) {
+func (f parserFunc) ParseWithSpans(_ context.Context, sentences []string, _ [][]SyntaxSpan) ([]SyntaxResult, error) {
 	return f(sentences), nil
 }
 
@@ -206,5 +339,56 @@ func TestCancelledContextDuringParseIsAnError(t *testing.T) {
 	_, err := New(WithSyntaxParser(stopped)).Analyze(ctx, []byte("It works.\n"))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Analyze() error = %v, want context.Canceled", err)
+	}
+}
+
+func TestSetSyntaxKeepsEntitiesAndNsubjSpanOnSentence(t *testing.T) {
+	entity := EntitySpan{
+		Text:       "systems",
+		Normalized: "systems",
+		Start:      12,
+		End:        19,
+		Score:      0.9,
+	}
+	subject := SyntaxSpan{Start: 0, End: 5}
+	sentence := Sentence{}
+	sentence.setSyntax(SyntaxResult{
+		Entities: []EntitySpan{entity},
+		NsubjSpan: &SyntaxSpan{
+			Start: subject.Start,
+			End:   subject.End,
+		},
+	}, "Teams build systems.")
+	if !reflect.DeepEqual(sentence.syntaxEntities, []EntitySpan{entity}) {
+		t.Fatalf("Sentence syntaxEntities = %+v, want one raw entity span", sentence.syntaxEntities)
+	}
+	if sentence.NsubjSpan == nil || *sentence.NsubjSpan != subject {
+		t.Fatalf("Sentence.NsubjSpan = %+v, want %+v", sentence.NsubjSpan, subject)
+	}
+}
+
+func TestGlinerInferenceErrorOnlyDisablesGlinerCapability(t *testing.T) {
+	parser := &glinerFailureSyntax{capableFakeSyntax: capableFakeSyntax{
+		fakeSyntax: &fakeSyntax{},
+		capabilities: SyntaxCapabilities{
+			Spacy:  SyntaxModelCapability{Available: true, Model: "spacy"},
+			Gliner: SyntaxModelCapability{Available: true, Model: "gliner"},
+		},
+	}}
+	report := analyzeWithParser(t, parser, "We build systems.\n")
+	if !report.SyntaxCapabilities.Spacy.Available {
+		t.Fatalf("spaCy capability = %+v, want available", report.SyntaxCapabilities.Spacy)
+	}
+	if report.SyntaxCapabilities.Gliner.Available ||
+		report.SyntaxCapabilities.Gliner.Reason != "inference failed" {
+		t.Fatalf(
+			"GLiNER capability = %+v, want unavailable after inference error",
+			report.SyntaxCapabilities.Gliner,
+		)
+	}
+	if !report.MeanTUnitLength.Available || !report.ClausesPerTUnit.Available ||
+		!report.RequirementActionDensity.Available || !report.ListAsProse.Available {
+		t.Fatalf("spaCy metrics were disabled after GLiNER failure: T-unit=%+v clauses=%+v actions=%+v list=%+v",
+			report.MeanTUnitLength, report.ClausesPerTUnit, report.RequirementActionDensity, report.ListAsProse)
 	}
 }

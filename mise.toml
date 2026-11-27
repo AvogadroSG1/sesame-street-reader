@@ -15,7 +15,7 @@ run = "gofmt -w $(find . -name '*.go' -not -path './.git/*')"
 run = "golangci-lint run ./..."
 
 [tasks.test]
-run = "go test -cover ./..."
+run = "go test -count=1 -cover ./..."
 
 [tasks.ci]
 run = "mise run fmt && mise run lint && mise run test && govulncheck ./..."
@@ -27,7 +27,12 @@ set -eu
 mise install
 go mod download
 uv sync --locked --project sidecar
+uv run --locked --project sidecar python sidecar/prefetch_gliner.py
 """
+
+[tasks."setup:gliner"]
+description = "Pre-fetch the pinned GLiNER model and backbone for offline runs"
+run = "uv run --locked --project sidecar python sidecar/prefetch_gliner.py"
 
 [tasks.install]
 description = "Build and install sesame-street-reader and its Python sidecar for local use"
@@ -48,4 +53,4 @@ run = "uv run --project sidecar pytest sidecar/tests"
 
 [tasks.bdd]
 description = "Run the Gherkin acceptance contracts in features/ against the built command"
-run = "go test ./features/"
+run = "go test -count=1 ./features/"

@@ -198,6 +198,8 @@ func writeVocabularyListTable(out io.Writer, sets []vocabulary.Set) error {
 			{header: "IMMUTABLE", right: true},
 			{header: "CANONICAL", right: true},
 			{header: "IDENTIFIERS", right: true},
+			{header: "ENTITIES", right: true},
+			{header: "ENTITY_IGNORE", right: true},
 			{header: "PATH"},
 		},
 	}
@@ -209,6 +211,8 @@ func writeVocabularyListTable(out io.Writer, sets []vocabulary.Set) error {
 			fmt.Sprint(len(set.Immutable)),
 			fmt.Sprint(len(set.Canonical)),
 			fmt.Sprint(len(set.Identifiers)),
+			fmt.Sprint(len(set.Entities)),
+			fmt.Sprint(len(set.EntityIgnore)),
 			printable(set.Path),
 		})
 	}
@@ -222,13 +226,15 @@ func writeVocabularyListTable(out io.Writer, sets []vocabulary.Set) error {
 
 // vocabularySetJSON is one entry of the vocabulary list --json array.
 type vocabularySetJSON struct {
-	Name        string `json:"name"`
-	Source      string `json:"source"`
-	Mode        string `json:"mode"`
-	Immutable   int    `json:"immutable"`
-	Canonical   int    `json:"canonical"`
-	Identifiers int    `json:"identifiers"`
-	Path        string `json:"path"`
+	Name         string `json:"name"`
+	Source       string `json:"source"`
+	Mode         string `json:"mode"`
+	Immutable    int    `json:"immutable"`
+	Canonical    int    `json:"canonical"`
+	Identifiers  int    `json:"identifiers"`
+	Entities     int    `json:"entities"`
+	EntityIgnore int    `json:"entity_ignore"`
+	Path         string `json:"path"`
 }
 
 // writeVocabularyListJSON prints the Vocabulary Sets as one JSON array.
@@ -236,13 +242,15 @@ func writeVocabularyListJSON(out io.Writer, sets []vocabulary.Set) error {
 	payload := make([]vocabularySetJSON, 0, len(sets))
 	for _, set := range sets {
 		payload = append(payload, vocabularySetJSON{
-			Name:        set.Name,
-			Source:      string(set.Source),
-			Mode:        string(set.Mode),
-			Immutable:   len(set.Immutable),
-			Canonical:   len(set.Canonical),
-			Identifiers: len(set.Identifiers),
-			Path:        set.Path,
+			Name:         set.Name,
+			Source:       string(set.Source),
+			Mode:         string(set.Mode),
+			Immutable:    len(set.Immutable),
+			Canonical:    len(set.Canonical),
+			Identifiers:  len(set.Identifiers),
+			Entities:     len(set.Entities),
+			EntityIgnore: len(set.EntityIgnore),
+			Path:         set.Path,
 		})
 	}
 	encoded, err := json.MarshalIndent(payload, "", "  ")

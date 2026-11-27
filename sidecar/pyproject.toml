@@ -11,6 +11,12 @@ dependencies = [
     # spaCy's cli imports click directly without declaring it; newer typer releases
     # no longer pull it in, so spacy.load() fails without this line.
     "click>=8.1",
+    # GLiNER zero-shot extraction; pin library behavior alongside pinned model weights.
+    "gliner==0.2.21",
+    # GLiNER 0.2.x uses the Transformers 4 API; keep it compatible with torch 2.6.
+    "transformers>=4.38.2,<5",
+    # Use the host trust store when downloading the pinned models during setup.
+    "truststore>=0.10.0,<0.11",
     # Transformer English model, installed from its release wheel. Matches spaCy 3.8.x.
     "en-core-web-trf @ https://github.com/explosion/spacy-models/releases/download/en_core_web_trf-3.8.0/en_core_web_trf-3.8.0-py3-none-any.whl",
     # CPU-only build on Linux (see the uv index below). Pinned to a version known to work with spaCy 3.8.8.

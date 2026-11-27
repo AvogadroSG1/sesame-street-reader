@@ -9,12 +9,46 @@ import (
 	"unicode/utf8"
 )
 
-// SyntaxParser gives the syntax of Sentences: whether each is a fragment, and its
-// T-units. The text of each Sentence has each Code Span and bare URL replaced by
-// the placeholder CODE, and keeps all other punctuation. Parse returns one result
-// per text, in order.
+// SyntaxParser gives the syntax of Sentences and syntax-backed spans. It receives
+// the text as read by the parser and matched Immutable Term spans in that text's
+// character coordinates.
 type SyntaxParser interface {
-	Parse(ctx context.Context, sentences []string) ([]SyntaxResult, error)
+	ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]SyntaxSpan) ([]SyntaxResult, error)
+}
+
+// SyntaxModelCapability describes whether one optional syntax model is available.
+type SyntaxModelCapability struct {
+	Available bool
+	Model     string
+	Revision  string
+	Reason    string
+}
+
+// SyntaxCapabilities reports independent availability for syntax-backed models.
+type SyntaxCapabilities struct {
+	Spacy  SyntaxModelCapability
+	Gliner SyntaxModelCapability
+}
+
+// SyntaxCapabilityProvider optionally reports model availability after parsing.
+type SyntaxCapabilityProvider interface {
+	SyntaxCapabilities() SyntaxCapabilities
+}
+
+// InlineEnumeration is a parsed chain of three or more parallel items.
+type InlineEnumeration struct {
+	Start int
+	End   int
+	Items int
+}
+
+// EntitySpan is a normalized GLiNER entity within one Sentence.
+type EntitySpan struct {
+	Text       string
+	Normalized string
+	Start      int
+	End        int
+	Score      float64
 }
 
 // SyntaxResult is the parse of one Sentence.
@@ -23,6 +57,16 @@ type SyntaxResult struct {
 	Fragment bool
 	// TUnits lists the T-units in order. It is empty for a fragment.
 	TUnits []SyntaxTUnit
+	// ActionUnits is the number of distinct action predicates in the Sentence.
+	ActionUnits int
+	// InlineEnumerations lists the Sentence's 3-or-more-item coordination chains.
+	InlineEnumerations []InlineEnumeration
+	// Entities are normalized GLiNER spans when GLiNER is available.
+	Entities []EntitySpan
+	// GlinerError reports an inference error without affecting spaCy results.
+	GlinerError string
+	// NsubjSpan is the root clause's grammatical subject span, when present.
+	NsubjSpan *SyntaxSpan
 }
 
 // SyntaxTUnit is one T-unit as a parser found it. Start and End are character
@@ -31,6 +75,12 @@ type SyntaxTUnit struct {
 	Clauses int
 	Start   int
 	End     int
+}
+
+// SyntaxSpan is a half-open character range within one Sentence's syntax text.
+type SyntaxSpan struct {
+	Start int
+	End   int
 }
 
 // syntaxPlaceholder replaces each Code Span and bare URL in the text the parser
@@ -93,19 +143,44 @@ func WithSyntaxUnavailable(reason string) Option {
 	}
 }
 
+func syntaxSpansForVisible(terms, syntaxAt []span, origin int) []SyntaxSpan {
+	if len(terms) == 0 {
+		return nil
+	}
+
+	out := make([]SyntaxSpan, 0, len(terms))
+	next := 0
+	for _, term := range terms {
+		start, end := term.start-origin, term.end-origin
+		for next < len(syntaxAt) && syntaxAt[next].end <= start {
+			next++
+		}
+		first := next
+		for next < len(syntaxAt) && syntaxAt[next].start < end {
+			next++
+		}
+		if first < next {
+			out = append(out, SyntaxSpan{Start: first, End: next})
+		}
+	}
+	return out
+}
+
 // syntaxTargets returns the Sentences of the document in order, with the text the
-// parser reads for each.
-func (w *walker) syntaxTargets() ([]*Sentence, []string) {
+// parser reads and its matched Immutable Term spans.
+func (w *walker) syntaxTargets() ([]*Sentence, []string, [][]SyntaxSpan) {
 	var targets []*Sentence
 	var texts []string
+	var immutableSpans [][]SyntaxSpan
 	for i := range w.result.Blocks {
 		sentences := w.result.Blocks[i].Sentences
 		for j := range sentences {
 			targets = append(targets, &sentences[j])
 			texts = append(texts, sentences[j].syntaxText)
+			immutableSpans = append(immutableSpans, sentences[j].immutableSpans)
 		}
 	}
-	return targets, texts
+	return targets, texts, immutableSpans
 }
 
 // parseSyntax gives every Sentence of the document its fragment flag and T-units,
@@ -115,12 +190,15 @@ func (w *walker) parseSyntax() error {
 	if w.syntax == nil {
 		return nil
 	}
-	targets, texts := w.syntaxTargets()
+	targets, texts, immutableSpans := w.syntaxTargets()
 	if len(texts) == 0 {
 		w.syntaxParsed = true
 		return nil
 	}
-	results, err := w.syntax.Parse(w.ctx, texts)
+	results, err := w.syntax.ParseWithSpans(w.ctx, texts, immutableSpans)
+	if provider, ok := w.syntax.(SyntaxCapabilityProvider); ok {
+		w.result.SyntaxCapabilities = provider.SyntaxCapabilities()
+	}
 	if err == nil && len(results) != len(texts) {
 		err = fmt.Errorf("the syntax parser returned %d results for %d sentences", len(results), len(texts))
 	}
@@ -130,6 +208,13 @@ func (w *walker) parseSyntax() error {
 		}
 		w.syntaxReason = err.Error()
 		return nil
+	}
+	for _, result := range results {
+		if result.GlinerError != "" {
+			w.result.SyntaxCapabilities.Gliner.Available = false
+			w.result.SyntaxCapabilities.Gliner.Reason = result.GlinerError
+			break
+		}
 	}
 	for i, target := range targets {
 		target.setSyntax(results[i], texts[i])
@@ -143,6 +228,16 @@ func (w *walker) parseSyntax() error {
 // parse cannot panic.
 func (s *Sentence) setSyntax(r SyntaxResult, text string) {
 	s.Fragment = r.Fragment
+	s.ActionUnits = r.ActionUnits
+	s.InlineEnumerations = append(s.InlineEnumerations[:0], r.InlineEnumerations...)
+	s.syntaxEntities = append(s.syntaxEntities[:0], r.Entities...)
+	s.Entities = nil
+	s.PrimaryEntity = ""
+	if r.NsubjSpan == nil {
+		s.NsubjSpan = nil
+	} else {
+		s.NsubjSpan = &SyntaxSpan{Start: r.NsubjSpan.Start, End: r.NsubjSpan.End}
+	}
 	runes := []rune(text)
 	for _, t := range r.TUnits {
 		start, end := clipSpan(t.Start, t.End, len(runes))
@@ -210,8 +305,8 @@ func isTrimmable(r rune) bool {
 	return unicode.IsSpace(r) || strings.ContainsRune(";,:", r)
 }
 
-// releaseSyntaxScratch drops what building the T-units needed from each Sentence,
-// once every Sentence has its T-units. The Sentence's Text and T-units remain.
+// releaseSyntaxScratch drops temporary offset maps and raw GLiNER spans once
+// Entity mentions and T-units have been measured. The Sentence's Text and metrics remain.
 func (w *walker) releaseSyntaxScratch() {
 	for i := range w.result.Blocks {
 		sentences := w.result.Blocks[i].Sentences
@@ -219,6 +314,7 @@ func (w *walker) releaseSyntaxScratch() {
 			sentences[j].visible = ""
 			sentences[j].wordEnds = nil
 			sentences[j].syntaxAt = nil
+			sentences[j].syntaxEntities = nil
 			sentences[j].tokenLines = nil
 		}
 	}

@@ -2,25 +2,25 @@ package vocabulary
 
 import "fmt"
 
-// claim is one place a term is listed: an Immutable Term, or a Canonical
-// Preferred Term or variant that maps to a canonical term.
+// claim is one place a term is listed: an Immutable Term, a Canonical
+// Preferred Term or variant, or an Entity name or alias.
 type claim struct {
 	path      string
 	term      string
-	canonical string // Key of the canonical term; "" for an Immutable Term
+	canonical string // Key of the canonical term or Entity; "" for an Immutable Term
 }
 
 // checkConflicts runs on the Sets in effect, after overrides. Terms are compared
-// ignoring case. It reports the first conflict, naming both files and the term:
-//   - a term is Immutable in one set and a Canonical Preferred Term or variant in
-//     another, or in the same set;
-//   - a term maps to two different canonical terms.
-//
-// The same term mapped to the same canonical term in two sets is not a conflict.
+// ignoring case. It reports conflicts between Immutable Terms and Canonical
+// Preferred Terms, divergent canonical mappings, overlapping Entity spellings,
+// and Entity spellings suppressed by entity_ignore.
 func checkConflicts(sets []Set) error {
 	var immutable []claim
 	mapped := map[string][]claim{}
 	var order []string // keys of mapped, in first-seen order
+	entityMapped := map[string][]claim{}
+	var entityOrder []string
+	var entityIgnore []claim
 	for _, set := range sets {
 		for _, term := range set.Immutable {
 			immutable = append(immutable, claim{path: set.Path, term: term})
@@ -39,6 +39,25 @@ func checkConflicts(sets []Set) error {
 				add(variant)
 			}
 		}
+		for _, entity := range set.Entities {
+			canonical := Key(entity.Name)
+			addEntity := func(term string) {
+				key := Key(term)
+				if _, seen := entityMapped[key]; !seen {
+					entityOrder = append(entityOrder, key)
+				}
+				entityMapped[key] = append(entityMapped[key], claim{
+					path: set.Path, term: term, canonical: canonical,
+				})
+			}
+			addEntity(entity.Name)
+			for _, alias := range entity.Aliases {
+				addEntity(alias)
+			}
+		}
+		for _, term := range set.EntityIgnore {
+			entityIgnore = append(entityIgnore, claim{path: set.Path, term: term})
+		}
 	}
 
 	for _, im := range immutable {
@@ -56,5 +75,35 @@ func checkConflicts(sets []Set) error {
 			}
 		}
 	}
+	for _, key := range entityOrder {
+		found := entityMapped[key]
+		for _, other := range found[1:] {
+			if other.canonical != found[0].canonical {
+				return entityConflict(found[0], other)
+			}
+		}
+	}
+	for _, ignored := range entityIgnore {
+		if found := entityMapped[Key(ignored.term)]; len(found) > 0 {
+			return entityIgnoreConflict(found[0], ignored)
+		}
+	}
 	return nil
+}
+func entityConflict(first, second claim) error {
+	if first.path == second.path {
+		return fmt.Errorf("vocabulary conflict: Entity spelling %q maps to canonical Entity %q and Entity %q within %s",
+			first.term, first.canonical, second.canonical, first.path)
+	}
+	return fmt.Errorf("vocabulary conflict: Entity spelling %q maps to canonical Entity %q in %s and canonical Entity %q in %s",
+		first.term, first.canonical, first.path, second.canonical, second.path)
+}
+
+func entityIgnoreConflict(entity, ignored claim) error {
+	if entity.path == ignored.path {
+		return fmt.Errorf("vocabulary conflict: Entity spelling %q for canonical Entity %q also appears in entity_ignore within %s",
+			entity.term, entity.canonical, entity.path)
+	}
+	return fmt.Errorf("vocabulary conflict: Entity spelling %q for canonical Entity %q in %s also appears in entity_ignore in %s",
+		entity.term, entity.canonical, entity.path, ignored.path)
 }

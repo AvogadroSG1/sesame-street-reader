@@ -235,3 +235,712 @@ def test_protocol_answers_each_request_and_survives_bad_input(tunits, nlp):
 def test_empty_batch_returns_no_results(tunits, nlp):
     replies = run_protocol(tunits, nlp, ['{"id": 7, "sentences": []}'])
     assert replies == [{"id": 7, "results": []}]
+
+
+@needs_model
+def test_normalize_immutable_spans_keeps_exact_ranges_without_mutating_doc(tunits, nlp):
+    sentence = "Ph.D. and Plan B. daily text"
+    ph_d_start = sentence.index("Ph.D")
+    plan_b_start = sentence.index("Plan B")
+    daily_start = sentence.index("daily")
+    doc = nlp(sentence)
+    tokens_before = [(token.text, token.idx) for token in doc]
+
+    normalized = tunits.normalize_immutable_spans(
+        doc,
+        [
+            {"start": plan_b_start, "end": plan_b_start + len("Plan B")},
+            {"start": -1, "end": 2},
+            {"start": ph_d_start, "end": ph_d_start + len("Ph.D")},
+            {"start": ph_d_start, "end": ph_d_start},
+            {"start": daily_start, "end": len(sentence)},
+            {"start": daily_start, "end": daily_start + len("daily")},
+            {"start": 0, "end": len(sentence) + 1},
+        ],
+    )
+
+    assert normalized == [
+        (ph_d_start, ph_d_start + len("Ph.D")),
+        (plan_b_start, plan_b_start + len("Plan B")),
+        (daily_start, len(sentence)),
+    ]
+    assert [(token.text, token.idx) for token in doc] == tokens_before
+    assert any(tunits.immutable_span_for_token(token, normalized) == normalized[0] for token in doc)
+
+
+@needs_model
+def test_parse_preserves_t_unit_analysis_with_immutable_spans(tunits, nlp):
+    sentence = "We do not delete the logs."
+    result = tunits.parse(nlp, [sentence], [[{"start": 3, "end": 16}]])[0]
+
+    assert result["fragment"] is False
+    assert result["t_units"] == [{"clauses": 1, "start": 0, "end": 26}]
+    assert result["action_units"] == 0
+
+def test_main_reports_unavailable_capabilities_when_pipeline_load_fails(tunits, monkeypatch):
+    def fail_load():
+        raise RuntimeError("spaCy model unavailable")
+
+    stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+    monkeypatch.setattr(tunits.sys, "stdout", stdout)
+    monkeypatch.setattr(tunits.sys, "stderr", io.StringIO())
+    monkeypatch.setattr(tunits, "load_pipeline", fail_load)
+
+    with pytest.raises(SystemExit) as error:
+        tunits.main()
+
+    assert error.value.code == 1
+    handshake = json.loads(stdout.buffer.getvalue())
+    assert handshake["ready"] is False
+    assert handshake["error"] == "spaCy model unavailable"
+    assert handshake["capabilities"]["spacy"]["available"] is False
+    assert handshake["capabilities"]["spacy"]["model"] == tunits.MODEL
+    assert handshake["capabilities"]["spacy"]["reason"] == "spaCy model unavailable"
+    assert handshake["capabilities"]["gliner"]["available"] is False
+    assert handshake["capabilities"]["gliner"]["model"] == tunits.GLINER_MODEL
+    assert handshake["capabilities"]["gliner"]["revision"] == tunits.GLINER_REVISION
+    assert "mise run setup" in handshake["capabilities"]["gliner"]["reason"]
+
+def test_main_enables_hf_offline_before_loading_spacy(tunits, monkeypatch):
+    monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    monkeypatch.delenv("TRANSFORMERS_OFFLINE", raising=False)
+
+    def load_pipeline():
+        assert tunits.os.environ["HF_HUB_OFFLINE"] == "1"
+        assert tunits.os.environ["TRANSFORMERS_OFFLINE"] == "1"
+        return object()
+
+    stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+    monkeypatch.setattr(tunits.sys, "stdout", stdout)
+    monkeypatch.setattr(tunits.sys, "stderr", io.StringIO())
+    monkeypatch.setattr(tunits, "load_pipeline", load_pipeline)
+    monkeypatch.setattr(tunits, "load_gliner", lambda: (None, "not cached"))
+    monkeypatch.setattr(tunits, "serve", lambda *args: None)
+
+    tunits.main()
+
+    assert json.loads(stdout.buffer.getvalue())["ready"] is True
+
+
+
+@needs_model
+def test_protocol_rejects_malformed_immutable_spans(tunits, nlp):
+    replies = run_protocol(
+        tunits,
+        nlp,
+        [
+            '{"id": 1, "sentences": ["It works."], "immutable_spans": []}',
+            '{"id": 2, "sentences": ["It works."], "immutable_spans": [[{"start": "0", "end": 2}]]}',
+        ],
+    )
+    assert [reply["id"] for reply in replies] == [None, None]
+    assert all("malformed request" in reply["error"] for reply in replies)
+
+
+@needs_model
+def test_parse_defaults_to_empty_immutable_spans(tunits, nlp):
+    sentence = "We tested the build, and the team shipped it."
+    assert tunits.parse(nlp, [sentence]) == tunits.parse(nlp, [sentence], [[]])
+
+
+@needs_model
+def test_parse_forwards_normalized_immutable_spans_to_analyse(tunits, nlp, monkeypatch):
+    seen = []
+    real_analyse = tunits.analyse
+
+    def spy_analyse(doc, immutable_spans=(), gliner_model=None):
+        seen.append(list(immutable_spans))
+        return real_analyse(doc, immutable_spans=immutable_spans, gliner_model=gliner_model)
+
+    monkeypatch.setattr(tunits, "analyse", spy_analyse)
+    sentences = ["We hire Ph.D.", "We need Plan B."]
+    spans = [[{"start": 8, "end": 12}], [{"start": 8, "end": 14}]]
+    results = tunits.parse(nlp, sentences, spans)
+    assert len(results) == 2
+    assert seen == [[(8, 12)], [(8, 14)]]
+
+@needs_model
+def test_normalize_entity_span_lemmatizes_only_common_plural_heads(tunits, nlp):
+    sentence = "The routers forward requests."
+    doc = nlp(sentence)
+    assert tunits.normalize_entity_span(doc, 0, len("The routers")) == "router"
+
+    systems_sentence = "systems integration service"
+    systems_doc = nlp(systems_sentence)
+    assert (
+        tunits.normalize_entity_span(systems_doc, 0, len(systems_sentence))
+        == "systems integration service"
+    )
+
+    js_sentence = "Node.js runtime"
+    js_start = js_sentence.index("js runtime")
+    js_doc = nlp(js_sentence)
+    assert (
+        tunits.normalize_entity_span(js_doc, js_start, len(js_sentence))
+        == "js runtime"
+    )
+
+    proper_sentence = "Teams, Kubernetes, Redis, and Jenkins run here."
+    proper_doc = nlp(proper_sentence)
+    for proper in ("Teams", "Kubernetes", "Redis", "Jenkins"):
+        start = proper_sentence.index(proper)
+        assert (
+            tunits.normalize_entity_span(proper_doc, start, start + len(proper))
+            == proper.lower()
+        )
+
+
+@needs_model
+def test_root_nsubj_span_is_the_root_subject_token(tunits, nlp):
+    sentence = "Teams run here."
+    span = tunits.root_nsubj_span(nlp(sentence))
+    assert span == {"start": 0, "end": len("Teams")}
+    assert sentence[span["start"] : span["end"]] == "Teams"
+
+
+@needs_model
+def test_root_nsubj_prefers_the_first_independent_clause(tunits, nlp):
+    sentence = "Because the truck broke down on Fifth St. We sent a replacement."
+    span = tunits.root_nsubj_span(nlp(sentence))
+    assert span is not None
+    assert sentence[span["start"] : span["end"]] == "We"
+
+
+@needs_model
+def test_gliner_inference_error_keeps_spacy_analysis(tunits, nlp):
+    class FailingGLiNER:
+        def predict_entities(self, text, labels, threshold):
+            raise RuntimeError("inference failed")
+
+    result = tunits.analyse(
+        nlp("We validate input, record failures, and emit alerts."),
+        gliner_model=FailingGLiNER(),
+    )
+
+    assert result["gliner_error"] == "inference failed"
+    assert "entities" not in result
+    assert result["fragment"] is False
+    assert result["t_units"]
+    assert result["action_units"] > 0
+    assert "inline_enumerations" in result
+    assert result["nsubj_span"] is not None
+
+
+@needs_model
+def test_gliner_prediction_overlapping_code_placeholder_is_filtered(tunits, nlp):
+    class FakeGLiNER:
+        def predict_entities(self, text, labels, threshold):
+            start = text.index("the CODE")
+            return [
+                {
+                    "text": "the CODE",
+                    "start": start,
+                    "end": start + len("the CODE"),
+                    "score": 0.9,
+                }
+            ]
+
+    result = tunits.analyse(
+        nlp("Use the CODE to connect."),
+        gliner_model=FakeGLiNER(),
+    )
+    assert result["entities"] == []
+
+
+
+@needs_model
+def test_analyse_emits_normalized_gliner_entities_and_skips_code_and_empty_docs(tunits, nlp):
+    class FakeGLiNER:
+        def __init__(self):
+            self.calls = []
+
+        def predict_entities(self, text, labels, threshold):
+            self.calls.append((text, labels, threshold))
+            if not text.strip():
+                raise AssertionError("predict_entities called for whitespace")
+            return [
+                {"text": "The routers", "start": 0, "end": 11, "score": 0.9},
+                {"text": "CODE", "start": 16, "end": 20, "score": 0.8},
+            ]
+
+    model = FakeGLiNER()
+    sentence = "The routers use CODE."
+    result = tunits.analyse(nlp(sentence), gliner_model=model)
+    assert result["entities"] == [
+        {
+            "text": "The routers",
+            "normalized": "router",
+            "start": 0,
+            "end": 11,
+            "score": 0.9,
+        }
+    ]
+    assert result["nsubj_span"] is not None
+    assert model.calls == [(sentence, tunits.GLINER_LABELS, tunits.GLINER_THRESHOLD)]
+
+    results = tunits.parse(nlp, ["", "  \t"], gliner_model=model)
+    assert [item["entities"] for item in results] == [[], []]
+    assert [item["nsubj_span"] for item in results] == [None, None]
+    assert len(model.calls) == 1
+
+
+def test_load_gliner_uses_pinned_local_snapshots_not_a_cwd_model(
+    tunits, monkeypatch, tmp_path
+):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    gliner_dir = tmp_path / "cached-gliner"
+    gliner_dir.mkdir()
+    (gliner_dir / "gliner_config.json").write_text(
+        json.dumps({"model_name": tunits.DEBERTA_MODEL}),
+        encoding="utf-8",
+    )
+    (gliner_dir / "model.safetensors").write_bytes(b"")
+    deberta_dir = tmp_path / "cached-deberta"
+    dummy_model = tmp_path / tunits.GLINER_MODEL
+    dummy_model.mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+
+    downloads = []
+
+    def snapshot_download(repo_id, *, revision, local_files_only):
+        downloads.append((repo_id, revision, local_files_only))
+        return {
+            tunits.GLINER_MODEL: str(gliner_dir),
+            tunits.DEBERTA_MODEL: str(deberta_dir),
+        }[repo_id]
+
+    hub = ModuleType("huggingface_hub")
+    hub.snapshot_download = snapshot_download
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+
+    expected_model = object()
+    calls = []
+
+    def from_pretrained(path, **kwargs):
+        p = Path(path)
+        config = json.loads((p / "gliner_config.json").read_text(encoding="utf-8"))
+        calls.append((p, kwargs, config, (p / "model.safetensors").is_symlink()))
+        return expected_model
+
+    module = ModuleType("gliner")
+    module.GLiNER = SimpleNamespace(from_pretrained=from_pretrained)
+    monkeypatch.setitem(sys.modules, "gliner", module)
+    monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    monkeypatch.delenv("TRANSFORMERS_OFFLINE", raising=False)
+
+    model, reason = tunits.load_gliner()
+
+    assert tunits.os.environ["HF_HUB_OFFLINE"] == "1"
+    assert tunits.os.environ["TRANSFORMERS_OFFLINE"] == "1"
+    assert model is expected_model
+    assert reason == ""
+    assert downloads == [
+        (tunits.GLINER_MODEL, tunits.GLINER_REVISION, True),
+        (tunits.DEBERTA_MODEL, tunits.DEBERTA_REVISION, True),
+    ]
+    assert len(calls) == 1
+    model_path, kwargs, config, weights_linked = calls[0]
+    assert model_path != dummy_model
+    assert kwargs == {"local_files_only": True}
+    assert config["model_name"] == str(deberta_dir)
+    assert weights_linked
+
+@needs_model
+@pytest.mark.parametrize(
+    "sentence, expected",
+    [
+        ("Restart the worker.", 1),
+        ("Restart the worker and clear the cache.", 2),
+        ("Validate input, persist the event, and emit a metric.", 3),
+        ("The service must verify signatures.", 1),
+        ("The client shall refresh the token.", 1),
+        ("Retries should be bounded.", 1),
+        ("The service requires clients to retry.", 2),
+        ("Engineers are expected to review changes.", 1),
+        ("Tokens are needed to expire.", 1),
+        ("Tokens are required to expire.", 1),
+        ("The router is a Go binary.", 0),
+        ("There are three regions.", 0),
+        ("The required field is present.", 0),
+        ("The expected value is stable.", 0),
+        ("The handler must be idempotent.", 1),
+        ("Retries should be bounded.", 1),
+        ("The service validates inputs and records failures.", 2),
+        ("The service must verify signatures and emit alerts.", 2),
+        ("The service attempts to restart workers.", 2),
+        ("The service asks the caller to retry.", 2),
+        ("Redis", 0),
+    ],
+    ids=[
+        "imperative",
+        "coordinated-imperatives",
+        "three-imperatives",
+        "must-modal",
+        "shall-modal",
+        "should-modal",
+        "active-obligation-with-complement",
+        "expected-obligation",
+        "needed-obligation",
+        "passive-required-obligation",
+        "bare-copular",
+        "existential",
+        "required-attributive-not-obligation",
+        "expected-attributive-not-obligation",
+        "modal-copular-must",
+        "modal-copular-should",
+        "active-finite-conjunction",
+        "modal-coordinated-verbs",
+        "action-xcomp",
+        "obligation-xcomp",
+        "fragment",
+    ],
+)
+def test_count_action_units(tunits, nlp, sentence, expected):
+    doc = nlp(sentence)
+    assert tunits.count_action_units(doc) == expected
+    assert tunits.analyse(doc)["action_units"] == expected
+
+
+@needs_model
+def test_immutable_term_suppresses_actions_inside_its_span(tunits, nlp):
+    sentence = "We manage build and deploy daily."
+    start = sentence.index("build and deploy")
+    doc = nlp(sentence)
+    spans = [(start, start + len("build and deploy"))]
+
+    assert tunits.count_action_units(doc, spans) == 1
+
+
+@needs_model
+def test_action_units_are_returned_for_fragments(tunits, nlp):
+    result = tunits.analyse(nlp("Redis"))
+
+    assert result == {
+        "fragment": True,
+        "t_units": [],
+        "action_units": 0,
+        "inline_enumerations": [],
+        "nsubj_span": None,
+    }
+
+@needs_model
+@pytest.mark.parametrize(
+    "sentence,expected",
+    [
+        ("The service stores logs, metrics, and traces.", 1),
+        ("The service supports local caches, remote stores, and encrypted archives.", 1),
+        ("The cluster is fast, stable, and secure.", 1),
+        ("The service runs in staging, in production, and in disaster recovery.", 1),
+        ("The service validates inputs, records failures, and emits alerts.", 1),
+        ("The worker starts, the monitor checks health, and the controller restarts it.", 1),
+        ("The API supports JSON, XML, and YAML for logs, traces, and metrics.", 2),
+        ("The API validates inputs, enriches records with names, IDs, and scopes, and emits metrics.", 2),
+        ("The router handles input and output cleanly.", 0),
+        ("The gateway, a core proxy, forwards requests.", 0),
+        ("The gateway, a proxy with routing, caching, and security, forwards requests.", 0),
+        ("The service that validates inputs, records failures, and emits alerts is stable.", 0),
+        ("The service (which validates inputs, records failures, and emits alerts) is stable.", 0),
+        ("The release was planned for January 1, 2024.", 0),
+        (
+            "The releases occurred on January 1, 2024, February 2, 2025, and March 3, 2026.",
+            0,
+        ),
+        ("Redis handles ingress and egress.", 0),
+    ],
+    ids=[
+        "coordinated-nouns",
+        "coordinated-noun-phrases",
+        "coordinated-adjectives",
+        "coordinated-prepositional-phrases",
+        "coordinated-verbs",
+        "coordinated-clauses",
+        "multiple-coordination-chains",
+        "nested-coordination-chains",
+        "two-item-pairing",
+        "appositive",
+        "coordination-in-appositive",
+        "coordination-in-relative-clause",
+        "parenthetical-coordination",
+        "single-date",
+        "coordinated-dates",
+        "two-item-fixed-pairing",
+    ],
+)
+def test_find_inline_enumerations(tunits, nlp, sentence, expected):
+    result = tunits.find_inline_enumerations(nlp(sentence))
+
+    assert len(result) == expected
+    assert all(item["items"] >= 3 for item in result)
+    assert all(0 <= item["start"] < item["end"] <= len(sentence) for item in result)
+
+
+@needs_model
+def test_immutable_term_collapses_to_one_enumeration_item(tunits, nlp):
+    sentence = "The service validates ingress and egress, DNS, and routes."
+    start = sentence.index("ingress")
+    spans = [(start, start + len("ingress and egress"))]
+    result = tunits.find_inline_enumerations(nlp(sentence), spans)
+
+    assert len(result) == 1
+    assert result[0]["items"] == 3
+    assert sentence[result[0]["start"] : result[0]["end"]] == (
+        "ingress and egress, DNS, and routes"
+    )
+
+
+@needs_model
+def test_immutable_term_and_dns_do_not_form_an_enumeration(tunits, nlp):
+    sentence = "The firewall filters ingress and egress and DNS."
+    start = sentence.index("ingress")
+    spans = [(start, start + len("ingress and egress"))]
+
+    assert tunits.find_inline_enumerations(nlp(sentence), spans) == []
+
+
+@needs_model
+def test_inline_enumerations_are_returned_for_fragments(tunits, nlp):
+    assert tunits.analyse(nlp("Redis")) == {
+        "fragment": True,
+        "t_units": [],
+        "action_units": 0,
+        "inline_enumerations": [],
+        "nsubj_span": None,
+    }
+
+
+@needs_model
+def test_parse_returns_inline_enumerations(tunits, nlp):
+    sentence = "Track latency, throughput, and errors."
+
+    result = tunits.parse(nlp, [sentence])[0]
+
+    assert len(result["inline_enumerations"]) == 1
+    enumeration = result["inline_enumerations"][0]
+    assert sentence[enumeration["start"] : enumeration["end"]] == (
+        "latency, throughput, and errors"
+    )
+    assert enumeration["items"] == 3
+
+
+def test_find_inline_enumerations_large_chain_scales_linearly(tunits):
+    from time import perf_counter
+
+    from spacy.tokens import Doc
+    from spacy.vocab import Vocab
+
+    size = 10_000
+    doc = Doc(
+        Vocab(),
+        words=["item%d" % index for index in range(size)],
+        heads=[0] + [0] * (size - 1),
+        deps=["ROOT"] + ["conj"] * (size - 1),
+        pos=["NOUN"] * size,
+    )
+    start = perf_counter()
+
+    result = tunits.find_inline_enumerations(doc)
+
+    assert perf_counter() - start < 2
+    assert len(result) == 1
+    assert result[0]["items"] == size
+
+
+def test_find_inline_enumerations_keeps_branching_nested_groups_separate(tunits):
+    from spacy.tokens import Doc
+    from spacy.vocab import Vocab
+
+    # alpha -> conj(beta), conj(gamma); beta -> conj(delta), conj(epsilon)
+    doc = Doc(
+        Vocab(),
+        words=["alpha", "beta", "gamma", "delta", "epsilon"],
+        heads=[0, 0, 0, 1, 1],
+        deps=["ROOT", "conj", "conj", "conj", "conj"],
+        pos=["NOUN"] * 5,
+    )
+
+    result = tunits.find_inline_enumerations(doc)
+
+    assert [enumeration["items"] for enumeration in result] == [3, 3]
+    assert [enumeration["start"] for enumeration in result] == [
+        doc[0].idx,
+        doc[1].idx,
+    ]
+
+
+@needs_model
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The releases happened on Mon, Tue, and Thu.",
+        "The releases happened in Jan, Feb, and Mar.",
+        "The releases happened in 2019, 2020, and 2021.",
+        "The releases happened in January 2019, February 2020, and March 2021.",
+        "The outage days were March 1, 2, and 3.",
+    ],
+)
+def test_find_inline_enumerations_excludes_date_words_and_numbers(tunits, nlp, sentence):
+    assert tunits.find_inline_enumerations(nlp(sentence)) == []
+
+
+@needs_model
+def test_find_inline_enumerations_excludes_dash_parentheticals_only(tunits, nlp):
+    for delimiter in ("—", "–", "--"):
+        aside = (
+            f"The system {delimiter} it logs errors, metrics, and traces "
+            f"{delimiter} is stable."
+        )
+        assert tunits.find_inline_enumerations(nlp(aside)) == []
+
+    sentence = (
+        "The system — it logs errors, metrics, and traces — "
+        "is stable, reliable, and secure."
+    )
+    enumerations = tunits.find_inline_enumerations(nlp(sentence))
+    assert len(enumerations) == 1
+    assert sentence[enumerations[0]["start"] : enumerations[0]["end"]] == (
+        "stable, reliable, and secure"
+    )
+
+
+@needs_model
+def test_parse_returns_action_units_with_t_unit_results(tunits, nlp):
+    sentence = "Validate input and persist the event."
+
+    result = tunits.parse(nlp, [sentence])[0]
+
+    assert result["fragment"] is False
+
+    assert result["action_units"] == 2
+
+
+@needs_model
+@pytest.mark.parametrize(
+    "sentence,spans,expected",
+    [
+        ("The service stores logs and database credentials.", [], 1),
+        ("The policy has required operators to rotate keys.", [], 2),
+        ("The policy requires operators to rotate keys and verify signatures.", [], 3),
+        ("The value was stored by the service.", [], 0),
+        ("The Must Service is a Go binary.", [{"start": 4, "end": 16}], 0),
+        ("The service logs errors and is a Go binary.", [], 1),
+        ("The service must store logs and database credentials.", [], 1),
+        ("The worker starts and is monitored by the supervisor.", [], 1),
+        ("Operators are required to rotate keys and verify signatures.", [], 2),
+        ("The handler must start and be idempotent.", [], 2),
+        ("The handler must be idempotent and start on boot.", [], 2),
+        ("Tokens are required to expire.", [{"start": 11, "end": 19}], 1),
+    ],
+)
+def test_count_action_units_review_regressions(tunits, nlp, sentence, spans, expected):
+    doc = nlp(sentence)
+    guarded = tunits.normalize_immutable_spans(doc, spans)
+    assert tunits.count_action_units(doc, guarded) == expected
+
+
+@needs_model
+@pytest.mark.xfail(
+    strict=True,
+    reason="en_core_web_trf parses noun-verb homograph 'log' as compound noun of 'failures'",
+)
+def test_count_action_units_documented_homograph_limit(tunits, nlp):
+    doc = nlp("The service must verify signatures and log failures.")
+    assert tunits.count_action_units(doc) == 2
+
+
+@needs_model
+def test_find_inline_enumerations_review_regressions(tunits, nlp):
+    # Date list without relying on disabled NER
+    assert tunits.find_inline_enumerations(nlp("The releases are on Monday, Tuesday, and Wednesday.")) == []
+    # Paired em-dash parenthetical aside
+    assert tunits.find_inline_enumerations(nlp("The system — it logs errors, metrics, and traces — is stable.")) == []
+    # First item's modifiers included in emitted span
+    sentence = "We use local caches, remote stores, and encrypted archives."
+    enums = tunits.find_inline_enumerations(nlp(sentence))
+    assert len(enums) == 1
+    assert sentence[enums[0]["start"] : enums[0]["end"]] == "local caches, remote stores, and encrypted archives"
+
+
+@needs_model
+def test_find_inline_enumerations_round2_regressions(tunits, nlp):
+    # Unicode superscript digit must not crash _numeric_value
+    assert tunits.find_inline_enumerations(nlp("The superscript ² marks the result.")) == []
+    # Dash inside parentheses must not pair with a single exterior dash
+    s_dash = "The staging service (slow — but safe) handles logs, metrics, and traces — but not events."
+    assert len(tunits.find_inline_enumerations(nlp(s_dash))) == 1
+    # Four-digit numeric unit list must not be suppressed as years
+    s_ms = "Set the timeout to 1200, 1600, or 2400 milliseconds."
+    assert len(tunits.find_inline_enumerations(nlp(s_ms))) == 1
+    # Verb-list span excludes shared subject
+    s_verb = "The service validates inputs, records failures, and emits alerts."
+    enums = tunits.find_inline_enumerations(nlp(s_verb))
+    assert len(enums) == 1
+    assert s_verb[enums[0]["start"] : enums[0]["end"]] == "validates inputs, records failures, and emits alerts"
+
+
+@needs_model
+def test_pr2_review_fixes_four_digit_lists_and_nsubj_phrase(tunits, nlp):
+    for sentence in (
+        "Listen on 1024, 2048, or 2222.",
+        "Use a timeout of 1200, 1600, or 2400.",
+    ):
+        enums = tunits.find_inline_enumerations(nlp(sentence))
+        assert len(enums) == 1, sentence
+        assert enums[0]["items"] == 3, sentence
+
+    sentence = "For Teams users, the Slack bridge forwards messages."
+    span = tunits.root_nsubj_span(nlp(sentence))
+    assert span is not None
+    phrase = sentence[span["start"] : span["end"]]
+    assert "Slack" in phrase and "bridge" in phrase
+    assert "Teams" not in phrase
+
+
+@needs_model
+def test_parse_batches_gliner_and_degrades_on_budget(tunits, nlp):
+    class BatchedGLiNER:
+        def __init__(self):
+            self.calls = []
+
+        def batch_predict_entities(self, texts, labels, threshold=0.5):
+            self.calls.append(list(texts))
+            out = []
+            for text in texts:
+                idx = text.find("Slack")
+                if idx >= 0:
+                    out.append(
+                        [
+                            {
+                                "text": "Slack",
+                                "start": idx,
+                                "end": idx + len("Slack"),
+                                "score": 0.9,
+                            }
+                        ]
+                    )
+                else:
+                    out.append([])
+            return out
+
+    sentences = [
+        "Slack sends alerts.",
+        "Slack retries jobs.",
+        "Slack emits metrics.",
+    ]
+    model = BatchedGLiNER()
+    results = tunits.parse(nlp, sentences, gliner_model=model, gliner_batch_size=2)
+    assert model.calls == [sentences[:2], sentences[2:]]
+    assert all(r["entities"][0]["normalized"] == "slack" for r in results)
+    assert all("gliner_error" not in r for r in results)
+
+    # When the GLiNER budget is exceeded, spaCy metrics still succeed cleanly.
+    budget_results = tunits.parse(
+        nlp,
+        sentences,
+        gliner_model=model,
+        gliner_budget_seconds=0.0,
+        gliner_batch_size=2,
+    )
+    assert all(not r["fragment"] and r["action_units"] == 1 for r in budget_results)
+    assert all("budget" in r.get("gliner_error", "") for r in budget_results)

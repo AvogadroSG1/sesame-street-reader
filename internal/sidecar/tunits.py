@@ -26,14 +26,29 @@ alone, so it is not a head. A Clause with no T-unit head above it is not counted
 and a Sentence is a fragment only when none of its roots yields a T-unit head.
 """
 
+import contextlib
 import json
+import os
 import sys
+import time
 
 MODEL = "en_core_web_trf"
+GLINER_MODEL = "urchade/gliner_medium-v2.1"
+GLINER_REVISION = "40ec419335d09393f298636f471328b722c6da9e"
+DEBERTA_MODEL = "microsoft/deberta-v3-base"
+DEBERTA_REVISION = "8ccc9b6f36199bec6961081d44eb72fb3f7353f3"
+GLINER_LABELS = ["software system", "architectural layer", "platform", "service", "actor"]
+GLINER_THRESHOLD = 0.5
+GLINER_BATCH_SIZE = 16
+# Total wall-clock budget for one parse() batch (spaCy + GLiNER), leaving
+# comfortable headroom below Go's 120s DefaultRequestTimeout so slow GLiNER
+# work degrades only Entity/Layer Churn and never times out spaCy metrics.
+GLINER_TIME_BUDGET_SECONDS = 90.0
+GLINER_UNAVAILABLE_REASON = "pinned GLiNER weights are unavailable; run mise run setup"
 
-# Pipeline components the parse does not use. The lemmatizer and the named entity
-# recogniser are excluded so that they are neither loaded nor run.
-EXCLUDED = ["ner", "lemmatizer"]
+# Pipeline components the parse does not use. The named entity recogniser is
+# excluded, while the lookup lemmatizer normalizes common plural nouns.
+EXCLUDED = ["ner"]
 
 FINITE_TAGS = {"VBD", "VBP", "VBZ", "MD"}
 SUBJECT_DEPS = {"nsubj", "nsubjpass", "csubj", "csubjpass", "expl"}
@@ -134,15 +149,622 @@ def nearest_head(token, head_ids):
     return None
 
 
-def analyse(doc):
-    """Returns the Sentence's result as the protocol describes it.
 
-    A Clause with no T-unit head above it is not counted. A Sentence is a fragment
-    only when none of its roots yields a T-unit head.
-    """
+
+def _is_obligation_predicate(token):
+    return (
+        token.lower_
+        in {
+            "require",
+            "requires",
+            "required",
+            "requiring",
+            "expect",
+            "expects",
+            "expected",
+            "expecting",
+            "need",
+            "needs",
+            "needed",
+            "needing",
+        }
+        and token.pos_ in {"VERB", "ADJ"}
+        and token.dep_ != "amod"
+    )
+
+
+def _is_passive(token):
+    return any(child.dep_ in {"auxpass", "nsubjpass"} for child in token.children)
+
+
+def _is_passive_obligation(token):
+    return _is_obligation_predicate(token) and _is_passive(token)
+
+
+def _is_object_coordinated_verb(token, finite_heads, modal_heads):
+    """Recognizes a coordinated action mis-tagged as a noun by the model."""
+    if (
+        token.pos_ != "NOUN"
+        or token.dep_ != "conj"
+        or token.head.dep_ not in {"dobj", "obj"}
+        or token.head.head.i not in finite_heads
+    ):
+        return False
+    has_object = any(child.dep_ in {"dobj", "obj"} for child in token.children)
+    has_compound_verb = any(
+        child.dep_ == "compound" and child.pos_ == "VERB" for child in token.children
+    )
+    # In the modal action pattern, spaCy can attach the intended verb as a
+    # compound modifier of the noun conjunct (for example, "verify ... and log
+    # failures"). Ordinary noun compounds such as "database credentials" do not
+    # indicate a second action.
+    return has_object or (has_compound_verb and token.head.head.i in modal_heads)
+
+
+
+BE_FORMS = {"am", "are", "be", "been", "being", "is", "was", "were"}
+
+
+def guarded_token_indices(doc, immutable_spans):
+    """Returns token indices overlapping sorted, non-overlapping character spans."""
+    guarded = set()
+    span_index = 0
+    for token in doc:
+        token_start = token.idx
+        token_end = token_start + len(token.text)
+        while (
+            span_index < len(immutable_spans)
+            and immutable_spans[span_index][1] <= token_start
+        ):
+            span_index += 1
+        if (
+            span_index < len(immutable_spans)
+            and token_start < immutable_spans[span_index][1]
+            and immutable_spans[span_index][0] < token_end
+        ):
+            guarded.add(token.i)
+    return guarded
+
+
+def count_action_units(doc, immutable_spans=()):
+    """Counts distinct imperative, obligation, and active action predicates."""
+    action_tokens = set()
+    guarded_indices = guarded_token_indices(doc, immutable_spans)
+    imperative_roots = {
+        token.i
+        for token in doc
+        if token.dep_ == "ROOT"
+        and token.i not in guarded_indices
+        and is_imperative(token)
+    }
+    finite_heads = set()
+    modal_heads = {
+        token.head.i
+        for token in doc
+        if token.tag_ == "MD"
+        and token.lower_ in {"must", "shall", "should"}
+        and token.i not in guarded_indices
+    }
+    for token in doc:
+        if (
+            token.pos_ == "VERB"
+            and token.lower_ not in BE_FORMS
+            and is_finite(token)
+            and token.dep_ not in AUX_DEPS
+            and token.i not in guarded_indices
+            and not _is_passive(token)
+        ):
+            finite_heads.add(token.i)
+
+    # Conjuncts inherit finiteness or imperative force from their head, except
+    # copular conjuncts, which need an obligation modal to count as actions.
+    inherited_heads = set()
+    for token in doc:
+        if (
+            token.dep_ != "conj"
+            or token.lower_ in BE_FORMS
+            or token.i in guarded_indices
+        ):
+            continue
+        is_verb = token.pos_ == "VERB"
+        is_mistagged_verb = token.pos_ == "NOUN" and any(
+            child.dep_ in {"dobj", "obj"} for child in token.children
+        )
+        if not (is_verb or is_mistagged_verb):
+            continue
+        head = token.head
+        is_obligation_governed = (
+            head.i in modal_heads or _is_obligation_predicate(head)
+        )
+        if _is_passive(token) and not is_obligation_governed:
+            continue
+        if head.i in finite_heads or head.i in imperative_roots or head.i in modal_heads:
+            inherited_heads.add(token.i)
+        elif head.i in inherited_heads:
+            inherited_heads.add(token.i)
+
+    for token in doc:
+        if token.i in guarded_indices:
+            continue
+        if token.i in imperative_roots or token.i in inherited_heads:
+            action_tokens.add(token.i)
+            continue
+        if token.pos_ == "VERB" and (
+            token.i in finite_heads or token.i in inherited_heads
+        ):
+            action_tokens.add(token.i)
+        elif _is_obligation_predicate(token):
+            action_tokens.add(token.i)
+        elif _is_object_coordinated_verb(token, finite_heads, modal_heads):
+            action_tokens.add(token.i)
+
+    # Obligation modals make otherwise descriptive copular clauses actionable.
+    # Their governed predicate is the unit, not the modal auxiliary itself.
+    for token in doc:
+        if token.tag_ != "MD" or token.i in guarded_indices:
+            continue
+        if token.lower_ not in {"must", "shall", "should"}:
+            continue
+        head = token.head
+        if head.i in guarded_indices:
+            action_tokens.add(token.i)
+        elif head.pos_ == "AUX" or head.lower_ in BE_FORMS:
+            action_tokens.add(head.i)
+        elif head.i not in action_tokens:
+            action_tokens.add(head.i)
+        # A coordinated copula shares the modal force of its verbal head.
+        # Count the copula (or a directly coordinated predicate adjective) as
+        # one unit without making an unmodalled descriptive conjunct actionable.
+        for conjunct in head.children:
+            if conjunct.dep_ != "conj" or conjunct.i in guarded_indices:
+                continue
+            if conjunct.lower_ in BE_FORMS and conjunct.pos_ in {"AUX", "VERB"}:
+                action_tokens.add(conjunct.i)
+            elif conjunct.pos_ == "ADJ":
+                action_tokens.add(conjunct.i)
+
+    # Count infinitival action complements, except complements of a passive
+    # obligation predicate, where the predicate and complement form one unit.
+    xcomp_heads = set()
+    for token in doc:
+        if token.dep_ != "xcomp" or token.pos_ != "VERB":
+            continue
+        if token.i in guarded_indices:
+            continue
+        # Even when the passive obligation and xcomp share one unit, retain
+        # the xcomp as a coordination head for any verbal conjuncts it governs.
+        xcomp_heads.add(token.i)
+        if _is_passive_obligation(token.head) and token.head.i in action_tokens:
+            continue
+        action_tokens.add(token.i)
+
+    # A verbal conjunct coordinated under an eligible xcomp is another action.
+    inherited_xcomp_heads = set()
+    for token in doc:
+        if token.dep_ != "conj" or token.pos_ != "VERB" or token.i in guarded_indices:
+            continue
+        if token.head.i in xcomp_heads or token.head.i in inherited_xcomp_heads:
+            action_tokens.add(token.i)
+            inherited_xcomp_heads.add(token.i)
+
+    return len(action_tokens)
+def _parenthetical_tokens(doc):
+    """Returns token indices inside paired or unfinished parentheticals."""
+    inside = set()
+    depth = 0
+    for token in doc:
+        if token.text in ("(", "[", "{"):
+            depth += 1
+            inside.add(token.i)
+        elif token.text in (")", "]", "}"):
+            if depth:
+                inside.add(token.i)
+                depth -= 1
+        elif depth:
+            inside.add(token.i)
+
+    # Paired dashes delimit asides just like brackets do. An unpaired dash
+    # remains ordinary punctuation and does not hide the rest of the sentence.
+    dash_markers = []
+    index = 0
+    while index < len(doc):
+        if index in inside:
+            index += 1
+            continue
+        text = doc[index].text
+        if text in ("—", "–", "--"):
+            dash_markers.append((text, index, index))
+        elif (
+            text == "-"
+            and index + 1 < len(doc)
+            and doc[index + 1].text == "-"
+            and doc[index].idx + len(text) == doc[index + 1].idx
+        ):
+            dash_markers.append(("--", index, index + 1))
+            index += 1
+        index += 1
+
+    paired = {}
+    for marker, start, end in dash_markers:
+        if marker in paired:
+            open_start, _ = paired.pop(marker)
+            inside.update(range(open_start, end + 1))
+        else:
+            paired[marker] = (start, end)
+    return inside
+
+
+def _numeric_value(token):
+    """Returns a numeric token's integer value, including ordinal suffixes."""
+    if not token.like_num:
+        return None
+    text = token.text.replace(",", "").lower()
+    for suffix in ("st", "nd", "rd", "th"):
+        if text.endswith(suffix):
+            text = text[: -len(suffix)]
+            break
+    return int(text) if text.isascii() and text.isdigit() else None
+
+
+def _is_date_word(token, month_names, weekday_names):
+    lower = token.lower_.rstrip(".")
+    return lower in month_names or lower in weekday_names
+
+
+def _has_attached_or_adjacent(token, children, predicate):
+    if token.head.i != token.i and predicate(token.head):
+        return True
+    for child_index in children[token.i]:
+        if child_index != token.i and predicate(token.doc[child_index]):
+            return True
+    return any(
+        index != token.i and predicate(token.doc[index])
+        for index in range(max(0, token.i - 2), min(len(token.doc), token.i + 3))
+    )
+
+
+def _is_day_number(token, children, month_names):
+    value = _numeric_value(token)
+    if value is None or not 1 <= value <= 31:
+        return False
+    return _has_attached_or_adjacent(
+        token,
+        children,
+        lambda other: other.lower_.rstrip(".") in month_names,
+    )
+
+
+_YEAR_PREPOSITIONS = {"in", "since", "during", "until", "from", "by", "before", "after"}
+_YEAR_NOUNS = {"year", "years"}
+
+
+def _is_year_context(token, children, month_names, weekday_names):
+    if _has_attached_or_adjacent(
+        token,
+        children,
+        lambda other: _is_date_word(other, month_names, weekday_names)
+        or _is_day_number(other, children, month_names)
+        or other.lower_.rstrip(".") in _YEAR_NOUNS,
+    ):
+        return True
+    cur = token
+    while cur.dep_ == "conj" and cur.head.i != cur.i:
+        cur = cur.head
+    return cur.dep_ == "pobj" and cur.head.lower_ in _YEAR_PREPOSITIONS
+
+
+def _is_date_token(token, children, month_names, weekday_names):
+    """Recognizes date words and numeric date components without NER."""
+    if _is_date_word(token, month_names, weekday_names):
+        return True
+
+    value = _numeric_value(token)
+    if value is None:
+        return False
+    text = token.text.replace(",", "").lower()
+    if len(text) == 4 and 1000 <= value <= 2999:
+        # Reject numeric modifiers of units (e.g. "1200, 1600, or 2400 milliseconds").
+        cur = token
+        while cur.dep_ == "conj" and cur.head.i != cur.i:
+            cur = cur.head
+        if cur.dep_ == "nummod":
+            return False
+        return _is_year_context(token, children, month_names, weekday_names)
+    return _is_day_number(token, children, month_names)
+
+def _immutable_item_ids(doc, immutable_spans):
+    """Maps each token to its Immutable Term span, or to itself, in O(N + M)."""
+    item_ids = [None] * len(doc)
+    span_index = 0
+    for token in doc:
+        start = token.idx
+        end = start + len(token.text)
+        while span_index < len(immutable_spans) and immutable_spans[span_index][1] <= start:
+            span_index += 1
+        if (
+            span_index < len(immutable_spans)
+            and start < immutable_spans[span_index][1]
+            and immutable_spans[span_index][0] < end
+        ):
+            item_ids[token.i] = ("immutable", span_index)
+        else:
+            item_ids[token.i] = ("token", token.i)
+    return item_ids
+
+
+def find_inline_enumerations(doc, immutable_spans=()):
+    """Finds 3+ item dependency coordination chains in a parsed Sentence."""
+    if not doc:
+        return []
+
+    children = [[] for _ in doc]
+    conjuncts = [[] for _ in doc]
+    for token in doc:
+        children[token.head.i].append(token.i)
+        if token.dep_ == "conj":
+            conjuncts[token.head.i].append(token.i)
+
+    # An appositive or relative clause is not part of the surrounding enumeration.
+    excluded = bytearray(len(doc))
+    stack = [token.i for token in doc if token.dep_ in {"appos", "relcl"}]
+    while stack:
+        index = stack.pop()
+        if excluded[index]:
+            continue
+        excluded[index] = 1
+        stack.extend(children[index])
+
+    parentheticals = _parenthetical_tokens(doc)
+    item_ids = _immutable_item_ids(doc, immutable_spans)
+    months = {
+        "january", "february", "march", "april", "may", "june",
+        "july", "august", "september", "october", "november", "december",
+        "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept",
+        "oct", "nov", "dec",
+    }
+    weekdays = {
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+        "sunday", "mon", "tue", "tues", "wed", "thu", "thur", "thurs",
+        "fri", "sat", "sun",
+    }
+    date_items = bytearray(len(doc))
+    for token in doc:
+        date_items[token.i] = _is_date_token(token, children, months, weekdays)
+    date_day_stack = []
+    for token in doc:
+        if token.lower_.rstrip(".") not in months:
+            continue
+        if token.head.i != token.i and _numeric_value(doc[token.head.i]) is not None:
+            date_day_stack.append(token.head.i)
+        date_day_stack.extend(
+            child_index
+            for child_index in children[token.i]
+            if child_index != token.i and _numeric_value(doc[child_index]) is not None
+        )
+    seen_date_days = bytearray(len(doc))
+    while date_day_stack:
+        index = date_day_stack.pop()
+        if seen_date_days[index]:
+            continue
+        seen_date_days[index] = 1
+        value = _numeric_value(doc[index])
+        if value is None or not 1 <= value <= 31:
+            continue
+        date_items[index] = 1
+        date_day_stack.extend(conjuncts[index])
+
+
+    # Cache both directions so each emitted chain trims punctuation and leading
+    # conjunctions in O(1), even when many chains share long punctuation runs.
+    prev_non_punct = [-1] * len(doc)
+    previous = -1
+    for token in doc:
+        if not token.is_punct:
+            previous = token.i
+        prev_non_punct[token.i] = previous
+
+    next_phrase_token = [len(doc)] * len(doc)
+    following = len(doc)
+    for token in reversed(doc):
+        if not token.is_punct and token.lower_ not in CONJUNCTIONS:
+            following = token.i
+        next_phrase_token[token.i] = following
+
+    enumerations = []
+    eligible_conjuncts = [
+        [c for c in cs if not excluded[c] and c not in parentheticals]
+        for cs in conjuncts
+    ]
+    for head in doc:
+        if (
+            (head.dep_ == "conj" and len(eligible_conjuncts[head.i]) < 2)
+            or excluded[head.i]
+            or head.i in parentheticals
+            or not eligible_conjuncts[head.i]
+        ):
+            continue
+
+        chain = []
+        seen = set()
+        pending = [head.i]
+        while pending:
+            index = pending.pop()
+            if index in seen or excluded[index] or index in parentheticals:
+                continue
+            seen.add(index)
+            chain.append(index)
+            # A branching conjunct begins a separate nested group. Continue
+            # following single-link right-branching chains from the outer head.
+            if index != head.i and len(eligible_conjuncts[index]) >= 2:
+                continue
+            pending.extend(eligible_conjuncts[index])
+
+        distinct_items = {item_ids[index] for index in chain}
+        if len(distinct_items) < 3 or all(date_items[index] for index in chain):
+            continue
+
+        first_item = second_item = len(doc)
+        for index in chain:
+            if index < first_item:
+                second_item = first_item
+                first_item = index
+            elif index < second_item:
+                second_item = index
+        if doc[first_item].pos_ in ("VERB", "AUX"):
+            start_token = first_item
+        else:
+            left_boundary = min(doc[first_item].left_edge.i, second_item - 1)
+            start_token = next_phrase_token[left_boundary]
+            if start_token >= second_item:
+                start_token = first_item
+        end_token = max(doc[index].right_edge.i for index in chain)
+        end_token = prev_non_punct[end_token]
+        if end_token < start_token:
+            continue
+        enumerations.append(
+            {
+                "start": doc[start_token].idx,
+                "end": doc[end_token].idx + len(doc[end_token].text),
+                "items": len(distinct_items),
+            }
+        )
+    return enumerations
+
+
+def root_nsubj_span(doc):
+    """Returns the first independent clause's subject span, if present."""
     heads = t_unit_heads(doc)
+    root = heads[0] if heads else next(
+        (token for token in doc if token.head.i == token.i), None
+    )
+    if root is None:
+        return None
+    subject = next(
+        (child for child in root.children if child.dep_ in {"nsubj", "nsubjpass"}),
+        None,
+    )
+    if subject is None:
+        return None
+    left = subject.left_edge
+    right = subject.right_edge
+    return {"start": left.idx, "end": right.idx + len(right.text)}
+
+
+def normalize_entity_span(doc, start, end):
+    """Strips a leading determiner and lemmatizes only a lowercase plural head."""
+    start = max(0, start)
+    end = min(len(doc.text), end)
+    if start >= end:
+        return ""
+
+    overlapping = [
+        token
+        for token in doc
+        if token.idx < end and start < token.idx + len(token.text)
+    ]
+    tokens = [
+        token
+        for token in overlapping
+        if start <= token.idx and token.idx + len(token.text) <= end
+    ]
+    surface_start = start
+    if (
+        tokens
+        and tokens[0].pos_ == "DET"
+        and tokens[0].text.casefold() in {"the", "a", "an"}
+    ):
+        surface_start = tokens[0].idx + len(tokens[0].text)
+        while surface_start < end and doc.text[surface_start].isspace():
+            surface_start += 1
+        dropped = tokens[0].i
+        tokens = tokens[1:]
+        overlapping = [token for token in overlapping if token.i != dropped]
+    surface = doc.text[surface_start:end]
+    if not surface:
+        return ""
+
+    overlap_ids = {token.i for token in overlapping}
+    contained_ids = {token.i for token in tokens}
+    head = next(
+        (
+            token
+            for token in overlapping
+            if token.head.i not in overlap_ids or token.head.i == token.i
+        ),
+        None,
+    )
+    if (
+        head is not None
+        and head.i in contained_ids
+        and head.tag_ == "NNS"
+        and head.text.islower()
+    ):
+        head_start = head.idx
+        head_end = head_start + len(head.text)
+        surface = (
+            doc.text[surface_start:head_start]
+            + head.lemma_
+            + doc.text[head_end:end]
+        )
+    return surface.casefold()
+
+
+def _format_gliner_entities(doc, raw_entities):
+    entities = []
+    for entity in raw_entities:
+        start, end = int(entity["start"]), int(entity["end"])
+        if start < 0 or end > len(doc.text) or start >= end:
+            continue
+        if any(
+            token.text == "CODE"
+            and token.idx < end
+            and start < token.idx + len(token.text)
+            for token in doc
+        ):
+            continue
+        text = str(entity["text"])
+        normalized = normalize_entity_span(doc, start, end)
+        if not normalized:
+            continue
+        entities.append(
+            {
+                "text": text,
+                "normalized": normalized,
+                "start": start,
+                "end": end,
+                "score": float(entity["score"]),
+            }
+        )
+    return entities
+
+
+def analyse(doc, immutable_spans=(), gliner_model=None):
+    """Returns the Sentence's result as the protocol describes it."""
+    inline_enumerations = find_inline_enumerations(doc, immutable_spans)
+    action_units = count_action_units(doc, immutable_spans)
+    heads = t_unit_heads(doc)
+    result = {
+        "fragment": not heads,
+        "t_units": [],
+        "action_units": action_units,
+        "inline_enumerations": inline_enumerations,
+        "nsubj_span": root_nsubj_span(doc),
+    }
+    if gliner_model is not None:
+        try:
+            if doc.text.strip():
+                raw_entities = gliner_model.predict_entities(
+                    doc.text,
+                    GLINER_LABELS,
+                    threshold=GLINER_THRESHOLD,
+                )
+                result["entities"] = _format_gliner_entities(doc, raw_entities)
+            else:
+                result["entities"] = []
+        except Exception as err:
+            result["gliner_error"] = str(err).strip() or type(err).__name__
     if not heads:
-        return {"fragment": True, "t_units": []}
+        return result
 
     head_ids = {head.i for head in heads}
     clauses = {head.i: 0 for head in heads}
@@ -172,7 +794,69 @@ def analyse(doc):
         start = min(token.idx for token in tokens)
         end = max(token.idx + len(token.text) for token in tokens)
         t_units.append({"clauses": clauses[head.i], "start": start, "end": end})
-    return {"fragment": False, "t_units": t_units}
+    result["fragment"] = False
+    result["t_units"] = t_units
+    return result
+
+
+def load_gliner():
+    """Loads the pinned GLiNER and DeBERTa snapshots only from the local cache."""
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    try:
+        import tempfile
+
+        from huggingface_hub import snapshot_download
+
+        gliner_dir = snapshot_download(
+            GLINER_MODEL,
+            revision=GLINER_REVISION,
+            local_files_only=True,
+        )
+        gliner_dir = os.path.abspath(gliner_dir)
+        deberta_dir = os.path.abspath(
+            snapshot_download(
+                DEBERTA_MODEL,
+                revision=DEBERTA_REVISION,
+                local_files_only=True,
+            )
+        )
+        from gliner import GLiNER
+
+        with tempfile.TemporaryDirectory() as model_dir:
+            with os.scandir(gliner_dir) as entries:
+                for entry in entries:
+                    if entry.name == "gliner_config.json":
+                        continue
+                    os.symlink(entry.path, os.path.join(model_dir, entry.name))
+            with open(
+                os.path.join(gliner_dir, "gliner_config.json"),
+                encoding="utf-8",
+            ) as source:
+                config = json.load(source)
+            config["model_name"] = deberta_dir
+            with open(
+                os.path.join(model_dir, "gliner_config.json"),
+                "w",
+                encoding="utf-8",
+            ) as target:
+                json.dump(config, target)
+            with contextlib.redirect_stdout(sys.stderr):
+                model = GLiNER.from_pretrained(
+                    model_dir,
+                    local_files_only=True,
+                )
+        return model, ""
+    except Exception as err:
+        return None, (
+            "could not load pinned GLiNER model %s at revision %s: %s; "
+            "run mise run setup to pre-fetch it"
+            % (GLINER_MODEL, GLINER_REVISION, err)
+        )
+
+
+
+
 
 
 def own_tokens(head, head_ids):
@@ -192,11 +876,141 @@ def load_pipeline():
     return spacy.load(MODEL, exclude=EXCLUDED)
 
 
-def parse(nlp, sentences):
-    return [analyse(doc) for doc in nlp.pipe(sentences)]
+def validate_immutable_spans(sentences, immutable_spans):
+    """Checks the per-Sentence JSON shape without validating offset bounds."""
+    if not isinstance(immutable_spans, list) or len(immutable_spans) != len(sentences):
+        raise ValueError('"immutable_spans" must be a list with one list per sentence')
+    for sentence_spans in immutable_spans:
+        if not isinstance(sentence_spans, list):
+            raise ValueError('each "immutable_spans" entry must be a list')
+        for span in sentence_spans:
+            if not isinstance(span, dict):
+                raise ValueError("each immutable span must be an object")
+            start = span.get("start")
+            end = span.get("end")
+            if (
+                not isinstance(start, int)
+                or isinstance(start, bool)
+                or not isinstance(end, int)
+                or isinstance(end, bool)
+            ):
+                raise ValueError('immutable span "start" and "end" must be integers')
+    return immutable_spans
 
 
-def serve(stdin, stdout, nlp):
+def normalize_immutable_spans(doc, spans):
+    """Returns valid, non-overlapping character ranges without changing the Doc."""
+    text_len = len(doc.text)
+    ordered = sorted(spans, key=lambda span: (span["start"], -(span["end"] - span["start"])))
+    normalized = []
+    previous_end = -1
+    for item in ordered:
+        start, end = item["start"], item["end"]
+        if start < 0 or end > text_len or start >= end or start < previous_end:
+            continue
+        normalized.append((start, end))
+        previous_end = end
+    return normalized
+
+
+def immutable_span_for_token(token, immutable_spans):
+    """Returns the guarded character range overlapping token, if any."""
+    token_start = token.idx
+    token_end = token_start + len(token.text)
+    for start, end in immutable_spans:
+        if token_start < end and start < token_end:
+            return (start, end)
+    return None
+
+
+def _populate_gliner_results(
+    docs, results, gliner_model, budget_seconds, batch_size, start_time
+):
+    nonempty = []
+    for idx, doc in enumerate(docs):
+        if doc.text.strip():
+            nonempty.append((idx, doc))
+        else:
+            results[idx]["entities"] = []
+    if not nonempty:
+        return
+
+    use_batch = hasattr(gliner_model, "batch_predict_entities")
+    step = max(1, int(batch_size)) if use_batch else 1
+
+    for pos in range(0, len(nonempty), step):
+        if budget_seconds is not None and (time.monotonic() - start_time) >= budget_seconds:
+            for rem_idx, _ in nonempty[pos:]:
+                results[rem_idx]["gliner_error"] = "GLiNER batch time budget exceeded"
+            return
+        chunk = nonempty[pos : pos + step]
+        if use_batch:
+            try:
+                raw_batches = gliner_model.batch_predict_entities(
+                    [doc.text for _, doc in chunk],
+                    GLINER_LABELS,
+                    threshold=GLINER_THRESHOLD,
+                )
+                if len(raw_batches) != len(chunk):
+                    raise ValueError(
+                        "GLiNER batch returned %d results for %d sentences"
+                        % (len(raw_batches), len(chunk))
+                    )
+                for (idx, doc), raw_entities in zip(chunk, raw_batches):
+                    results[idx]["entities"] = _format_gliner_entities(doc, raw_entities)
+            except Exception as err:
+                message = str(err).strip() or type(err).__name__
+                for idx, _ in chunk:
+                    results[idx]["gliner_error"] = message
+        else:
+            idx, doc = chunk[0]
+            try:
+                raw_entities = gliner_model.predict_entities(
+                    doc.text,
+                    GLINER_LABELS,
+                    threshold=GLINER_THRESHOLD,
+                )
+                results[idx]["entities"] = _format_gliner_entities(doc, raw_entities)
+            except Exception as err:
+                results[idx]["gliner_error"] = str(err).strip() or type(err).__name__
+
+
+def parse(
+    nlp,
+    sentences,
+    immutable_spans=None,
+    gliner_model=None,
+    gliner_budget_seconds=GLINER_TIME_BUDGET_SECONDS,
+    gliner_batch_size=GLINER_BATCH_SIZE,
+):
+    batch_start = time.monotonic()
+    if immutable_spans is None:
+        immutable_spans = [[] for _ in sentences]
+    else:
+        immutable_spans = validate_immutable_spans(sentences, immutable_spans)
+    nonempty_docs = iter(nlp.pipe([sentence for sentence in sentences if sentence.strip()]))
+    docs = []
+    results = []
+    for sentence, spans in zip(sentences, immutable_spans):
+        doc = next(nonempty_docs) if sentence.strip() else nlp.make_doc(sentence)
+        docs.append(doc)
+        guarded = normalize_immutable_spans(doc, spans)
+        results.append(analyse(doc, immutable_spans=guarded, gliner_model=None))
+    if gliner_model is not None:
+        _populate_gliner_results(
+            docs,
+            results,
+            gliner_model,
+            budget_seconds=gliner_budget_seconds,
+            batch_size=gliner_batch_size,
+            start_time=batch_start,
+        )
+    return results
+
+
+
+
+def serve(stdin, stdout, nlp, gliner_model=None):
     """Answers requests until stdin closes."""
 
     def send(message):
@@ -215,6 +1029,10 @@ def serve(stdin, stdout, nlp):
             sentences = request.get("sentences")
             if not isinstance(sentences, list) or not all(isinstance(s, str) for s in sentences):
                 raise ValueError('"sentences" must be a list of strings')
+            if "immutable_spans" in request:
+                immutable_spans = validate_immutable_spans(sentences, request["immutable_spans"])
+            else:
+                immutable_spans = None
             if not isinstance(request.get("id"), int):
                 raise ValueError('"id" must be an integer')
             request_id = request["id"]
@@ -222,12 +1040,19 @@ def serve(stdin, stdout, nlp):
             send({"id": None, "error": "malformed request: %s" % err})
             continue
         try:
-            send({"id": request_id, "results": parse(nlp, sentences)})
+            send(
+                {
+                    "id": request_id,
+                    "results": parse(nlp, sentences, immutable_spans, gliner_model),
+                }
+            )
         except Exception as err:  # keep serving after a failed batch
             send({"id": request_id, "error": "parse failed: %s" % err})
 
 
 def main():
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
     # Protocol lines go to the real stdout. Anything else written by a library
     # goes to stderr instead of corrupting the stream.
     stdout = sys.stdout.buffer
@@ -235,12 +1060,39 @@ def main():
     try:
         nlp = load_pipeline()
     except Exception as err:
-        stdout.write((json.dumps({"ready": False, "error": str(err)}) + "\n").encode("utf-8"))
+        capabilities = {
+            "spacy": {"available": False, "model": MODEL, "reason": str(err)},
+            "gliner": {
+                "available": False,
+                "model": GLINER_MODEL,
+                "revision": GLINER_REVISION,
+                "reason": GLINER_UNAVAILABLE_REASON,
+            },
+        }
+        handshake = {"ready": False, "error": str(err), "capabilities": capabilities}
+        stdout.write((json.dumps(handshake) + "\n").encode("utf-8"))
         stdout.flush()
         sys.exit(1)
-    stdout.write((json.dumps({"ready": True, "model": MODEL}) + "\n").encode("utf-8"))
+
+    gliner_model, gliner_reason = load_gliner()
+    gliner_capability = {
+        "available": gliner_model is not None,
+        "model": GLINER_MODEL,
+        "revision": GLINER_REVISION,
+    }
+    if gliner_model is None:
+        gliner_capability["reason"] = gliner_reason
+    ready = {
+        "ready": True,
+        "model": MODEL,
+        "capabilities": {
+            "spacy": {"available": True, "model": MODEL},
+            "gliner": gliner_capability,
+        },
+    }
+    stdout.write((json.dumps(ready) + "\n").encode("utf-8"))
     stdout.flush()
-    serve(sys.stdin.buffer, stdout, nlp)
+    serve(sys.stdin.buffer, stdout, nlp, gliner_model)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 // Package cogload measures the Cognitive Load Reading and Writing Metrics. This
-// slice finds the Prose Blocks, Sections, Sentences and Words of a Markdown
-// document. The metrics themselves are added in later slices.
+// package finds the Prose Blocks, Sections, Sentences and Words of a Markdown
+// document, then measures the metrics over them.
 package cogload
 
 import (
@@ -47,6 +47,14 @@ type Report struct {
 	MeanTUnitLength MeanTUnitLength
 	// ClausesPerTUnit is the Clauses per T-Unit of the Document, with its densest T-unit.
 	ClausesPerTUnit ClausesPerTUnit
+	// RequirementActionDensity is the mean number of Action Units per Sentence.
+	RequirementActionDensity RequirementActionDensity
+	// ListAsProse is the share of Sentences containing inline enumerations.
+	ListAsProse ListAsProse
+	// EntityLayerChurn measures distinct Entities and transitions between their primary mentions.
+	EntityLayerChurn EntityLayerChurn
+	// SyntaxCapabilities reports the sidecar models available during parsing.
+	SyntaxCapabilities SyntaxCapabilities
 }
 
 // Section is the Prose Blocks directly under one heading.
@@ -63,8 +71,14 @@ type Section struct {
 	MTLD MTLD
 	// MeanTUnitLength is the Mean T-Unit Length of the Section.
 	MeanTUnitLength MeanTUnitLength
+	// RequirementActionDensity is the mean number of Action Units per Sentence.
+	RequirementActionDensity RequirementActionDensity
 	// ClausesPerTUnit is the Clauses per T-Unit of the Section. Its Densest is nil.
 	ClausesPerTUnit ClausesPerTUnit
+	// ListAsProse is the share of Sentences containing inline enumerations.
+	ListAsProse ListAsProse
+	// EntityLayerChurn measures distinct Entities and primary Entity transitions in the Section.
+	EntityLayerChurn EntityLayerChurn
 }
 
 // Block is one Prose Block.
@@ -81,6 +95,12 @@ type Block struct {
 	Sentences []Sentence
 	// Nominalization is the Nominalization Density of the block.
 	Nominalization BlockNominalization
+	// ActionDensity is the Action Unit mean and maximum for this Prose Block.
+	ActionDensity BlockActionDensity
+	// ListAsProse counts enumerated Sentences and chains in this Prose Block.
+	ListAsProse BlockListAsProse
+	// EntityLayerChurn counts distinct Entities and primary Entity transitions.
+	EntityLayerChurn BlockEntityLayerChurn
 	// opening is the block's opening Words: its whole text when it has eight
 	// Words or fewer, otherwise the text up to the eighth Word followed by "…".
 	opening string
@@ -98,9 +118,19 @@ type Sentence struct {
 	// Fragment reports whether the syntax parser found no T-unit in the Sentence.
 	// It is false when the Sentences were not parsed.
 	Fragment bool
+	// ActionUnits is the number of distinct action predicates found by the parser.
+	ActionUnits int
 	// TUnits lists the T-units of the Sentence in order. It is empty for a
 	// fragment, and when the Sentences were not parsed.
 	TUnits []TUnit
+	// InlineEnumerations are the coordination chains found by the syntax parser.
+	InlineEnumerations []InlineEnumeration
+	// Entities are ordered canonical or normalized Entity names found in syntaxText.
+	Entities []string
+	// PrimaryEntity is the subject-aligned Entity, or the first Entity mention.
+	PrimaryEntity string
+	// NsubjSpan is the first independent clause's grammatical subject span.
+	NsubjSpan *SyntaxSpan
 	// opening is the Sentence's opening Words, as Block.opening is for a block.
 	opening string
 	// syntaxText is the Sentence's text as the syntax parser reads it.
@@ -111,6 +141,10 @@ type Sentence struct {
 	wordEnds []int
 	// syntaxAt holds, for each character of syntaxText, the span of visible it came from.
 	syntaxAt []span
+	// syntaxEntities are raw GLiNER spans in syntaxText coordinates.
+	syntaxEntities []EntitySpan
+	// immutableSpans are matched Immutable Term ranges in syntaxText character coordinates.
+	immutableSpans []SyntaxSpan
 	// tokenLines locates each token of the Sentence, so a T-unit's first character
 	// can be placed on its source line.
 	tokenLines []tokenLine
@@ -145,10 +179,11 @@ type Word struct {
 
 // Analyzer measures documents with the options it was built with.
 type Analyzer struct {
-	vocab      *vocabMatcher
-	lemmatizer Lemmatizer
-	tagger     Tagger
-	syntax     SyntaxParser
+	vocab            *vocabMatcher
+	lemmatizer       Lemmatizer
+	tagger           Tagger
+	syntax           SyntaxParser
+	entityVocabulary *vocabulary.Vocabulary
 	// syntaxReason is why the syntax metrics are unavailable when syntax is nil.
 	syntaxReason string
 }
@@ -157,10 +192,12 @@ type Analyzer struct {
 type Option func(*Analyzer)
 
 // WithVocabulary matches the Vocabulary's Identifiers, Canonical Preferred
-// Terms and Immutable Terms against the prose. A nil Vocabulary matches nothing.
+// Terms, Immutable Terms, and Entity names and aliases against the prose.
+// A nil Vocabulary matches nothing.
 func WithVocabulary(v *vocabulary.Vocabulary) Option {
 	return func(a *Analyzer) {
 		a.vocab = newVocabMatcher(v)
+		a.entityVocabulary = v
 	}
 }
 
@@ -198,16 +235,17 @@ func (a *Analyzer) Analyze(ctx context.Context, source []byte) (Report, error) {
 	doc := markdown.Parser().Parse(text.NewReader(src))
 
 	w := &walker{
-		ctx:          ctx,
-		vocab:        a.vocab,
-		lemmatizer:   a.lemmatizer,
-		tagger:       a.tagger,
-		syntax:       a.syntax,
-		syntaxReason: a.syntaxReason,
-		src:          src,
-		lines:        indexLines(src),
-		cursor:       1,
-		current:      -1,
+		ctx:              ctx,
+		vocab:            a.vocab,
+		entityVocabulary: a.entityVocabulary,
+		lemmatizer:       a.lemmatizer,
+		tagger:           a.tagger,
+		syntax:           a.syntax,
+		syntaxReason:     a.syntaxReason,
+		src:              src,
+		lines:            indexLines(src),
+		cursor:           1,
+		current:          -1,
 	}
 	if err := ast.Walk(doc, w.visit); err != nil {
 		return Report{}, err
@@ -215,8 +253,9 @@ func (a *Analyzer) Analyze(ctx context.Context, source []byte) (Report, error) {
 	if err := w.parseSyntax(); err != nil {
 		return Report{}, err
 	}
+	result := w.report()
 	w.releaseSyntaxScratch()
-	return w.report(), nil
+	return result, nil
 }
 
 // Analyze measures source with no options: no Vocabulary is matched. It is
@@ -228,11 +267,12 @@ func Analyze(source []byte) (Report, error) {
 // walker collects Sections and Blocks while it walks the syntax tree in
 // document order.
 type walker struct {
-	ctx        context.Context
-	vocab      *vocabMatcher
-	lemmatizer Lemmatizer
-	tagger     Tagger
-	syntax     SyntaxParser
+	ctx              context.Context
+	vocab            *vocabMatcher
+	lemmatizer       Lemmatizer
+	tagger           Tagger
+	syntax           SyntaxParser
+	entityVocabulary *vocabulary.Vocabulary
 	// syntaxReason is why the syntax metrics are unavailable, when they are not parsed.
 	syntaxReason string
 	// syntaxParsed reports whether every Sentence got its syntax from the parser.
@@ -387,6 +427,9 @@ func (w *walker) report() Report {
 	w.result.NominalizationDensity = measureNominalizations(w.result.Blocks, defaultBaseLexicon())
 	w.result.NominalizationDensity.UntaggedSentences = w.untagged
 	w.measureTUnits()
+	w.measureActionDensity()
+	w.measureListAsProse()
+	w.measureEntityLayerChurn()
 	return w.result
 }
 

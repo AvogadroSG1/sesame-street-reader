@@ -1,7 +1,7 @@
 // Package vocabulary loads Vocabulary Sets: the Immutable Terms, Canonical
-// Preferred Terms and Identifiers that the Cognitive Load Reading and Writing
-// Metrics match against a document. Sets come from ordered layers, are merged
-// by name and are checked for conflicts before any document is measured.
+// Preferred Terms, Identifiers, and Entities that the Cognitive Load Reading and
+// Writing Metrics match against. Sets come from ordered layers, are merged by
+// name and are checked for conflicts before any document is measured.
 package vocabulary
 
 import (
@@ -72,6 +72,10 @@ type Set struct {
 	Identifiers []string
 	// Canonical lists the Canonical Preferred Terms sorted by name.
 	Canonical []Canonical
+	// Entities lists the canonical Entity names and aliases in file order.
+	Entities []Entity
+	// EntityIgnore lists phrases that suppress Entity matches, in file order.
+	EntityIgnore []string
 }
 
 // Canonical is one Canonical Preferred Term and the variants that stand for it.
@@ -80,25 +84,32 @@ type Canonical struct {
 	Variants []string
 }
 
+// Entity is one named Entity and the aliases that stand for it.
+type Entity struct {
+	Name    string
+	Aliases []string
+}
+
 // Spelling is one way of writing a term, split into its whitespace-separated
 // words, ready for matching.
 type Spelling struct {
-	// Words are the words of the term. For Immutable Terms and Canonical
-	// Preferred Terms they are folded by Fold. For Identifiers they are exact.
+	// Words are the words of the term. For Immutable Terms, Canonical Preferred
+	// Terms, and Entities they are folded by Fold. For Identifiers they are exact.
 	Words []string
-	// Canonical is the folded Canonical Preferred Term that a variant, or the
-	// canonical term itself, stands for. It is "" for Immutable Terms and
-	// Identifiers.
+	// Canonical is the folded Canonical Preferred Term or declared Entity name
+	// that a spelling stands for. It is "" for Immutable Terms and Identifiers.
 	Canonical string
 }
 
 // Vocabulary is the merged, conflict-free set of Vocabulary Sets that a run
 // matches against. The zero value and a nil *Vocabulary hold no terms.
 type Vocabulary struct {
-	sets        []Set
-	identifiers []Spelling
-	canonicals  []Spelling
-	immutables  []Spelling
+	sets          []Set
+	identifiers   []Spelling
+	canonicals    []Spelling
+	immutables    []Spelling
+	entities      []Spelling
+	entityIgnores []Spelling
 }
 
 // Load reads the Vocabulary Sets of each layer, lowest precedence first, and
@@ -134,6 +145,8 @@ func Load(layers ...Layer) (*Vocabulary, error) {
 // build compiles the merged sets into the spellings that matching reads.
 func build(sets []Set) *Vocabulary {
 	v := &Vocabulary{sets: sets}
+	entityNames := make(map[string]string)
+	entitySpellings := make(map[string]struct{})
 	for _, set := range sets {
 		for _, identifier := range set.Identifiers {
 			v.identifiers = append(v.identifiers, Spelling{Words: strings.Fields(identifier)})
@@ -148,7 +161,35 @@ func build(sets []Set) *Vocabulary {
 				v.canonicals = append(v.canonicals, spelling(variant, canonical))
 			}
 		}
+		for _, entity := range set.Entities {
+			key := Key(entity.Name)
+			canonical, exists := entityNames[key]
+			if !exists {
+				canonical = entity.Name
+				entityNames[key] = canonical
+			}
+			addEntitySpelling := func(term string) {
+				spellingKey := Key(term)
+				if _, exists := entitySpellings[spellingKey]; exists {
+					return
+				}
+				entitySpellings[spellingKey] = struct{}{}
+				v.entities = append(v.entities, spelling(term, canonical))
+			}
+			addEntitySpelling(entity.Name)
+			for _, alias := range entity.Aliases {
+				addEntitySpelling(alias)
+			}
+		}
+		for _, ignored := range set.EntityIgnore {
+			v.entityIgnores = append(v.entityIgnores, spelling(ignored, ""))
+		}
 	}
+	longestFirst := func(a, b Spelling) int {
+		return len(b.Words) - len(a.Words)
+	}
+	slices.SortStableFunc(v.entities, longestFirst)
+	slices.SortStableFunc(v.entityIgnores, longestFirst)
 	return v
 }
 
@@ -188,6 +229,25 @@ func (v *Vocabulary) Immutables() []Spelling {
 		return nil
 	}
 	return v.immutables
+}
+
+// Entities returns Entity names and aliases, deduplicated by folded spelling.
+// Each spelling carries the first declared canonical Entity name with its
+// declared casing. Spellings are ordered longest-first for whole-word matching.
+func (v *Vocabulary) Entities() []Spelling {
+	if v == nil {
+		return nil
+	}
+	return v.entities
+}
+
+// EntityIgnores returns the folded whole-word spellings that suppress Entity
+// matches. Spellings are ordered longest-first.
+func (v *Vocabulary) EntityIgnores() []Spelling {
+	if v == nil {
+		return nil
+	}
+	return v.entityIgnores
 }
 
 // Fold returns s in the form in which terms are compared: lowercase, with the

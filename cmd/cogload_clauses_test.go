@@ -65,12 +65,21 @@ func TestCogloadTableShowsClausesPerTUnitColumnForSections(t *testing.T) {
 		t.Fatalf("writeCogloadTable() error = %v", err)
 	}
 	header := rowOf(t, out.String(), "LINE")
-	if !strings.HasSuffix(header, "CLAUSES PER T-UNIT") {
-		t.Fatalf("header = %q, want the CLAUSES PER T-UNIT column last", header)
+	if !strings.HasSuffix(header, "ACTION DENSITY LIST-AS-PROSE ENTITY CHURN") {
+		t.Fatalf("header = %q, want ENTITY CHURN after LIST-AS-PROSE", header)
 	}
 	fields := fieldsOfRow(t, out.String(), "Beta")
-	if got := fields[len(fields)-1]; got != "2.33" {
+	if got := fields[len(fields)-4]; got != "2.33" {
 		t.Fatalf("Beta clauses per T-unit = %s, want 2.33\n%s", got, out.String())
+	}
+	if got := fields[len(fields)-3]; got != "unavailable" {
+		t.Fatalf("Beta action density = %s, want unavailable without a sidecar\n%s", got, out.String())
+	}
+	if got := fields[len(fields)-2]; got != "unavailable" {
+		t.Fatalf("Beta list-as-prose = %s, want unavailable without a sidecar\n%s", got, out.String())
+	}
+	if got := fields[len(fields)-1]; got != "unavailable" {
+		t.Fatalf("Beta entity churn = %s, want unavailable without a sidecar\n%s", got, out.String())
 	}
 }
 

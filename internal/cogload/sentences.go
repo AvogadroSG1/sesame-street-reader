@@ -136,6 +136,8 @@ func splitSentences(infos []tokenInfo, units []unit, visible string, lineOf func
 	var ends []int
 	// wordEnds holds the visible offset just after each of the open Sentence's Words.
 	var wordEnds []int
+	var immutableTerms []span
+	immutableTermStart := 0
 	first := -1
 	next := 0
 	for i, info := range infos {
@@ -143,9 +145,25 @@ func splitSentences(infos []tokenInfo, units []unit, visible string, lineOf func
 			first = i
 		}
 		if next < len(units) && units[next].first == i {
-			words = append(words, units[next].word)
-			ends = appendOpeningEnd(ends, units[next].end)
-			wordEnds = append(wordEnds, units[next].end)
+			word := units[next]
+			words = append(words, word.word)
+			ends = appendOpeningEnd(ends, word.end)
+			wordEnds = append(wordEnds, word.end)
+			if word.immutableTermStart {
+				if word.hasImmutableTermRange {
+					immutableTermStart = word.immutableTermRange.start
+				} else {
+					immutableTermStart, _ = formSpan(infos[word.first], word.word.Text)
+				}
+			}
+			if word.immutableTermEnd {
+				if word.hasImmutableTermRange {
+					immutableTerms = append(immutableTerms, word.immutableTermRange)
+				} else {
+					_, termEnd := formSpan(infos[word.first], word.word.Text)
+					immutableTerms = append(immutableTerms, span{start: immutableTermStart, end: termEnd})
+				}
+			}
 			next++
 		}
 		if i == len(infos)-1 || endsSentence(infos, i) {
@@ -155,21 +173,25 @@ func splitSentences(infos []tokenInfo, units []unit, visible string, lineOf func
 					wordEnds[k] -= start
 				}
 				parsed, origins := syntaxText(visible, start, info.end, infos[first:i+1])
+				immutableSpans := syntaxSpansForVisible(immutableTerms, origins, start)
 				sentences = append(sentences, Sentence{
-					Line:       lineOf(infos[first].offset),
-					Text:       collapse(visible[start:info.end]),
-					Words:      words,
-					opening:    openingWords(visible, start, info.end, ends, openingWordCount),
-					syntaxText: parsed,
-					visible:    visible[start:info.end],
-					wordEnds:   wordEnds,
-					syntaxAt:   origins,
-					tokenLines: tokenLines(infos[first:i+1], start, lineOf),
+					Line:           lineOf(infos[first].offset),
+					Text:           collapse(visible[start:info.end]),
+					Words:          words,
+					opening:        openingWords(visible, start, info.end, ends, openingWordCount),
+					syntaxText:     parsed,
+					visible:        visible[start:info.end],
+					wordEnds:       wordEnds,
+					syntaxAt:       origins,
+					immutableSpans: immutableSpans,
+					tokenLines:     tokenLines(infos[first:i+1], start, lineOf),
 				})
 			}
 			words = nil
 			ends = nil
 			wordEnds = nil
+			immutableTerms = nil
+			immutableTermStart = 0
 			first = -1
 		}
 	}
