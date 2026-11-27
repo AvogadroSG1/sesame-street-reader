@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -28,16 +29,44 @@ func TestCogloadJSONReportsASidecarThatFailsToStart(t *testing.T) {
 	}
 }
 
-// A document with no Sentences never starts the sidecar, so a broken interpreter
-// does not show.
-func TestCogloadDoesNotStartTheSidecarForADocumentWithNoSentences(t *testing.T) {
+// Even an empty document probes a configured sidecar so its availability is
+// consistent with non-empty documents.
+func TestCogloadEmptyDocumentReportsUnavailableSidecarMetrics(t *testing.T) {
 	t.Setenv(sidecarPythonEnv, "/nonexistent/python")
 	out, err := executeCogload(t, "--json", writeTemp(t, "empty.md", "# Only a heading\n"))
 	if err != nil {
 		t.Fatalf("cogload error = %v", err)
 	}
-	if !strings.Contains(out, `"mean_t_unit_length": {`) || !strings.Contains(out, `"status": "ok"`) {
-		t.Fatalf("T-unit metric is not ok for an empty document:\n%s", out)
+	var payload struct {
+		Document map[string]json.RawMessage `json:"document"`
+	}
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatalf("decode cogload JSON: %v", err)
+	}
+	for _, metric := range []string{
+		"mean_t_unit_length",
+		"clauses_per_t_unit",
+		"requirement_action_density",
+		"list_as_prose",
+		"entity_layer_churn",
+	} {
+		t.Run(metric, func(t *testing.T) {
+			raw, ok := payload.Document[metric]
+			if !ok {
+				t.Fatalf("document JSON missing %s:\n%s", metric, out)
+			}
+			var status struct {
+				Status string `json:"status"`
+				Reason string `json:"reason"`
+			}
+			if err := json.Unmarshal(raw, &status); err != nil {
+				t.Fatalf("decode %s: %v", metric, err)
+			}
+			if status.Status != "unavailable" ||
+				!strings.HasPrefix(status.Reason, "the Python sidecar failed: start /nonexistent/python:") {
+				t.Fatalf("%s = %+v, want unavailable with sidecar startup error", metric, status)
+			}
+		})
 	}
 }
 
@@ -115,14 +144,20 @@ func TestResolveSidecarPythonIgnoresDirectoryAtCandidatePath(t *testing.T) {
 type recordingSidecarClient struct {
 	sentences []string
 	spans     [][]sidecar.Span
+	codeSpans [][]sidecar.Span
 }
 
-func (c *recordingSidecarClient) ParseWithSpans(_ context.Context, sentences []string, spans [][]sidecar.Span) ([]sidecar.Result, error) {
+func (c *recordingSidecarClient) ParseWithSpans(_ context.Context, sentences []string, spans, codeSpans [][]sidecar.Span) ([]sidecar.Result, error) {
 	c.sentences = append([]string(nil), sentences...)
-	c.spans = make([][]sidecar.Span, len(spans))
-	for i := range spans {
-		c.spans[i] = append([]sidecar.Span(nil), spans[i]...)
+	copySpans := func(source [][]sidecar.Span) [][]sidecar.Span {
+		out := make([][]sidecar.Span, len(source))
+		for i := range source {
+			out[i] = append([]sidecar.Span(nil), source[i]...)
+		}
+		return out
 	}
+	c.spans = copySpans(spans)
+	c.codeSpans = copySpans(codeSpans)
 	return []sidecar.Result{{
 		ActionUnits:        2,
 		TUnits:             []sidecar.TUnit{{Clauses: 1, Start: 0, End: 4}},
@@ -148,13 +183,14 @@ func (c *recordingSidecarClient) Close() error {
 	return nil
 }
 
-func TestLazySidecarParseWithSpansForwardsImmutableSpans(t *testing.T) {
+func TestLazySidecarParseWithSpansForwardsImmutableAndCodeSpans(t *testing.T) {
 	client := &recordingSidecarClient{}
 	parser := &lazySidecar{client: client}
 	sentences := []string{"é CODE and service"}
 	spans := [][]cogload.SyntaxSpan{{{Start: 0, End: 1}, {Start: 10, End: 17}}}
+	codeSpans := [][]cogload.SyntaxSpan{{{Start: 2, End: 6}}}
 
-	results, err := parser.ParseWithSpans(context.Background(), sentences, spans)
+	results, err := parser.ParseWithSpans(context.Background(), sentences, spans, codeSpans)
 	if err != nil {
 		t.Fatalf("ParseWithSpans() error = %v", err)
 	}
@@ -164,6 +200,10 @@ func TestLazySidecarParseWithSpansForwardsImmutableSpans(t *testing.T) {
 	wantSpans := [][]sidecar.Span{{{Start: 0, End: 1}, {Start: 10, End: 17}}}
 	if !reflect.DeepEqual(client.spans, wantSpans) {
 		t.Fatalf("immutable spans sent to sidecar = %+v, want %+v", client.spans, wantSpans)
+	}
+	wantCodeSpans := [][]sidecar.Span{{{Start: 2, End: 6}}}
+	if !reflect.DeepEqual(client.codeSpans, wantCodeSpans) {
+		t.Fatalf("code spans sent to sidecar = %+v, want %+v", client.codeSpans, wantCodeSpans)
 	}
 	if len(results) != 1 || results[0].ActionUnits != 2 || results[0].GlinerError != "inference failed" ||
 		len(results[0].TUnits) != 1 ||
@@ -175,6 +215,18 @@ func TestLazySidecarParseWithSpansForwardsImmutableSpans(t *testing.T) {
 		}}) || results[0].NsubjSpan == nil ||
 		*results[0].NsubjSpan != (cogload.SyntaxSpan{Start: 0, End: 2}) {
 		t.Fatalf("results = %+v, want forwarded entity, error, and root-subject spans", results)
+	}
+}
+
+func TestLazySidecarEmptyBatchDoesNotSendRequest(t *testing.T) {
+	client := &recordingSidecarClient{}
+	parser := &lazySidecar{client: client}
+	results, err := parser.ParseWithSpans(context.Background(), nil, nil, nil)
+	if err != nil {
+		t.Fatalf("ParseWithSpans() error = %v", err)
+	}
+	if results != nil || client.sentences != nil {
+		t.Fatalf("empty batch results=%v, sent sentences=%v; want no request", results, client.sentences)
 	}
 }
 

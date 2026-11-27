@@ -248,26 +248,33 @@ func (c *Client) Capabilities() Capabilities {
 // Parse sends Sentences in batches of at most Config.BatchSize and returns one
 // Result per Sentence, in order.
 func (c *Client) Parse(ctx context.Context, sentences []string) ([]Result, error) {
-	return c.ParseWithSpans(ctx, sentences, nil)
+	return c.ParseWithSpans(ctx, sentences, nil, nil)
 }
 
-// ParseWithSpans sends per-Sentence Immutable Term spans when any are present.
-// immutableSpans may be nil, or must contain one span list per Sentence.
-func (c *Client) ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]Span) ([]Result, error) {
+// ParseWithSpans sends per-Sentence Immutable Term and masked Code Span / URL
+// ranges. Either range collection may be nil, or must contain one span list per
+// Sentence.
+func (c *Client) ParseWithSpans(ctx context.Context, sentences []string, immutableSpans, codeSpans [][]Span) ([]Result, error) {
 	if c.broken != nil {
 		return nil, c.broken
 	}
 	if len(immutableSpans) != 0 && len(immutableSpans) != len(sentences) {
 		return nil, fmt.Errorf("got immutable spans for %d sentences, want %d", len(immutableSpans), len(sentences))
 	}
+	if codeSpans != nil && len(codeSpans) != len(sentences) {
+		return nil, fmt.Errorf("got code spans for %d sentences, want %d", len(codeSpans), len(sentences))
+	}
 	results := make([]Result, 0, len(sentences))
 	for start := 0; start < len(sentences); start += c.cfg.BatchSize {
 		end := min(start+c.cfg.BatchSize, len(sentences))
-		var batchSpans [][]Span
+		var batchSpans, batchCodeSpans [][]Span
 		if len(immutableSpans) != 0 {
 			batchSpans = immutableSpans[start:end]
 		}
-		batch, err := c.parseBatch(ctx, sentences[start:end], batchSpans)
+		if codeSpans != nil {
+			batchCodeSpans = codeSpans[start:end]
+		}
+		batch, err := c.parseBatch(ctx, sentences[start:end], batchSpans, batchCodeSpans)
 		if err != nil {
 			return nil, c.fail(err)
 		}
@@ -277,7 +284,7 @@ func (c *Client) ParseWithSpans(ctx context.Context, sentences []string, immutab
 }
 
 // parseBatch sends one batch and reads its reply, within the request timeout each.
-func (c *Client) parseBatch(ctx context.Context, sentences []string, immutableSpans [][]Span) ([]Result, error) {
+func (c *Client) parseBatch(ctx context.Context, sentences []string, immutableSpans, codeSpans [][]Span) ([]Result, error) {
 	c.nextID++
 	id := c.nextID
 	hasSpans := false
@@ -298,7 +305,23 @@ func (c *Client) parseBatch(ctx context.Context, sentences []string, immutableSp
 			}
 		}
 	}
-	body, err := json.Marshal(request{ID: id, Sentences: sentences, ImmutableSpans: requestSpans})
+	var requestCodeSpans [][]Span
+	if codeSpans != nil {
+		requestCodeSpans = make([][]Span, len(codeSpans))
+		for i, spans := range codeSpans {
+			if spans == nil {
+				requestCodeSpans[i] = []Span{}
+			} else {
+				requestCodeSpans[i] = spans
+			}
+		}
+	}
+	body, err := json.Marshal(request{
+		ID:             id,
+		Sentences:      sentences,
+		ImmutableSpans: requestSpans,
+		CodeSpans:      requestCodeSpans,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("encode the sidecar request: %w", err)
 	}
@@ -444,6 +467,7 @@ type request struct {
 	ID             int      `json:"id"`
 	Sentences      []string `json:"sentences"`
 	ImmutableSpans [][]Span `json:"immutable_spans,omitempty"`
+	CodeSpans      [][]Span `json:"code_spans,omitempty"`
 }
 
 type readyLine struct {

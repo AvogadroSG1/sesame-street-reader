@@ -216,3 +216,15 @@ Feature: Vocabulary Sets
     When I run "vocabulary list"
     Then the exit code is 0
     And stdout contains "ENTITIES"
+
+  Scenario: Unicode case folding keeps İstanbul distinct from ASCII Istanbul
+    Given a user config file "vocabulary/org.toml" containing:
+      """
+      entity_ignore = ["Istanbul"]
+
+      [entities]
+      "İstanbul Gateway" = ["İstanbul"]
+      """
+    When I run "vocabulary list --json"
+    Then the exit code is 0
+    And the JSON at "#(name==org).entities" is 1

@@ -46,6 +46,18 @@ GLINER_BATCH_SIZE = 16
 GLINER_TIME_BUDGET_SECONDS = 90.0
 GLINER_UNAVAILABLE_REASON = "pinned GLiNER weights are unavailable; run mise run setup"
 
+
+def _apply_model_cache_env(env=os.environ):
+    cache_dir = env.get("SESAME_MODEL_CACHE", "").strip()
+    if not cache_dir:
+        return ""
+    cache_dir = os.path.expanduser(cache_dir)
+    env["HF_HOME"] = cache_dir
+    env.pop("HF_HUB_CACHE", None)
+    env.pop("HUGGINGFACE_HUB_CACHE", None)
+    return cache_dir
+
+
 # Pipeline components the parse does not use. The named entity recogniser is
 # excluded, while the lookup lemmatizer normalizes common plural nouns.
 EXCLUDED = ["ner"]
@@ -406,9 +418,20 @@ def _numeric_value(token):
     return int(text) if text.isascii() and text.isdigit() else None
 
 
+def _is_month_token(token, month_names, _weekday_names=()):
+    lower = token.lower_.rstrip(".")
+    if lower not in month_names:
+        return False
+    # Reject modal auxiliary "may" governing a verb/auxiliary; keep all other
+    # syntactic roles (pobj, attr, noun, proper noun, etc.) as month candidates.
+    if lower == "may" and token.dep_ == "aux" and token.head.pos_ in {"VERB", "AUX"}:
+        return False
+    return True
+
+
 def _is_date_word(token, month_names, weekday_names):
     lower = token.lower_.rstrip(".")
-    return lower in month_names or lower in weekday_names
+    return _is_month_token(token, month_names, weekday_names) or lower in weekday_names
 
 
 def _has_attached_or_adjacent(token, children, predicate):
@@ -423,14 +446,14 @@ def _has_attached_or_adjacent(token, children, predicate):
     )
 
 
-def _is_day_number(token, children, month_names):
+def _is_day_number(token, children, month_names, weekday_names):
     value = _numeric_value(token)
     if value is None or not 1 <= value <= 31:
         return False
     return _has_attached_or_adjacent(
         token,
         children,
-        lambda other: other.lower_.rstrip(".") in month_names,
+        lambda other: _is_month_token(other, month_names, weekday_names),
     )
 
 
@@ -443,7 +466,7 @@ def _is_year_context(token, children, month_names, weekday_names):
         token,
         children,
         lambda other: _is_date_word(other, month_names, weekday_names)
-        or _is_day_number(other, children, month_names)
+        or _is_day_number(other, children, month_names, weekday_names)
         or other.lower_.rstrip(".") in _YEAR_NOUNS,
     ):
         return True
@@ -470,7 +493,7 @@ def _is_date_token(token, children, month_names, weekday_names):
         if cur.dep_ == "nummod":
             return False
         return _is_year_context(token, children, month_names, weekday_names)
-    return _is_day_number(token, children, month_names)
+    return _is_day_number(token, children, month_names, weekday_names)
 
 def _immutable_item_ids(doc, immutable_spans):
     """Maps each token to its Immutable Term span, or to itself, in O(N + M)."""
@@ -532,7 +555,7 @@ def find_inline_enumerations(doc, immutable_spans=()):
         date_items[token.i] = _is_date_token(token, children, months, weekdays)
     date_day_stack = []
     for token in doc:
-        if token.lower_.rstrip(".") not in months:
+        if not _is_month_token(token, months, weekdays):
             continue
         if token.head.i != token.i and _numeric_value(doc[token.head.i]) is not None:
             date_day_stack.append(token.head.i)
@@ -709,18 +732,22 @@ def normalize_entity_span(doc, start, end):
     return surface.casefold()
 
 
-def _format_gliner_entities(doc, raw_entities):
+def _format_gliner_entities(doc, raw_entities, code_spans=None):
+    code_ranges = None if code_spans is None else normalize_code_spans(doc, code_spans)
     entities = []
     for entity in raw_entities:
         start, end = int(entity["start"]), int(entity["end"])
         if start < 0 or end > len(doc.text) or start >= end:
             continue
-        if any(
-            token.text == "CODE"
-            and token.idx < end
-            and start < token.idx + len(token.text)
-            for token in doc
-        ):
+        if code_ranges is None:
+            if any(
+                token.text == "CODE"
+                and token.idx < end
+                and start < token.idx + len(token.text)
+                for token in doc
+            ):
+                continue
+        elif any(c_start < end and start < c_end for c_start, c_end in code_ranges):
             continue
         text = str(entity["text"])
         normalized = normalize_entity_span(doc, start, end)
@@ -738,7 +765,7 @@ def _format_gliner_entities(doc, raw_entities):
     return entities
 
 
-def analyse(doc, immutable_spans=(), gliner_model=None):
+def analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
     """Returns the Sentence's result as the protocol describes it."""
     inline_enumerations = find_inline_enumerations(doc, immutable_spans)
     action_units = count_action_units(doc, immutable_spans)
@@ -758,7 +785,9 @@ def analyse(doc, immutable_spans=(), gliner_model=None):
                     GLINER_LABELS,
                     threshold=GLINER_THRESHOLD,
                 )
-                result["entities"] = _format_gliner_entities(doc, raw_entities)
+                result["entities"] = _format_gliner_entities(
+                    doc, raw_entities, code_spans=code_spans
+                )
             else:
                 result["entities"] = []
         except Exception as err:
@@ -799,6 +828,8 @@ def analyse(doc, immutable_spans=(), gliner_model=None):
     return result
 
 
+
+
 def load_gliner():
     """Loads the pinned GLiNER and DeBERTa snapshots only from the local cache."""
     os.environ["HF_HUB_OFFLINE"] = "1"
@@ -806,12 +837,15 @@ def load_gliner():
     try:
         import tempfile
 
+        cache_dir = _apply_model_cache_env()
         from huggingface_hub import snapshot_download
 
+        cache_kwargs = {"cache_dir": os.path.join(cache_dir, "hub")} if cache_dir else {}
         gliner_dir = snapshot_download(
             GLINER_MODEL,
             revision=GLINER_REVISION,
             local_files_only=True,
+            **cache_kwargs,
         )
         gliner_dir = os.path.abspath(gliner_dir)
         deberta_dir = os.path.abspath(
@@ -819,6 +853,7 @@ def load_gliner():
                 DEBERTA_MODEL,
                 revision=DEBERTA_REVISION,
                 local_files_only=True,
+                **cache_kwargs,
             )
         )
         from gliner import GLiNER
@@ -898,6 +933,65 @@ def validate_immutable_spans(sentences, immutable_spans):
     return immutable_spans
 
 
+def validate_code_spans(sentences, code_spans):
+    """Checks each per-Sentence Code Span range and its character bounds."""
+    if not isinstance(code_spans, list) or len(code_spans) != len(sentences):
+        raise ValueError('"code_spans" must be a list with one list per sentence')
+    for sentence, sentence_spans in zip(sentences, code_spans):
+        if not isinstance(sentence_spans, list):
+            raise ValueError('each "code_spans" entry must be a list')
+        for span in sentence_spans:
+            if not isinstance(span, dict):
+                raise ValueError("each code span must be an object")
+            start = span.get("start")
+            end = span.get("end")
+            if (
+                not isinstance(start, int)
+                or isinstance(start, bool)
+                or not isinstance(end, int)
+                or isinstance(end, bool)
+            ):
+                raise ValueError('code span "start" and "end" must be integers')
+            if start < 0 or start >= end or end > len(sentence):
+                raise ValueError(
+                    'code span "start" and "end" must satisfy 0 <= start < end <= sentence length'
+                )
+    return code_spans
+
+
+def normalize_code_spans(doc, spans):
+    """Returns merged, valid Code Span ranges in document coordinates."""
+    if not isinstance(spans, list):
+        raise ValueError('"code_spans" entry must be a list')
+    text_len = len(doc.text)
+    ranges = []
+    for item in spans:
+        if not isinstance(item, dict):
+            raise ValueError("each code span must be an object")
+        start = item.get("start")
+        end = item.get("end")
+        if (
+            not isinstance(start, int)
+            or isinstance(start, bool)
+            or not isinstance(end, int)
+            or isinstance(end, bool)
+        ):
+            raise ValueError('code span "start" and "end" must be integers')
+        if start < 0 or start >= end or end > text_len:
+            raise ValueError(
+                'code span "start" and "end" must satisfy 0 <= start < end <= sentence length'
+            )
+        ranges.append((start, end))
+
+    merged = []
+    for start, end in sorted(ranges):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
 def normalize_immutable_spans(doc, spans):
     """Returns valid, non-overlapping character ranges without changing the Doc."""
     text_len = len(doc.text)
@@ -924,7 +1018,7 @@ def immutable_span_for_token(token, immutable_spans):
 
 
 def _populate_gliner_results(
-    docs, results, gliner_model, budget_seconds, batch_size, start_time
+    docs, results, gliner_model, code_spans, budget_seconds, batch_size, start_time
 ):
     nonempty = []
     for idx, doc in enumerate(docs):
@@ -957,7 +1051,10 @@ def _populate_gliner_results(
                         % (len(raw_batches), len(chunk))
                     )
                 for (idx, doc), raw_entities in zip(chunk, raw_batches):
-                    results[idx]["entities"] = _format_gliner_entities(doc, raw_entities)
+                    sentence_code_spans = code_spans[idx] if code_spans is not None else None
+                    results[idx]["entities"] = _format_gliner_entities(
+                        doc, raw_entities, code_spans=sentence_code_spans
+                    )
             except Exception as err:
                 message = str(err).strip() or type(err).__name__
                 for idx, _ in chunk:
@@ -970,7 +1067,10 @@ def _populate_gliner_results(
                     GLINER_LABELS,
                     threshold=GLINER_THRESHOLD,
                 )
-                results[idx]["entities"] = _format_gliner_entities(doc, raw_entities)
+                sentence_code_spans = code_spans[idx] if code_spans is not None else None
+                results[idx]["entities"] = _format_gliner_entities(
+                    doc, raw_entities, code_spans=sentence_code_spans
+                )
             except Exception as err:
                 results[idx]["gliner_error"] = str(err).strip() or type(err).__name__
 
@@ -982,30 +1082,41 @@ def parse(
     gliner_model=None,
     gliner_budget_seconds=GLINER_TIME_BUDGET_SECONDS,
     gliner_batch_size=GLINER_BATCH_SIZE,
+    code_spans=None,
 ):
     batch_start = time.monotonic()
     if immutable_spans is None:
         immutable_spans = [[] for _ in sentences]
     else:
         immutable_spans = validate_immutable_spans(sentences, immutable_spans)
+    if code_spans is None:
+        code_spans = [None for _ in sentences]
+    else:
+        code_spans = validate_code_spans(sentences, code_spans)
     nonempty_docs = iter(nlp.pipe([sentence for sentence in sentences if sentence.strip()]))
     docs = []
     results = []
-    for sentence, spans in zip(sentences, immutable_spans):
+    for sentence, spans, sentence_code_spans in zip(sentences, immutable_spans, code_spans):
         doc = next(nonempty_docs) if sentence.strip() else nlp.make_doc(sentence)
         docs.append(doc)
         guarded = normalize_immutable_spans(doc, spans)
-        results.append(analyse(doc, immutable_spans=guarded, gliner_model=None))
+        results.append(
+            analyse(doc, immutable_spans=guarded, gliner_model=None, code_spans=sentence_code_spans)
+        )
     if gliner_model is not None:
         _populate_gliner_results(
             docs,
             results,
             gliner_model,
+            code_spans=code_spans,
             budget_seconds=gliner_budget_seconds,
             batch_size=gliner_batch_size,
             start_time=batch_start,
         )
     return results
+
+
+
 
 
 
@@ -1033,6 +1144,9 @@ def serve(stdin, stdout, nlp, gliner_model=None):
                 immutable_spans = validate_immutable_spans(sentences, request["immutable_spans"])
             else:
                 immutable_spans = None
+            code_spans = request.get("code_spans")
+            if code_spans is not None:
+                code_spans = validate_code_spans(sentences, code_spans)
             if not isinstance(request.get("id"), int):
                 raise ValueError('"id" must be an integer')
             request_id = request["id"]
@@ -1043,7 +1157,13 @@ def serve(stdin, stdout, nlp, gliner_model=None):
             send(
                 {
                     "id": request_id,
-                    "results": parse(nlp, sentences, immutable_spans, gliner_model),
+                    "results": parse(
+                        nlp,
+                        sentences,
+                        immutable_spans,
+                        gliner_model,
+                        code_spans=code_spans,
+                    ),
                 }
             )
         except Exception as err:  # keep serving after a failed batch

@@ -5,8 +5,10 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/vocabulary"
+	"golang.org/x/text/cases"
 )
 
 // ChurnStatus reports whether an entity transition rate can be computed.
@@ -72,7 +74,7 @@ func (w *walker) measureEntityLayerChurn() {
 		return
 	}
 	caps := w.result.SyntaxCapabilities
-	if w.result.Sentences > 0 && (!caps.Spacy.Available || !caps.Gliner.Available) {
+	if !caps.Spacy.Available || !caps.Gliner.Available {
 		var reasons []string
 		if !caps.Spacy.Available {
 			reason := caps.Spacy.Reason
@@ -154,25 +156,29 @@ func sentenceEntityMentions(sentence *Sentence, vocab *vocabulary.Vocabulary) []
 			continue
 		}
 		spellingText := strings.Join(spelling.Words, " ")
-		lastWord := strings.ToLower(strings.ReplaceAll(spelling.Words[len(spelling.Words)-1], "’", "'"))
+		lastWord := vocabulary.Fold(spelling.Words[len(spelling.Words)-1])
 		patterns = append(patterns, entityPattern{
 			text:      spellingText,
-			runes:     []rune(spellingText),
+			folded:    vocabulary.Fold(spellingText),
 			lastWord:  lastWord,
 			canonical: spelling.Canonical,
 		})
 	}
+	var foldedText foldedEntityText
+	if len(patterns) > 0 {
+		foldedText = foldEntityText(text)
+	}
 	var mentions []entityMention
 	var vocabSpans []SyntaxSpan
 	for pos := 0; pos < len(text); {
-		if masked[pos] {
+		if masked[pos] || (pos > 0 && !masked[pos-1] && entityWordRune(text[pos-1])) {
 			pos++
 			continue
 		}
 		bestEnd := -1
 		var bestPattern entityPattern
 		for _, pattern := range patterns {
-			end, ok := phraseRunesEnd(sentence.syntaxText, text, byteOffsets, pos, pattern, masked)
+			end, ok := phraseRunesEnd(sentence.syntaxText, text, byteOffsets, foldedText, pos, pattern, masked)
 			if !ok || overlapsMasked(pos, end, masked) {
 				continue
 			}
@@ -235,20 +241,69 @@ func sentenceEntityMentions(sentence *Sentence, vocab *vocabulary.Vocabulary) []
 
 type entityPattern struct {
 	text      string
-	runes     []rune
+	folded    string
 	lastWord  string
 	canonical string
 }
 
-func phraseRunesEnd(source string, text []rune, byteOffsets []int, start int, pattern entityPattern, masked []bool) (int, bool) {
-	end := start + len(pattern.runes)
-	if len(pattern.runes) == 0 || end > len(text) {
+type foldedEntityText struct {
+	text        string
+	runeOffsets []int
+	runeEnds    []int
+}
+
+func foldEntityText(text []rune) foldedEntityText {
+	var builder strings.Builder
+	builder.Grow(len(text))
+	runeOffsets := make([]int, len(text)+1)
+	caser := cases.Fold()
+	var srcBuf [utf8.UTFMax]byte
+	var dstBuf [16]byte
+	for i, r := range text {
+		runeOffsets[i] = builder.Len()
+		if r < utf8.RuneSelf {
+			if r >= 'A' && r <= 'Z' {
+				r += 'a' - 'A'
+			}
+			builder.WriteByte(byte(r))
+			continue
+		}
+		if r == '’' {
+			builder.WriteByte('\'')
+			continue
+		}
+		n := utf8.EncodeRune(srcBuf[:], r)
+		caser.Reset()
+		nDst, _, err := caser.Transform(dstBuf[:], srcBuf[:n], true)
+		if err == nil {
+			builder.Write(dstBuf[:nDst])
+		} else {
+			builder.WriteString(vocabulary.Fold(string(r)))
+		}
+	}
+	runeOffsets[len(text)] = builder.Len()
+	folded := builder.String()
+
+	runeEnds := make([]int, len(folded)+1)
+	for i := range runeEnds {
+		runeEnds[i] = -1
+	}
+	runeEnds[0] = 0
+	for i := 1; i < len(runeOffsets); i++ {
+		runeEnds[runeOffsets[i]] = i
+	}
+	return foldedEntityText{text: folded, runeOffsets: runeOffsets, runeEnds: runeEnds}
+}
+
+func phraseRunesEnd(source string, text []rune, byteOffsets []int, foldedText foldedEntityText, start int, pattern entityPattern, masked []bool) (int, bool) {
+	foldedStart := foldedText.runeOffsets[start]
+	foldedEnd := foldedStart + len(pattern.folded)
+	if pattern.folded == "" || foldedEnd > len(foldedText.text) ||
+		!strings.HasPrefix(foldedText.text[foldedStart:], pattern.folded) {
 		return 0, false
 	}
-	if start > 0 && !masked[start-1] && entityWordRune(text[start-1]) {
-		return 0, false
-	}
-	if !entityEqualFold(source[byteOffsets[start]:byteOffsets[end]], pattern.text) {
+	end := foldedText.runeEnds[foldedEnd]
+	if end < 0 {
 		return 0, false
 	}
 	if end < len(text) && !masked[end] {
@@ -270,12 +325,28 @@ func phraseRunesEnd(source string, text []rune, byteOffsets []int, start int, pa
 }
 
 func canonicalEntityName(entityText, normalized string, patterns []entityPattern) string {
+	candidate := stripEntityDeterminer(entityText)
+	foldedNormalized := vocabulary.Fold(strings.TrimSpace(normalized))
 	for _, pattern := range patterns {
-		if entityMatchesPattern(normalized, pattern) || entityMatchesPattern(entityText, pattern) {
+		if entityMatchesPattern(candidate, pattern) || foldedNormalized == pattern.folded {
 			return pattern.canonical
 		}
 	}
 	return normalized
+}
+
+func stripEntityDeterminer(text string) string {
+	text = strings.TrimSpace(text)
+	for _, determiner := range []string{"the", "a", "an"} {
+		if len(text) <= len(determiner) || !strings.EqualFold(text[:len(determiner)], determiner) {
+			continue
+		}
+		space, size := utf8.DecodeRuneInString(text[len(determiner):])
+		if unicode.IsSpace(space) {
+			return strings.TrimSpace(text[len(determiner)+size:])
+		}
+	}
+	return text
 }
 
 func entityMatchesPattern(candidate string, pattern entityPattern) bool {
@@ -284,17 +355,27 @@ func entityMatchesPattern(candidate string, pattern entityPattern) bool {
 		return false
 	}
 	if entityEqualFold(candidate, pattern.text) ||
-		entityEqualFold(candidate, pattern.text+"'s") ||
-		entityEqualFold(candidate, pattern.text+"s") {
+		entityHasFoldedStemSuffix(candidate, pattern.text, "s") ||
+		entityHasFoldedStemSuffix(candidate, pattern.text, "S") ||
+		entityHasFoldedStemSuffix(candidate, pattern.text, "'s") ||
+		entityHasFoldedStemSuffix(candidate, pattern.text, "'S") ||
+		entityHasFoldedStemSuffix(candidate, pattern.text, "’s") ||
+		entityHasFoldedStemSuffix(candidate, pattern.text, "’S") {
 		return true
 	}
 	return len(pattern.lastWord) >= 3 && endsInSibilant(pattern.lastWord) &&
-		entityEqualFold(candidate, pattern.text+"es")
+		(entityHasFoldedStemSuffix(candidate, pattern.text, "es") ||
+			entityHasFoldedStemSuffix(candidate, pattern.text, "eS") ||
+			entityHasFoldedStemSuffix(candidate, pattern.text, "Es") ||
+			entityHasFoldedStemSuffix(candidate, pattern.text, "ES"))
+}
+
+func entityHasFoldedStemSuffix(candidate, pattern, suffix string) bool {
+	stem, ok := strings.CutSuffix(candidate, suffix)
+	return ok && entityEqualFold(stem, pattern)
 }
 func entityEqualFold(text, phrase string) bool {
-	text = strings.ReplaceAll(text, "’", "'")
-	phrase = strings.ReplaceAll(phrase, "’", "'")
-	return strings.EqualFold(text, phrase)
+	return vocabulary.Fold(text) == vocabulary.Fold(phrase)
 }
 
 func ignoredEntity(text, normalized string, ignores []vocabulary.Spelling) bool {
@@ -416,21 +497,9 @@ func (t *entityChurnTally) addBlock(block entityChurnTally) {
 	}
 }
 
-// entityFoldKey normalizes an Entity name to a canonical key consistent with
-// strings.EqualFold by mapping each rune to the minimum rune in its SimpleFold cycle.
+// entityFoldKey returns the full Unicode case-folded identity of an Entity.
 func entityFoldKey(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		minR := r
-		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
-			if f < minR {
-				minR = f
-			}
-		}
-		b.WriteRune(minR)
-	}
-	return b.String()
+	return vocabulary.Fold(s)
 }
 
 func (t *entityChurnTally) setWorstBlocks(block *Block) {

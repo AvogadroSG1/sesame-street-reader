@@ -145,6 +145,8 @@ type Sentence struct {
 	syntaxEntities []EntitySpan
 	// immutableSpans are matched Immutable Term ranges in syntaxText character coordinates.
 	immutableSpans []SyntaxSpan
+	// codeSpans are masked Code Span / URL ranges in syntaxText coordinates.
+	codeSpans []SyntaxSpan
 	// tokenLines locates each token of the Sentence, so a T-unit's first character
 	// can be placed on its source line.
 	tokenLines []tokenLine

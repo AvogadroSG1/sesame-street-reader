@@ -337,6 +337,25 @@ def test_protocol_rejects_malformed_immutable_spans(tunits, nlp):
     assert all("malformed request" in reply["error"] for reply in replies)
 
 
+
+def test_protocol_rejects_malformed_code_spans(tunits):
+    replies = run_protocol(
+        tunits,
+        object(),
+        [
+            '{"id": 1, "sentences": ["It works."], "code_spans": []}',
+            '{"id": 2, "sentences": ["It works."], "code_spans": [[{"start": true, "end": 8}]]}',
+            '{"id": 3, "sentences": ["It works."], "code_spans": [null]}',
+            '{"id": 4, "sentences": ["It works."], "code_spans": [[{"start": -1, "end": 8}]]}',
+            '{"id": 5, "sentences": ["It works."], "code_spans": [[{"start": 8, "end": 4}]]}',
+            '{"id": 6, "sentences": ["It works."], "code_spans": [[{"start": 0, "end": 10}]]}',
+        ],
+    )
+    assert [reply["id"] for reply in replies] == [None] * 6
+    assert all("malformed request" in reply["error"] for reply in replies)
+    assert all("code_spans" in reply["error"] or "code span" in reply["error"] for reply in replies)
+
+
 @needs_model
 def test_parse_defaults_to_empty_immutable_spans(tunits, nlp):
     sentence = "We tested the build, and the team shipped it."
@@ -348,9 +367,14 @@ def test_parse_forwards_normalized_immutable_spans_to_analyse(tunits, nlp, monke
     seen = []
     real_analyse = tunits.analyse
 
-    def spy_analyse(doc, immutable_spans=(), gliner_model=None):
+    def spy_analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
         seen.append(list(immutable_spans))
-        return real_analyse(doc, immutable_spans=immutable_spans, gliner_model=gliner_model)
+        return real_analyse(
+            doc,
+            immutable_spans=immutable_spans,
+            gliner_model=gliner_model,
+            code_spans=code_spans,
+        )
 
     monkeypatch.setattr(tunits, "analyse", spy_analyse)
     sentences = ["We hire Ph.D.", "We need Plan B."]
@@ -358,6 +382,28 @@ def test_parse_forwards_normalized_immutable_spans_to_analyse(tunits, nlp, monke
     results = tunits.parse(nlp, sentences, spans)
     assert len(results) == 2
     assert seen == [[(8, 12)], [(8, 14)]]
+
+
+@needs_model
+def test_parse_forwards_code_spans_to_analyse(tunits, nlp, monkeypatch):
+    seen = []
+    real_analyse = tunits.analyse
+
+    def spy_analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
+        seen.append(code_spans)
+        return real_analyse(
+            doc,
+            immutable_spans=immutable_spans,
+            gliner_model=gliner_model,
+            code_spans=code_spans,
+        )
+
+    monkeypatch.setattr(tunits, "analyse", spy_analyse)
+    sentence = "The CODEGateway service forwards traffic."
+    spans = [[{"start": 4, "end": 8}]]
+    assert tunits.parse(nlp, [sentence], code_spans=spans)
+    assert seen == spans
+
 
 @needs_model
 def test_normalize_entity_span_lemmatizes_only_common_plural_heads(tunits, nlp):
@@ -447,6 +493,56 @@ def test_gliner_prediction_overlapping_code_placeholder_is_filtered(tunits, nlp)
     assert result["entities"] == []
 
 
+@needs_model
+def test_gliner_uses_explicit_code_spans_without_filtering_literal_code(tunits, nlp):
+    class FakeGLiNER:
+        def predict_entities(self, text, labels, threshold):
+            start = text.index("CODE")
+            return [{"text": "CODE", "start": start, "end": start + 4, "score": 0.9}]
+
+    model = FakeGLiNER()
+    adjacent = "The CODEGateway service forwards traffic to Slack."
+    masked = tunits.parse(
+        nlp,
+        [adjacent],
+        gliner_model=model,
+        code_spans=[[{"start": 4, "end": 8}]],
+    )[0]
+    assert masked["entities"] == []
+
+    prose = "The CODE label appears in prose."
+    literal = tunits.parse(
+        nlp,
+        [prose],
+        gliner_model=model,
+        code_spans=[[]],
+    )[0]
+    assert literal["entities"] == [
+        {
+            "text": "CODE",
+            "normalized": "code",
+            "start": prose.index("CODE"),
+            "end": prose.index("CODE") + 4,
+            "score": 0.9,
+        }
+    ]
+
+
+@needs_model
+def test_normalize_code_spans_merges_overlapping_masks(tunits, nlp):
+    sentence = "The CODEGateway service forwards traffic to Slack."
+    doc = nlp(sentence)
+    code_spans = [{"start": 4, "end": 8}, {"start": 6, "end": 49}]
+
+    assert sentence.index("Slack") == 44
+    assert tunits.normalize_code_spans(doc, code_spans) == [(4, 49)]
+    assert tunits._format_gliner_entities(
+        doc,
+        [{"text": "Slack", "start": 44, "end": 49, "score": 0.9}],
+        code_spans=code_spans,
+    ) == []
+
+
 
 @needs_model
 def test_analyse_emits_normalized_gliner_entities_and_skips_code_and_empty_docs(tunits, nlp):
@@ -484,12 +580,56 @@ def test_analyse_emits_normalized_gliner_entities_and_skips_code_and_empty_docs(
     assert len(model.calls) == 1
 
 
+def test_apply_model_cache_env_overrides_huggingface_cache_variables(tunits):
+    env = {
+        "SESAME_MODEL_CACHE": " /tool/model-cache ",
+        "HF_HOME": "/ambient/home",
+        "HF_HUB_CACHE": "/ambient/hub",
+        "HUGGINGFACE_HUB_CACHE": "/ambient/legacy-hub",
+    }
+
+    assert tunits._apply_model_cache_env(env) == "/tool/model-cache"
+    assert env == {
+        "SESAME_MODEL_CACHE": " /tool/model-cache ",
+        "HF_HOME": "/tool/model-cache",
+    }
+
+
+def test_apply_model_cache_env_expands_home_relative_path(tunits, monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    env = {"SESAME_MODEL_CACHE": "~/.cache/model-cache"}
+
+    expected = str(tmp_path / ".cache" / "model-cache")
+    assert tunits._apply_model_cache_env(env) == expected
+    assert env["HF_HOME"] == expected
+
+
+def test_apply_model_cache_env_preserves_huggingface_cache_variables_when_unset(tunits):
+    env = {
+        "HF_HOME": "/ambient/home",
+        "HF_HUB_CACHE": "/ambient/hub",
+        "HUGGINGFACE_HUB_CACHE": "/ambient/legacy-hub",
+    }
+
+    assert tunits._apply_model_cache_env(env) == ""
+    assert env == {
+        "HF_HOME": "/ambient/home",
+        "HF_HUB_CACHE": "/ambient/hub",
+        "HUGGINGFACE_HUB_CACHE": "/ambient/legacy-hub",
+    }
+
+
 def test_load_gliner_uses_pinned_local_snapshots_not_a_cwd_model(
     tunits, monkeypatch, tmp_path
 ):
     import sys
     from types import ModuleType, SimpleNamespace
 
+    cache_root = tmp_path / "tool-model-cache"
+    monkeypatch.setenv("SESAME_MODEL_CACHE", str(cache_root))
+    monkeypatch.setenv("HF_HOME", "/ambient/home")
+    monkeypatch.setenv("HF_HUB_CACHE", "/ambient/hub")
+    monkeypatch.setenv("HUGGINGFACE_HUB_CACHE", "/ambient/legacy-hub")
     gliner_dir = tmp_path / "cached-gliner"
     gliner_dir.mkdir()
     (gliner_dir / "gliner_config.json").write_text(
@@ -504,8 +644,8 @@ def test_load_gliner_uses_pinned_local_snapshots_not_a_cwd_model(
 
     downloads = []
 
-    def snapshot_download(repo_id, *, revision, local_files_only):
-        downloads.append((repo_id, revision, local_files_only))
+    def snapshot_download(repo_id, *, revision, local_files_only, cache_dir=None):
+        downloads.append((repo_id, revision, local_files_only, cache_dir))
         return {
             tunits.GLINER_MODEL: str(gliner_dir),
             tunits.DEBERTA_MODEL: str(deberta_dir),
@@ -536,9 +676,12 @@ def test_load_gliner_uses_pinned_local_snapshots_not_a_cwd_model(
     assert tunits.os.environ["TRANSFORMERS_OFFLINE"] == "1"
     assert model is expected_model
     assert reason == ""
+    assert tunits.os.environ["HF_HOME"] == str(cache_root)
+    assert "HF_HUB_CACHE" not in tunits.os.environ
+    assert "HUGGINGFACE_HUB_CACHE" not in tunits.os.environ
     assert downloads == [
-        (tunits.GLINER_MODEL, tunits.GLINER_REVISION, True),
-        (tunits.DEBERTA_MODEL, tunits.DEBERTA_REVISION, True),
+        (tunits.GLINER_MODEL, tunits.GLINER_REVISION, True, str(cache_root / "hub")),
+        (tunits.DEBERTA_MODEL, tunits.DEBERTA_REVISION, True, str(cache_root / "hub")),
     ]
     assert len(calls) == 1
     model_path, kwargs, config, weights_linked = calls[0]
@@ -642,6 +785,19 @@ def test_action_units_are_returned_for_fragments(tunits, nlp):
         ("The gateway, a proxy with routing, caching, and security, forwards requests.", 0),
         ("The service that validates inputs, records failures, and emits alerts is stable.", 0),
         ("The service (which validates inputs, records failures, and emits alerts) is stable.", 0),
+        ("It may return 1, 2, or 3.", 1),
+        ("Workers may use 1024, 2048, or 2222.", 1),
+        ("May we use 1024, 2048, or 2222?", 1),
+        ("Schedule for 1, 2, or 3 may.", 0),
+        ("Schedule for may the 1st, 2nd, or 3rd.", 0),
+        ("1, 2, or 3 may fail.", 1),
+        ("Schedule for may, the 1st of June, or the 2nd of June.", 0),
+        ("Schedule for may 1, 2, or 3.", 0),
+        ("The dates are may 1, 2, or 3.", 0),
+        ("Schedule for may 2024.", 0),
+        ("Releases ship in may, june, and july.", 0),
+        ("Deployments run on May 1, 2, or 3.", 0),
+        ("Releases ship in May, June, and July.", 0),
         ("The release was planned for January 1, 2024.", 0),
         (
             "The releases occurred on January 1, 2024, February 2, 2025, and March 3, 2026.",
@@ -663,10 +819,24 @@ def test_action_units_are_returned_for_fragments(tunits, nlp):
         "coordination-in-appositive",
         "coordination-in-relative-clause",
         "parenthetical-coordination",
+        "may-modal-numeric-enumeration",
+        "may-modal-large-number-enumeration",
+        "sentence-initial-may-modal",
+        "day-first-may-date",
+        "ordinal-may-date",
+        "modal-may-after-number-list",
+        "lowercase-may-in-date-only-list",
+        "lowercase-may-date",
+        "lowercase-may-date-with-copula",
+        "lowercase-may-year",
+        "lowercase-may-coordinated-months",
+        "capitalized-may-date",
+        "capitalized-month-enumeration",
         "single-date",
         "coordinated-dates",
         "two-item-fixed-pairing",
-    ],
+    ]
+
 )
 def test_find_inline_enumerations(tunits, nlp, sentence, expected):
     result = tunits.find_inline_enumerations(nlp(sentence))

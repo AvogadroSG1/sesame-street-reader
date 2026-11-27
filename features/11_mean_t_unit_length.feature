@@ -65,6 +65,21 @@ Feature: Mean T-Unit Length
     And stdout contains "unavailable"
     And stdout contains "Mean Sentence Length"
 
+  Scenario: An empty document reports syntax metrics unavailable when the configured sidecar cannot start
+    Given the environment variable "SESAME_SIDECAR_PYTHON" is "/nonexistent/python"
+    And a file "empty.md" containing:
+      """
+      # Only a heading
+      """
+    When I run "cogload --json empty.md"
+    Then the exit code is 0
+    And the JSON at "document.sentences" is 0
+    And the JSON at "document.mean_t_unit_length.status" is "unavailable"
+    And the JSON at "document.clauses_per_t_unit.status" is "unavailable"
+    And the JSON at "document.requirement_action_density.status" is "unavailable"
+    And the JSON at "document.list_as_prose.status" is "unavailable"
+    And the JSON at "document.entity_layer_churn.status" is "unavailable"
+
   Scenario: A Sentence the parser splits into a subordinate clause and a main clause
     Given the sidecar is installed
     And a file "split.md" containing:

@@ -69,6 +69,7 @@ Feature: Entity / Layer Churn
 
   Scenario: Missing GLiNER marks only Entity / Layer Churn unavailable while spaCy metrics run
     Given the sidecar is installed
+    And the environment variable "SESAME_MODEL_CACHE" is ""
     And the environment variable "HF_HOME" is "/nonexistent/hf-cache"
     And the environment variable "HF_HUB_CACHE" is "/nonexistent/hf-cache"
     And the environment variable "HUGGINGFACE_HUB_CACHE" is "/nonexistent/hf-cache"
@@ -85,5 +86,45 @@ Feature: Entity / Layer Churn
     When I run "cogload --json doc.md"
     Then the exit code is 0
     And the JSON at "document.words" is 25
+    And the JSON at "document.entity_layer_churn.status" is "unavailable"
+    And the JSON at "document.entity_layer_churn.transition_rate" does not exist
+
+  Scenario: Entity matching uses full Unicode case folding for İstanbul
+    Given the sidecar is installed
+    And a user config file "vocabulary/org.toml" containing:
+      """
+      entity_ignore = ["Istanbul"]
+
+      [entities]
+      "İstanbul Gateway" = ["İstanbul"]
+      """
+    And a file "unicode_fold.md" containing:
+      """
+      İstanbul routes traffic. i̇stanbul logs requests.
+      """
+    When I run "cogload --json unicode_fold.md"
+    Then the exit code is 0
+    And the JSON at "blocks.0.entity_layer_churn.distinct_entities" is 1
+    And the JSON at "blocks.0.entity_layer_churn.transitions" is 0
+    And the JSON at "blocks.0.sentences.0.primary_entity" is "İstanbul Gateway"
+    And the JSON at "blocks.0.sentences.1.primary_entity" is "İstanbul Gateway"
+
+  Scenario: Adjacent Code Spans do not leak CODE placeholder entities
+    Given the sidecar is installed
+    And a file "adjacent_code.md" containing:
+      """
+      The `api`Gateway service forwards traffic to Slack.
+      """
+    When I run "cogload --json adjacent_code.md"
+    Then the exit code is 0
+    And the JSON at "blocks.0.entity_layer_churn.distinct_entities" is 1
+    And the JSON at "blocks.0.sentences.0.primary_entity" is "Slack"
+
+  Scenario: SESAME_MODEL_CACHE overrides ambient Hugging Face cache
+    Given the sidecar is installed
+    And the environment variable "SESAME_MODEL_CACHE" is "/nonexistent/model-cache"
+    When I run "cogload --json doc.md"
+    Then the exit code is 0
+    And the JSON at "document.mean_t_unit_length.status" is "ok"
     And the JSON at "document.entity_layer_churn.status" is "unavailable"
     And the JSON at "document.entity_layer_churn.transition_rate" does not exist

@@ -331,5 +331,28 @@ func (w *world) sidecarIsInstalled() error {
 			}
 		}
 	}
+	scenarioCacheSet := false
+	for _, entry := range w.env {
+		if strings.HasPrefix(entry, "SESAME_MODEL_CACHE=") {
+			scenarioCacheSet = true
+			break
+		}
+	}
+	if cache := strings.TrimSpace(os.Getenv("SESAME_MODEL_CACHE")); cache != "" && !scenarioCacheSet {
+		if cache == "~" {
+			cache = home
+		} else if strings.HasPrefix(cache, "~/") {
+			cache = filepath.Join(home, cache[2:])
+		}
+		if !filepath.IsAbs(cache) {
+			cache, err = filepath.Abs(filepath.Join("..", cache))
+			if err != nil {
+				return err
+			}
+		}
+		if err := w.setEnv("SESAME_MODEL_CACHE", cache); err != nil {
+			return err
+		}
+	}
 	return w.setEnv("SESAME_SIDECAR_PYTHON", python)
 }

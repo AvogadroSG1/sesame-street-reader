@@ -10,10 +10,10 @@ import (
 )
 
 // SyntaxParser gives the syntax of Sentences and syntax-backed spans. It receives
-// the text as read by the parser and matched Immutable Term spans in that text's
-// character coordinates.
+// the text as read by the parser, matched Immutable Term spans, and masked Code
+// Span / URL ranges in that text's character coordinates.
 type SyntaxParser interface {
-	ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]SyntaxSpan) ([]SyntaxResult, error)
+	ParseWithSpans(ctx context.Context, sentences []string, immutableSpans, codeSpans [][]SyntaxSpan) ([]SyntaxResult, error)
 }
 
 // SyntaxModelCapability describes whether one optional syntax model is available.
@@ -167,20 +167,22 @@ func syntaxSpansForVisible(terms, syntaxAt []span, origin int) []SyntaxSpan {
 }
 
 // syntaxTargets returns the Sentences of the document in order, with the text the
-// parser reads and its matched Immutable Term spans.
-func (w *walker) syntaxTargets() ([]*Sentence, []string, [][]SyntaxSpan) {
+// parser reads, its matched Immutable Term spans, and its masked Code Span / URL
+// ranges.
+func (w *walker) syntaxTargets() ([]*Sentence, []string, [][]SyntaxSpan, [][]SyntaxSpan) {
 	var targets []*Sentence
 	var texts []string
-	var immutableSpans [][]SyntaxSpan
+	var immutableSpans, codeSpans [][]SyntaxSpan
 	for i := range w.result.Blocks {
 		sentences := w.result.Blocks[i].Sentences
 		for j := range sentences {
 			targets = append(targets, &sentences[j])
 			texts = append(texts, sentences[j].syntaxText)
 			immutableSpans = append(immutableSpans, sentences[j].immutableSpans)
+			codeSpans = append(codeSpans, sentences[j].codeSpans)
 		}
 	}
-	return targets, texts, immutableSpans
+	return targets, texts, immutableSpans, codeSpans
 }
 
 // parseSyntax gives every Sentence of the document its fragment flag and T-units,
@@ -190,12 +192,13 @@ func (w *walker) parseSyntax() error {
 	if w.syntax == nil {
 		return nil
 	}
-	targets, texts, immutableSpans := w.syntaxTargets()
+	targets, texts, immutableSpans, codeSpans := w.syntaxTargets()
 	if len(texts) == 0 {
-		w.syntaxParsed = true
-		return nil
+		// An empty document still probes a configured parser so its availability
+		// matches documents that contain Sentences.
+		targets, texts, immutableSpans, codeSpans = nil, nil, nil, nil
 	}
-	results, err := w.syntax.ParseWithSpans(w.ctx, texts, immutableSpans)
+	results, err := w.syntax.ParseWithSpans(w.ctx, texts, immutableSpans, codeSpans)
 	if provider, ok := w.syntax.(SyntaxCapabilityProvider); ok {
 		w.result.SyntaxCapabilities = provider.SyntaxCapabilities()
 	}
@@ -221,6 +224,26 @@ func (w *walker) parseSyntax() error {
 	}
 	w.syntaxParsed = true
 	return nil
+}
+
+// syntaxSpansForMasked returns each contiguous run of characters that shares a
+// source atom, as used by Code Span and URL placeholders.
+func syntaxSpansForMasked(origins []span, textLength int) []SyntaxSpan {
+	masked := maskedSyntaxCharacters(origins, textLength)
+	var spans []SyntaxSpan
+	for start := 0; start < len(masked); {
+		if !masked[start] {
+			start++
+			continue
+		}
+		end := start + 1
+		for end < len(masked) && masked[end] {
+			end++
+		}
+		spans = append(spans, SyntaxSpan{Start: start, End: end})
+		start = end
+	}
+	return spans
 }
 
 // setSyntax stores a parse of the Sentence. text is the text the parser read, which
@@ -315,6 +338,7 @@ func (w *walker) releaseSyntaxScratch() {
 			sentences[j].wordEnds = nil
 			sentences[j].syntaxAt = nil
 			sentences[j].syntaxEntities = nil
+			sentences[j].codeSpans = nil
 			sentences[j].tokenLines = nil
 		}
 	}

@@ -251,7 +251,32 @@ func wordText(t token) string {
 	case isAbbreviation(t.text):
 		return strings.TrimLeftFunc(strings.TrimRightFunc(t.text, isTrailingNoise), isOpener)
 	}
-	return strings.TrimFunc(t.text, notWordRune)
+	return trimWordText(t.text)
+}
+
+func trimWordText(text string) string {
+	candidate := strings.TrimLeftFunc(text, notWordRune)
+	candidate = strings.TrimRightFunc(candidate, func(r rune) bool {
+		return notWordRune(r) && !unicode.IsMark(r)
+	})
+	lastWordEnd := -1
+	for i, r := range candidate {
+		if isWordRune(r) {
+			lastWordEnd = i + utf8.RuneLen(r)
+		}
+	}
+	if lastWordEnd < 0 {
+		return ""
+	}
+	end := lastWordEnd
+	for end < len(candidate) {
+		r, size := utf8.DecodeRuneInString(candidate[end:])
+		if !unicode.IsMark(r) {
+			break
+		}
+		end += size
+	}
+	return candidate[:end]
 }
 
 // isNumber reports whether core is made of digits and number punctuation, with
@@ -306,6 +331,7 @@ func isWordRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
+// notWordRune reports whether r is neither a letter nor a digit.
 func notWordRune(r rune) bool {
 	return !isWordRune(r)
 }

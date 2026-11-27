@@ -63,6 +63,18 @@ Feature: Requirement / Action Density per Sentence
     And the JSON at "document.requirement_action_density.densest.line" is 1
     And the JSON at "document.requirement_action_density.densest.text" is "Restart the worker and clear the cache."
 
+  Scenario: Unguarded coordinated verbs count separately before Immutable Term protection
+    Given the sidecar is installed
+    And a file "imm_unguarded.md" containing:
+      """
+      We must build and deploy releases daily.
+      """
+    When I run "cogload --json imm_unguarded.md"
+    Then the exit code is 0
+    And the JSON at "blocks.0.sentences.0.action_units" is 2
+    And the JSON at "document.requirement_action_density.total" is 2
+    And the JSON at "document.requirement_action_density.value" is 2
+
   Scenario: Immutable Terms do not split into extra Action Units
     Given the sidecar is installed
     And a user config file "vocabulary/org.toml" containing:
@@ -71,10 +83,11 @@ Feature: Requirement / Action Density per Sentence
       """
     And a file "imm.md" containing:
       """
-      We manage build and deploy daily.
+      We must build and deploy releases daily.
       """
     When I run "cogload --json imm.md"
     Then the exit code is 0
+    And the JSON at "blocks.0.sentences.0.action_units" is 1
     And the JSON at "document.requirement_action_density.total" is 1
     And the JSON at "document.requirement_action_density.value" is 1
 
