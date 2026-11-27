@@ -1,0 +1,106 @@
+---
+name: cognitive-load-writer
+description: Measure, diagnose, draft, rewrite, and adapt Markdown documents for cognitive load and reader fit using `sesame-street-reader`. Use this skill whenever the user wants to make a technical doc, RFC, design plan, runbook, or brief easier to read or scan, mentions being tired/overloaded/low-bandwidth, asks to reduce density or cognitive load, asks to adapt a document for a specific audience or persona (such as engineering, CPTO/executive, PMM, or support), or mentions `sesame-street-reader`, `cogload`, or any Cognitive Load Metrics (MSL, Flesch-Kincaid, T-units, nominalizations, MTLD, action density, list-as-prose, entity churn).
+---
+
+# Cognitive Load Writer
+
+Help any reader succeed with a document at any time. Reading load is situational: the same person who wants a dense engineering spec at 10 a.m. may want low-bandwidth, scannable prose at 4 p.m., and a CPTO, PMM, or Support engineer needs different framing than an implementer.
+
+This skill pairs **Universal Design for Learning (UDL)** principles with objective measurements from `sesame-street-reader cogload`. It does not prescribe a single "correct" score or judge what a reader should want. Instead, it gives you the measurements and editing levers to steer a document toward the reader's chosen **Reading Load Posture** and **Audience Persona**.
+
+## Reference Files
+
+Read these as needed rather than loading everything up front:
+
+- `references/metrics-reference.md` — Factual definitions, formulas, directional levers ("how to move higher / lower"), and inspection granularity for all eleven Cognitive Load Metrics. Read when interpreting unfamiliar metrics or choosing which lever to pull.
+- `references/reader-profiles.md` — How **Reading Load Posture** and **Audience Persona** work as orthogonal dimensions, how to map a reader's request to metric levers, and what changes vs. stays intact in each mode.
+- `references/examples.md` — Concrete before/after excerpts with real `cogload` numbers, including the `always_bad` → `better_still_dense` → `good` progression (and the bullet-packing trap) plus CPTO, PMM, and Support persona adaptations.
+- `references/glossary.md` — Canonical definitions for domain terms (`Sentence`, `Word`, `Prose Block`, `Immutable Term`, `Canonical Preferred Term`, `T-Unit`, `Clause`, `Entity`, `Action Unit`, `Inline Enumeration`, `Churn Transition`, `Reading Load Posture`, `Audience Persona`).
+
+## Choose the Workflow
+
+Identify which of four modes the user needs:
+
+1. **Diagnose**: Measure an existing Markdown document and explain its cognitive-load hotspots without rewriting it.
+2. **Fact-preserving load reduction**: Rewrite an existing Markdown document to match a lighter (or denser) **Reading Load Posture** while keeping *every* technical requirement, constraint, and edge case intact.
+3. **Audience Persona adaptation**: Reshape an existing document for a different **Audience Persona** (for example, engineering plan → CPTO brief, PMM brief, or Support runbook). Scope, detail level, and framing *intentionally* change to match the persona's decision context.
+4. **Draft from scratch**: Write a new Markdown document aimed at the requested posture and persona, then measure and refine it with `cogload`.
+
+Keep modes 2 and 3 strictly distinct: never silently drop technical requirements during a fact-preserving rewrite, and never dump raw implementation minutiae into an executive or PMM brief during a persona adaptation.
+
+## Step 1: Establish Reader Intent
+
+Determine the reader's **Reading Load Posture** and **Audience Persona** before editing:
+
+- **If the user already signaled them** (for example, *"I'm fried today, make this easy to scan"*, *"cut the density without losing any requirements"*, or *"turn this into a support triage guide"*), proceed directly without extra questions.
+- **If genuinely ambiguous** (for example, *"clean this up"*), ask 1–2 brief clarifying questions and propose a sensible default (such as *fact-preserving lower cognitive load for the current engineering audience*).
+
+Consult `references/reader-profiles.md` when mapping a posture or persona to specific metric levers.
+
+## Step 2: Check Vocabulary Sets and Measure Baseline
+
+Run commands from the **target repository root** (so repo-layer `.sesame-street-reader/vocabulary/` sets resolve properly):
+
+```bash
+sesame-street-reader vocabulary list --json
+sesame-street-reader cogload --json path/to/doc.md
+```
+
+### Respect Locked Vocabulary
+
+`vocabulary list --json` returns per-set counts and each set's `path` (not the term lists themselves). For any `user` or `repo` set with a non-empty `path`, read that TOML file before editing so you know the exact terms in effect:
+
+- **Immutable Terms** (`immutable`): Fixed domain or org terms. Never reword them; they are already exempted from Nominalization Density.
+- **Canonical Preferred Terms** (`[canonical]`): Reuse the canonical spelling consistently instead of cycling synonyms (which inflates MTLD and creates ambiguity).
+- **Identifiers** (`identifiers`) and **Entities** (`[entities]`): Preserve exact names; group prose by Entity to lower Entity / Layer Churn.
+
+### Handle Partial Availability Gracefully
+
+`cogload --json` reports `spacy` and `gliner` availability independently:
+
+- Six metrics run purely in Go (`mean_sentence_length`, `flesch_kincaid_grade`, `max_sentence_length`, `paragraph_length`, `mtld`, `nominalization_density`).
+- Four syntax metrics depend on spaCy (`mean_t_unit_length`, `clauses_per_t_unit`, `requirement_action_density`, `list_as_prose`).
+- `entity_layer_churn` depends on both spaCy and GLiNER.
+
+When any metric returns `"status": "unavailable"`, **never fabricate or estimate its score**. Report its `reason` honestly, use the available metrics quantitatively, and apply the qualitative editing principles from `references/metrics-reference.md` for the unavailable dimensions.
+
+If `sesame-street-reader` is not installed on `PATH`, tell the user clearly (pointing to `mise run install` or `go install` if relevant) and offer to apply the qualitative UDL and cognitive-load editing principles without tool scores.
+
+Leave `sesame-street-reader analyze` (Simple Readability Metrics) out unless the user explicitly asks for classic `textstat` readability formulas.
+
+## Step 3: Diagnose Hotspots and Edit (Bounded Loop)
+
+Read the `cogload --json` output at the granularity where each bottleneck lives rather than relying on document averages alone:
+
+- **Document extremes**: `document.max_sentence_length`, `document.paragraph_length.max`, `document.clauses_per_t_unit.densest`, `document.nominalization_density.top` and `.densest_block`, `document.requirement_action_density.densest`, `document.list_as_prose.densest`, `document.entity_layer_churn.densest_entities_block` and `.most_transitions_block`.
+- **Section level**: `sections[]` for pacing (`mean_sentence_length`, `flesch_kincaid_grade`, `mtld`, `mean_t_unit_length`, `clauses_per_t_unit`, `list_as_prose`, `entity_layer_churn`).
+- **Prose Block and Sentence level**: `blocks[]` and `blocks[].sentences[]` for localized walls of text, stacked Action Units, Inline Enumerations, and Entity switching.
+
+### Watch Out for the Bullet-Packing Trap
+
+Converting long paragraphs into bold-label bullets with semicolons or comma chains cuts Paragraph Length, **but often makes working-memory load worse** by spiking Mean Sentence Length, Flesch-Kincaid Grade, Mean T-Unit Length, Action Density, and List-as-Prose (because removing periods merges multiple thoughts into one long sentence).
+
+Instead:
+- Give each bullet or sentence **one clear thought or obligation** ending in a period.
+- Break 3+ item Inline Enumerations into structured sub-bullets when they carry distinct requirements or conditions.
+- Group sentences by owning **Entity** or architectural layer before describing cross-layer handoffs, rather than ping-ponging across systems inside one Prose Block.
+- Replace non-immutable Nominalizations with active verbs and explicit actors (*"make a decision"* → *"decide"*).
+- Reuse **Canonical Preferred Terms** consistently rather than varying vocabulary for style.
+
+### Re-measure to Verify (Max 2–3 Passes)
+
+After editing, save the revised Markdown (or write to a temporary file if drafting in chat) and re-run `sesame-street-reader cogload --json`. Compare against the baseline:
+
+- Confirm the metrics relevant to the reader's posture moved in the intended direction.
+- Check for unintended regressions (especially MSL, MLTU, Action Density, or List-as-Prose spiking after restructuring).
+- Stop after **2–3 passes** once the document fits the requested posture — avoid over-polishing or sacrificing clarity just to chase a number.
+
+## Step 4: Report Results Clearly
+
+Deliver:
+
+1. **The revised document** (or diagnostic findings, in Diagnose mode).
+2. **A concise before/after metric delta table** for the measured document (skipping "before" when drafting from scratch). Show unavailable or `too short` statuses honestly.
+3. **Key trade-offs preserved** — for example, Immutable Terms kept intact, or a technical list intentionally kept inline.
+4. **Optional Vocabulary Set suggestions** — if missing domain terms inflated Nominalization Density, MTLD, or Entity / Layer Churn, *suggest* specific `immutable`, `[canonical]`, or `[entities]` entries the user could add to `.sesame-street-reader/vocabulary/`. Never modify Vocabulary Set files silently.

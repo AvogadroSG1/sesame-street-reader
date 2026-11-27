@@ -1,0 +1,303 @@
+{
+  "metadata": {
+    "skill_name": "cognitive-load-writer",
+    "skill_path": "<path/to/skill>",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-11-27T16:33:01Z",
+    "evals_run": [
+      1,
+      2,
+      3
+    ],
+    "runs_per_configuration": 3
+  },
+  "runs": [
+    {
+      "eval_id": 2,
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.75,
+        "passed": 3,
+        "failed": 1,
+        "total": 4,
+        "time_seconds": 283.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "brief.md is concise (< 300 words) and structured around CPTO decision needs (ownership, open decisions, key risks)",
+          "passed": false,
+          "evidence": "brief.md is well-structured around Executive Takeaway, Ownership Model, Open Decisions, and Key Risks, but programmatic cogload counts 358 words (exceeding the < 300 word conciseness target; baseline ADR was 384 words)."
+        },
+        {
+          "text": "brief.md lowers Paragraph Length mean (< 76.8) and Mean Sentence Length (< 19.20)",
+          "passed": true,
+          "evidence": "Programmatic cogload on brief.md: paragraph_length.mean = 16.27 (< 76.8), MSL = 13.77 (< 19.20), Max SL = 20 (< 38), List-as-Prose = 0.00%."
+        },
+        {
+          "text": "brief.md lowers Entity / Layer Churn (mean distinct entities < 3.40 or transitions < 6)",
+          "passed": true,
+          "evidence": "Programmatic cogload on brief.md: mean_distinct_entities = 0.59 (< 3.40) and transitions = 0 (< 6)."
+        },
+        {
+          "text": "report.md reports real sesame-street-reader cogload measurements for the brief",
+          "passed": true,
+          "evidence": "report.md includes a complete 11-metric before/after table matching programmatic cogload output (MSL 19.20 -> 13.77, FK 9.48 -> 8.95, MTLD 110.65 -> 75.28, List-as-Prose 10% -> 0%, Entity Churn 3.40/6 -> 0.59/0) plus 3-pass iteration notes and Vocabulary Set suggestions."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 3,
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 4,
+        "failed": 0,
+        "total": 4,
+        "time_seconds": 320.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "diagnosis.md stays in Diagnose mode without rewriting the full document",
+          "passed": true,
+          "evidence": "diagnosis.md explicitly operates in Diagnose-only mode and leaves testdata/l2sca/03-quarterly-planning-memo.md unmodified."
+        },
+        {
+          "text": "diagnosis.md cites real sesame-street-reader cogload numbers matching the source baseline (MSL ~20.44, max SL 32, para mean ~73.6)",
+          "passed": true,
+          "evidence": "diagnosis.md reports all 11 exact baseline metrics from cogload --json (MSL 20.44, FK 10.60, Max SL 32, Para mean/max 73.60/79, MTLD 95.66, Nom 3.53%, MLTU 13.63, Clauses/TU 1.52, Action Density 1.89, List-as-Prose 11.11%, Entity Churn 1.20/1.00)."
+        },
+        {
+          "text": "diagnosis.md pinpoints specific sections, blocks, or sentences with line numbers or direct quotes",
+          "passed": true,
+          "evidence": "Provides a full per-block table (Lines 1, 3, 5, 7, 9) and quotes exact sentences with line numbers and metrics (e.g., Line 3 S3 32w, Line 1 S3 4 Action Units / 3 Clauses, Line 7 S3 3-item enumeration)."
+        },
+        {
+          "text": "diagnosis.md maps each hotspot to concrete directional editing levers",
+          "passed": true,
+          "evidence": "Each prioritized hotspot pairs the specific sentence with concrete directional levers (split at conjunctions, flatten nested relative clauses, convert 3-item inline list to checklist, avoid bullet-packing trap) plus optional Vocabulary Set suggestions."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 164.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "revised.md lowers Paragraph Length mean (< 78.0 words/block) and max (< 102 words)",
+          "passed": true,
+          "evidence": "Programmatic cogload on revised.md: paragraph_length.mean = 14.43 (baseline 78.0), paragraph_length.max.words = 33 (baseline 102)."
+        },
+        {
+          "text": "revised.md avoids the bullet-packing trap by lowering MSL (< 18.57), MLTU (< 15.60), and Clauses per T-Unit (< 2.00)",
+          "passed": true,
+          "evidence": "Programmatic cogload on revised.md: MSL = 10.38 (< 18.57), MLTU = 10.38 (< 15.60), Clauses per T-Unit = 1.34 (< 2.00)."
+        },
+        {
+          "text": "revised.md lowers Requirement / Action Density (< 1.90)",
+          "passed": true,
+          "evidence": "Programmatic cogload on revised.md: requirement_action_density.value = 1.31 (< 1.90)."
+        },
+        {
+          "text": "report.md includes a before/after table grounded in real sesame-street-reader cogload numbers",
+          "passed": true,
+          "evidence": "report.md contains a full 11-metric before/after delta table matching programmatic cogload output (e.g., MSL 18.57 -> 10.38, FK 9.81 -> 7.60, Para 78.0/102 -> 14.4/33, Entity Churn 2.60/7 -> 0.30/0)."
+        },
+        {
+          "text": "revised.md preserves all technical facts, timelines, and action items from the original document",
+          "passed": true,
+          "evidence": "report.md and revised.md retain all timestamps (18:02, 18:04, 18:05, after 18:05), quantities (~4 min, ~90s, ~300 orders, 2 days, 2 years), both root causes, shipped fix, and all 3 follow-up items with closure conditions."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 2,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.5,
+        "passed": 2,
+        "failed": 2,
+        "total": 4,
+        "time_seconds": 109.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "brief.md is concise (< 300 words) and structured around CPTO decision needs (ownership, open decisions, key risks)",
+          "passed": false,
+          "evidence": "brief.md is structured around CPTO decision needs, but programmatic cogload counts 383 words (virtually identical to the 384-word source ADR, exceeding the < 300 word conciseness target)."
+        },
+        {
+          "text": "brief.md lowers Paragraph Length mean (< 76.8) and Mean Sentence Length (< 19.20)",
+          "passed": true,
+          "evidence": "Programmatic cogload on brief.md: paragraph_length.mean = 17.41 (< 76.8) and MSL = 14.73 (< 19.20), though FK Grade worsened (9.48 -> 12.29), Nominalization Density worsened (3.39% -> 5.74%), MTLD worsened (110.65 -> 136.79), and List-as-Prose more than doubled (10.0% -> 23.08%)."
+        },
+        {
+          "text": "brief.md lowers Entity / Layer Churn (mean distinct entities < 3.40 or transitions < 6)",
+          "passed": true,
+          "evidence": "Programmatic cogload on brief.md: mean_distinct_entities = 0.86 (< 3.40) and transitions = 3 (< 6)."
+        },
+        {
+          "text": "report.md reports real sesame-street-reader cogload measurements for the brief",
+          "passed": false,
+          "evidence": "report.md contains no sesame-street-reader cogload measurements at all (never measured the source or the brief)."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 3,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 4,
+        "failed": 0,
+        "total": 4,
+        "time_seconds": 265.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "diagnosis.md stays in Diagnose mode without rewriting the full document",
+          "passed": true,
+          "evidence": "diagnosis.md explicitly stays in diagnostic mode without rewriting the document."
+        },
+        {
+          "text": "diagnosis.md cites real sesame-street-reader cogload numbers matching the source baseline (MSL ~20.44, max SL 32, para mean ~73.6)",
+          "passed": true,
+          "evidence": "diagnosis.md reports exact cogload --json metrics (MSL 20.44, Max SL 32, FK 10.60, Para 73.60/79, MLTU 13.63, Action Density 1.89, List-as-Prose 11.11%, Entity Churn 1.20/1.00)."
+        },
+        {
+          "text": "diagnosis.md pinpoints specific sections, blocks, or sentences with line numbers or direct quotes",
+          "passed": true,
+          "evidence": "Includes a per-paragraph matrix (Lines 1, 3, 5, 7, 9) and quotes exact hotspot sentences (P2.S3, P2.S2, P1.S3, P1.S2, P5.S4, P5.S2, P3.S3, P3.S4, P4.S3, P4.S4)."
+        },
+        {
+          "text": "diagnosis.md maps each hotspot to concrete directional editing levers",
+          "passed": true,
+          "evidence": "Maps each hotspot to concrete structural/syntactic remediation steps in Section 5 (add headings, break 31w/32w sentences, isolate 3-week gate, convert 3-item inline list to bulleted template)."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 200.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "revised.md lowers Paragraph Length mean (< 78.0 words/block) and max (< 102 words)",
+          "passed": true,
+          "evidence": "Programmatic cogload on revised.md: paragraph_length.mean = 23.07 (baseline 78.0), paragraph_length.max.words = 42 (baseline 102)."
+        },
+        {
+          "text": "revised.md avoids the bullet-packing trap by lowering MSL (< 18.57), MLTU (< 15.60), and Clauses per T-Unit (< 2.00)",
+          "passed": true,
+          "evidence": "Programmatic cogload on revised.md: MSL = 10.18 (< 18.57), MLTU = 10.09 (< 15.60), Clauses per T-Unit = 1.35 (< 2.00)."
+        },
+        {
+          "text": "revised.md lowers Requirement / Action Density (< 1.90)",
+          "passed": true,
+          "evidence": "Programmatic cogload on revised.md: requirement_action_density.value = 1.26 (< 1.90)."
+        },
+        {
+          "text": "report.md includes a before/after table grounded in real sesame-street-reader cogload numbers",
+          "passed": true,
+          "evidence": "report.md includes a full 11-metric before/after table matching programmatic cogload output (MSL 18.57 -> 10.18, FK 9.81 -> 7.15, Para 78.0/102 -> 23.07/42)."
+        },
+        {
+          "text": "revised.md preserves all technical facts, timelines, and action items from the original document",
+          "passed": true,
+          "evidence": "All timestamps, quantities (~300 orders, 4 min, 90s), root causes, shipped fix, and 3 follow-up items are preserved."
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.9167,
+        "stddev": 0.1443,
+        "min": 0.75,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 255.6667,
+        "stddev": 81.5128,
+        "min": 164.0,
+        "max": 320.0
+      },
+      "tokens": {
+        "mean": 0.0,
+        "stddev": 0.0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.8333,
+        "stddev": 0.2887,
+        "min": 0.5,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 191.3333,
+        "stddev": 78.3603,
+        "min": 109.0,
+        "max": 265.0
+      },
+      "tokens": {
+        "mean": 0.0,
+        "stddev": 0.0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.08",
+      "time_seconds": "+64.3",
+      "tokens": "+0"
+    }
+  },
+  "notes": []
+}

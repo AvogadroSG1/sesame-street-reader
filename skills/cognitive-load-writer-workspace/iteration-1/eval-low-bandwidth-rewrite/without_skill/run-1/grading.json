@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "revised.md lowers Paragraph Length mean (< 78.0 words/block) and max (< 102 words)",
+      "passed": true,
+      "evidence": "Programmatic cogload on revised.md: paragraph_length.mean = 23.07 (baseline 78.0), paragraph_length.max.words = 42 (baseline 102)."
+    },
+    {
+      "text": "revised.md avoids the bullet-packing trap by lowering MSL (< 18.57), MLTU (< 15.60), and Clauses per T-Unit (< 2.00)",
+      "passed": true,
+      "evidence": "Programmatic cogload on revised.md: MSL = 10.18 (< 18.57), MLTU = 10.09 (< 15.60), Clauses per T-Unit = 1.35 (< 2.00)."
+    },
+    {
+      "text": "revised.md lowers Requirement / Action Density (< 1.90)",
+      "passed": true,
+      "evidence": "Programmatic cogload on revised.md: requirement_action_density.value = 1.26 (< 1.90)."
+    },
+    {
+      "text": "report.md includes a before/after table grounded in real sesame-street-reader cogload numbers",
+      "passed": true,
+      "evidence": "report.md includes a full 11-metric before/after table matching programmatic cogload output (MSL 18.57 -> 10.18, FK 9.81 -> 7.15, Para 78.0/102 -> 23.07/42)."
+    },
+    {
+      "text": "revised.md preserves all technical facts, timelines, and action items from the original document",
+      "passed": true,
+      "evidence": "All timestamps, quantities (~300 orders, 4 min, 90s), root causes, shipped fix, and 3 follow-up items are preserved."
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "total": 5,
+    "pass_rate": 1.0
+  }
+}

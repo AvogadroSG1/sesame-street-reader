@@ -1,0 +1,12 @@
+{
+  "eval_id": 1,
+  "eval_name": "low-bandwidth-rewrite",
+  "prompt": "I'm pretty fried from back-to-back meetings today and need to review testdata/l2sca/02-database-failover-incident.md before our postmortem. Can you rewrite it so it's much easier to scan and process without dropping any technical facts, timelines, or action items? Save the revised version to the output directory and show me how the cognitive load numbers moved.",
+  "assertions": [
+    "revised.md lowers Paragraph Length mean (< 78.0 words/block) and max (< 102 words)",
+    "revised.md avoids the bullet-packing trap by lowering MSL (< 18.57), MLTU (< 15.60), and Clauses per T-Unit (< 2.00)",
+    "revised.md lowers Requirement / Action Density (< 1.90)",
+    "report.md includes a before/after table grounded in real sesame-street-reader cogload numbers",
+    "revised.md preserves all technical facts, timelines, and action items from the original document"
+  ]
+}
