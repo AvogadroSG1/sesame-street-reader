@@ -406,9 +406,20 @@ def _numeric_value(token):
     return int(text) if text.isascii() and text.isdigit() else None
 
 
+def _is_month_token(token, month_names, _weekday_names=()):
+    lower = token.lower_.rstrip(".")
+    if lower not in month_names:
+        return False
+    # Reject modal auxiliary "may" governing a verb/auxiliary; keep all other
+    # syntactic roles (pobj, attr, noun, proper noun, etc.) as month candidates.
+    if lower == "may" and token.dep_ == "aux" and token.head.pos_ in {"VERB", "AUX"}:
+        return False
+    return True
+
+
 def _is_date_word(token, month_names, weekday_names):
     lower = token.lower_.rstrip(".")
-    return lower in month_names or lower in weekday_names
+    return _is_month_token(token, month_names, weekday_names) or lower in weekday_names
 
 
 def _has_attached_or_adjacent(token, children, predicate):
@@ -423,14 +434,14 @@ def _has_attached_or_adjacent(token, children, predicate):
     )
 
 
-def _is_day_number(token, children, month_names):
+def _is_day_number(token, children, month_names, weekday_names):
     value = _numeric_value(token)
     if value is None or not 1 <= value <= 31:
         return False
     return _has_attached_or_adjacent(
         token,
         children,
-        lambda other: other.lower_.rstrip(".") in month_names,
+        lambda other: _is_month_token(other, month_names, weekday_names),
     )
 
 
@@ -443,7 +454,7 @@ def _is_year_context(token, children, month_names, weekday_names):
         token,
         children,
         lambda other: _is_date_word(other, month_names, weekday_names)
-        or _is_day_number(other, children, month_names)
+        or _is_day_number(other, children, month_names, weekday_names)
         or other.lower_.rstrip(".") in _YEAR_NOUNS,
     ):
         return True
@@ -470,7 +481,7 @@ def _is_date_token(token, children, month_names, weekday_names):
         if cur.dep_ == "nummod":
             return False
         return _is_year_context(token, children, month_names, weekday_names)
-    return _is_day_number(token, children, month_names)
+    return _is_day_number(token, children, month_names, weekday_names)
 
 def _immutable_item_ids(doc, immutable_spans):
     """Maps each token to its Immutable Term span, or to itself, in O(N + M)."""
@@ -532,7 +543,7 @@ def find_inline_enumerations(doc, immutable_spans=()):
         date_items[token.i] = _is_date_token(token, children, months, weekdays)
     date_day_stack = []
     for token in doc:
-        if token.lower_.rstrip(".") not in months:
+        if not _is_month_token(token, months, weekdays):
             continue
         if token.head.i != token.i and _numeric_value(doc[token.head.i]) is not None:
             date_day_stack.append(token.head.i)

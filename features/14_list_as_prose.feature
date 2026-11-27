@@ -95,3 +95,21 @@ Feature: List-as-Prose / Enumeration Density
     And the JSON at "document.words" is 40
     And the JSON at "document.list_as_prose.status" is "unavailable"
     And the JSON at "document.list_as_prose.value" does not exist
+
+  Scenario: Modal "may" is not treated as the month May in date checks
+    Given the sidecar is installed
+    And a file "modal_may.md" containing:
+      """
+      It may return 1, 2, or 3.
+
+      Workers may use 1024, 2048, or 2222.
+
+      Deployments run on May 1, 2, or 3.
+      """
+    When I run "cogload --json modal_may.md"
+    Then the exit code is 0
+    And the JSON at "blocks.0.sentences.0.inline_enumerations" is 1
+    And the JSON at "blocks.1.sentences.0.inline_enumerations" is 1
+    And the JSON at "blocks.2.sentences.0.inline_enumerations" is 0
+    And the JSON at "document.list_as_prose.enumerated_sentences" is 2
+    And the JSON at "document.list_as_prose.inline_enumerations" is 2
