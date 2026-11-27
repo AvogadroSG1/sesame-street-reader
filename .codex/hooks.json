@@ -24,33 +24,16 @@
         "matcher": "manual|auto"
       }
     ],
-    "PreToolUse": [
+    "PostToolUse": [
       {
+        "matcher": "Read|Skill|Bash",
         "hooks": [
           {
-            "command": "./.claude/hooks/guard",
-            "type": "command"
+            "type": "command",
+            "command": "python3 .codex/hooks/go-skills/go_skills_hook.py",
+            "timeout": 5
           }
-        ],
-        "matcher": "Bash"
-      },
-      {
-        "hooks": [
-          {
-            "command": "\"$(git rev-parse --git-path hooks/agent-fitness-functions-git-guard)\"",
-            "type": "command"
-          }
-        ],
-        "matcher": "Bash"
-      },
-      {
-        "hooks": [
-          {
-            "command": "AGENT_FITNESS_FUNCTIONS_HISTORY_TOOL=codex \"$(git rev-parse --git-path hooks/agent-fitness-functions-pre-tool-use)\"",
-            "type": "command"
-          }
-        ],
-        "matcher": "Edit|Write"
+        ]
       }
     ],
     "SessionStart": [
@@ -62,14 +45,6 @@
           },
           {
             "command": "instill sync || true",
-            "type": "command"
-          },
-          {
-            "command": "command -v forge \u003e/dev/null 2\u003e\u00261 \u0026\u0026 forge sync-allowlist --check || true",
-            "type": "command"
-          },
-          {
-            "command": "command -v forge \u003e/dev/null 2\u003e\u00261 \u0026\u0026 forge upgrade --check || true",
             "type": "command"
           }
         ],
@@ -84,6 +59,16 @@
           }
         ],
         "matcher": "startup|resume|clear"
+      },
+      {
+        "matcher": "startup|resume|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .codex/hooks/go-skills/go_skills_hook.py",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -93,6 +78,18 @@
             "command": "bd codex-hook UserPromptSubmit",
             "statusMessage": "Refreshing Beads context",
             "type": "command"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .codex/hooks/go-skills/go_skills_hook.py",
+            "timeout": 5
           }
         ]
       }
