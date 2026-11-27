@@ -252,3 +252,38 @@ func TestFleschKincaidGradeOfSections(t *testing.T) {
 		}
 	}
 }
+
+func TestFleschKincaidGradeAccumulatesAcrossBlocksInSection(t *testing.T) {
+	t.Parallel()
+	source := "# Mixed Blocks\n\n" +
+		"Go.\n\n" +
+		"Complex documentation requires careful organization.\n\n" +
+		"- Go.\n" +
+		"- `make_request` 123 us-east-1.\n"
+
+	report, err := Analyze([]byte(source))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if len(report.Sections) != 1 {
+		t.Fatalf("got %d sections, want 1", len(report.Sections))
+	}
+	if len(report.Blocks) != 4 {
+		t.Fatalf("got %d blocks, want 4", len(report.Blocks))
+	}
+	sec := report.Sections[0]
+	if sec.Words != 10 || sec.Sentences != 4 || sec.ProseWords != 7 || sec.Syllables != 19 {
+		t.Fatalf("section counts = (words=%d, sentences=%d, proseWords=%d, syllables=%d), want (10, 4, 7, 19)",
+			sec.Words, sec.Sentences, sec.ProseWords, sec.Syllables)
+	}
+	want := 0.39*(10.0/4.0) + 11.8*(19.0/7.0) - 15.59
+	if got := sec.FleschKincaidGrade(); math.IsNaN(got) || math.Abs(got-want) > 1e-9 {
+		t.Errorf("section.FleschKincaidGrade() = %v, want %v", got, want)
+	}
+	if report.Words != sec.Words || report.Sentences != sec.Sentences ||
+		report.ProseWords != sec.ProseWords || report.Syllables != sec.Syllables {
+		t.Errorf("document counts = (%d, %d, %d, %d) != section counts (%d, %d, %d, %d)",
+			report.Words, report.Sentences, report.ProseWords, report.Syllables,
+			sec.Words, sec.Sentences, sec.ProseWords, sec.Syllables)
+	}
+}

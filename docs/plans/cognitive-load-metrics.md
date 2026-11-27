@@ -22,6 +22,7 @@ capitals are defined in `CONTEXT.md`. The sidecar decision is in
 | Metric | Reported for | Extreme reported |
 |---|---|---|
 | Mean Sentence Length | Document, Section | none |
+| Flesch-Kincaid Grade Level | Document, Section | none |
 | Max Sentence Length | Document | Word count, line, opening words; first wins a tie |
 | Mean T-Unit Length | Document, Section | none |
 | Clauses per T-Unit | Document, Section | T-Unit with the most clauses, with location |
@@ -37,6 +38,25 @@ Paragraph Length.
 - Default table: Document values, one row per Section, and the worst block for the
   paragraph-scoped metrics.
 - `--json`: every Section and every Prose Block.
+
+## Flesch-Kincaid Grade Level
+
+- Formula: `0.39 * (Words / Sentences) + 11.8 * (Syllables / ProseWords) - 15.59`.
+- Average sentence length (ASL) uses all Words in Prose Blocks; average syllables per
+  word (ASW) uses only ordinary prose Words (`WordKindWord`), excluding Code Spans,
+  Identifiers and numbers.
+- Syllable counting reuses `internal/textstat/syllable` directly with no new embedded
+  data or licences: whole-word CMUdict lookup first (normalising curly apostrophes); on a
+  miss, split on whitespace, ASCII hyphens and Unicode dashes (preserving apostrophes)
+  and sum CMUdict or Pyphen hyphenation syllables per part. Every ordinary prose Word
+  contributes at least 1 syllable.
+- Reports `0` when there are 0 Sentences or 0 prose Words. Scores are unclamped and have
+  no minimum word count.
+- Output: Document table places `Flesch-Kincaid Grade Level` immediately after
+  `Mean Sentence Length` (with syllable, prose word and sentence counts in `BASIS`);
+  Sections table places right-aligned `FK GRADE` immediately after `MEAN SENTENCE LENGTH`;
+  `--json` exposes `flesch_kincaid_grade`, `syllables` and `prose_words` on both
+  `document` and every entry in `sections[]`.
 
 ## MTLD
 
