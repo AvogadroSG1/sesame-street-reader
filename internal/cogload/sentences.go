@@ -174,6 +174,7 @@ func splitSentences(infos []tokenInfo, units []unit, visible string, lineOf func
 				}
 				parsed, origins := syntaxText(visible, start, info.end, infos[first:i+1])
 				immutableSpans := syntaxSpansForVisible(immutableTerms, origins, start)
+				codeSpans := syntaxSpansForMasked(origins, utf8.RuneCountInString(parsed))
 				sentences = append(sentences, Sentence{
 					Line:           lineOf(infos[first].offset),
 					Text:           collapse(visible[start:info.end]),
@@ -184,6 +185,7 @@ func splitSentences(infos []tokenInfo, units []unit, visible string, lineOf func
 					wordEnds:       wordEnds,
 					syntaxAt:       origins,
 					immutableSpans: immutableSpans,
+					codeSpans:      codeSpans,
 					tokenLines:     tokenLines(infos[first:i+1], start, lineOf),
 				})
 			}

@@ -14,7 +14,7 @@ type entitySyntaxParser struct {
 	results      map[string]SyntaxResult
 }
 
-func (p entitySyntaxParser) ParseWithSpans(_ context.Context, sentences []string, _ [][]SyntaxSpan) ([]SyntaxResult, error) {
+func (p entitySyntaxParser) ParseWithSpans(_ context.Context, sentences []string, _, _ [][]SyntaxSpan) ([]SyntaxResult, error) {
 	results := make([]SyntaxResult, len(sentences))
 	for i, sentence := range sentences {
 		results[i] = p.results[sentence]

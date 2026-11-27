@@ -71,22 +71,22 @@ func defaultSidecarPython() string {
 
 // syntaxSidecarClient is the sidecar client surface used by lazySidecar.
 type syntaxSidecarClient interface {
-	ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]sidecar.Span) ([]sidecar.Result, error)
+	ParseWithSpans(ctx context.Context, sentences []string, immutableSpans, codeSpans [][]sidecar.Span) ([]sidecar.Result, error)
 	Capabilities() sidecar.Capabilities
 	Close() error
 }
 
 // lazySidecar is the cogload syntax parser backed by the Python sidecar. It starts
-// the sidecar on its first batch and keeps it for the rest of the run.
+// the sidecar on the first parse, including the probe for an empty document.
 type lazySidecar struct {
 	python string
 	client syntaxSidecarClient
 }
 
-// ParseWithSpans sends a batch and its matched Immutable Term spans to the sidecar.
-// Each step runs inside a span from the shared tracer. A failure is reported as
-// the sidecar failing, which is the reason the metrics show.
-func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]cogload.SyntaxSpan) ([]cogload.SyntaxResult, error) {
+// ParseWithSpans sends a batch and its matched Immutable Term and masked Code Span /
+// URL ranges to the sidecar. Each step runs inside a span from the shared tracer.
+// A failure is reported as the sidecar failing, which is the reason the metrics show.
+func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, immutableSpans, codeSpans [][]cogload.SyntaxSpan) ([]cogload.SyntaxResult, error) {
 	if p.client == nil {
 		client, err := p.start(ctx)
 		if err != nil {
@@ -94,23 +94,29 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 		}
 		p.client = client
 	}
+	if len(sentences) == 0 {
+		return nil, nil
+	}
 
 	ctx, span := tracer().Start(ctx, "cogload.syntax.parse")
 	defer span.End()
 	span.SetAttributes(attribute.Int("cogload.syntax.sentences", len(sentences)))
 
-	var sidecarSpans [][]sidecar.Span
-	if immutableSpans != nil {
-		sidecarSpans = make([][]sidecar.Span, len(immutableSpans))
-		for i, spans := range immutableSpans {
-			sidecarSpans[i] = make([]sidecar.Span, len(spans))
-			for j, span := range spans {
-				sidecarSpans[i][j] = sidecar.Span{Start: span.Start, End: span.End}
+	convertSpans := func(input [][]cogload.SyntaxSpan) [][]sidecar.Span {
+		if input == nil {
+			return nil
+		}
+		out := make([][]sidecar.Span, len(input))
+		for i, spans := range input {
+			out[i] = make([]sidecar.Span, len(spans))
+			for j, item := range spans {
+				out[i][j] = sidecar.Span{Start: item.Start, End: item.End}
 			}
 		}
+		return out
 	}
 
-	results, err := p.client.ParseWithSpans(ctx, sentences, sidecarSpans)
+	results, err := p.client.ParseWithSpans(ctx, sentences, convertSpans(immutableSpans), convertSpans(codeSpans))
 	if err != nil {
 		return nil, failed(span, err)
 	}

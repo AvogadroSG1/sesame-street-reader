@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 TUNITS = Path(__file__).resolve().parents[2] / "internal" / "sidecar" / "tunits.py"
 
 
@@ -99,3 +101,32 @@ def test_normalize_immutable_spans_guards_multiword_term_without_mutating_doc():
     assert guarded == [(start, end)]
     # Unmodified parse: tokens and character offsets are untouched.
     assert [(tok.text, tok.idx) for tok in doc] == before_tokens
+
+
+def test_code_spans_mask_prevents_adjacent_code_entity_leak():
+    sentence = "The CODEGateway service forwards traffic to Slack."
+    code_start = sentence.index("CODE")
+    code_end = code_start + len("CODE")
+
+    proc, ready = start_sidecar()
+    try:
+        assert ready.get("ready") is True
+        if not ready.get("capabilities", {}).get("gliner", {}).get("available"):
+            pytest.skip("GLiNER model is not cached locally")
+        req = {
+            "id": 1,
+            "sentences": [sentence],
+            "immutable_spans": [[]],
+            "code_spans": [[{"start": code_start, "end": code_end}]],
+        }
+        proc.stdin.write(json.dumps(req) + "\n")
+        proc.stdin.flush()
+        resp = json.loads(proc.stdout.readline())
+        assert "error" not in resp, resp
+        entities = resp["results"][0]["entities"]
+        assert all(
+            e["end"] <= code_start or e["start"] >= code_end for e in entities
+        ), f"leaked entity overlapping CODE span: {entities}"
+        assert any(e["normalized"] == "slack" for e in entities), entities
+    finally:
+        stop_sidecar(proc)

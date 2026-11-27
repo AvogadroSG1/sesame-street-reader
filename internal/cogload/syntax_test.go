@@ -11,10 +11,12 @@ import (
 // fakeSyntax answers every Sentence with one T-unit spanning its text, or with a
 // fragment when the text has no letter 'x' in it. It records each batch it gets.
 type fakeSyntax struct {
-	batches     [][]string
-	spanBatches [][][]SyntaxSpan
-	err         error
-	short       bool
+	batches           [][]string
+	spanBatches       [][][]SyntaxSpan
+	codeSpanBatches   [][][]SyntaxSpan
+	emptyBatchArgsNil bool
+	err               error
+	short             bool
 }
 
 func (f *fakeSyntax) parse(sentences []string) ([]SyntaxResult, error) {
@@ -37,12 +39,20 @@ func (f *fakeSyntax) parse(sentences []string) ([]SyntaxResult, error) {
 	return out, nil
 }
 
-func (f *fakeSyntax) ParseWithSpans(_ context.Context, sentences []string, immutableSpans [][]SyntaxSpan) ([]SyntaxResult, error) {
+func (f *fakeSyntax) ParseWithSpans(_ context.Context, sentences []string, immutableSpans, codeSpans [][]SyntaxSpan) ([]SyntaxResult, error) {
+	if len(sentences) == 0 && sentences == nil && immutableSpans == nil && codeSpans == nil {
+		f.emptyBatchArgsNil = true
+	}
 	batch := make([][]SyntaxSpan, len(immutableSpans))
 	for i, spans := range immutableSpans {
 		batch[i] = append([]SyntaxSpan(nil), spans...)
 	}
 	f.spanBatches = append(f.spanBatches, batch)
+	codeBatch := make([][]SyntaxSpan, len(codeSpans))
+	for i, spans := range codeSpans {
+		codeBatch[i] = append([]SyntaxSpan(nil), spans...)
+	}
+	f.codeSpanBatches = append(f.codeSpanBatches, codeBatch)
 	return f.parse(sentences)
 }
 
@@ -62,9 +72,9 @@ type glinerFailureSyntax struct {
 func (f *glinerFailureSyntax) ParseWithSpans(
 	ctx context.Context,
 	sentences []string,
-	spans [][]SyntaxSpan,
+	spans, codeSpans [][]SyntaxSpan,
 ) ([]SyntaxResult, error) {
-	results, err := f.capableFakeSyntax.ParseWithSpans(ctx, sentences, spans)
+	results, err := f.capableFakeSyntax.ParseWithSpans(ctx, sentences, spans, codeSpans)
 	for i := range results {
 		results[i].GlinerError = "inference failed"
 	}
@@ -128,6 +138,14 @@ func TestSyntaxTextReplacesCodeSpansAndURLs(t *testing.T) {
 				t.Fatalf("parser text = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+func TestSyntaxParserGetsCodeSpanRanges(t *testing.T) {
+	parser := &fakeSyntax{}
+	analyzeWithParser(t, parser, "The `api`Gateway service forwards traffic to Slack.\n")
+	want := []SyntaxSpan{{Start: 4, End: 8}}
+	if got := parser.codeSpanBatches[0][0]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("code spans = %+v, want %+v", got, want)
 	}
 }
 
@@ -247,14 +265,51 @@ func TestMeanTUnitLengthIsZeroWithNoTUnits(t *testing.T) {
 	}
 }
 
-func TestEmptyDocumentParsesNothing(t *testing.T) {
-	parser := &fakeSyntax{}
-	report := analyzeWithParser(t, parser, "")
-	if len(parser.batches) != 0 {
-		t.Fatalf("parser was called for an empty document")
+func TestEmptyDocumentProbesParserAndHasZeroCounts(t *testing.T) {
+	parser := &capableFakeSyntax{
+		fakeSyntax: &fakeSyntax{},
+		capabilities: SyntaxCapabilities{
+			Spacy:  SyntaxModelCapability{Available: true, Model: "spacy"},
+			Gliner: SyntaxModelCapability{Available: true, Model: "gliner"},
+		},
 	}
-	if !report.MeanTUnitLength.Available || report.MeanTUnitLength.Value != 0 {
-		t.Fatalf("MeanTUnitLength = %+v, want available and 0", report.MeanTUnitLength)
+	report := analyzeWithParser(t, parser, "")
+	if !parser.emptyBatchArgsNil {
+		t.Fatal("empty document parser call should receive nil slices")
+	}
+	if len(parser.batches) != 1 || len(parser.batches[0]) != 0 {
+		t.Fatalf("parser batches = %#v, want one empty batch", parser.batches)
+	}
+	if got := parser.codeSpanBatches; len(got) != 1 || len(got[0]) != 0 {
+		t.Fatalf("code span batches = %#v, want one empty batch", got)
+	}
+	if !report.MeanTUnitLength.Available || report.MeanTUnitLength.Value != 0 ||
+		!report.ClausesPerTUnit.Available || report.ClausesPerTUnit.Value != 0 ||
+		!report.RequirementActionDensity.Available || report.RequirementActionDensity.Value != 0 ||
+		!report.ListAsProse.Available || report.ListAsProse.Value != 0 ||
+		!report.EntityLayerChurn.Available || report.EntityLayerChurn.MeanDistinctEntities != 0 {
+		t.Fatalf("empty document metrics = tunit %+v clauses %+v actions %+v lists %+v entities %+v",
+			report.MeanTUnitLength, report.ClausesPerTUnit, report.RequirementActionDensity,
+			report.ListAsProse, report.EntityLayerChurn)
+	}
+}
+
+func TestEmptyDocumentWithUnavailableGLiNEROnlyDisablesEntityChurn(t *testing.T) {
+	parser := &capableFakeSyntax{
+		fakeSyntax: &fakeSyntax{},
+		capabilities: SyntaxCapabilities{
+			Spacy:  SyntaxModelCapability{Available: true, Model: "spacy"},
+			Gliner: SyntaxModelCapability{Available: false, Model: "gliner", Reason: "not cached"},
+		},
+	}
+	report := analyzeWithParser(t, parser, "")
+	if !report.MeanTUnitLength.Available || !report.ClausesPerTUnit.Available ||
+		!report.RequirementActionDensity.Available || !report.ListAsProse.Available {
+		t.Fatalf("spaCy metrics should remain available: tunit %+v clauses %+v actions %+v lists %+v",
+			report.MeanTUnitLength, report.ClausesPerTUnit, report.RequirementActionDensity, report.ListAsProse)
+	}
+	if report.EntityLayerChurn.Available || report.EntityLayerChurn.Reason != "GLiNER: not cached" {
+		t.Fatalf("EntityLayerChurn = %+v, want unavailable due to GLiNER", report.EntityLayerChurn)
 	}
 }
 
@@ -272,7 +327,7 @@ func TestTUnitTextUsesCharacterOffsets(t *testing.T) {
 
 type parserFunc func(sentences []string) []SyntaxResult
 
-func (f parserFunc) ParseWithSpans(_ context.Context, sentences []string, _ [][]SyntaxSpan) ([]SyntaxResult, error) {
+func (f parserFunc) ParseWithSpans(_ context.Context, sentences []string, _, _ [][]SyntaxSpan) ([]SyntaxResult, error) {
 	return f(sentences), nil
 }
 

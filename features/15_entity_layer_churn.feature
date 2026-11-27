@@ -107,3 +107,14 @@ Feature: Entity / Layer Churn
     And the JSON at "blocks.0.entity_layer_churn.transitions" is 0
     And the JSON at "blocks.0.sentences.0.primary_entity" is "İstanbul Gateway"
     And the JSON at "blocks.0.sentences.1.primary_entity" is "İstanbul Gateway"
+
+  Scenario: Adjacent Code Spans do not leak CODE placeholder entities
+    Given the sidecar is installed
+    And a file "adjacent_code.md" containing:
+      """
+      The `api`Gateway service forwards traffic to Slack.
+      """
+    When I run "cogload --json adjacent_code.md"
+    Then the exit code is 0
+    And the JSON at "blocks.0.entity_layer_churn.distinct_entities" is 1
+    And the JSON at "blocks.0.sentences.0.primary_entity" is "Slack"

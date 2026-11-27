@@ -54,9 +54,9 @@ func runFake(mode string) {
 		for serveFake(stdin) {
 			_, _ = os.Stderr.WriteString(big)
 		}
-	case "ok", "capabilities", "check-empty-spans":
+	case "ok", "capabilities", "check-empty-spans", "check-code-spans":
 		ready()
-		for serveFakeWithSpanCheck(stdin, mode == "check-empty-spans") {
+		for serveFakeWithSpanCheck(stdin, mode == "check-empty-spans", mode == "check-code-spans") {
 		}
 	case "exit-on-request":
 		ready()
@@ -123,16 +123,21 @@ func spawnGrandchild() {
 
 // serveFake answers one request. It reports false when stdin has ended.
 func serveFake(stdin *bufio.Reader) bool {
-	return serveFakeWithSpanCheck(stdin, false)
+	return serveFakeWithSpanCheck(stdin, false, false)
 }
 
-func serveFakeWithSpanCheck(stdin *bufio.Reader, checkEmptySpans bool) bool {
+func serveFakeWithSpanCheck(stdin *bufio.Reader, checkEmptySpans, checkCodeSpans bool) bool {
 	req, ok := readRequestData(stdin)
 	if !ok {
 		return false
 	}
 	if checkEmptySpans && (len(req.ImmutableSpans) != 2 || req.ImmutableSpans[1] == nil) {
 		os.Exit(10)
+	}
+	if checkCodeSpans &&
+		(len(req.CodeSpans) != 1 || len(req.CodeSpans[0]) != 1 ||
+			req.CodeSpans[0][0] != (Span{Start: 4, End: 8})) {
+		os.Exit(11)
 	}
 	results := make([]map[string]any, len(req.Sentences))
 	for i, sentence := range req.Sentences {
@@ -242,7 +247,7 @@ func TestCapabilitiesDecodePerModelReadyLine(t *testing.T) {
 func TestParseWithSpansSendsImmutableSpans(t *testing.T) {
 	c := startFake(t, "ok")
 	spans := [][]Span{{{Start: 3, End: 9}}}
-	results, err := c.ParseWithSpans(context.Background(), []string{"We work."}, spans)
+	results, err := c.ParseWithSpans(context.Background(), []string{"We work."}, spans, nil)
 	if err != nil {
 		t.Fatalf("ParseWithSpans() error = %v", err)
 	}
@@ -251,18 +256,39 @@ func TestParseWithSpansSendsImmutableSpans(t *testing.T) {
 	}
 }
 
+func TestParseWithSpansSendsCodeSpans(t *testing.T) {
+	c := startFake(t, "check-code-spans")
+	sentence := "The CODEGateway service forwards traffic to Slack."
+	spans := [][]Span{{{Start: 4, End: 8}}}
+	if _, err := c.ParseWithSpans(context.Background(), []string{sentence}, nil, spans); err != nil {
+		t.Fatalf("ParseWithSpans() error = %v", err)
+	}
+}
+
 func TestParseWithSpansEncodesMissingSentenceSpansAsEmptyLists(t *testing.T) {
 	c := startFake(t, "check-empty-spans")
 	spans := [][]Span{{{Start: 10, End: 28}}, nil}
-	if _, err := c.ParseWithSpans(context.Background(), []string{"first sentence", "second sentence"}, spans); err != nil {
+	if _, err := c.ParseWithSpans(context.Background(), []string{"first sentence", "second sentence"}, spans, nil); err != nil {
 		t.Fatalf("ParseWithSpans() error = %v", err)
 	}
 }
 
 func TestParseWithSpansRejectsMisalignedSentenceSpans(t *testing.T) {
 	c := startFake(t, "ok")
-	if _, err := c.ParseWithSpans(context.Background(), []string{"one", "two"}, [][]Span{{{Start: 0, End: 1}}}); err == nil {
+	if _, err := c.ParseWithSpans(context.Background(), []string{"one", "two"}, [][]Span{{{Start: 0, End: 1}}}, nil); err == nil {
 		t.Fatal("ParseWithSpans() error = nil, want sentence/span count error")
+	}
+}
+
+func TestParseWithSpansRejectsMisalignedCodeSpans(t *testing.T) {
+	c := startFake(t, "ok")
+	if _, err := c.ParseWithSpans(context.Background(), []string{"one", "two"}, nil, [][]Span{{{Start: 0, End: 1}}}); err == nil ||
+		!strings.Contains(err.Error(), "got code spans for 1 sentences, want 2") {
+		t.Fatalf("ParseWithSpans() error = %v, want code span count error", err)
+	}
+	if _, err := c.ParseWithSpans(context.Background(), []string{"one"}, nil, [][]Span{}); err == nil ||
+		!strings.Contains(err.Error(), "got code spans for 0 sentences, want 1") {
+		t.Fatalf("ParseWithSpans() with empty code spans error = %v, want code span count error", err)
 	}
 }
 

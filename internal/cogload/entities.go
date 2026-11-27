@@ -74,7 +74,7 @@ func (w *walker) measureEntityLayerChurn() {
 		return
 	}
 	caps := w.result.SyntaxCapabilities
-	if w.result.Sentences > 0 && (!caps.Spacy.Available || !caps.Gliner.Available) {
+	if !caps.Spacy.Available || !caps.Gliner.Available {
 		var reasons []string
 		if !caps.Spacy.Available {
 			reason := caps.Spacy.Reason

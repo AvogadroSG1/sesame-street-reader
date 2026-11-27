@@ -337,6 +337,25 @@ def test_protocol_rejects_malformed_immutable_spans(tunits, nlp):
     assert all("malformed request" in reply["error"] for reply in replies)
 
 
+
+def test_protocol_rejects_malformed_code_spans(tunits):
+    replies = run_protocol(
+        tunits,
+        object(),
+        [
+            '{"id": 1, "sentences": ["It works."], "code_spans": []}',
+            '{"id": 2, "sentences": ["It works."], "code_spans": [[{"start": true, "end": 8}]]}',
+            '{"id": 3, "sentences": ["It works."], "code_spans": [null]}',
+            '{"id": 4, "sentences": ["It works."], "code_spans": [[{"start": -1, "end": 8}]]}',
+            '{"id": 5, "sentences": ["It works."], "code_spans": [[{"start": 8, "end": 4}]]}',
+            '{"id": 6, "sentences": ["It works."], "code_spans": [[{"start": 0, "end": 10}]]}',
+        ],
+    )
+    assert [reply["id"] for reply in replies] == [None] * 6
+    assert all("malformed request" in reply["error"] for reply in replies)
+    assert all("code_spans" in reply["error"] or "code span" in reply["error"] for reply in replies)
+
+
 @needs_model
 def test_parse_defaults_to_empty_immutable_spans(tunits, nlp):
     sentence = "We tested the build, and the team shipped it."
@@ -348,9 +367,14 @@ def test_parse_forwards_normalized_immutable_spans_to_analyse(tunits, nlp, monke
     seen = []
     real_analyse = tunits.analyse
 
-    def spy_analyse(doc, immutable_spans=(), gliner_model=None):
+    def spy_analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
         seen.append(list(immutable_spans))
-        return real_analyse(doc, immutable_spans=immutable_spans, gliner_model=gliner_model)
+        return real_analyse(
+            doc,
+            immutable_spans=immutable_spans,
+            gliner_model=gliner_model,
+            code_spans=code_spans,
+        )
 
     monkeypatch.setattr(tunits, "analyse", spy_analyse)
     sentences = ["We hire Ph.D.", "We need Plan B."]
@@ -358,6 +382,28 @@ def test_parse_forwards_normalized_immutable_spans_to_analyse(tunits, nlp, monke
     results = tunits.parse(nlp, sentences, spans)
     assert len(results) == 2
     assert seen == [[(8, 12)], [(8, 14)]]
+
+
+@needs_model
+def test_parse_forwards_code_spans_to_analyse(tunits, nlp, monkeypatch):
+    seen = []
+    real_analyse = tunits.analyse
+
+    def spy_analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
+        seen.append(code_spans)
+        return real_analyse(
+            doc,
+            immutable_spans=immutable_spans,
+            gliner_model=gliner_model,
+            code_spans=code_spans,
+        )
+
+    monkeypatch.setattr(tunits, "analyse", spy_analyse)
+    sentence = "The CODEGateway service forwards traffic."
+    spans = [[{"start": 4, "end": 8}]]
+    assert tunits.parse(nlp, [sentence], code_spans=spans)
+    assert seen == spans
+
 
 @needs_model
 def test_normalize_entity_span_lemmatizes_only_common_plural_heads(tunits, nlp):
@@ -445,6 +491,56 @@ def test_gliner_prediction_overlapping_code_placeholder_is_filtered(tunits, nlp)
         gliner_model=FakeGLiNER(),
     )
     assert result["entities"] == []
+
+
+@needs_model
+def test_gliner_uses_explicit_code_spans_without_filtering_literal_code(tunits, nlp):
+    class FakeGLiNER:
+        def predict_entities(self, text, labels, threshold):
+            start = text.index("CODE")
+            return [{"text": "CODE", "start": start, "end": start + 4, "score": 0.9}]
+
+    model = FakeGLiNER()
+    adjacent = "The CODEGateway service forwards traffic to Slack."
+    masked = tunits.parse(
+        nlp,
+        [adjacent],
+        gliner_model=model,
+        code_spans=[[{"start": 4, "end": 8}]],
+    )[0]
+    assert masked["entities"] == []
+
+    prose = "The CODE label appears in prose."
+    literal = tunits.parse(
+        nlp,
+        [prose],
+        gliner_model=model,
+        code_spans=[[]],
+    )[0]
+    assert literal["entities"] == [
+        {
+            "text": "CODE",
+            "normalized": "code",
+            "start": prose.index("CODE"),
+            "end": prose.index("CODE") + 4,
+            "score": 0.9,
+        }
+    ]
+
+
+@needs_model
+def test_normalize_code_spans_merges_overlapping_masks(tunits, nlp):
+    sentence = "The CODEGateway service forwards traffic to Slack."
+    doc = nlp(sentence)
+    code_spans = [{"start": 4, "end": 8}, {"start": 6, "end": 49}]
+
+    assert sentence.index("Slack") == 44
+    assert tunits.normalize_code_spans(doc, code_spans) == [(4, 49)]
+    assert tunits._format_gliner_entities(
+        doc,
+        [{"text": "Slack", "start": 44, "end": 49, "score": 0.9}],
+        code_spans=code_spans,
+    ) == []
 
 
 
