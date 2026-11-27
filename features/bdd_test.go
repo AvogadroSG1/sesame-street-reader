@@ -103,6 +103,7 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the exit code is not 0$`, w.exitCodeIsNotZero)
 	sc.Step(`^stdout contains "([^"]*)"$`, w.stdoutContains)
 	sc.Step(`^stdout does not contain "([^"]*)"$`, w.stdoutDoesNotContain)
+	sc.Step(`^the stdout line after "([^"]*)" contains "([^"]*)"$`, w.stdoutLineAfterContains)
 	sc.Step(`^stderr contains "([^"]*)"$`, w.stderrContains)
 	sc.Step(`^the JSON at "([^"]*)" is (-?\d+(?:\.\d+)?)$`, w.jsonNumber)
 	sc.Step(`^the JSON at "([^"]*)" is about (-?\d+(?:\.\d+)?)$`, w.jsonAbout)
@@ -195,6 +196,23 @@ func (w *world) stdoutDoesNotContain(unwanted string) error {
 		return fmt.Errorf("stdout contains %q:\n%s", unwanted, w.stdout)
 	}
 	return nil
+}
+
+func (w *world) stdoutLineAfterContains(prev, want string) error {
+	lines := strings.Split(w.stdout, "\n")
+	for i, line := range lines {
+		if strings.Contains(line, prev) {
+			if i+1 < len(lines) && strings.Contains(lines[i+1], want) {
+				return nil
+			}
+			next := "<eof>"
+			if i+1 < len(lines) {
+				next = lines[i+1]
+			}
+			return fmt.Errorf("line after %q is %q, does not contain %q:\n%s", prev, next, want, w.stdout)
+		}
+	}
+	return fmt.Errorf("stdout does not contain %q:\n%s", prev, w.stdout)
 }
 
 func (w *world) stderrContains(want string) error {

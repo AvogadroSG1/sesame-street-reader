@@ -16,21 +16,21 @@ This repository was scaffolded by `forge`.
 
 - `CONTEXT.md`: canonical domain terms and `_Avoid_` list.
 - `docs/adr/0001-python-sidecar-for-syntax-metrics.md`: architectural decision for the Python Sidecar.
-- `docs/plans/cognitive-load-metrics.md`: agreed scope, measurement rules, and implementation decisions for the seven Cognitive Load Metrics.
-- `docs/cognitive-load-metrics-reference.md`: factual and definitional reference for the ten Cognitive Load Metrics—seven implemented and three planned (what each measures, why it matters, formulas, how values move higher/lower, and inspection granularity).
+- `docs/plans/cognitive-load-metrics.md`: agreed scope, measurement rules, and implementation decisions for the core Cognitive Load Metrics (alongside `docs/plans/cognitive-load-new-metrics.md` for the eleven implemented metrics).
+- `docs/cognitive-load-metrics-reference.md`: factual and definitional reference for all eleven implemented Cognitive Load Metrics (what each measures, why it matters, formulas, how values move higher/lower, and inspection granularity).
 
 ### Package Map
 
 - `cmd/`: Cobra CLI commands (`analyze`, `cogload`, `vocabulary`) and OpenTelemetry bootstrap.
 - `internal/textstat/`: pure-Go `textstat` 0.7.13 parity implementation and `testdata/golden.json`.
-- `internal/cogload/`: Markdown Prose Block parser, five Go-computed Cognitive Load Metrics, and syntax-parser interface.
+- `internal/cogload/`: Markdown Prose Block parser, six Go-computed Cognitive Load Metrics, and syntax-parser interface.
 - `internal/vocabulary/`: 3-layer TOML Vocabulary Set loader and cross-file conflict checks.
 - `internal/sidecar/`: embedded `tunits.py` JSON-lines subprocess wrapper for spaCy `en_core_web_trf` and offline-pinned GLiNER.
 
 ### Established Patterns
 
 - **Exit codes & errors**: `cmd/exit.go` maps `usageError` → exit `2` and all other errors → exit `1`; Cobra suppresses duplicate usage/error output and `main.go` owns final stderr printing.
-- **Sidecar degradation**: the Sidecar reports availability independently per model (`spacy` and `gliner`). A missing or failing model MUST mark only the metrics that depend on it `unavailable` with a reason (no silent heuristic fallback) and NEVER fail the five pure-Go Cognitive Load Metrics.
+- **Sidecar degradation**: the Sidecar reports availability independently per model (`spacy` and `gliner`). A missing or failing model MUST mark only the metrics that depend on it `unavailable` with a reason (no silent heuristic fallback) and NEVER fail the six pure-Go Cognitive Load Metrics.
 - **Verification**: run `mise run ci` (`gofmt`, `golangci-lint`, `go test -cover ./...`, `govulncheck`), `mise run bdd` (`go test ./features/`, supports `BDD_FEATURES` and `BDD_TAGS`), and `mise run test:sidecar` (pytest against `en_core_web_trf`). `lefthook.yml` configures pre-commit/pre-push hooks.
 - **Beads**: `.beads/` may not be initialized locally until `bd init` is run.
 

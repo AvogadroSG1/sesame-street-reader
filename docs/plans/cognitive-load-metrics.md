@@ -22,6 +22,7 @@ capitals are defined in `CONTEXT.md`. The sidecar decision is in
 | Metric | Reported for | Extreme reported |
 |---|---|---|
 | Mean Sentence Length | Document, Section | none |
+| Flesch-Kincaid Grade Level | Document, Section | none |
 | Max Sentence Length | Document | Word count, line, opening words; first wins a tie |
 | Mean T-Unit Length | Document, Section | none |
 | Clauses per T-Unit | Document, Section | T-Unit with the most clauses, with location |
@@ -37,6 +38,38 @@ Paragraph Length.
 - Default table: Document values, one row per Section, and the worst block for the
   paragraph-scoped metrics.
 - `--json`: every Section and every Prose Block.
+
+## Flesch-Kincaid Grade Level
+
+- Formula: `0.39 * (Words / Sentences) + 11.8 * (Syllables / ProseWords) - 15.59`.
+- Average sentence length (ASL) uses all Words in Prose Blocks; average syllables per
+  word (ASW) uses only ordinary prose Words (`WordKindWord`), excluding Code Spans,
+  Identifiers and numbers.
+- Syllable counting reuses `internal/textstat/syllable` directly with no new embedded
+  data or licences: fold diacritics (NFD decomposition stripping combining marks) and
+  normalise curly apostrophes before whole-word CMUdict lookup; on a miss, dotted
+  abbreviations tokenised as ordinary prose Words (such as `e.g.`, `i.e.`, `U.S.`,
+  `a.m.`, `p.m.`) and all-uppercase ASCII initialisms (length >= 2, e.g. `API`, `HTTP`,
+  `WWW`) are counted letter by letter (`w`/`W` = 3 syllables, every other ASCII letter =
+  1); otherwise split on whitespace, ASCII hyphens and Unicode dashes (preserving
+  apostrophes) and sum CMUdict, spelled-letter or Pyphen hyphenation syllables per part.
+  Dotted tokens classified as Identifiers (such as `U.S.A.` or `e.g` without a trailing
+  period) remain excluded from ASW. Before ASCII diacritic folding, NFC-checked accented
+  homograph overrides (`résumé`/`résumés`, `exposé`/`exposés` -> 3 syllables) handle
+  common English loanwords whose unaccented CMUdict entry has a different syllable count;
+  other accented prose words fold to their ASCII CMUdict/Pyphen entry (fixing words like
+  `naïve` and `café`). Every ordinary prose Word contributes at least 1 syllable.
+- Unmeasurable when `Sentences == 0 || ProseWords == 0`: Go API `HasFleschKincaidGrade()`
+  returns `false` (`FleschKincaidGrade()` returns `0`), tables render `n/a`, and `--json`
+  omits `flesch_kincaid_grade`. Scores are unclamped and have no minimum word count.
+- Table formatting normalises negative-zero output (such as `-0`, `-0.0`, `-0.00`) to
+  zero (`0`, `0.0`, `0.00`), while `--json` preserves the signed float.
+- Output: Document table places `Flesch-Kincaid Grade Level` immediately after
+  `Mean Sentence Length` with `BASIS` formatted as
+  `<N> words, <M> sentences; <S> syllables in <P> prose words`; Sections table places
+  right-aligned `FK GRADE` immediately after `MEAN SENTENCE LENGTH`; `--json` exposes
+  `flesch_kincaid_grade` (omitted when unmeasurable), `syllables` and `prose_words` on
+  both `document` and every entry in `sections[]`.
 
 ## MTLD
 

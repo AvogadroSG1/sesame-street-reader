@@ -156,6 +156,11 @@ func documentTable(report cogload.Report, precision int) textTable {
 				countOf(report.Sentences, "sentence"),
 			},
 			{
+				"Flesch-Kincaid Grade Level",
+				fkGradeCell(report.HasFleschKincaidGrade(), report.FleschKincaidGrade(), precision),
+				fmt.Sprintf("%s, %s; %s in %s", countOf(report.Words, "word"), countOf(report.Sentences, "sentence"), countOf(report.Syllables, "syllable"), countOf(report.ProseWords, "prose word")),
+			},
+			{
 				"Max Sentence Length",
 				strconv.Itoa(longest.Words),
 				longestBasis(longest),
@@ -202,6 +207,28 @@ func documentTable(report cogload.Report, precision int) textTable {
 			},
 		},
 	}
+}
+
+// fkGradeCell renders a Flesch-Kincaid Grade Level cell, returning "n/a" when
+// unmeasurable and normalizing formatted negative zero (such as "-0.00") to zero.
+func fkGradeCell(has bool, grade float64, precision int) string {
+	if !has {
+		return "n/a"
+	}
+	zero := formatValue(0.0, precision)
+	formatted := formatValue(grade, precision)
+	if formatted == "-"+zero {
+		return zero
+	}
+	return formatted
+}
+
+// fkGradePtr returns a pointer to grade when measurable, or nil when omitted.
+func fkGradePtr(has bool, grade float64) *float64 {
+	if !has {
+		return nil
+	}
+	return &grade
 }
 
 // clausesCell renders a Clauses per T-Unit value, or "unavailable".
@@ -433,6 +460,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			{header: "WORDS", right: true},
 			{header: "SENTENCES", right: true},
 			{header: "MEAN SENTENCE LENGTH", right: true},
+			{header: "FK GRADE", right: true},
 			{header: "MTLD", right: true},
 			{header: "MEAN T-UNIT LENGTH", right: true},
 			{header: "CLAUSES PER T-UNIT", right: true},
@@ -452,6 +480,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			strconv.Itoa(section.Words),
 			strconv.Itoa(section.Sentences),
 			formatValue(section.MeanSentenceLength(), precision),
+			fkGradeCell(section.HasFleschKincaidGrade(), section.FleschKincaidGrade(), precision),
 			mtldCell(section.MTLD, precision),
 			tUnitCell(section.MeanTUnitLength, precision),
 			clausesCell(section.ClausesPerTUnit, precision),
@@ -557,7 +586,10 @@ type cogloadSetJSON struct {
 type cogloadDocumentJSON struct {
 	Words                    int                         `json:"words"`
 	Sentences                int                         `json:"sentences"`
+	ProseWords               int                         `json:"prose_words"`
+	Syllables                int                         `json:"syllables"`
 	MeanSentenceLength       float64                     `json:"mean_sentence_length"`
+	FleschKincaidGrade       *float64                    `json:"flesch_kincaid_grade,omitempty"`
 	MaxSentenceLength        cogloadLongestJSON          `json:"max_sentence_length"`
 	ParagraphLength          cogloadParagraphJSON        `json:"paragraph_length"`
 	MTLD                     cogloadMTLDJSON             `json:"mtld"`
@@ -920,7 +952,10 @@ type cogloadSectionJSON struct {
 	Line                     int                         `json:"line"`
 	Sentences                int                         `json:"sentences"`
 	Words                    int                         `json:"words"`
+	ProseWords               int                         `json:"prose_words"`
+	Syllables                int                         `json:"syllables"`
 	MeanSentenceLength       float64                     `json:"mean_sentence_length"`
+	FleschKincaidGrade       *float64                    `json:"flesch_kincaid_grade,omitempty"`
 	MTLD                     cogloadMTLDJSON             `json:"mtld"`
 	MeanTUnitLength          cogloadMeanTUnitJSON        `json:"mean_t_unit_length"`
 	ClausesPerTUnit          cogloadClausesJSON          `json:"clauses_per_t_unit"`
@@ -968,7 +1003,10 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 		Document: cogloadDocumentJSON{
 			Words:              report.Words,
 			Sentences:          report.Sentences,
+			ProseWords:         report.ProseWords,
+			Syllables:          report.Syllables,
 			MeanSentenceLength: report.MeanSentenceLength(),
+			FleschKincaidGrade: fkGradePtr(report.HasFleschKincaidGrade(), report.FleschKincaidGrade()),
 			MaxSentenceLength: cogloadLongestJSON{
 				Words: longest.Words,
 				Line:  longest.Line,
@@ -1015,7 +1053,10 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			Line:                     section.Line,
 			Sentences:                section.Sentences,
 			Words:                    section.Words,
+			ProseWords:               section.ProseWords,
+			Syllables:                section.Syllables,
 			MeanSentenceLength:       section.MeanSentenceLength(),
+			FleschKincaidGrade:       fkGradePtr(section.HasFleschKincaidGrade(), section.FleschKincaidGrade()),
 			MTLD:                     newCogloadMTLDJSON(section.MTLD),
 			MeanTUnitLength:          newCogloadMeanTUnitJSON(section.MeanTUnitLength),
 			ClausesPerTUnit:          newCogloadClausesJSON(section.ClausesPerTUnit),
