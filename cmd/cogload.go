@@ -438,6 +438,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			{header: "WORDS", right: true},
 			{header: "SENTENCES", right: true},
 			{header: "MEAN SENTENCE LENGTH", right: true},
+			{header: "FK GRADE", right: true},
 			{header: "MTLD", right: true},
 			{header: "MEAN T-UNIT LENGTH", right: true},
 			{header: "CLAUSES PER T-UNIT", right: true},
@@ -457,6 +458,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			strconv.Itoa(section.Words),
 			strconv.Itoa(section.Sentences),
 			formatValue(section.MeanSentenceLength(), precision),
+			formatValue(section.FleschKincaidGrade(), precision),
 			mtldCell(section.MTLD, precision),
 			tUnitCell(section.MeanTUnitLength, precision),
 			clausesCell(section.ClausesPerTUnit, precision),
@@ -928,7 +930,10 @@ type cogloadSectionJSON struct {
 	Line                     int                         `json:"line"`
 	Sentences                int                         `json:"sentences"`
 	Words                    int                         `json:"words"`
+	ProseWords               int                         `json:"prose_words"`
+	Syllables                int                         `json:"syllables"`
 	MeanSentenceLength       float64                     `json:"mean_sentence_length"`
+	FleschKincaidGrade       float64                     `json:"flesch_kincaid_grade"`
 	MTLD                     cogloadMTLDJSON             `json:"mtld"`
 	MeanTUnitLength          cogloadMeanTUnitJSON        `json:"mean_t_unit_length"`
 	ClausesPerTUnit          cogloadClausesJSON          `json:"clauses_per_t_unit"`
@@ -1026,7 +1031,10 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			Line:                     section.Line,
 			Sentences:                section.Sentences,
 			Words:                    section.Words,
+			ProseWords:               section.ProseWords,
+			Syllables:                section.Syllables,
 			MeanSentenceLength:       section.MeanSentenceLength(),
+			FleschKincaidGrade:       section.FleschKincaidGrade(),
 			MTLD:                     newCogloadMTLDJSON(section.MTLD),
 			MeanTUnitLength:          newCogloadMeanTUnitJSON(section.MeanTUnitLength),
 			ClausesPerTUnit:          newCogloadClausesJSON(section.ClausesPerTUnit),

@@ -21,6 +21,8 @@ var (
 	ignoreSectionSentencesAndMTLD = cmpopts.IgnoreFields(
 		Section{},
 		"Sentences",
+		"Syllables",
+		"ProseWords",
 		"MTLD",
 		"MeanTUnitLength",
 		"ClausesPerTUnit",
@@ -31,6 +33,8 @@ var (
 	// ignoreSectionMTLD leaves out Section metric summaries, which have their own tests.
 	ignoreSectionMTLD = cmpopts.IgnoreFields(
 		Section{},
+		"Syllables",
+		"ProseWords",
 		"MTLD",
 		"MeanTUnitLength",
 		"ClausesPerTUnit",

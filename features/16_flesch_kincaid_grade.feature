@@ -117,3 +117,87 @@ Feature: Flesch-Kincaid Grade Level
     And the stdout line after "Mean Sentence Length" contains "Flesch-Kincaid Grade Level"
     And the stdout line after "Mean Sentence Length" contains "-3.4"
     And the stdout line after "Mean Sentence Length" contains "1 syllable, 1 prose word, 1 sentence"
+
+  Scenario: Multi-section document reports Flesch-Kincaid Grade Level per Section in JSON
+    Given a file "sections.md" containing:
+      """
+      Go.
+
+      # Complex
+
+      Complex documentation requires careful organization.
+
+      # Code Only
+
+      `foo` 123 us-east-1.
+
+      # Empty
+      """
+    When I run "cogload --json sections.md"
+    Then the exit code is 0
+    And the JSON at "document.words" is 9
+    And the JSON at "document.sentences" is 3
+    And the JSON at "document.prose_words" is 6
+    And the JSON at "document.syllables" is 18
+    And the JSON at "document.flesch_kincaid_grade" is about 20.98
+    And the JSON at "sections" has 4 items
+    And the JSON at "sections.0.title" is ""
+    And the JSON at "sections.0.prose_words" is 1
+    And the JSON at "sections.0.syllables" is 1
+    And the JSON at "sections.0.flesch_kincaid_grade" is about -3.4
+    And the JSON at "sections.1.title" is "Complex"
+    And the JSON at "sections.1.prose_words" is 5
+    And the JSON at "sections.1.syllables" is 17
+    And the JSON at "sections.1.flesch_kincaid_grade" is about 26.48
+    And the JSON at "sections.2.title" is "Code Only"
+    And the JSON at "sections.2.words" is 3
+    And the JSON at "sections.2.sentences" is 1
+    And the JSON at "sections.2.prose_words" is 0
+    And the JSON at "sections.2.syllables" is 0
+    And the JSON at "sections.2.flesch_kincaid_grade" is 0
+    And the JSON at "sections.3.title" is "Empty"
+    And the JSON at "sections.3.words" is 0
+    And the JSON at "sections.3.sentences" is 0
+    And the JSON at "sections.3.prose_words" is 0
+    And the JSON at "sections.3.syllables" is 0
+    And the JSON at "sections.3.flesch_kincaid_grade" is 0
+
+  Scenario: Human-readable Sections table includes FK GRADE after MEAN SENTENCE LENGTH
+    Given a file "sections.md" containing:
+      """
+      Go.
+
+      # Complex
+
+      Complex documentation requires careful organization.
+
+      # Code Only
+
+      `foo` 123 us-east-1.
+
+      # Empty
+      """
+    When I run "cogload sections.md"
+    Then the exit code is 0
+    And stdout contains "MEAN SENTENCE LENGTH  FK GRADE       MTLD"
+    And stdout contains "(untitled)"
+    And stdout contains "-3.40"
+    And stdout contains "Complex"
+    And stdout contains "26.48"
+    And stdout contains "Code Only"
+    And stdout contains "Empty"
+
+  Scenario: Human-readable Sections table formats FK GRADE to configured precision
+    Given a file "sections.md" containing:
+      """
+      Go.
+
+      # Complex
+
+      Complex documentation requires careful organization.
+      """
+    When I run "cogload --precision 1 sections.md"
+    Then the exit code is 0
+    And stdout contains "MEAN SENTENCE LENGTH  FK GRADE       MTLD"
+    And stdout contains "-3.4"
+    And stdout contains "26.5"

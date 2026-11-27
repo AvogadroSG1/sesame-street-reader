@@ -45,6 +45,8 @@ func TestCountWordSyllables(t *testing.T) {
 		{name: "curly apostrophe contraction", word: Word{Text: "don’t", Lower: "don’t", Kind: WordKindWord}, want: 1},
 		{name: "hyphenated compound", word: Word{Text: "rate-limiting", Lower: "rate-limiting", Kind: WordKindWord}, want: 4},
 		{name: "unicode non-breaking hyphen compound", word: Word{Text: "rate\u2011limiting", Lower: "rate\u2011limiting", Kind: WordKindWord}, want: 4},
+		{name: "whole-word cmudict takes precedence over part splitting", word: Word{Text: "barbed-wire", Lower: "barbed-wire", Kind: WordKindWord}, want: 2},
+		{name: "multi-syllable pyphen fallback on dictionary miss", word: Word{Text: "supercalifragilisticexpialidocious", Lower: "supercalifragilisticexpialidocious", Kind: WordKindWord}, want: 11},
 		{name: "multi-word canonical preferred term", word: Word{Text: "fail over", Lower: "fail over", Kind: WordKindWord, Canonical: "failover"}, want: 3},
 		{name: "zero-syllable cmudict entry enforced to 1", word: Word{Text: "shh", Lower: "shh", Kind: WordKindWord}, want: 1},
 		{name: "compound of zero-syllable cmudict entries enforced to 1", word: Word{Text: "shh-mmmm", Lower: "shh-mmmm", Kind: WordKindWord}, want: 1},
@@ -132,6 +134,24 @@ func TestFleschKincaidGradeOfDocument(t *testing.T) {
 			wantSyllables:  1,
 			wantGrade:      -3.4,
 		},
+		{
+			name:           "whole-word cmudict precedence over part splitting",
+			source:         "Barbed-wire.\n",
+			wantWords:      1,
+			wantSentences:  1,
+			wantProseWords: 1,
+			wantSyllables:  2,
+			wantGrade:      0.39*1 + 11.8*2 - 15.59,
+		},
+		{
+			name:           "multi-syllable pyphen fallback on dictionary miss",
+			source:         "Supercalifragilisticexpialidocious.\n",
+			wantWords:      1,
+			wantSentences:  1,
+			wantProseWords: 1,
+			wantSyllables:  11,
+			wantGrade:      0.39*1 + 11.8*11 - 15.59,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -177,5 +197,58 @@ func TestFleschKincaidGradeWithCompoundsContractionsAndCanonicalTerms(t *testing
 	want := 10.35
 	if got := report.FleschKincaidGrade(); math.Abs(got-want) > 1e-9 {
 		t.Errorf("FleschKincaidGrade() = %v, want %v", got, want)
+	}
+}
+
+func TestFleschKincaidGradeOfSections(t *testing.T) {
+	t.Parallel()
+	source := "Go.\n\n" +
+		"# Complex\n\n" +
+		"Complex documentation requires careful organization.\n\n" +
+		"# Code Only\n\n" +
+		"`foo` 123 us-east-1.\n\n" +
+		"# Empty\n"
+
+	report, err := Analyze([]byte(source))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.Words != 9 || report.Sentences != 3 || report.ProseWords != 6 || report.Syllables != 18 {
+		t.Fatalf("document counts = (words=%d, sentences=%d, proseWords=%d, syllables=%d), want (9, 3, 6, 18)",
+			report.Words, report.Sentences, report.ProseWords, report.Syllables)
+	}
+	wantDocGrade := 0.39*(9.0/3.0) + 11.8*(18.0/6.0) - 15.59
+	if got := report.FleschKincaidGrade(); math.Abs(got-wantDocGrade) > 1e-9 {
+		t.Errorf("report.FleschKincaidGrade() = %v, want %v", got, wantDocGrade)
+	}
+
+	wantSections := []struct {
+		title      string
+		words      int
+		sentences  int
+		proseWords int
+		syllables  int
+		grade      float64
+	}{
+		{title: "", words: 1, sentences: 1, proseWords: 1, syllables: 1, grade: -3.4},
+		{title: "Complex", words: 5, sentences: 1, proseWords: 5, syllables: 17, grade: 0.39*5 + 11.8*(17.0/5.0) - 15.59},
+		{title: "Code Only", words: 3, sentences: 1, proseWords: 0, syllables: 0, grade: 0},
+		{title: "Empty", words: 0, sentences: 0, proseWords: 0, syllables: 0, grade: 0},
+	}
+	if len(report.Sections) != len(wantSections) {
+		t.Fatalf("got %d sections, want %d", len(report.Sections), len(wantSections))
+	}
+	for i, want := range wantSections {
+		got := report.Sections[i]
+		if got.Title != want.title || got.Words != want.words || got.Sentences != want.sentences ||
+			got.ProseWords != want.proseWords || got.Syllables != want.syllables {
+			t.Errorf("section[%d] = (title=%q, words=%d, sentences=%d, proseWords=%d, syllables=%d), want (%q, %d, %d, %d, %d)",
+				i, got.Title, got.Words, got.Sentences, got.ProseWords, got.Syllables,
+				want.title, want.words, want.sentences, want.proseWords, want.syllables)
+		}
+		grade := got.FleschKincaidGrade()
+		if math.IsNaN(grade) || math.Abs(grade-want.grade) > 1e-9 {
+			t.Errorf("section[%d] (%q) FleschKincaidGrade() = %v, want %v", i, got.Title, grade, want.grade)
+		}
 	}
 }

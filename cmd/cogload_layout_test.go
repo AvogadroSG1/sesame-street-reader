@@ -37,8 +37,8 @@ func TestCogloadTableAlignsEastAsianWideTitles(t *testing.T) {
 		t.Fatalf("cogload error = %v", err)
 	}
 	// 日本語 is six terminal columns wide, so its column is seven wide.
-	want := "LINE  SECTION  WORDS  SENTENCES  MEAN SENTENCE LENGTH       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT  ACTION DENSITY  LIST-AS-PROSE  ENTITY CHURN\n" +
-		"   1  日本語       2          1                  2.00  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n"
+	want := "LINE  SECTION  WORDS  SENTENCES  MEAN SENTENCE LENGTH  FK GRADE       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT  ACTION DENSITY  LIST-AS-PROSE  ENTITY CHURN\n" +
+		"   1  日本語       2          1                  2.00     -3.01  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n"
 	if !strings.Contains(out, want) {
 		t.Fatalf("table does not align wide titles:\n%s\nwant rows:\n%s", out, want)
 	}

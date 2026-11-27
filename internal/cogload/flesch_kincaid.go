@@ -23,6 +23,15 @@ func (r Report) FleschKincaidGrade() float64 {
 	return fleschKincaidGrade(r.Words, r.Sentences, r.Syllables, r.ProseWords)
 }
 
+// FleschKincaidGrade is the Flesch-Kincaid Grade Level of the Section:
+// 0.39 * (Words / Sentences) + 11.8 * (Syllables / ProseWords) - 15.59.
+// Average sentence length uses all Words; average syllables per word uses only
+// ordinary prose Words (WordKindWord). A Section with no Sentences or no prose
+// Words has a grade of 0. The score is unclamped and has no minimum word count.
+func (s Section) FleschKincaidGrade() float64 {
+	return fleschKincaidGrade(s.Words, s.Sentences, s.Syllables, s.ProseWords)
+}
+
 // fleschKincaidGrade computes the Flesch-Kincaid Grade Level from raw counts,
 // reporting 0 rather than NaN when sentences or proseWords is 0.
 func fleschKincaidGrade(words, sentences, syllables, proseWords int) float64 {

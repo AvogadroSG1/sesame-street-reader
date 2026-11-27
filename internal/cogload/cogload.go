@@ -73,6 +73,12 @@ type Section struct {
 	Sentences int
 	// Words is the number of Words in the Section.
 	Words int
+	// Syllables is the number of syllables in all ordinary prose Words
+	// (WordKindWord) in the Section.
+	Syllables int
+	// ProseWords is the number of ordinary prose Words (WordKindWord) in the
+	// Section.
+	ProseWords int
 	// MTLD is the lexical diversity of the Section's eligible Words.
 	MTLD MTLD
 	// MeanTUnitLength is the Mean T-Unit Length of the Section.
@@ -364,6 +370,8 @@ func (w *walker) addBlock(n ast.Node) {
 	section := &w.result.Sections[w.current]
 	section.Sentences += len(sentences)
 	section.Words += words
+	section.Syllables += syllables
+	section.ProseWords += proseWords
 	w.result.Sentences += len(sentences)
 	w.result.Words += words
 	w.result.Syllables += syllables

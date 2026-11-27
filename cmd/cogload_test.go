@@ -47,9 +47,9 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 		"List-as-Prose / Enumeration Density  unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
 		"Entity / Layer Churn                 unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n\n" +
 		"Sections: 2\n\n" +
-		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT  ACTION DENSITY  LIST-AS-PROSE  ENTITY CHURN\n" +
-		"   1  (untitled)      2          1                  2.00  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n" +
-		"   3  Alpha           3          1                  3.00  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n"
+		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH  FK GRADE       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT  ACTION DENSITY  LIST-AS-PROSE  ENTITY CHURN\n" +
+		"   1  (untitled)      2          1                  2.00      2.89  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n" +
+		"   3  Alpha           3          1                  3.00      1.31  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n"
 	if out != want {
 		t.Fatalf("table = %q, want %q", out, want)
 	}
@@ -540,5 +540,113 @@ func TestCogloadJSONReportsFleschKincaidGrade(t *testing.T) {
 	}
 	if diff := got.Document.FleschKincaidGrade - 6.4; diff < -1e-9 || diff > 1e-9 {
 		t.Errorf("flesch_kincaid_grade = %v, want 6.4", got.Document.FleschKincaidGrade)
+	}
+}
+
+func TestCogloadSectionsFleschKincaidGradeTableAndJSON(t *testing.T) {
+	t.Parallel()
+	source := "Go.\n\n" +
+		"# Complex\n\n" +
+		"Complex documentation requires careful organization.\n\n" +
+		"# Code Only\n\n" +
+		"`foo` 123 us-east-1.\n\n" +
+		"# Empty\n"
+	path := writeTemp(t, "sections.md", source)
+
+	jsonOut, err := executeCogload(t, "--json", path)
+	if err != nil {
+		t.Fatalf("cogload --json error = %v", err)
+	}
+	var got struct {
+		Sections []struct {
+			Title              string  `json:"title"`
+			Words              int     `json:"words"`
+			Sentences          int     `json:"sentences"`
+			ProseWords         int     `json:"prose_words"`
+			Syllables          int     `json:"syllables"`
+			FleschKincaidGrade float64 `json:"flesch_kincaid_grade"`
+		} `json:"sections"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &got); err != nil {
+		t.Fatalf("output is not valid JSON: %v\n%s", err, jsonOut)
+	}
+	wantSections := []struct {
+		title      string
+		words      int
+		sentences  int
+		proseWords int
+		syllables  int
+		grade      float64
+		prec2      string
+		prec1      string
+	}{
+		{title: "", words: 1, sentences: 1, proseWords: 1, syllables: 1, grade: -3.4, prec2: "-3.40", prec1: "-3.4"},
+		{title: "Complex", words: 5, sentences: 1, proseWords: 5, syllables: 17, grade: 26.48, prec2: "26.48", prec1: "26.5"},
+		{title: "Code Only", words: 3, sentences: 1, proseWords: 0, syllables: 0, grade: 0, prec2: "0.00", prec1: "0.0"},
+		{title: "Empty", words: 0, sentences: 0, proseWords: 0, syllables: 0, grade: 0, prec2: "0.00", prec1: "0.0"},
+	}
+	if len(got.Sections) != len(wantSections) {
+		t.Fatalf("got %d sections, want %d:\n%s", len(got.Sections), len(wantSections), jsonOut)
+	}
+	for i, want := range wantSections {
+		s := got.Sections[i]
+		if s.Title != want.title || s.Words != want.words || s.Sentences != want.sentences ||
+			s.ProseWords != want.proseWords || s.Syllables != want.syllables {
+			t.Errorf("sections[%d] = %+v, want title=%q words=%d sentences=%d prose_words=%d syllables=%d",
+				i, s, want.title, want.words, want.sentences, want.proseWords, want.syllables)
+		}
+		if diff := s.FleschKincaidGrade - want.grade; diff < -1e-9 || diff > 1e-9 {
+			t.Errorf("sections[%d].flesch_kincaid_grade = %v, want %v", i, s.FleschKincaidGrade, want.grade)
+		}
+	}
+
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		precision int
+	}{
+		{name: "default precision", args: nil, precision: 2},
+		{name: "precision 1", args: []string{"--precision", "1"}, precision: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tableOut, err := executeCogload(t, append(tc.args, path)...)
+			if err != nil {
+				t.Fatalf("cogload error = %v", err)
+			}
+			lines := strings.Split(tableOut, "\n")
+			headerIdx := slices.IndexFunc(lines, func(line string) bool {
+				return strings.Contains(line, "MEAN SENTENCE LENGTH  FK GRADE       MTLD")
+			})
+			if headerIdx < 0 {
+				t.Fatalf("missing section header with FK GRADE between MEAN SENTENCE LENGTH and MTLD:\n%s", tableOut)
+			}
+			header := lines[headerIdx]
+			fkEnd := strings.Index(header, "FK GRADE") + len("FK GRADE")
+			for i, want := range wantSections {
+				rowIdx := headerIdx + 1 + i
+				if rowIdx >= len(lines) {
+					t.Fatalf("missing section row %d in:\n%s", i, tableOut)
+				}
+				row := lines[rowIdx]
+				wantCell := formatValue(got.Sections[i].FleschKincaidGrade, tc.precision)
+				expected := want.prec2
+				if tc.precision == 1 {
+					expected = want.prec1
+				}
+				if wantCell != expected {
+					t.Errorf("section %d formatValue = %q, want %q", i, wantCell, expected)
+				}
+				// Right-alignment: the cell must end at the exact column where "FK GRADE" ends.
+				if len(row) < fkEnd {
+					t.Fatalf("row %d shorter than FK GRADE end %d: %q", i, fkEnd, row)
+				}
+				gotAligned := row[fkEnd-len("FK GRADE") : fkEnd]
+				wantAligned := strings.Repeat(" ", len("FK GRADE")-len(wantCell)) + wantCell
+				if gotAligned != wantAligned {
+					t.Errorf("row %d FK GRADE cell = %q, want right-aligned %q\nrow: %q", i, gotAligned, wantAligned, row)
+				}
+			}
+		})
 	}
 }
