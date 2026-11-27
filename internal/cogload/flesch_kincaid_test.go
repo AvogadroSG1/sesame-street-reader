@@ -54,6 +54,26 @@ func TestCountWordSyllables(t *testing.T) {
 		{name: "code span returns 0", word: Word{Text: "rate_limit", Lower: "rate_limit", Kind: WordKindCode}, want: 0},
 		{name: "identifier returns 0", word: Word{Text: "us-east-1", Lower: "us-east-1", Kind: WordKindIdentifier}, want: 0},
 		{name: "number returns 0", word: Word{Text: "100", Lower: "100", Kind: WordKindNumber}, want: 0},
+		{name: "initialism API", word: Word{Text: "API", Lower: "api", Kind: WordKindWord}, want: 3},
+		{name: "initialism URL", word: Word{Text: "URL", Lower: "url", Kind: WordKindWord}, want: 3},
+		{name: "initialism SDK", word: Word{Text: "SDK", Lower: "sdk", Kind: WordKindWord}, want: 3},
+		{name: "initialism CLI", word: Word{Text: "CLI", Lower: "cli", Kind: WordKindWord}, want: 3},
+		{name: "initialism HTTP", word: Word{Text: "HTTP", Lower: "http", Kind: WordKindWord}, want: 4},
+		{name: "initialism WWW counts W as 3", word: Word{Text: "WWW", Lower: "www", Kind: WordKindWord}, want: 9},
+		{name: "hyphenated compound with initialism", word: Word{Text: "API-first", Lower: "api-first", Kind: WordKindWord}, want: 4},
+		{name: "dotted abbreviation e.g.", word: Word{Text: "e.g.", Lower: "e.g.", Kind: WordKindWord}, want: 2},
+		{name: "dotted abbreviation i.e.", word: Word{Text: "i.e.", Lower: "i.e.", Kind: WordKindWord}, want: 2},
+		{name: "dotted abbreviation U.S.", word: Word{Text: "U.S.", Lower: "u.s.", Kind: WordKindWord}, want: 2},
+		{name: "dotted abbreviation a.m.", word: Word{Text: "a.m.", Lower: "a.m.", Kind: WordKindWord}, want: 2},
+		{name: "accented word naïve", word: Word{Text: "naïve", Lower: "naïve", Kind: WordKindWord}, want: 2},
+		{name: "accented word café", word: Word{Text: "café", Lower: "café", Kind: WordKindWord}, want: 2},
+		{name: "accented homograph résumé (NFC)", word: Word{Text: "résumé", Lower: "résumé", Kind: WordKindWord}, want: 3},
+		{name: "accented homograph résumé (NFD)", word: Word{Text: "re\u0301sume\u0301", Lower: "re\u0301sume\u0301", Kind: WordKindWord}, want: 3},
+		{name: "accented homograph exposé", word: Word{Text: "exposé", Lower: "exposé", Kind: WordKindWord}, want: 3},
+		{name: "accented homograph exposés", word: Word{Text: "exposés", Lower: "exposés", Kind: WordKindWord}, want: 3},
+		{name: "all-caps cmudict word RAM", word: Word{Text: "RAM", Lower: "ram", Kind: WordKindWord}, want: 1},
+		{name: "all-caps cmudict word OK", word: Word{Text: "OK", Lower: "ok", Kind: WordKindWord}, want: 2},
+		{name: "all-caps cmudict word NOT", word: Word{Text: "NOT", Lower: "not", Kind: WordKindWord}, want: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -152,6 +172,33 @@ func TestFleschKincaidGradeOfDocument(t *testing.T) {
 			wantSyllables:  11,
 			wantGrade:      0.39*1 + 11.8*11 - 15.59,
 		},
+		{
+			name:           "dotted abbreviations as prose words and U.S.A. as identifier",
+			source:         "See e.g. i.e. U.S. and U.S.A.\n",
+			wantWords:      6,
+			wantSentences:  1,
+			wantProseWords: 5,
+			wantSyllables:  8,
+			wantGrade:      0.39*6 + 11.8*(8.0/5.0) - 15.59,
+		},
+		{
+			name:           "accented homograph résumé NFC",
+			source:         "Please send your résumé.\n",
+			wantWords:      4,
+			wantSentences:  1,
+			wantProseWords: 4,
+			wantSyllables:  6,
+			wantGrade:      0.39*4 + 11.8*(6.0/4.0) - 15.59,
+		},
+		{
+			name:           "accented homograph résumé NFD",
+			source:         "Please send your re\u0301sume\u0301.\n",
+			wantWords:      4,
+			wantSentences:  1,
+			wantProseWords: 4,
+			wantSyllables:  6,
+			wantGrade:      0.39*4 + 11.8*(6.0/4.0) - 15.59,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -175,6 +222,10 @@ func TestFleschKincaidGradeOfDocument(t *testing.T) {
 			got := report.FleschKincaidGrade()
 			if math.IsNaN(got) || math.Abs(got-tt.wantGrade) > 1e-9 {
 				t.Errorf("FleschKincaidGrade() = %v, want %v", got, tt.wantGrade)
+			}
+			wantHas := tt.wantSentences > 0 && tt.wantProseWords > 0
+			if gotHas := report.HasFleschKincaidGrade(); gotHas != wantHas {
+				t.Errorf("HasFleschKincaidGrade() = %v, want %v", gotHas, wantHas)
 			}
 		})
 	}
@@ -249,6 +300,10 @@ func TestFleschKincaidGradeOfSections(t *testing.T) {
 		grade := got.FleschKincaidGrade()
 		if math.IsNaN(grade) || math.Abs(grade-want.grade) > 1e-9 {
 			t.Errorf("section[%d] (%q) FleschKincaidGrade() = %v, want %v", i, got.Title, grade, want.grade)
+		}
+		wantHas := want.sentences > 0 && want.proseWords > 0
+		if gotHas := got.HasFleschKincaidGrade(); gotHas != wantHas {
+			t.Errorf("section[%d] (%q) HasFleschKincaidGrade() = %v, want %v", i, got.Title, gotHas, wantHas)
 		}
 	}
 }

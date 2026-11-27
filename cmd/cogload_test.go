@@ -36,7 +36,7 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 	want := "Document: 5 words, 2 sentences\n\n" +
 		"METRIC                                     VALUE  BASIS\n" +
 		"Mean Sentence Length                        2.50  2 sentences\n" +
-		"Flesch-Kincaid Grade Level                  1.91  7 syllables, 5 prose words, 2 sentences\n" +
+		"Flesch-Kincaid Grade Level                  1.91  5 words, 2 sentences; 7 syllables in 5 prose words\n" +
 		"Max Sentence Length                            3  line 5: Alpha words here.\n" +
 		"Paragraph Length                            2.50  2 blocks; longest 3 words, line 5: Alpha words here.\n" +
 		"MTLD                                   too short  5 eligible words\n" +
@@ -474,20 +474,26 @@ func TestCogloadTableShowsFleschKincaidGradeAfterMeanSentenceLength(t *testing.T
 			name:      "standard prose default precision",
 			source:    "Complex documentation requires careful organization. The cat sat on a mat.\n",
 			wantValue: "11.23",
-			wantBasis: "23 syllables, 11 prose words, 2 sentences",
+			wantBasis: "11 words, 2 sentences; 23 syllables in 11 prose words",
 		},
 		{
 			name:      "tiny document singular nouns and precision 1",
 			source:    "Go.\n",
 			args:      []string{"--precision", "1"},
 			wantValue: "-3.4",
-			wantBasis: "1 syllable, 1 prose word, 1 sentence",
+			wantBasis: "1 word, 1 sentence; 1 syllable in 1 prose word",
 		},
 		{
-			name:      "empty document shows zero without NaN",
+			name:      "empty document shows n/a",
 			source:    "",
-			wantValue: "0.00",
-			wantBasis: "0 syllables, 0 prose words, 0 sentences",
+			wantValue: "n/a",
+			wantBasis: "0 words, 0 sentences; 0 syllables in 0 prose words",
+		},
+		{
+			name:      "code-only document shows n/a",
+			source:    "`foo` 123 us-east-1.\n",
+			wantValue: "n/a",
+			wantBasis: "3 words, 1 sentence; 0 syllables in 0 prose words",
 		},
 	}
 	for _, tt := range tests {
@@ -524,11 +530,11 @@ func TestCogloadJSONReportsFleschKincaidGrade(t *testing.T) {
 	}
 	var got struct {
 		Document struct {
-			Words              int     `json:"words"`
-			Sentences          int     `json:"sentences"`
-			ProseWords         int     `json:"prose_words"`
-			Syllables          int     `json:"syllables"`
-			FleschKincaidGrade float64 `json:"flesch_kincaid_grade"`
+			Words              int      `json:"words"`
+			Sentences          int      `json:"sentences"`
+			ProseWords         int      `json:"prose_words"`
+			Syllables          int      `json:"syllables"`
+			FleschKincaidGrade *float64 `json:"flesch_kincaid_grade"`
 		} `json:"document"`
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
@@ -538,8 +544,37 @@ func TestCogloadJSONReportsFleschKincaidGrade(t *testing.T) {
 		got.Document.ProseWords != 8 || got.Document.Syllables != 12 {
 		t.Errorf("document counts = %+v, want words=11 sentences=1 prose_words=8 syllables=12", got.Document)
 	}
-	if diff := got.Document.FleschKincaidGrade - 6.4; diff < -1e-9 || diff > 1e-9 {
-		t.Errorf("flesch_kincaid_grade = %v, want 6.4", got.Document.FleschKincaidGrade)
+	if got.Document.FleschKincaidGrade == nil {
+		t.Fatalf("flesch_kincaid_grade omitted, want 6.4")
+	}
+	if diff := *got.Document.FleschKincaidGrade - 6.4; diff < -1e-9 || diff > 1e-9 {
+		t.Errorf("flesch_kincaid_grade = %v, want 6.4", *got.Document.FleschKincaidGrade)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		source string
+	}{
+		{name: "empty document", source: ""},
+		{name: "code-only document", source: "`foo` 123 us-east-1.\n"},
+	} {
+		t.Run(tc.name+" omits flesch_kincaid_grade", func(t *testing.T) {
+			t.Parallel()
+			p := writeTemp(t, "unmeasurable.md", tc.source)
+			jOut, err := executeCogload(t, "--json", p)
+			if err != nil {
+				t.Fatalf("cogload --json error = %v", err)
+			}
+			var doc struct {
+				Document map[string]any `json:"document"`
+			}
+			if err := json.Unmarshal([]byte(jOut), &doc); err != nil {
+				t.Fatalf("output is not valid JSON: %v\n%s", err, jOut)
+			}
+			if _, exists := doc.Document["flesch_kincaid_grade"]; exists {
+				t.Errorf("document.flesch_kincaid_grade exists (%v), want omitted", doc.Document["flesch_kincaid_grade"])
+			}
+		})
 	}
 }
 
@@ -559,12 +594,12 @@ func TestCogloadSectionsFleschKincaidGradeTableAndJSON(t *testing.T) {
 	}
 	var got struct {
 		Sections []struct {
-			Title              string  `json:"title"`
-			Words              int     `json:"words"`
-			Sentences          int     `json:"sentences"`
-			ProseWords         int     `json:"prose_words"`
-			Syllables          int     `json:"syllables"`
-			FleschKincaidGrade float64 `json:"flesch_kincaid_grade"`
+			Title              string   `json:"title"`
+			Words              int      `json:"words"`
+			Sentences          int      `json:"sentences"`
+			ProseWords         int      `json:"prose_words"`
+			Syllables          int      `json:"syllables"`
+			FleschKincaidGrade *float64 `json:"flesch_kincaid_grade"`
 		} `json:"sections"`
 	}
 	if err := json.Unmarshal([]byte(jsonOut), &got); err != nil {
@@ -576,14 +611,15 @@ func TestCogloadSectionsFleschKincaidGradeTableAndJSON(t *testing.T) {
 		sentences  int
 		proseWords int
 		syllables  int
+		hasGrade   bool
 		grade      float64
 		prec2      string
 		prec1      string
 	}{
-		{title: "", words: 1, sentences: 1, proseWords: 1, syllables: 1, grade: -3.4, prec2: "-3.40", prec1: "-3.4"},
-		{title: "Complex", words: 5, sentences: 1, proseWords: 5, syllables: 17, grade: 26.48, prec2: "26.48", prec1: "26.5"},
-		{title: "Code Only", words: 3, sentences: 1, proseWords: 0, syllables: 0, grade: 0, prec2: "0.00", prec1: "0.0"},
-		{title: "Empty", words: 0, sentences: 0, proseWords: 0, syllables: 0, grade: 0, prec2: "0.00", prec1: "0.0"},
+		{title: "", words: 1, sentences: 1, proseWords: 1, syllables: 1, hasGrade: true, grade: -3.4, prec2: "-3.40", prec1: "-3.4"},
+		{title: "Complex", words: 5, sentences: 1, proseWords: 5, syllables: 17, hasGrade: true, grade: 26.48, prec2: "26.48", prec1: "26.5"},
+		{title: "Code Only", words: 3, sentences: 1, proseWords: 0, syllables: 0, hasGrade: false, prec2: "n/a", prec1: "n/a"},
+		{title: "Empty", words: 0, sentences: 0, proseWords: 0, syllables: 0, hasGrade: false, prec2: "n/a", prec1: "n/a"},
 	}
 	if len(got.Sections) != len(wantSections) {
 		t.Fatalf("got %d sections, want %d:\n%s", len(got.Sections), len(wantSections), jsonOut)
@@ -595,8 +631,18 @@ func TestCogloadSectionsFleschKincaidGradeTableAndJSON(t *testing.T) {
 			t.Errorf("sections[%d] = %+v, want title=%q words=%d sentences=%d prose_words=%d syllables=%d",
 				i, s, want.title, want.words, want.sentences, want.proseWords, want.syllables)
 		}
-		if diff := s.FleschKincaidGrade - want.grade; diff < -1e-9 || diff > 1e-9 {
-			t.Errorf("sections[%d].flesch_kincaid_grade = %v, want %v", i, s.FleschKincaidGrade, want.grade)
+		if !want.hasGrade {
+			if s.FleschKincaidGrade != nil {
+				t.Errorf("sections[%d].flesch_kincaid_grade = %v, want omitted", i, *s.FleschKincaidGrade)
+			}
+			continue
+		}
+		if s.FleschKincaidGrade == nil {
+			t.Errorf("sections[%d].flesch_kincaid_grade omitted, want %v", i, want.grade)
+			continue
+		}
+		if diff := *s.FleschKincaidGrade - want.grade; diff < -1e-9 || diff > 1e-9 {
+			t.Errorf("sections[%d].flesch_kincaid_grade = %v, want %v", i, *s.FleschKincaidGrade, want.grade)
 		}
 	}
 
@@ -629,13 +675,17 @@ func TestCogloadSectionsFleschKincaidGradeTableAndJSON(t *testing.T) {
 					t.Fatalf("missing section row %d in:\n%s", i, tableOut)
 				}
 				row := lines[rowIdx]
-				wantCell := formatValue(got.Sections[i].FleschKincaidGrade, tc.precision)
 				expected := want.prec2
 				if tc.precision == 1 {
 					expected = want.prec1
 				}
+				var grade float64
+				if got.Sections[i].FleschKincaidGrade != nil {
+					grade = *got.Sections[i].FleschKincaidGrade
+				}
+				wantCell := fkGradeCell(got.Sections[i].FleschKincaidGrade != nil, grade, tc.precision)
 				if wantCell != expected {
-					t.Errorf("section %d formatValue = %q, want %q", i, wantCell, expected)
+					t.Errorf("section %d fkGradeCell = %q, want %q", i, wantCell, expected)
 				}
 				// Right-alignment: the cell must end at the exact column where "FK GRADE" ends.
 				if len(row) < fkEnd {
@@ -648,5 +698,78 @@ func TestCogloadSectionsFleschKincaidGradeTableAndJSON(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestFKGradeCellNormalizesNegativeZero(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		precision int
+		want      string
+	}{
+		{precision: 0, want: "0"},
+		{precision: 1, want: "0.0"},
+		{precision: 2, want: "0.00"},
+		{precision: 5, want: "-0.00143"},
+	} {
+		if got := fkGradeCell(true, -0.00143, tc.precision); got != tc.want {
+			t.Errorf("fkGradeCell(true, -0.00143, %d) = %q, want %q", tc.precision, got, tc.want)
+		}
+	}
+	if got := fkGradeCell(false, 0, 2); got != "n/a" {
+		t.Errorf("fkGradeCell(false, 0, 2) = %q, want %q", got, "n/a")
+	}
+
+	// 68 monosyllabic words across 7 sentences gives FK grade -0.00142857...
+	source := "Go go go go go go go go go go. Go go go go go go go go go go. " +
+		"Go go go go go go go go go go. Go go go go go go go go go go. " +
+		"Go go go go go go go go go go. Go go go go go go go go go. " +
+		"Go go go go go go go go go.\n"
+	path := writeTemp(t, "nearzero.md", source)
+
+	jsonOut, err := executeCogload(t, "--json", path)
+	if err != nil {
+		t.Fatalf("cogload --json error = %v", err)
+	}
+	var got struct {
+		Document struct {
+			FleschKincaidGrade *float64 `json:"flesch_kincaid_grade"`
+		} `json:"document"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &got); err != nil {
+		t.Fatalf("output is not valid JSON: %v\n%s", err, jsonOut)
+	}
+	if got.Document.FleschKincaidGrade == nil || *got.Document.FleschKincaidGrade >= 0 {
+		t.Fatalf("json flesch_kincaid_grade = %v, want negative float", got.Document.FleschKincaidGrade)
+	}
+
+	for _, tc := range []struct {
+		precision string
+		want      string
+		forbid    string
+	}{
+		{precision: "0", want: " 0 ", forbid: "-0"},
+		{precision: "1", want: " 0.0 ", forbid: "-0.0"},
+		{precision: "2", want: " 0.00 ", forbid: "-0.00"},
+		{precision: "5", want: " -0.00143 ", forbid: ""},
+	} {
+		tableOut, err := executeCogload(t, "--precision", tc.precision, path)
+		if err != nil {
+			t.Fatalf("cogload --precision %s error = %v", tc.precision, err)
+		}
+		lines := strings.Split(tableOut, "\n")
+		meanIdx := slices.IndexFunc(lines, func(line string) bool {
+			return strings.Contains(line, "Mean Sentence Length")
+		})
+		if meanIdx < 0 || meanIdx+1 >= len(lines) {
+			t.Fatalf("missing Mean Sentence Length row in:\n%s", tableOut)
+		}
+		fkLine := lines[meanIdx+1]
+		if !strings.Contains(fkLine, tc.want) {
+			t.Errorf("precision %s FK row = %q, want %q", tc.precision, fkLine, tc.want)
+		}
+		if tc.forbid != "" && strings.Contains(tableOut, tc.forbid) {
+			t.Errorf("precision %s table contains %q:\n%s", tc.precision, tc.forbid, tableOut)
+		}
 	}
 }

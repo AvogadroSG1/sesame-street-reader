@@ -60,7 +60,20 @@ Feature: Flesch-Kincaid Grade Level
     And the JSON at "document.syllables" is 12
     And the JSON at "document.flesch_kincaid_grade" is about 10.35
 
-  Scenario: Empty and zero-prose documents report zero
+  Scenario: Initialisms, dotted abbreviations, and accented words are counted accurately
+    Given a file "tech.md" containing:
+      """
+      The API uses HTTP, e.g. naïve café.
+      """
+    When I run "cogload --json tech.md"
+    Then the exit code is 0
+    And the JSON at "document.words" is 7
+    And the JSON at "document.sentences" is 1
+    And the JSON at "document.prose_words" is 7
+    And the JSON at "document.syllables" is 16
+    And the JSON at "document.flesch_kincaid_grade" is about 14.111
+
+  Scenario: Empty document omits flesch_kincaid_grade in JSON and shows n/a in table
     Given a file "empty.md" containing:
       """
       """
@@ -68,9 +81,13 @@ Feature: Flesch-Kincaid Grade Level
     Then the exit code is 0
     And the JSON at "document.prose_words" is 0
     And the JSON at "document.syllables" is 0
-    And the JSON at "document.flesch_kincaid_grade" is 0
+    And the JSON at "document.flesch_kincaid_grade" does not exist
+    When I run "cogload empty.md"
+    Then the exit code is 0
+    And the stdout line after "Mean Sentence Length" contains "Flesch-Kincaid Grade Level"
+    And the stdout line after "Mean Sentence Length" contains "n/a"
 
-  Scenario: Code-only document with no prose words reports zero
+  Scenario: Code-only document with no prose words omits flesch_kincaid_grade in JSON
     Given a file "codeonly.md" containing:
       """
       `foo` 123 us-east-1.
@@ -81,8 +98,20 @@ Feature: Flesch-Kincaid Grade Level
     And the JSON at "document.sentences" is 1
     And the JSON at "document.prose_words" is 0
     And the JSON at "document.syllables" is 0
-    And the JSON at "document.flesch_kincaid_grade" is 0
+    And the JSON at "document.flesch_kincaid_grade" does not exist
 
+  Scenario: Near-zero negative grade formats as 0.00 rather than -0.00 in tables
+    Given a file "nearzero.md" containing:
+      """
+      Go go go go go go go go go go. Go go go go go go go go go go. Go go go go go go go go go go. Go go go go go go go go go go. Go go go go go go go go go go. Go go go go go go go go go. Go go go go go go go go go.
+      """
+    When I run "cogload --json nearzero.md"
+    Then the exit code is 0
+    And the JSON at "document.flesch_kincaid_grade" is about -0.001
+    When I run "cogload nearzero.md"
+    Then the exit code is 0
+    And stdout does not contain "-0.00"
+    And the stdout line after "Mean Sentence Length" contains "0.00"
   Scenario: Tiny monosyllabic document reports an unclamped negative score
     Given a file "tiny.md" containing:
       """
@@ -105,7 +134,7 @@ Feature: Flesch-Kincaid Grade Level
     Then the exit code is 0
     And the stdout line after "Mean Sentence Length" contains "Flesch-Kincaid Grade Level"
     And the stdout line after "Mean Sentence Length" contains "11.23"
-    And the stdout line after "Mean Sentence Length" contains "23 syllables, 11 prose words, 2 sentences"
+    And the stdout line after "Mean Sentence Length" contains "11 words, 2 sentences; 23 syllables in 11 prose words"
 
   Scenario: Human-readable Document table uses singular basis nouns and configured precision
     Given a file "tiny.md" containing:
@@ -116,7 +145,7 @@ Feature: Flesch-Kincaid Grade Level
     Then the exit code is 0
     And the stdout line after "Mean Sentence Length" contains "Flesch-Kincaid Grade Level"
     And the stdout line after "Mean Sentence Length" contains "-3.4"
-    And the stdout line after "Mean Sentence Length" contains "1 syllable, 1 prose word, 1 sentence"
+    And the stdout line after "Mean Sentence Length" contains "1 word, 1 sentence; 1 syllable in 1 prose word"
 
   Scenario: Multi-section document reports Flesch-Kincaid Grade Level per Section in JSON
     Given a file "sections.md" containing:
@@ -154,13 +183,13 @@ Feature: Flesch-Kincaid Grade Level
     And the JSON at "sections.2.sentences" is 1
     And the JSON at "sections.2.prose_words" is 0
     And the JSON at "sections.2.syllables" is 0
-    And the JSON at "sections.2.flesch_kincaid_grade" is 0
+    And the JSON at "sections.2.flesch_kincaid_grade" does not exist
     And the JSON at "sections.3.title" is "Empty"
     And the JSON at "sections.3.words" is 0
     And the JSON at "sections.3.sentences" is 0
     And the JSON at "sections.3.prose_words" is 0
     And the JSON at "sections.3.syllables" is 0
-    And the JSON at "sections.3.flesch_kincaid_grade" is 0
+    And the JSON at "sections.3.flesch_kincaid_grade" does not exist
 
   Scenario: Human-readable Sections table includes FK GRADE after MEAN SENTENCE LENGTH
     Given a file "sections.md" containing:
@@ -185,6 +214,7 @@ Feature: Flesch-Kincaid Grade Level
     And stdout contains "Complex"
     And stdout contains "26.48"
     And stdout contains "Code Only"
+    And stdout contains "n/a"
     And stdout contains "Empty"
 
   Scenario: Human-readable Sections table formats FK GRADE to configured precision
