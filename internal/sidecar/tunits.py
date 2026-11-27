@@ -1242,8 +1242,11 @@ def _ready_line(ready):
     return (json.dumps(ready) + "\n").encode("utf-8")
 
 
-def _fail_startup(stdout, error):
-    stdout.write(_ready_line({"ready": False, "error": str(error)}))
+def _fail_startup(stdout, error, socket_error=False):
+    ready = {"ready": False, "error": str(error)}
+    if socket_error:
+        ready["socket_error"] = True
+    stdout.write(_ready_line(ready))
     stdout.flush()
     sys.exit(1)
 
@@ -1299,7 +1302,7 @@ def _publish_unix_socket(server_sock, socket_path, idle_timeout):
     bound_stat = os.lstat(socket_path)
     if not stat.S_ISSOCK(bound_stat.st_mode):
         raise OSError("bound path is not a socket: %s" % socket_path)
-    server_sock.listen(16)
+    server_sock.listen(64)
     server_sock.settimeout(idle_timeout)
     return bound_stat
 
@@ -1355,7 +1358,7 @@ def _serve_unix_main(socket_path, idle_timeout):
                 server_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 sock_stat = _publish_unix_socket(server_sock, socket_path, idle_timeout)
             except (OSError, OverflowError) as err:
-                _fail_startup(ready_out, err)
+                _fail_startup(ready_out, err, socket_error=True)
 
             # The launcher can signal the daemon as soon as it sees readiness.
             signal.signal(signal.SIGTERM, stop)
