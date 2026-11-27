@@ -3,6 +3,7 @@ package cogload
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Sentence splitting supports only Latin-script terminators: ".", "!", "?" and
@@ -118,8 +119,7 @@ func firstLetter(text string) rune {
 // newWord builds the Word for a token that is a Word.
 func newWord(info tokenInfo) Word {
 	text := wordText(info.token)
-	lower := strings.ToLower(strings.ReplaceAll(text, "’", "'"))
-	return Word{Text: text, Lower: lower, Kind: info.kind}
+	return Word{Text: text, Lower: strings.ToLower(strings.ReplaceAll(text, "’", "'")), Kind: info.kind}
 }
 
 // splitSentences groups the units of one Prose Block into Sentences. A Sentence
@@ -231,6 +231,18 @@ func wordEnd(info tokenInfo) int {
 	// has none. Its end is the end of the Word.
 	trailing := info.tail
 	kept := len(strings.TrimRightFunc(trailing, trim))
+	if kept > 0 {
+		lastRune, _ := utf8.DecodeLastRuneInString(trailing[:kept])
+		if isWordRune(lastRune) {
+			for kept < len(trailing) {
+				r, size := utf8.DecodeRuneInString(trailing[kept:])
+				if !unicode.IsMark(r) {
+					break
+				}
+				kept += size
+			}
+		}
+	}
 	return info.end - (len(trailing) - kept)
 }
 

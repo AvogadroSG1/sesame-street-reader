@@ -298,6 +298,43 @@ func TestVocabularyMergedWordText(t *testing.T) {
 	}
 }
 
+func TestWordLowerAndMTLDKeepSharpSDistinctFromSS(t *testing.T) {
+	t.Parallel()
+	words := proseWords("Straße Strasse")
+	if len(words) != 2 {
+		t.Fatalf("words = %d, want 2", len(words))
+	}
+	if words[0].Lower != "straße" || words[1].Lower != "strasse" {
+		t.Fatalf("Word.Lower values = %q and %q, want distinct simple lowercase forms", words[0].Lower, words[1].Lower)
+	}
+	first, firstOK := mtldType(words[0])
+	second, secondOK := mtldType(words[1])
+	if !firstOK || !secondOK || first != "straße" || second != "strasse" {
+		t.Fatalf("mtldType() = %q/%t and %q/%t, want distinct forms", first, firstOK, second, secondOK)
+	}
+}
+
+func TestImmutableVocabularyKeepsTrailingCombiningMark(t *testing.T) {
+	t.Parallel()
+	report := analyzeWith(t, `immutable = ["City İ"]`, "City İ. City i\u0307.")
+	if got, want := describeReport(report), "City! İ! | City! i\u0307!"; got != want {
+		t.Fatalf("words = %q, want %q", got, want)
+	}
+}
+
+func TestVocabularyInflectionsRequireOriginalSuffix(t *testing.T) {
+	t.Parallel()
+	immutable := analyzeWith(t, `immutable = ["Gas"]`, "Gaß routes traffic.")
+	if got, want := describeReport(immutable), "Gaß routes traffic"; got != want {
+		t.Fatalf("immutable words = %q, want %q", got, want)
+	}
+
+	canonical := analyzeWith(t, "[canonical]\nfuel = [\"City Gas\"]\n", "City Gaß.")
+	if got, want := describeReport(canonical), "City Gaß"; got != want {
+		t.Fatalf("canonical words = %q, want %q", got, want)
+	}
+}
+
 func TestVocabularyCountsFollowFromMatching(t *testing.T) {
 	t.Parallel()
 	report := analyzeWith(t, `identifiers = ["Order Service"]`, "The Order Service retries. The order service is slow.")

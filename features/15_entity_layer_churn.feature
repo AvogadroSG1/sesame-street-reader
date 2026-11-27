@@ -87,3 +87,23 @@ Feature: Entity / Layer Churn
     And the JSON at "document.words" is 25
     And the JSON at "document.entity_layer_churn.status" is "unavailable"
     And the JSON at "document.entity_layer_churn.transition_rate" does not exist
+
+  Scenario: Entity matching uses full Unicode case folding for İstanbul
+    Given the sidecar is installed
+    And a user config file "vocabulary/org.toml" containing:
+      """
+      entity_ignore = ["Istanbul"]
+
+      [entities]
+      "İstanbul Gateway" = ["İstanbul"]
+      """
+    And a file "unicode_fold.md" containing:
+      """
+      İstanbul routes traffic. i̇stanbul logs requests.
+      """
+    When I run "cogload --json unicode_fold.md"
+    Then the exit code is 0
+    And the JSON at "blocks.0.entity_layer_churn.distinct_entities" is 1
+    And the JSON at "blocks.0.entity_layer_churn.transitions" is 0
+    And the JSON at "blocks.0.sentences.0.primary_entity" is "İstanbul Gateway"
+    And the JSON at "blocks.0.sentences.1.primary_entity" is "İstanbul Gateway"

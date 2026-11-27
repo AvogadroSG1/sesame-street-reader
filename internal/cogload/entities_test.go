@@ -393,6 +393,125 @@ func TestEntityGLiNERMapsNormalizedSpanThroughVocabularyAliases(t *testing.T) {
 	}
 }
 
+func TestEntityVocabularyMatchesFullUnicodeCaseFold(t *testing.T) {
+	t.Parallel()
+	vocab := entityVocabularyFromTOML(t, `
+[entities]
+"İstanbul" = []
+`)
+	source := "i\u0307stanbul arrives. İstanbul arrived. Istanbul is distinct.\n"
+	report := entityReport(t, source, nil, entityCapabilities(), vocab)
+	if got, want := len(report.Blocks[0].Sentences), 3; got != want {
+		t.Fatalf("sentences = %d, want %d", got, want)
+	}
+	for i, want := range [][]string{
+		{"İstanbul"},
+		{"İstanbul"},
+		{},
+	} {
+		if got := report.Blocks[0].Sentences[i].Entities; !equalStrings(got, want) {
+			t.Errorf("sentence %d entities = %v, want %v", i, got, want)
+		}
+	}
+	if got := report.Blocks[0].EntityLayerChurn.DistinctEntities; got != 1 {
+		t.Fatalf("distinct entities = %d, want 1", got)
+	}
+}
+
+func TestEntityChurnUsesFullUnicodeCaseFoldedIdentity(t *testing.T) {
+	t.Parallel()
+	vocab := entityVocabularyFromTOML(t, `
+entity_ignore = []
+[entities]
+`)
+	first := "İstanbul arrives."
+	second := "i\u0307stanbul responds."
+	third := "Istanbul differs."
+	report := entityReport(t, first+" "+second+" "+third+"\n", map[string]SyntaxResult{
+		first:  {Entities: []EntitySpan{entitySpan(first, "İstanbul", "İstanbul")}},
+		second: {Entities: []EntitySpan{entitySpan(second, "i\u0307stanbul", "i\u0307stanbul")}},
+		third:  {Entities: []EntitySpan{entitySpan(third, "Istanbul", "Istanbul")}},
+	}, entityCapabilities(), vocab)
+	if got := report.Blocks[0].EntityLayerChurn.DistinctEntities; got != 2 {
+		t.Fatalf("distinct entities = %d, want 2", got)
+	}
+}
+
+func TestEntityGLiNERMapsPythonCasefoldedName(t *testing.T) {
+	t.Parallel()
+	vocab := entityVocabularyFromTOML(t, `
+[entities]
+"İstanbul" = []
+`)
+	text := "Metropolis appears."
+	report := entityReport(t, text+"\n", map[string]SyntaxResult{
+		text: {
+			Entities: []EntitySpan{
+				entitySpan(text, "Metropolis", "i\u0307stanbul"),
+			},
+		},
+	}, entityCapabilities(), vocab)
+	if got := report.Blocks[0].Sentences[0].Entities; !equalStrings(got, []string{"İstanbul"}) {
+		t.Fatalf("sentence entities = %v, want [İstanbul]", got)
+	}
+}
+
+func TestEntityPluralMatchingRejectsFoldExpansionSuffix(t *testing.T) {
+	t.Parallel()
+	vocab := entityVocabularyFromTOML(t, `
+[entities]
+Gas = []
+`)
+	text := "Gaß routes traffic."
+	direct := entityReport(t, text+"\n", map[string]SyntaxResult{text: {}}, entityCapabilities(), vocab)
+	if got := direct.Blocks[0].Sentences[0].Entities; len(got) != 0 {
+		t.Fatalf("direct entity matches = %v, want none", got)
+	}
+
+	gliner := entityReport(t, text+"\n", map[string]SyntaxResult{
+		text: {
+			Entities: []EntitySpan{
+				entitySpan(text, "Gaß", "gass"),
+			},
+		},
+	}, entityCapabilities(), vocab)
+	if got := gliner.Blocks[0].Sentences[0].Entities; !equalStrings(got, []string{"gass"}) {
+		t.Fatalf("GLiNER entity matches = %v, want uncanonicalized [gass]", got)
+	}
+}
+
+func TestEntityGLiNERPluralUsesTextAfterDeterminerOnly(t *testing.T) {
+	t.Parallel()
+	vocab := entityVocabularyFromTOML(t, `
+[entities]
+Gas = []
+"Maß" = []
+`)
+	tests := []struct {
+		name       string
+		text       string
+		normalized string
+	}{
+		{name: "sharp S is not a gas plural", text: "The Gaß", normalized: "gass"},
+		{name: "sharp S is not a measure plural", text: "The Masß", normalized: "masss"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source := tt.text + " routes traffic."
+			report := entityReport(t, source+"\n", map[string]SyntaxResult{
+				source: {
+					Entities: []EntitySpan{
+						entitySpan(source, tt.text, tt.normalized),
+					},
+				},
+			}, entityCapabilities(), vocab)
+			if got := report.Blocks[0].Sentences[0].Entities; !equalStrings(got, []string{tt.normalized}) {
+				t.Fatalf("sentence entities = %v, want [%s]", got, tt.normalized)
+			}
+		})
+	}
+}
+
 func equalStrings(got, want []string) bool {
 	if len(got) != len(want) {
 		return false

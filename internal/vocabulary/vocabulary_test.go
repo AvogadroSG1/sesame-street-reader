@@ -620,6 +620,50 @@ func TestFoldAndKey(t *testing.T) {
 	}
 }
 
+func TestUnicodeCaseFoldDistinguishesDottedAndASCIIIstanbul(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		got  string
+		want string
+	}{
+		{name: "capital dotted I", got: Fold("İstanbul"), want: "i\u0307stanbul"},
+		{name: "casefolded dotted I", got: Fold("i\u0307stanbul"), want: "i\u0307stanbul"},
+		{name: "ASCII I", got: Fold("Istanbul"), want: "istanbul"},
+		{name: "sharp S", got: Fold("Straße"), want: "strasse"},
+		{name: "final sigma", got: Fold("ςΣ"), want: "σσ"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.got != tt.want {
+				t.Errorf("Fold() = %q, want %q", tt.got, tt.want)
+			}
+		})
+	}
+
+	tests := []struct {
+		name      string
+		immutable string
+		wantError bool
+	}{
+		{name: "dotted I casefold collision", immutable: "i\u0307stanbul", wantError: true},
+		{name: "ASCII I remains distinct", immutable: "Istanbul"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := writeAll(t, t.TempDir(), map[string]string{
+				"org.toml": `immutable = ["` + tt.immutable + `"]
+[canonical]
+"İstanbul" = ["variant"]
+`,
+			})
+			_, err := Load(DirLayer(SourceUser, dir))
+			if (err != nil) != tt.wantError {
+				t.Fatalf("Load() error = %v, wantError %t", err, tt.wantError)
+			}
+		})
+	}
+}
+
 func TestLoadSkipsEntriesThatAreNotSetFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

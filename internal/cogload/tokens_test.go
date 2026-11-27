@@ -156,6 +156,15 @@ func wordTexts(t *testing.T, source string) []string {
 	return texts
 }
 
+func TestWordTextKeepsMarksOnlyAfterWordRunes(t *testing.T) {
+	t.Parallel()
+	got := wordTexts(t, "City☀️. City i\u0307.")
+	want := []string{"City", "City", "i\u0307"}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("Word texts (-want +got):\n%s", diff)
+	}
+}
+
 func TestAdjacentCodeSpansAreWordsOfTheirOwn(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

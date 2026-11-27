@@ -316,35 +316,44 @@ func spanLength(infos []tokenInfo, forms []tokenForm, p int, words []string, exa
 				return 0
 			}
 		}
-		if !sameWord(forms[i].key(exact), want, exact, k == len(words)-1) {
+		if !sameWord(forms[i].raw(exact), forms[i].key(exact), want, exact, k == len(words)-1) {
 			return 0
 		}
 	}
 	return len(words)
 }
 
-// sameWord reports whether a token's key matches a spelling's word. An Identifier
-// must match exactly. Any other word matches ignoring case, and also as a
-// possessive "'s" of the word. The last word also matches its plural with "s",
-// or with "es" after a base of three or more letters that ends in s, x, z, ch or
-// sh, so that "dates" is not "dat" and "US" is not "uses".
-func sameWord(got, want string, exact, last bool) bool {
-	if got == want {
+// sameWord compares the original token with a folded vocabulary word. Inflection
+// suffixes are removed from the original token before its stem is folded.
+func sameWord(raw, folded, want string, exact, last bool) bool {
+	if exact {
+		return raw == want
+	}
+	if folded == want {
 		return true
 	}
-	if exact {
-		return false
-	}
-	if got == want+"'s" {
+	if foldedStemMatchesSuffix(raw, want, "'s") ||
+		foldedStemMatchesSuffix(raw, want, "'S") ||
+		foldedStemMatchesSuffix(raw, want, "’s") ||
+		foldedStemMatchesSuffix(raw, want, "’S") {
 		return true
 	}
 	if !last {
 		return false
 	}
-	if got == want+"s" {
+	if foldedStemMatchesSuffix(raw, want, "s") || foldedStemMatchesSuffix(raw, want, "S") {
 		return true
 	}
-	return got == want+"es" && len(want) >= 3 && endsInSibilant(want)
+	return len(want) >= 3 && endsInSibilant(want) &&
+		(foldedStemMatchesSuffix(raw, want, "es") ||
+			foldedStemMatchesSuffix(raw, want, "eS") ||
+			foldedStemMatchesSuffix(raw, want, "Es") ||
+			foldedStemMatchesSuffix(raw, want, "ES"))
+}
+
+func foldedStemMatchesSuffix(word, want, suffix string) bool {
+	stem, ok := strings.CutSuffix(word, suffix)
+	return ok && vocabulary.Fold(stem) == want
 }
 
 // endsInSibilant reports whether a word ends in s, x, z, ch or sh.

@@ -9,6 +9,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"golang.org/x/text/cases"
 )
 
 // Source names the layer a Set was loaded from.
@@ -250,10 +252,32 @@ func (v *Vocabulary) EntityIgnores() []Spelling {
 	return v.entityIgnores
 }
 
-// Fold returns s in the form in which terms are compared: lowercase, with the
-// typographic apostrophe read as "'". Terms are compared ignoring case.
+// Fold returns s in the form in which terms are compared: full Unicode case
+// folded, with the typographic apostrophe read as "'". Lowercase ASCII strings
+// are returned directly without allocating.
 func Fold(s string) string {
-	return strings.ToLower(strings.ReplaceAll(s, "’", "'"))
+	hasUpper := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 0x80 {
+			return cases.Fold().String(strings.ReplaceAll(s, "’", "'"))
+		}
+		if c >= 'A' && c <= 'Z' {
+			hasUpper = true
+		}
+	}
+	if !hasUpper {
+		return s
+	}
+	buf := make([]byte, len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		buf[i] = c
+	}
+	return string(buf)
 }
 
 // Key returns the folded form of a term with its words joined by single
