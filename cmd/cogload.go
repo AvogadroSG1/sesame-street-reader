@@ -156,6 +156,11 @@ func documentTable(report cogload.Report, precision int) textTable {
 				countOf(report.Sentences, "sentence"),
 			},
 			{
+				"Flesch-Kincaid Grade Level",
+				formatValue(report.FleschKincaidGrade(), precision),
+				fmt.Sprintf("%s, %s, %s", countOf(report.Syllables, "syllable"), countOf(report.ProseWords, "prose word"), countOf(report.Sentences, "sentence")),
+			},
+			{
 				"Max Sentence Length",
 				strconv.Itoa(longest.Words),
 				longestBasis(longest),
@@ -557,7 +562,10 @@ type cogloadSetJSON struct {
 type cogloadDocumentJSON struct {
 	Words                    int                         `json:"words"`
 	Sentences                int                         `json:"sentences"`
+	ProseWords               int                         `json:"prose_words"`
+	Syllables                int                         `json:"syllables"`
 	MeanSentenceLength       float64                     `json:"mean_sentence_length"`
+	FleschKincaidGrade       float64                     `json:"flesch_kincaid_grade"`
 	MaxSentenceLength        cogloadLongestJSON          `json:"max_sentence_length"`
 	ParagraphLength          cogloadParagraphJSON        `json:"paragraph_length"`
 	MTLD                     cogloadMTLDJSON             `json:"mtld"`
@@ -968,7 +976,10 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 		Document: cogloadDocumentJSON{
 			Words:              report.Words,
 			Sentences:          report.Sentences,
+			ProseWords:         report.ProseWords,
+			Syllables:          report.Syllables,
 			MeanSentenceLength: report.MeanSentenceLength(),
+			FleschKincaidGrade: report.FleschKincaidGrade(),
 			MaxSentenceLength: cogloadLongestJSON{
 				Words: longest.Words,
 				Line:  longest.Line,

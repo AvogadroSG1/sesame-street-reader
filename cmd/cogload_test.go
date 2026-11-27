@@ -36,6 +36,7 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 	want := "Document: 5 words, 2 sentences\n\n" +
 		"METRIC                                     VALUE  BASIS\n" +
 		"Mean Sentence Length                        2.50  2 sentences\n" +
+		"Flesch-Kincaid Grade Level                  1.91  7 syllables, 5 prose words, 2 sentences\n" +
 		"Max Sentence Length                            3  line 5: Alpha words here.\n" +
 		"Paragraph Length                            2.50  2 blocks; longest 3 words, line 5: Alpha words here.\n" +
 		"MTLD                                   too short  5 eligible words\n" +
@@ -457,5 +458,87 @@ func TestCogloadJSONOmitsUnavailableActionValues(t *testing.T) {
 	if len(got.Blocks) == 1 && (len(got.Blocks[0].Sentences) != 1 ||
 		got.Blocks[0].Sentences[0].ActionUnits != nil) {
 		t.Errorf("unavailable sentence action_units = %+v, want omitted", got.Blocks[0].Sentences)
+	}
+}
+
+func TestCogloadTableShowsFleschKincaidGradeAfterMeanSentenceLength(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		source    string
+		args      []string
+		wantValue string
+		wantBasis string
+	}{
+		{
+			name:      "standard prose default precision",
+			source:    "Complex documentation requires careful organization. The cat sat on a mat.\n",
+			wantValue: "11.23",
+			wantBasis: "23 syllables, 11 prose words, 2 sentences",
+		},
+		{
+			name:      "tiny document singular nouns and precision 1",
+			source:    "Go.\n",
+			args:      []string{"--precision", "1"},
+			wantValue: "-3.4",
+			wantBasis: "1 syllable, 1 prose word, 1 sentence",
+		},
+		{
+			name:      "empty document shows zero without NaN",
+			source:    "",
+			wantValue: "0.00",
+			wantBasis: "0 syllables, 0 prose words, 0 sentences",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := writeTemp(t, "doc.md", tt.source)
+			out, err := executeCogload(t, append(tt.args, path)...)
+			if err != nil {
+				t.Fatalf("cogload error = %v", err)
+			}
+			lines := strings.Split(out, "\n")
+			meanIdx := slices.IndexFunc(lines, func(line string) bool {
+				return strings.Contains(line, "Mean Sentence Length")
+			})
+			if meanIdx < 0 || meanIdx+1 >= len(lines) {
+				t.Fatalf("missing Mean Sentence Length row in:\n%s", out)
+			}
+			fkLine := lines[meanIdx+1]
+			for _, want := range []string{"Flesch-Kincaid Grade Level", tt.wantValue, tt.wantBasis} {
+				if !strings.Contains(fkLine, want) {
+					t.Errorf("line after Mean Sentence Length = %q, want %q", fkLine, want)
+				}
+			}
+		})
+	}
+}
+
+func TestCogloadJSONReportsFleschKincaidGrade(t *testing.T) {
+	t.Parallel()
+	path := writeTemp(t, "mixed.md", "The system uses `rate_limit` in us-east-1 for 100 requests per second.\n")
+	out, err := executeCogload(t, "--json", path)
+	if err != nil {
+		t.Fatalf("cogload error = %v", err)
+	}
+	var got struct {
+		Document struct {
+			Words              int     `json:"words"`
+			Sentences          int     `json:"sentences"`
+			ProseWords         int     `json:"prose_words"`
+			Syllables          int     `json:"syllables"`
+			FleschKincaidGrade float64 `json:"flesch_kincaid_grade"`
+		} `json:"document"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("output is not valid JSON: %v\n%s", err, out)
+	}
+	if got.Document.Words != 11 || got.Document.Sentences != 1 ||
+		got.Document.ProseWords != 8 || got.Document.Syllables != 12 {
+		t.Errorf("document counts = %+v, want words=11 sentences=1 prose_words=8 syllables=12", got.Document)
+	}
+	if diff := got.Document.FleschKincaidGrade - 6.4; diff < -1e-9 || diff > 1e-9 {
+		t.Errorf("flesch_kincaid_grade = %v, want 6.4", got.Document.FleschKincaidGrade)
 	}
 }

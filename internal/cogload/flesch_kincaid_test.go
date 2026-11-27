@@ -1,0 +1,181 @@
+package cogload
+
+import (
+	"math"
+	"testing"
+)
+
+func TestFleschKincaidGradeOfCounts(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		words      int
+		sentences  int
+		syllables  int
+		proseWords int
+		want       float64
+	}{
+		{name: "no sentences", words: 0, sentences: 0, syllables: 0, proseWords: 0, want: 0},
+		{name: "no prose words", words: 3, sentences: 1, syllables: 0, proseWords: 0, want: 0},
+		{name: "tiny monosyllabic negative", words: 1, sentences: 1, syllables: 1, proseWords: 1, want: -3.4},
+		{name: "mixed code and prose", words: 11, sentences: 1, syllables: 12, proseWords: 8, want: 6.4},
+		{name: "standard prose", words: 11, sentences: 2, syllables: 23, proseWords: 11, want: 0.39*5.5 + 11.8*(23.0/11.0) - 15.59},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := fleschKincaidGrade(tt.words, tt.sentences, tt.syllables, tt.proseWords)
+			if math.IsNaN(got) || math.Abs(got-tt.want) > 1e-9 {
+				t.Errorf("fleschKincaidGrade(%d, %d, %d, %d) = %v, want %v",
+					tt.words, tt.sentences, tt.syllables, tt.proseWords, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCountWordSyllables(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		word Word
+		want int
+	}{
+		{name: "simple cmudict word", word: Word{Text: "documentation", Lower: "documentation", Kind: WordKindWord}, want: 5},
+		{name: "ascii contraction", word: Word{Text: "don't", Lower: "don't", Kind: WordKindWord}, want: 1},
+		{name: "curly apostrophe contraction", word: Word{Text: "don’t", Lower: "don’t", Kind: WordKindWord}, want: 1},
+		{name: "hyphenated compound", word: Word{Text: "rate-limiting", Lower: "rate-limiting", Kind: WordKindWord}, want: 4},
+		{name: "unicode non-breaking hyphen compound", word: Word{Text: "rate\u2011limiting", Lower: "rate\u2011limiting", Kind: WordKindWord}, want: 4},
+		{name: "multi-word canonical preferred term", word: Word{Text: "fail over", Lower: "fail over", Kind: WordKindWord, Canonical: "failover"}, want: 3},
+		{name: "zero-syllable cmudict entry enforced to 1", word: Word{Text: "shh", Lower: "shh", Kind: WordKindWord}, want: 1},
+		{name: "compound of zero-syllable cmudict entries enforced to 1", word: Word{Text: "shh-mmmm", Lower: "shh-mmmm", Kind: WordKindWord}, want: 1},
+		{name: "fallback empty parts enforced to 1", word: Word{Text: "---", Lower: "---", Kind: WordKindWord}, want: 1},
+		{name: "code span returns 0", word: Word{Text: "rate_limit", Lower: "rate_limit", Kind: WordKindCode}, want: 0},
+		{name: "identifier returns 0", word: Word{Text: "us-east-1", Lower: "us-east-1", Kind: WordKindIdentifier}, want: 0},
+		{name: "number returns 0", word: Word{Text: "100", Lower: "100", Kind: WordKindNumber}, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := countWordSyllables(tt.word); got != tt.want {
+				t.Errorf("countWordSyllables(%+v) = %d, want %d", tt.word, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFleschKincaidGradeOfDocument(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name           string
+		source         string
+		wantWords      int
+		wantSentences  int
+		wantProseWords int
+		wantSyllables  int
+		wantGrade      float64
+	}{
+		{
+			name:           "empty document",
+			source:         "",
+			wantWords:      0,
+			wantSentences:  0,
+			wantProseWords: 0,
+			wantSyllables:  0,
+			wantGrade:      0,
+		},
+		{
+			name:           "code identifiers and numbers only",
+			source:         "`foo` 123 us-east-1.\n",
+			wantWords:      3,
+			wantSentences:  1,
+			wantProseWords: 0,
+			wantSyllables:  0,
+			wantGrade:      0,
+		},
+		{
+			name:           "tiny monosyllabic unclamped negative",
+			source:         "Go.\n",
+			wantWords:      1,
+			wantSentences:  1,
+			wantProseWords: 1,
+			wantSyllables:  1,
+			wantGrade:      -3.4,
+		},
+		{
+			name: "standard prose ignores front matter headings fenced code and tables",
+			source: "---\ntitle: Ignored Front Matter\n---\n\n" +
+				"# Ignored Heading With Polysyllabic Documentation\n\n" +
+				"Complex documentation requires careful organization. The cat sat on a mat.\n\n" +
+				"```go\nfunc documentationOrganization() {}\n```\n\n" +
+				"| Column | Value |\n| --- | --- |\n| Ignored | Table |\n",
+			wantWords:      11,
+			wantSentences:  2,
+			wantProseWords: 11,
+			wantSyllables:  23,
+			wantGrade:      0.39*5.5 + 11.8*(23.0/11.0) - 15.59,
+		},
+		{
+			name:           "code spans identifiers and numbers affect ASL only",
+			source:         "The system uses `rate_limit` in us-east-1 for 100 requests per second.\n",
+			wantWords:      11,
+			wantSentences:  1,
+			wantProseWords: 8,
+			wantSyllables:  12,
+			wantGrade:      6.4,
+		},
+		{
+			name:           "zero-syllable cmudict word enforces minimum of 1 syllable",
+			source:         "Shh.\n",
+			wantWords:      1,
+			wantSentences:  1,
+			wantProseWords: 1,
+			wantSyllables:  1,
+			wantGrade:      -3.4,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			report, err := Analyze([]byte(tt.source))
+			if err != nil {
+				t.Fatalf("Analyze() error = %v", err)
+			}
+			if report.Words != tt.wantWords {
+				t.Errorf("Words = %d, want %d", report.Words, tt.wantWords)
+			}
+			if report.Sentences != tt.wantSentences {
+				t.Errorf("Sentences = %d, want %d", report.Sentences, tt.wantSentences)
+			}
+			if report.ProseWords != tt.wantProseWords {
+				t.Errorf("ProseWords = %d, want %d", report.ProseWords, tt.wantProseWords)
+			}
+			if report.Syllables != tt.wantSyllables {
+				t.Errorf("Syllables = %d, want %d", report.Syllables, tt.wantSyllables)
+			}
+			got := report.FleschKincaidGrade()
+			if math.IsNaN(got) || math.Abs(got-tt.wantGrade) > 1e-9 {
+				t.Errorf("FleschKincaidGrade() = %v, want %v", got, tt.wantGrade)
+			}
+		})
+	}
+}
+
+func TestFleschKincaidGradeWithCompoundsContractionsAndCanonicalTerms(t *testing.T) {
+	t.Parallel()
+	vocab := loadSet(t, "[canonical]\nfailover = [\"fail over\"]\n")
+	report, err := New(WithVocabulary(vocab)).Analyze(
+		t.Context(),
+		[]byte("We don’t use rate-limiting during fail over.\n"),
+	)
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.Words != 6 || report.Sentences != 1 || report.ProseWords != 6 || report.Syllables != 12 {
+		t.Fatalf("counts = (words=%d, sentences=%d, proseWords=%d, syllables=%d), want (6, 1, 6, 12)",
+			report.Words, report.Sentences, report.ProseWords, report.Syllables)
+	}
+	want := 10.35
+	if got := report.FleschKincaidGrade(); math.Abs(got-want) > 1e-9 {
+		t.Errorf("FleschKincaidGrade() = %v, want %v", got, want)
+	}
+}

@@ -35,6 +35,12 @@ type Report struct {
 	Words int
 	// Sentences is the number of Sentences in all Prose Blocks.
 	Sentences int
+	// Syllables is the number of syllables in all ordinary prose Words
+	// (WordKindWord) in all Prose Blocks.
+	Syllables int
+	// ProseWords is the number of ordinary prose Words (WordKindWord) in all
+	// Prose Blocks.
+	ProseWords int
 	// Sections lists the Sections in document order.
 	Sections []Section
 	// Blocks lists the Prose Blocks in document order.
@@ -344,6 +350,7 @@ func (w *walker) addBlock(n ast.Node) {
 	for _, s := range sentences {
 		words += len(s.Words)
 	}
+	syllables, proseWords := countSentenceSyllables(sentences)
 	block := Block{
 		Line:      w.place(n),
 		Kind:      kind,
@@ -359,6 +366,8 @@ func (w *walker) addBlock(n ast.Node) {
 	section.Words += words
 	w.result.Sentences += len(sentences)
 	w.result.Words += words
+	w.result.Syllables += syllables
+	w.result.ProseWords += proseWords
 }
 
 // lemmatize sets the Lemma of each Word of kind word in the Sentences.
