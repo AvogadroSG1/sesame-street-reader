@@ -28,14 +28,29 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	// Isolate BDD sidecar daemons from any user daemon and use a short idle TTL
+	// so scenarios still benefit from daemon reuse without leaving a 10m daemon behind.
+	runtimeDir, err := os.MkdirTemp("/tmp", "ssr-bdd-*")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		_ = os.RemoveAll(dir)
+		os.Exit(1)
+	}
+	_ = os.Chmod(runtimeDir, 0o700)
+	_ = os.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+	_ = os.Setenv("SESAME_SIDECAR_IDLE_TIMEOUT", "5s")
+
 	binary = filepath.Join(dir, "sesame-street-reader")
 	build := exec.Command("go", "build", "-o", binary, "..")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "build failed:", err)
+		_ = os.RemoveAll(runtimeDir)
+		_ = os.RemoveAll(dir)
 		os.Exit(1)
 	}
 	code := m.Run()
+	_ = os.RemoveAll(runtimeDir)
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }

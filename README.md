@@ -68,7 +68,7 @@ Flags:
 
 Six metrics run purely in Go. Four syntax metrics (**Mean T-Unit Length**, **Clauses per T-Unit**, **Requirement / Action Density per Sentence**, and **List-as-Prose / Enumeration Density**) use the Python Sidecar (`en_core_web_trf`). **Entity / Layer Churn** additionally uses an offline-pinned local GLiNER model (`urchade/gliner_medium-v2.1`, loaded strictly offline with `local_files_only=True`). Under `mise` the repo-local Sidecar is found automatically; outside `mise`, `sesame-street-reader` uses `SESAME_SIDECAR_PYTHON` if set and otherwise auto-discovers the user-level Sidecar installed by `mise run install` (`<data dir>/sesame-street-reader/sidecar/.venv/bin/python`). The Sidecar reports `spacy` and `gliner` availability independently: if a required model is absent, only the metrics that depend on it report `unavailable` with the reason while the remaining metrics still run.
 
-On Unix, `cogload` automatically starts and reuses a per-user background Sidecar daemon over a local `0600` Unix socket (10-minute idle timeout) so repeated runs avoid Python and model startup latency, falling back transparently to a direct stdio subprocess if socket setup is unavailable. Set `SESAME_SIDECAR_NO_DAEMON=1` to force direct stdio mode or `SESAME_SIDECAR_IDLE_TIMEOUT` to change the idle TTL.
+On Unix, `cogload` automatically starts and reuses a per-user background Sidecar daemon over a local `0600` Unix socket (10-minute idle timeout) so repeated runs avoid Python and model startup latency, falling back transparently to a direct stdio subprocess if socket setup is unavailable. While idle, the daemon keeps the loaded models resident (~2 GB RSS) until the TTL expires; you can stop it early with `pkill -f -- '--serve-unix'` (or `SIGTERM` to its PID). Upgrading the binary or sidecar script changes the socket key so any previous daemon simply ages out. Set `SESAME_SIDECAR_NO_DAEMON=1` to force direct stdio mode or `SESAME_SIDECAR_IDLE_TIMEOUT` to change the idle TTL.
 
 ### `vocabulary init` and `vocabulary list`
 
@@ -114,6 +114,7 @@ Environment variables:
 - `SESAME_SIDECAR_IDLE_TIMEOUT`: overrides the background Sidecar daemon idle timeout (integer seconds or Go duration such as `5m`; defaults to `10m`).
 - `XDG_CONFIG_HOME`: overrides the user configuration base directory when set to an absolute path.
 - `XDG_DATA_HOME`: overrides the user data base directory for the installed Python Sidecar when set to an absolute path (defaults to `~/.local/share`).
+- `XDG_RUNTIME_DIR`: when set to an absolute path and the resulting socket path fits within 95 bytes, stores the background Sidecar daemon socket under `<XDG_RUNTIME_DIR>/sesame-street-reader/` instead of `/tmp/ssr-<uid>/`.
 - `INSTALL_DIR` / `SIDECAR_VENV`: optional overrides for `mise run install` binary and sidecar venv locations.
 - `OTEL_SERVICE_NAME`: OpenTelemetry service name (defaults to the repository slug; under `mise`, set in `mise.local.toml`).
 - `OTEL_EXPORTER_OTLP_*`: OpenTelemetry OTLP exporter configuration (see [Observability](#observability)).

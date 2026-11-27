@@ -31,7 +31,7 @@ This repository was scaffolded by `forge`.
 
 - **Exit codes & errors**: `cmd/exit.go` maps `usageError` → exit `2` and all other errors → exit `1`; Cobra suppresses duplicate usage/error output and `main.go` owns final stderr printing.
 - **Sidecar degradation**: the Sidecar reports availability independently per model (`spacy` and `gliner`). A missing or failing model MUST mark only the metrics that depend on it `unavailable` with a reason (no silent heuristic fallback) and NEVER fail the six pure-Go Cognitive Load Metrics.
-- **Verification**: run `mise run ci` (`gofmt`, `golangci-lint`, `go test -cover ./...`, `govulncheck`), `mise run bdd` (`go test ./features/`, supports `BDD_FEATURES` and `BDD_TAGS`), and `mise run test:sidecar` (pytest against `en_core_web_trf`). `lefthook.yml` configures pre-commit/pre-push hooks.
+- **Verification**: run `mise run ci` (`gofmt`, `golangci-lint`, `go test -cover ./...`, `govulncheck`), `mise run bdd` (`go test ./features/`, supports `BDD_FEATURES` and `BDD_TAGS`; `TestMain` isolates the Sidecar daemon into a temporary `XDG_RUNTIME_DIR` with a `5s` idle TTL), and `mise run test:sidecar` (pytest against `en_core_web_trf`). `lefthook.yml` configures pre-commit/pre-push hooks.
 - **Beads**: `.beads/` may not be initialized locally until `bd init` is run.
 
 <!-- BEGIN FORGE CONVENTIONS -->
