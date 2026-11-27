@@ -12,3 +12,4 @@ jobs:
       - uses: jdx/mise-action@v2
       - run: mise run setup
       - run: mise run ci
+      - run: mise run test:sidecar
