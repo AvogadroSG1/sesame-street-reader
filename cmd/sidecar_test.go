@@ -8,10 +8,83 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecar"
 )
+
+func TestUseSidecarDaemon(t *testing.T) {
+	for _, tt := range []struct {
+		value string
+		want  bool
+	}{
+		{"", true},
+		{"0", true},
+		{"1", false},
+		{"true", false},
+		{"TRUE", false},
+		{"yes", false},
+		{"YES", false},
+		{" false ", true},
+		{" YeS ", false},
+	} {
+		t.Setenv(sidecarNoDaemonEnv, tt.value)
+		if got := useSidecarDaemon(); got != tt.want {
+			t.Errorf("useSidecarDaemon() with %q = %t, want %t", tt.value, got, tt.want)
+		}
+	}
+}
+
+func TestSidecarIdleTimeout(t *testing.T) {
+	for _, tt := range []struct {
+		value string
+		want  time.Duration
+	}{
+		{"", 0},
+		{"30", 30 * time.Second},
+		{"5m", 5 * time.Minute},
+		{" 2s ", 2 * time.Second},
+		{"0", 0},
+		{"-1", 0},
+		{"-2s", 0},
+		{"invalid", 0},
+		{"18446744074", 0},
+	} {
+		t.Setenv(sidecarIdleTimeoutEnv, tt.value)
+		if got := sidecarIdleTimeout(); got != tt.want {
+			t.Errorf("sidecarIdleTimeout() with %q = %v, want %v", tt.value, got, tt.want)
+		}
+	}
+}
+
+func TestLazySidecarStopCancelsAndClosesUnclaimedClient(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := &recordingSidecarClient{}
+	started := make(chan struct{})
+	parser := prestartSidecar(ctx, func(ctx context.Context) (syntaxSidecarClient, error) {
+		close(started)
+		<-ctx.Done()
+		// Simulate a successful connection racing cancellation.
+		return client, nil
+	})
+	<-started
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		parser.stop()
+		parser.stop()
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stop did not cancel and join sidecar startup")
+	}
+	if client.closes != 1 {
+		t.Errorf("client closed %d times, want 1", client.closes)
+	}
+}
 
 // This test sets the environment, so it does not run in parallel with the others.
 func TestCogloadJSONReportsASidecarThatFailsToStart(t *testing.T) {
@@ -145,6 +218,7 @@ type recordingSidecarClient struct {
 	sentences []string
 	spans     [][]sidecar.Span
 	codeSpans [][]sidecar.Span
+	closes    int
 }
 
 func (c *recordingSidecarClient) ParseWithSpans(_ context.Context, sentences []string, spans, codeSpans [][]sidecar.Span) ([]sidecar.Result, error) {
@@ -180,6 +254,7 @@ func (c *recordingSidecarClient) Capabilities() sidecar.Capabilities {
 }
 
 func (c *recordingSidecarClient) Close() error {
+	c.closes++
 	return nil
 }
 

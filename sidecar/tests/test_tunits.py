@@ -453,6 +453,16 @@ def test_daemon_serves_sequential_clients_and_removes_socket_on_idle_exit(daemon
         assert not sock_path.exists()
 
 
+def test_daemon_serves_with_huge_idle_timeout(daemon_socket_path):
+    with run_daemon(daemon_socket_path, idle_timeout="9223372036.854776") as (proc, ready_line):
+        assert json.loads(ready_line)["ready"] is True
+        with connect_daemon(daemon_socket_path, ready_line):
+            pass
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=3) == 0
+    assert not daemon_socket_path.exists()
+
+
 @pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGINT])
 def test_daemon_signal_interrupts_clients_with_pending_reads(daemon_socket_path, signum):
     sock_path = daemon_socket_path

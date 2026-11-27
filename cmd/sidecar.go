@@ -5,6 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -18,6 +22,9 @@ import (
 // interpreter of the syntax sidecar.
 const sidecarPythonEnv = "SESAME_SIDECAR_PYTHON"
 
+const sidecarNoDaemonEnv = "SESAME_SIDECAR_NO_DAEMON"
+const sidecarIdleTimeoutEnv = "SESAME_SIDECAR_IDLE_TIMEOUT"
+
 // sidecarDataDirEnv names the XDG Base Directory variable for user data.
 const sidecarDataDirEnv = "XDG_DATA_HOME"
 
@@ -27,15 +34,47 @@ const sidecarMissingReason = "the Python sidecar is not installed: set SESAME_SI
 
 // startSyntax returns the analyzer option that gives the syntax parser, and a
 // function that stops the sidecar. With no interpreter set, the option makes the
-// syntax metrics unavailable with the install reason. Otherwise the sidecar starts
-// on the first batch of Sentences, so a document with no Sentences never starts it.
-func startSyntax() (cogload.Option, func()) {
+// syntax metrics unavailable with the install reason. Otherwise the sidecar
+// starts in parallel with the analyzer's Go-only work.
+func startSyntax(ctx context.Context) (cogload.Option, func()) {
 	python := resolveSidecarPython()
 	if python == "" {
 		return cogload.WithSyntaxUnavailable(sidecarMissingReason), func() {}
 	}
-	parser := &lazySidecar{python: python}
+	cfg := sidecar.Config{Python: python, UseDaemon: useSidecarDaemon(), IdleTimeout: sidecarIdleTimeout()}
+	parser := prestartSidecar(ctx, func(ctx context.Context) (syntaxSidecarClient, error) {
+		ctx, span := tracer().Start(ctx, "cogload.syntax.start")
+		defer span.End()
+		client, err := sidecar.Connect(ctx, cfg)
+		if err != nil {
+			return nil, failed(span, err)
+		}
+		return client, nil
+	})
 	return cogload.WithSyntaxParser(parser), parser.stop
+}
+
+func useSidecarDaemon() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(sidecarNoDaemonEnv))) {
+	case "1", "true", "yes":
+		return false
+	default:
+		return true
+	}
+}
+
+func sidecarIdleTimeout() time.Duration {
+	value := strings.TrimSpace(os.Getenv(sidecarIdleTimeoutEnv))
+	if seconds, err := strconv.Atoi(value); err == nil {
+		if seconds > 0 && int64(seconds) <= (1<<63-1)/int64(time.Second) {
+			return time.Duration(seconds) * time.Second
+		}
+		return 0
+	}
+	if timeout, err := time.ParseDuration(value); err == nil && timeout > 0 {
+		return timeout
+	}
+	return 0
 }
 
 // resolveSidecarPython returns the configured sidecar Python interpreter,
@@ -76,23 +115,34 @@ type syntaxSidecarClient interface {
 	Close() error
 }
 
-// lazySidecar is the cogload syntax parser backed by the Python sidecar. It starts
-// the sidecar on the first parse, including the probe for an empty document.
+// lazySidecar awaits the already-starting sidecar on its first parse, including
+// the probe for an empty document.
 type lazySidecar struct {
-	python string
-	client syntaxSidecarClient
+	startDone   <-chan struct{}
+	cancelStart context.CancelFunc
+	client      syntaxSidecarClient // published by closing startDone
+	startErr    error               // published by closing startDone
+	stopOnce    sync.Once
+}
+
+func prestartSidecar(ctx context.Context, connect func(context.Context) (syntaxSidecarClient, error)) *lazySidecar {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	p := &lazySidecar{startDone: done, cancelStart: cancel}
+	go func() {
+		defer close(done)
+		p.client, p.startErr = connect(ctx)
+	}()
+	return p
 }
 
 // ParseWithSpans sends a batch and its matched Immutable Term and masked Code Span /
 // URL ranges to the sidecar. Each step runs inside a span from the shared tracer.
 // A failure is reported as the sidecar failing, which is the reason the metrics show.
 func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, immutableSpans, codeSpans [][]cogload.SyntaxSpan) ([]cogload.SyntaxResult, error) {
-	if p.client == nil {
-		client, err := p.start(ctx)
-		if err != nil {
-			return nil, err
-		}
-		p.client = client
+	client, err := p.start(ctx)
+	if err != nil {
+		return nil, err
 	}
 	if len(sentences) == 0 {
 		return nil, nil
@@ -116,7 +166,7 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 		return out
 	}
 
-	results, err := p.client.ParseWithSpans(ctx, sentences, convertSpans(immutableSpans), convertSpans(codeSpans))
+	results, err := client.ParseWithSpans(ctx, sentences, convertSpans(immutableSpans), convertSpans(codeSpans))
 	if err != nil {
 		return nil, failed(span, err)
 	}
@@ -160,6 +210,13 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 
 // Capabilities reports the sidecar's model-backed capabilities after it starts.
 func (p *lazySidecar) Capabilities() sidecar.Capabilities {
+	if p.startDone != nil {
+		select {
+		case <-p.startDone:
+		default:
+			return sidecar.Capabilities{}
+		}
+	}
 	if p.client == nil {
 		return sidecar.Capabilities{}
 	}
@@ -184,25 +241,36 @@ func syntaxModelCapability(capability sidecar.ModelCapability) cogload.SyntaxMod
 	}
 }
 
-// start runs the sidecar and waits for its model to load, inside its own span.
-func (p *lazySidecar) start(ctx context.Context) (*sidecar.Client, error) {
-	ctx, span := tracer().Start(ctx, "cogload.syntax.start")
-	defer span.End()
-	client, err := sidecar.Start(ctx, sidecar.Config{Python: p.python})
-	if err != nil {
-		return nil, failed(span, err)
+// start awaits the published startup outcome without consuming it.
+func (p *lazySidecar) start(ctx context.Context) (syntaxSidecarClient, error) {
+	if p.startDone != nil {
+		select {
+		case <-p.startDone:
+			return p.client, p.startErr
+		default:
+		}
+		select {
+		case <-p.startDone:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
-	return client, nil
+	return p.client, p.startErr
 }
 
-// stop stops the sidecar, if it was started. A failure to stop is a warning only.
+// stop cancels and joins startup, then closes any client it acquired.
 func (p *lazySidecar) stop() {
-	if p.client == nil {
-		return
-	}
-	if err := p.client.Close(); err != nil {
-		rootCmd.PrintErrln("warning: stop the Python sidecar:", err)
-	}
+	p.stopOnce.Do(func() {
+		if p.cancelStart != nil {
+			p.cancelStart()
+			<-p.startDone
+		}
+		if p.client != nil {
+			if err := p.client.Close(); err != nil {
+				rootCmd.PrintErrln("warning: stop the Python sidecar:", err)
+			}
+		}
+	})
 }
 
 // failed records err on the span and returns it as the sidecar failing.

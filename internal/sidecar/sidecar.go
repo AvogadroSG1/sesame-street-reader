@@ -176,6 +176,9 @@ func Connect(ctx context.Context, cfg Config) (*Client, error) {
 // ready line arrives, when the process exits, when ctx is done or when the
 // startup timeout passes. On failure the process is stopped.
 func Start(ctx context.Context, cfg Config) (*Client, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if cfg.Python == "" {
 		return nil, errors.New("no Python interpreter is set")
 	}
@@ -218,6 +221,10 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 
 	line, err := c.readLine(ctx, cfg.StartupTimeout, "ready line")
 	if err != nil {
+		if ctx.Err() != nil {
+			// An interpreter that is still loading cannot stop by reading EOF.
+			_ = killGroup(c.cmd)
+		}
 		_ = c.Close()
 		return nil, fmt.Errorf("the sidecar did not start: %w", err)
 	}

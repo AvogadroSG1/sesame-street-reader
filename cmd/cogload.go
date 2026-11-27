@@ -90,7 +90,7 @@ func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
 	if err != nil {
 		return err
 	}
-	syntax, stopSyntax := startSyntax()
+	syntax, stopSyntax := startSyntax(ctx)
 	defer stopSyntax()
 	report, err := cogload.New(cogload.WithVocabulary(vocab), syntax).Analyze(ctx, source)
 	if err != nil {

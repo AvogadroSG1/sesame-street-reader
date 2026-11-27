@@ -1289,6 +1289,11 @@ def _detach_stdio():
     sys.stdout = sys.stderr = open(os.devnull, "w")
 
 
+# Bound each accept wait to stay within socket.settimeout's platform limit.
+# The daemon still computes expiration against the full configured idle timeout.
+MAX_ACCEPT_TIMEOUT = 3600.0
+
+
 def _publish_unix_socket(server_sock, socket_path, idle_timeout):
     with contextlib.suppress(FileNotFoundError):
         os.unlink(socket_path)
@@ -1303,7 +1308,7 @@ def _publish_unix_socket(server_sock, socket_path, idle_timeout):
     if not stat.S_ISSOCK(bound_stat.st_mode):
         raise OSError("bound path is not a socket: %s" % socket_path)
     server_sock.listen(64)
-    server_sock.settimeout(idle_timeout)
+    server_sock.settimeout(min(idle_timeout, MAX_ACCEPT_TIMEOUT))
     return bound_stat
 
 
@@ -1378,7 +1383,7 @@ def _serve_unix_main(socket_path, idle_timeout):
                     if timeout <= 0:
                         break
             try:
-                server_sock.settimeout(timeout)
+                server_sock.settimeout(min(timeout, MAX_ACCEPT_TIMEOUT))
                 conn, _ = server_sock.accept()
             except socket.timeout:
                 continue
