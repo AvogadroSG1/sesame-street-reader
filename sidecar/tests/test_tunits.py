@@ -775,6 +775,7 @@ def test_find_inline_enumerations_keeps_branching_nested_groups_separate(tunits)
     [
         "The releases happened on Mon, Tue, and Thu.",
         "The releases happened in Jan, Feb, and Mar.",
+        "The releases happened in 2019, 2020, and 2021.",
         "The releases happened in January 2019, February 2020, and March 2021.",
         "The outage days were March 1, 2, and 3.",
     ],

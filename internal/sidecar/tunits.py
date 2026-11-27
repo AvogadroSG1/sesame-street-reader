@@ -40,7 +40,10 @@ DEBERTA_REVISION = "8ccc9b6f36199bec6961081d44eb72fb3f7353f3"
 GLINER_LABELS = ["software system", "architectural layer", "platform", "service", "actor"]
 GLINER_THRESHOLD = 0.5
 GLINER_BATCH_SIZE = 16
-GLINER_TIME_BUDGET_SECONDS = 60.0
+# Total wall-clock budget for one parse() batch (spaCy + GLiNER), leaving
+# comfortable headroom below Go's 120s DefaultRequestTimeout so slow GLiNER
+# work degrades only Entity/Layer Churn and never times out spaCy metrics.
+GLINER_TIME_BUDGET_SECONDS = 90.0
 GLINER_UNAVAILABLE_REASON = "pinned GLiNER weights are unavailable; run mise run setup"
 
 # Pipeline components the parse does not use. The named entity recogniser is
@@ -431,6 +434,25 @@ def _is_day_number(token, children, month_names):
     )
 
 
+_YEAR_PREPOSITIONS = {"in", "since", "during", "until", "from", "by", "before", "after"}
+_YEAR_NOUNS = {"year", "years"}
+
+
+def _is_year_context(token, children, month_names, weekday_names):
+    if _has_attached_or_adjacent(
+        token,
+        children,
+        lambda other: _is_date_word(other, month_names, weekday_names)
+        or _is_day_number(other, children, month_names)
+        or other.lower_.rstrip(".") in _YEAR_NOUNS,
+    ):
+        return True
+    cur = token
+    while cur.dep_ == "conj" and cur.head.i != cur.i:
+        cur = cur.head
+    return cur.dep_ == "pobj" and cur.head.lower_ in _YEAR_PREPOSITIONS
+
+
 def _is_date_token(token, children, month_names, weekday_names):
     """Recognizes date words and numeric date components without NER."""
     if _is_date_word(token, month_names, weekday_names):
@@ -447,12 +469,7 @@ def _is_date_token(token, children, month_names, weekday_names):
             cur = cur.head
         if cur.dep_ == "nummod":
             return False
-        return _has_attached_or_adjacent(
-            token,
-            children,
-            lambda other: _is_date_word(other, month_names, weekday_names)
-            or _is_day_number(other, children, month_names),
-        )
+        return _is_year_context(token, children, month_names, weekday_names)
     return _is_day_number(token, children, month_names)
 
 def _immutable_item_ids(doc, immutable_spans):
@@ -906,7 +923,9 @@ def immutable_span_for_token(token, immutable_spans):
     return None
 
 
-def _populate_gliner_results(docs, results, gliner_model, budget_seconds, batch_size):
+def _populate_gliner_results(
+    docs, results, gliner_model, budget_seconds, batch_size, start_time
+):
     nonempty = []
     for idx, doc in enumerate(docs):
         if doc.text.strip():
@@ -916,7 +935,6 @@ def _populate_gliner_results(docs, results, gliner_model, budget_seconds, batch_
     if not nonempty:
         return
 
-    start_time = time.monotonic()
     use_batch = hasattr(gliner_model, "batch_predict_entities")
     step = max(1, int(batch_size)) if use_batch else 1
 
@@ -965,6 +983,7 @@ def parse(
     gliner_budget_seconds=GLINER_TIME_BUDGET_SECONDS,
     gliner_batch_size=GLINER_BATCH_SIZE,
 ):
+    batch_start = time.monotonic()
     if immutable_spans is None:
         immutable_spans = [[] for _ in sentences]
     else:
@@ -984,6 +1003,7 @@ def parse(
             gliner_model,
             budget_seconds=gliner_budget_seconds,
             batch_size=gliner_batch_size,
+            start_time=batch_start,
         )
     return results
 
