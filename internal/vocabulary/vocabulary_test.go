@@ -700,3 +700,23 @@ func TestLoadAcceptsDottedEntitiesTableAndLegacyASCIICasing(t *testing.T) {
 		t.Fatalf("Entities() = %d, want 2", len(v.Entities()))
 	}
 }
+
+func TestLoadPreservesSetEntitiesFileOrder(t *testing.T) {
+	t.Parallel()
+	dir := writeAll(t, t.TempDir(), map[string]string{
+		"org.toml": "[entities]\n\"Zeta\" = []\n\"Alpha\" = [\"A\"]\n\"Middle\" = []\n",
+	})
+	v, err := Load(DirLayer(SourceUser, dir))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	got := v.Sets()[0].Entities
+	want := []Entity{
+		{Name: "Zeta", Aliases: []string{}},
+		{Name: "Alpha", Aliases: []string{"A"}},
+		{Name: "Middle", Aliases: []string{}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Entities = %+v, want %+v", got, want)
+	}
+}

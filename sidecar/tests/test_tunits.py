@@ -775,7 +775,7 @@ def test_find_inline_enumerations_keeps_branching_nested_groups_separate(tunits)
     [
         "The releases happened on Mon, Tue, and Thu.",
         "The releases happened in Jan, Feb, and Mar.",
-        "The releases happened in 2019, 2020, and 2021.",
+        "The releases happened in January 2019, February 2020, and March 2021.",
         "The outage days were March 1, 2, and 3.",
     ],
 )
@@ -876,3 +876,70 @@ def test_find_inline_enumerations_round2_regressions(tunits, nlp):
     enums = tunits.find_inline_enumerations(nlp(s_verb))
     assert len(enums) == 1
     assert s_verb[enums[0]["start"] : enums[0]["end"]] == "validates inputs, records failures, and emits alerts"
+
+
+@needs_model
+def test_pr2_review_fixes_four_digit_lists_and_nsubj_phrase(tunits, nlp):
+    for sentence in (
+        "Listen on 1024, 2048, or 2222.",
+        "Use a timeout of 1200, 1600, or 2400.",
+    ):
+        enums = tunits.find_inline_enumerations(nlp(sentence))
+        assert len(enums) == 1, sentence
+        assert enums[0]["items"] == 3, sentence
+
+    sentence = "For Teams users, the Slack bridge forwards messages."
+    span = tunits.root_nsubj_span(nlp(sentence))
+    assert span is not None
+    phrase = sentence[span["start"] : span["end"]]
+    assert "Slack" in phrase and "bridge" in phrase
+    assert "Teams" not in phrase
+
+
+@needs_model
+def test_parse_batches_gliner_and_degrades_on_budget(tunits, nlp):
+    class BatchedGLiNER:
+        def __init__(self):
+            self.calls = []
+
+        def batch_predict_entities(self, texts, labels, threshold=0.5):
+            self.calls.append(list(texts))
+            out = []
+            for text in texts:
+                idx = text.find("Slack")
+                if idx >= 0:
+                    out.append(
+                        [
+                            {
+                                "text": "Slack",
+                                "start": idx,
+                                "end": idx + len("Slack"),
+                                "score": 0.9,
+                            }
+                        ]
+                    )
+                else:
+                    out.append([])
+            return out
+
+    sentences = [
+        "Slack sends alerts.",
+        "Slack retries jobs.",
+        "Slack emits metrics.",
+    ]
+    model = BatchedGLiNER()
+    results = tunits.parse(nlp, sentences, gliner_model=model, gliner_batch_size=2)
+    assert model.calls == [sentences[:2], sentences[2:]]
+    assert all(r["entities"][0]["normalized"] == "slack" for r in results)
+    assert all("gliner_error" not in r for r in results)
+
+    # When the GLiNER budget is exceeded, spaCy metrics still succeed cleanly.
+    budget_results = tunits.parse(
+        nlp,
+        sentences,
+        gliner_model=model,
+        gliner_budget_seconds=0.0,
+        gliner_batch_size=2,
+    )
+    assert all(not r["fragment"] and r["action_units"] == 1 for r in budget_results)
+    assert all("budget" in r.get("gliner_error", "") for r in budget_results)

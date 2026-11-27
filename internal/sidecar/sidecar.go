@@ -35,7 +35,8 @@ const (
 	// DefaultRequestTimeout bounds one batch: its send and its reply.
 	DefaultRequestTimeout = 120 * time.Second
 	// DefaultBatchSize is the number of Sentences sent to the sidecar in one batch.
-	DefaultBatchSize = 500
+	// Kept modest so CPU GLiNER inference completes well inside DefaultRequestTimeout.
+	DefaultBatchSize = 100
 	// DefaultCloseTimeout is how long Close waits for the sidecar to exit after its stdin closes.
 	DefaultCloseTimeout = 5 * time.Second
 )

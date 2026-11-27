@@ -150,10 +150,15 @@ func sentenceEntityMentions(sentence *Sentence, vocab *vocabulary.Vocabulary) []
 	ignores := vocab.EntityIgnores()
 	var patterns []entityPattern
 	for _, spelling := range vocab.Entities() {
+		if len(spelling.Words) == 0 {
+			continue
+		}
 		spellingText := strings.Join(spelling.Words, " ")
+		lastWord := strings.ToLower(strings.ReplaceAll(spelling.Words[len(spelling.Words)-1], "’", "'"))
 		patterns = append(patterns, entityPattern{
 			text:      spellingText,
 			runes:     []rune(spellingText),
+			lastWord:  lastWord,
 			canonical: spelling.Canonical,
 		})
 	}
@@ -206,10 +211,11 @@ func sentenceEntityMentions(sentence *Sentence, vocab *vocabulary.Vocabulary) []
 		if entityText == "" {
 			entityText = string(text[start:end])
 		}
-		if ignoredEntity(entityText, name, ignores) {
+		canonical := canonicalEntityName(entityText, name, patterns)
+		if ignoredEntity(entityText, name, ignores) || ignoredEntity(entityText, canonical, ignores) {
 			continue
 		}
-		mentions = append(mentions, entityMention{start: start, end: end, name: name})
+		mentions = append(mentions, entityMention{start: start, end: end, name: canonical})
 	}
 	slices.SortStableFunc(mentions, func(a, b entityMention) int {
 		if a.start != b.start {
@@ -230,6 +236,7 @@ func sentenceEntityMentions(sentence *Sentence, vocab *vocabulary.Vocabulary) []
 type entityPattern struct {
 	text      string
 	runes     []rune
+	lastWord  string
 	canonical string
 }
 
@@ -238,16 +245,52 @@ func phraseRunesEnd(source string, text []rune, byteOffsets []int, start int, pa
 	if len(pattern.runes) == 0 || end > len(text) {
 		return 0, false
 	}
+	if start > 0 && !masked[start-1] && entityWordRune(text[start-1]) {
+		return 0, false
+	}
 	if !entityEqualFold(source[byteOffsets[start]:byteOffsets[end]], pattern.text) {
 		return 0, false
 	}
-	if start > 0 && !masked[start-1] && entityWordRune(text[start-1]) ||
-		end < len(text) && !masked[end] && entityWordRune(text[end]) {
+	if end < len(text) && !masked[end] {
+		if len(pattern.lastWord) >= 3 && endsInSibilant(pattern.lastWord) && end+2 <= len(text) &&
+			entityEqualFold(source[byteOffsets[end]:byteOffsets[end+2]], "es") &&
+			(end+2 == len(text) || masked[end+2] || !entityWordRune(text[end+2])) {
+			return end + 2, true
+		}
+		if end+1 <= len(text) &&
+			entityEqualFold(source[byteOffsets[end]:byteOffsets[end+1]], "s") &&
+			(end+1 == len(text) || masked[end+1] || !entityWordRune(text[end+1])) {
+			return end + 1, true
+		}
+	}
+	if end < len(text) && !masked[end] && entityWordRune(text[end]) {
 		return 0, false
 	}
 	return end, true
 }
 
+func canonicalEntityName(entityText, normalized string, patterns []entityPattern) string {
+	for _, pattern := range patterns {
+		if entityMatchesPattern(normalized, pattern) || entityMatchesPattern(entityText, pattern) {
+			return pattern.canonical
+		}
+	}
+	return normalized
+}
+
+func entityMatchesPattern(candidate string, pattern entityPattern) bool {
+	candidate = strings.TrimSpace(candidate)
+	if candidate == "" {
+		return false
+	}
+	if entityEqualFold(candidate, pattern.text) ||
+		entityEqualFold(candidate, pattern.text+"'s") ||
+		entityEqualFold(candidate, pattern.text+"s") {
+		return true
+	}
+	return len(pattern.lastWord) >= 3 && endsInSibilant(pattern.lastWord) &&
+		entityEqualFold(candidate, pattern.text+"es")
+}
 func entityEqualFold(text, phrase string) bool {
 	text = strings.ReplaceAll(text, "’", "'")
 	phrase = strings.ReplaceAll(phrase, "’", "'")

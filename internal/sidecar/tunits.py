@@ -30,6 +30,7 @@ import contextlib
 import json
 import os
 import sys
+import time
 
 MODEL = "en_core_web_trf"
 GLINER_MODEL = "urchade/gliner_medium-v2.1"
@@ -38,6 +39,8 @@ DEBERTA_MODEL = "microsoft/deberta-v3-base"
 DEBERTA_REVISION = "8ccc9b6f36199bec6961081d44eb72fb3f7353f3"
 GLINER_LABELS = ["software system", "architectural layer", "platform", "service", "actor"]
 GLINER_THRESHOLD = 0.5
+GLINER_BATCH_SIZE = 16
+GLINER_TIME_BUDGET_SECONDS = 60.0
 GLINER_UNAVAILABLE_REASON = "pinned GLiNER weights are unavailable; run mise run setup"
 
 # Pipeline components the parse does not use. The named entity recogniser is
@@ -400,10 +403,37 @@ def _numeric_value(token):
     return int(text) if text.isascii() and text.isdigit() else None
 
 
+def _is_date_word(token, month_names, weekday_names):
+    lower = token.lower_.rstrip(".")
+    return lower in month_names or lower in weekday_names
+
+
+def _has_attached_or_adjacent(token, children, predicate):
+    if token.head.i != token.i and predicate(token.head):
+        return True
+    for child_index in children[token.i]:
+        if child_index != token.i and predicate(token.doc[child_index]):
+            return True
+    return any(
+        index != token.i and predicate(token.doc[index])
+        for index in range(max(0, token.i - 2), min(len(token.doc), token.i + 3))
+    )
+
+
+def _is_day_number(token, children, month_names):
+    value = _numeric_value(token)
+    if value is None or not 1 <= value <= 31:
+        return False
+    return _has_attached_or_adjacent(
+        token,
+        children,
+        lambda other: other.lower_.rstrip(".") in month_names,
+    )
+
+
 def _is_date_token(token, children, month_names, weekday_names):
     """Recognizes date words and numeric date components without NER."""
-    lower = token.lower_.rstrip(".")
-    if lower in month_names or lower in weekday_names:
+    if _is_date_word(token, month_names, weekday_names):
         return True
 
     value = _numeric_value(token)
@@ -417,22 +447,13 @@ def _is_date_token(token, children, month_names, weekday_names):
             cur = cur.head
         if cur.dep_ == "nummod":
             return False
-        return True
-    if not 1 <= value <= 31:
-        return False
-
-    # Numeric days are date components when attached to, or close to, a
-    # month. The precomputed adjacency list avoids rescanning token.children.
-    if token.head.i != token.i and token.head.lower_.rstrip(".") in month_names:
-        return True
-    for child_index in children[token.i]:
-        if child_index != token.i and token.doc[child_index].lower_.rstrip(".") in month_names:
-            return True
-    return any(
-        token.doc[index].lower_.rstrip(".") in month_names
-        for index in range(max(0, token.i - 2), min(len(token.doc), token.i + 3))
-    )
-
+        return _has_attached_or_adjacent(
+            token,
+            children,
+            lambda other: _is_date_word(other, month_names, weekday_names)
+            or _is_day_number(other, children, month_names),
+        )
+    return _is_day_number(token, children, month_names)
 
 def _immutable_item_ids(doc, immutable_spans):
     """Maps each token to its Immutable Term span, or to itself, in O(N + M)."""
@@ -607,7 +628,9 @@ def root_nsubj_span(doc):
     )
     if subject is None:
         return None
-    return {"start": subject.idx, "end": subject.idx + len(subject.text)}
+    left = subject.left_edge
+    right = subject.right_edge
+    return {"start": left.idx, "end": right.idx + len(right.text)}
 
 
 def normalize_entity_span(doc, start, end):
@@ -669,6 +692,35 @@ def normalize_entity_span(doc, start, end):
     return surface.casefold()
 
 
+def _format_gliner_entities(doc, raw_entities):
+    entities = []
+    for entity in raw_entities:
+        start, end = int(entity["start"]), int(entity["end"])
+        if start < 0 or end > len(doc.text) or start >= end:
+            continue
+        if any(
+            token.text == "CODE"
+            and token.idx < end
+            and start < token.idx + len(token.text)
+            for token in doc
+        ):
+            continue
+        text = str(entity["text"])
+        normalized = normalize_entity_span(doc, start, end)
+        if not normalized:
+            continue
+        entities.append(
+            {
+                "text": text,
+                "normalized": normalized,
+                "start": start,
+                "end": end,
+                "score": float(entity["score"]),
+            }
+        )
+    return entities
+
+
 def analyse(doc, immutable_spans=(), gliner_model=None):
     """Returns the Sentence's result as the protocol describes it."""
     inline_enumerations = find_inline_enumerations(doc, immutable_spans)
@@ -683,40 +735,17 @@ def analyse(doc, immutable_spans=(), gliner_model=None):
     }
     if gliner_model is not None:
         try:
-            entities = []
             if doc.text.strip():
-                for entity in gliner_model.predict_entities(
+                raw_entities = gliner_model.predict_entities(
                     doc.text,
                     GLINER_LABELS,
                     threshold=GLINER_THRESHOLD,
-                ):
-                    start, end = int(entity["start"]), int(entity["end"])
-                    if start < 0 or end > len(doc.text) or start >= end:
-                        continue
-                    if any(
-                        token.text == "CODE"
-                        and token.idx < end
-                        and start < token.idx + len(token.text)
-                        for token in doc
-                    ):
-                        continue
-                    text = str(entity["text"])
-                    normalized = normalize_entity_span(doc, start, end)
-                    if not normalized:
-                        continue
-                    entities.append(
-                        {
-                            "text": text,
-                            "normalized": normalized,
-                            "start": start,
-                            "end": end,
-                            "score": float(entity["score"]),
-                        }
-                    )
-            result["entities"] = entities
+                )
+                result["entities"] = _format_gliner_entities(doc, raw_entities)
+            else:
+                result["entities"] = []
         except Exception as err:
             result["gliner_error"] = str(err).strip() or type(err).__name__
-
     if not heads:
         return result
 
@@ -877,17 +906,85 @@ def immutable_span_for_token(token, immutable_spans):
     return None
 
 
-def parse(nlp, sentences, immutable_spans=None, gliner_model=None):
+def _populate_gliner_results(docs, results, gliner_model, budget_seconds, batch_size):
+    nonempty = []
+    for idx, doc in enumerate(docs):
+        if doc.text.strip():
+            nonempty.append((idx, doc))
+        else:
+            results[idx]["entities"] = []
+    if not nonempty:
+        return
+
+    start_time = time.monotonic()
+    use_batch = hasattr(gliner_model, "batch_predict_entities")
+    step = max(1, int(batch_size)) if use_batch else 1
+
+    for pos in range(0, len(nonempty), step):
+        if budget_seconds is not None and (time.monotonic() - start_time) >= budget_seconds:
+            for rem_idx, _ in nonempty[pos:]:
+                results[rem_idx]["gliner_error"] = "GLiNER batch time budget exceeded"
+            return
+        chunk = nonempty[pos : pos + step]
+        if use_batch:
+            try:
+                raw_batches = gliner_model.batch_predict_entities(
+                    [doc.text for _, doc in chunk],
+                    GLINER_LABELS,
+                    threshold=GLINER_THRESHOLD,
+                )
+                if len(raw_batches) != len(chunk):
+                    raise ValueError(
+                        "GLiNER batch returned %d results for %d sentences"
+                        % (len(raw_batches), len(chunk))
+                    )
+                for (idx, doc), raw_entities in zip(chunk, raw_batches):
+                    results[idx]["entities"] = _format_gliner_entities(doc, raw_entities)
+            except Exception as err:
+                message = str(err).strip() or type(err).__name__
+                for idx, _ in chunk:
+                    results[idx]["gliner_error"] = message
+        else:
+            idx, doc = chunk[0]
+            try:
+                raw_entities = gliner_model.predict_entities(
+                    doc.text,
+                    GLINER_LABELS,
+                    threshold=GLINER_THRESHOLD,
+                )
+                results[idx]["entities"] = _format_gliner_entities(doc, raw_entities)
+            except Exception as err:
+                results[idx]["gliner_error"] = str(err).strip() or type(err).__name__
+
+
+def parse(
+    nlp,
+    sentences,
+    immutable_spans=None,
+    gliner_model=None,
+    gliner_budget_seconds=GLINER_TIME_BUDGET_SECONDS,
+    gliner_batch_size=GLINER_BATCH_SIZE,
+):
     if immutable_spans is None:
         immutable_spans = [[] for _ in sentences]
     else:
         immutable_spans = validate_immutable_spans(sentences, immutable_spans)
     nonempty_docs = iter(nlp.pipe([sentence for sentence in sentences if sentence.strip()]))
+    docs = []
     results = []
     for sentence, spans in zip(sentences, immutable_spans):
         doc = next(nonempty_docs) if sentence.strip() else nlp.make_doc(sentence)
+        docs.append(doc)
         guarded = normalize_immutable_spans(doc, spans)
-        results.append(analyse(doc, immutable_spans=guarded, gliner_model=gliner_model))
+        results.append(analyse(doc, immutable_spans=guarded, gliner_model=None))
+    if gliner_model is not None:
+        _populate_gliner_results(
+            docs,
+            results,
+            gliner_model,
+            budget_seconds=gliner_budget_seconds,
+            batch_size=gliner_batch_size,
+        )
     return results
 
 

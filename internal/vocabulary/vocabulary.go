@@ -72,7 +72,7 @@ type Set struct {
 	Identifiers []string
 	// Canonical lists the Canonical Preferred Terms sorted by name.
 	Canonical []Canonical
-	// Entities lists the canonical Entity names and aliases, sorted by name.
+	// Entities lists the canonical Entity names and aliases in file order.
 	Entities []Entity
 	// EntityIgnore lists phrases that suppress Entity matches, in file order.
 	EntityIgnore []string

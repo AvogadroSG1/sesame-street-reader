@@ -69,14 +69,15 @@ func defaultSidecarPython() string {
 	return candidate
 }
 
-// lazySidecar is the cogload syntax parser backed by the Python sidecar. It starts
-// the sidecar on its first batch and keeps it for the rest of the run.
+// syntaxSidecarClient is the sidecar client surface used by lazySidecar.
 type syntaxSidecarClient interface {
 	ParseWithSpans(ctx context.Context, sentences []string, immutableSpans [][]sidecar.Span) ([]sidecar.Result, error)
 	Capabilities() sidecar.Capabilities
 	Close() error
 }
 
+// lazySidecar is the cogload syntax parser backed by the Python sidecar. It starts
+// the sidecar on its first batch and keeps it for the rest of the run.
 type lazySidecar struct {
 	python string
 	client syntaxSidecarClient

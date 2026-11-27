@@ -349,6 +349,50 @@ func TestEntityChurnRequiresBothSyntaxCapabilities(t *testing.T) {
 	}
 }
 
+func TestEntityVocabularyMatchesLastWordPlurals(t *testing.T) {
+	t.Parallel()
+	vocab := entityVocabularyFromTOML(t, `
+[entities]
+"Knowledge Layer" = []
+"Content Ingestion" = ["ingestion pipeline"]
+"Message Bus" = ["message bus"]
+"US" = []
+`)
+	text := "Knowledge Layers feed ingestion pipelines over message buses and uses stay separate."
+	report := entityReport(t, text+"\n", map[string]SyntaxResult{
+		text: {},
+	}, entityCapabilities(), vocab)
+	got := report.Blocks[0].Sentences[0].Entities
+	want := []string{"Knowledge Layer", "Content Ingestion", "Message Bus"}
+	if !equalStrings(got, want) {
+		t.Fatalf("sentence entities = %v, want %v", got, want)
+	}
+}
+
+func TestEntityGLiNERMapsNormalizedSpanThroughVocabularyAliases(t *testing.T) {
+	t.Parallel()
+	vocab := entityVocabularyFromTOML(t, `
+[entities]
+"Content Ingestion" = ["ingestion pipeline"]
+`)
+	first := "Content Ingestion starts."
+	second := "The ingestion pipe continues."
+	report := entityReport(t, first+" "+second+"\n", map[string]SyntaxResult{
+		first: {},
+		second: {
+			Entities: []EntitySpan{
+				{Text: "ingestion pipe", Normalized: "ingestion pipeline", Start: 4, End: 18, Score: 0.9},
+			},
+		},
+	}, entityCapabilities(), vocab)
+	if got := report.Blocks[0].Sentences[1].Entities; !equalStrings(got, []string{"Content Ingestion"}) {
+		t.Fatalf("second sentence entities = %v, want [Content Ingestion]", got)
+	}
+	if got := report.Blocks[0].EntityLayerChurn; got.DistinctEntities != 1 || got.Transitions != 0 {
+		t.Fatalf("block churn = %+v, want 1 distinct entity and 0 transitions", got)
+	}
+}
+
 func equalStrings(got, want []string) bool {
 	if len(got) != len(want) {
 		return false
