@@ -205,6 +205,11 @@ func documentTable(report cogload.Report, precision int) textTable {
 				entityLayerChurnCell(report.EntityLayerChurn, precision),
 				entityLayerChurnBasis(report.EntityLayerChurn, precision),
 			},
+			{
+				"Prose Comparison & Pseudo-Table Density",
+				formatValue(report.ProseComparison.Value, precision),
+				proseComparisonBasis(report.ProseComparison, precision),
+			},
 		},
 	}
 }
@@ -346,6 +351,27 @@ func entityChurnSectionCell(m cogload.EntityLayerChurn, precision int) string {
 	return formatValue(m.TransitionRate, precision)
 }
 
+// proseComparisonBasis summarizes the Prose Comparison score, component counts,
+// table count, and worst-offender Prose Block (ranked by raw Score).
+func proseComparisonBasis(m cogload.ProseComparisonDensity, precision int) string {
+	base := fmt.Sprintf("score %s (%s, %s, %s); %s",
+		formatValue(m.Score, precision),
+		countOf(m.ComparisonMarkers, "marker"),
+		countOf(m.RepeatedAttributeSlots, "slot"),
+		countOf(m.SpecTokens, "spec token"),
+		countOf(m.Tables, "table"),
+	)
+	if m.DensestBlock == nil {
+		return base
+	}
+	return fmt.Sprintf("%s; worst block %s, line %d: %s",
+		base,
+		formatValue(m.DensestBlock.Score, precision),
+		m.DensestBlock.Line,
+		printable(m.DensestBlock.Text),
+	)
+}
+
 // clausesBasis shows the Clause and T-unit counts, then the densest T-unit's Clause
 // count, line and text when there is one, or the reason the metric is unavailable.
 func clausesBasis(m cogload.ClausesPerTUnit) string {
@@ -467,6 +493,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			{header: "ACTION DENSITY", right: true},
 			{header: "LIST-AS-PROSE", right: true},
 			{header: "ENTITY CHURN", right: true},
+			{header: "PROSE COMPARISON", right: true},
 		},
 	}
 	for _, section := range report.Sections {
@@ -487,6 +514,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			actionDensityCell(section.RequirementActionDensity, precision),
 			listAsProseCell(section.ListAsProse, precision),
 			entityChurnSectionCell(section.EntityLayerChurn, precision),
+			formatValue(section.ProseComparison.Value, precision),
 		})
 	}
 	return table
@@ -599,6 +627,8 @@ type cogloadDocumentJSON struct {
 	RequirementActionDensity cogloadActionDensityJSON    `json:"requirement_action_density"`
 	ListAsProse              cogloadListAsProseJSON      `json:"list_as_prose"`
 	EntityLayerChurn         cogloadEntityLayerChurnJSON `json:"entity_layer_churn"`
+	Tables                   int                         `json:"tables"`
+	ProseComparison          cogloadProseComparisonJSON  `json:"prose_comparison"`
 	// The T-unit counts are present only when MeanTUnitLength is ok.
 	TUnits            *int `json:"t_units,omitempty"`
 	Clauses           *int `json:"clauses,omitempty"`
@@ -837,6 +867,113 @@ func newCogloadBlockListAsProseJSON(m cogload.BlockListAsProse) cogloadBlockList
 	}
 }
 
+type cogloadProseComparisonJSON struct {
+	Value                  float64                              `json:"value"`
+	Score                  float64                              `json:"score"`
+	RawScore               float64                              `json:"raw_score"`
+	ComparisonMarkers      int                                  `json:"comparison_markers"`
+	RepeatedAttributeSlots int                                  `json:"repeated_attribute_slots"`
+	SpecTokens             int                                  `json:"spec_tokens"`
+	Tables                 int                                  `json:"tables"`
+	TableFreeSections      int                                  `json:"table_free_sections"`
+	DensestBlock           *cogloadDensestComparisonBlockJSON   `json:"densest_block,omitempty"`
+	DensestSection         *cogloadDensestComparisonSectionJSON `json:"densest_section,omitempty"`
+}
+
+type cogloadSectionProseComparisonJSON struct {
+	Value                  float64 `json:"value"`
+	Score                  float64 `json:"score"`
+	RawScore               float64 `json:"raw_score"`
+	ComparisonMarkers      int     `json:"comparison_markers"`
+	RepeatedAttributeSlots int     `json:"repeated_attribute_slots"`
+	SpecTokens             int     `json:"spec_tokens"`
+	Tables                 int     `json:"tables"`
+}
+
+type cogloadBlockProseComparisonJSON struct {
+	Value                  float64 `json:"value"`
+	Score                  float64 `json:"score"`
+	RawScore               float64 `json:"raw_score"`
+	ComparisonMarkers      int     `json:"comparison_markers"`
+	RepeatedAttributeSlots int     `json:"repeated_attribute_slots"`
+	SpecTokens             int     `json:"spec_tokens"`
+}
+
+type cogloadDensestComparisonBlockJSON struct {
+	Score                  float64 `json:"score"`
+	Value                  float64 `json:"value"`
+	ComparisonMarkers      int     `json:"comparison_markers"`
+	RepeatedAttributeSlots int     `json:"repeated_attribute_slots"`
+	SpecTokens             int     `json:"spec_tokens"`
+	Line                   int     `json:"line"`
+	Text                   string  `json:"text"`
+}
+
+type cogloadDensestComparisonSectionJSON struct {
+	Title  string  `json:"title"`
+	Line   int     `json:"line"`
+	Score  float64 `json:"score"`
+	Value  float64 `json:"value"`
+	Tables int     `json:"tables"`
+}
+
+func newCogloadProseComparisonJSON(m cogload.ProseComparisonDensity) cogloadProseComparisonJSON {
+	out := cogloadProseComparisonJSON{
+		Value:                  m.Value,
+		Score:                  m.Score,
+		RawScore:               m.RawScore,
+		ComparisonMarkers:      m.ComparisonMarkers,
+		RepeatedAttributeSlots: m.RepeatedAttributeSlots,
+		SpecTokens:             m.SpecTokens,
+		Tables:                 m.Tables,
+		TableFreeSections:      m.TableFreeSections,
+	}
+	if m.DensestBlock != nil {
+		out.DensestBlock = &cogloadDensestComparisonBlockJSON{
+			Score:                  m.DensestBlock.Score,
+			Value:                  m.DensestBlock.Value,
+			ComparisonMarkers:      m.DensestBlock.ComparisonMarkers,
+			RepeatedAttributeSlots: m.DensestBlock.RepeatedAttributeSlots,
+			SpecTokens:             m.DensestBlock.SpecTokens,
+			Line:                   m.DensestBlock.Line,
+			Text:                   m.DensestBlock.Text,
+		}
+	}
+	if m.DensestSection != nil {
+		out.DensestSection = &cogloadDensestComparisonSectionJSON{
+			Title:  m.DensestSection.Title,
+			Line:   m.DensestSection.Line,
+			Score:  m.DensestSection.Score,
+			Value:  m.DensestSection.Value,
+			Tables: m.DensestSection.Tables,
+		}
+	}
+	return out
+}
+
+func newCogloadSectionProseComparisonJSON(m cogload.ProseComparisonDensity) cogloadSectionProseComparisonJSON {
+	return cogloadSectionProseComparisonJSON{
+		Value:                  m.Value,
+		Score:                  m.Score,
+		RawScore:               m.RawScore,
+		ComparisonMarkers:      m.ComparisonMarkers,
+		RepeatedAttributeSlots: m.RepeatedAttributeSlots,
+		SpecTokens:             m.SpecTokens,
+		Tables:                 m.Tables,
+	}
+}
+
+func newCogloadBlockProseComparisonJSON(m cogload.BlockProseComparison) cogloadBlockProseComparisonJSON {
+	return cogloadBlockProseComparisonJSON{
+		Value:                  m.Value,
+		Score:                  m.Score,
+		RawScore:               m.RawScore,
+		ComparisonMarkers:      m.ComparisonMarkers,
+		RepeatedAttributeSlots: m.RepeatedAttributeSlots,
+		SpecTokens:             m.SpecTokens,
+	}
+}
+
 // cogloadNominalizationJSON is the Document's Nominalization Density. Top is an
 // empty list when there are no Nominalizations, and densest_block is left out
 // when no block has one. Untagged sentences are those the tagger could not align
@@ -948,20 +1085,22 @@ type cogloadSentenceJSON struct {
 }
 
 type cogloadSectionJSON struct {
-	Title                    string                      `json:"title"`
-	Line                     int                         `json:"line"`
-	Sentences                int                         `json:"sentences"`
-	Words                    int                         `json:"words"`
-	ProseWords               int                         `json:"prose_words"`
-	Syllables                int                         `json:"syllables"`
-	MeanSentenceLength       float64                     `json:"mean_sentence_length"`
-	FleschKincaidGrade       *float64                    `json:"flesch_kincaid_grade,omitempty"`
-	MTLD                     cogloadMTLDJSON             `json:"mtld"`
-	MeanTUnitLength          cogloadMeanTUnitJSON        `json:"mean_t_unit_length"`
-	ClausesPerTUnit          cogloadClausesJSON          `json:"clauses_per_t_unit"`
-	RequirementActionDensity cogloadActionDensityJSON    `json:"requirement_action_density"`
-	ListAsProse              cogloadListAsProseJSON      `json:"list_as_prose"`
-	EntityLayerChurn         cogloadEntityLayerChurnJSON `json:"entity_layer_churn"`
+	Title                    string                            `json:"title"`
+	Line                     int                               `json:"line"`
+	Sentences                int                               `json:"sentences"`
+	Words                    int                               `json:"words"`
+	ProseWords               int                               `json:"prose_words"`
+	Syllables                int                               `json:"syllables"`
+	MeanSentenceLength       float64                           `json:"mean_sentence_length"`
+	FleschKincaidGrade       *float64                          `json:"flesch_kincaid_grade,omitempty"`
+	MTLD                     cogloadMTLDJSON                   `json:"mtld"`
+	MeanTUnitLength          cogloadMeanTUnitJSON              `json:"mean_t_unit_length"`
+	ClausesPerTUnit          cogloadClausesJSON                `json:"clauses_per_t_unit"`
+	RequirementActionDensity cogloadActionDensityJSON          `json:"requirement_action_density"`
+	ListAsProse              cogloadListAsProseJSON            `json:"list_as_prose"`
+	EntityLayerChurn         cogloadEntityLayerChurnJSON       `json:"entity_layer_churn"`
+	Tables                   int                               `json:"tables"`
+	ProseComparison          cogloadSectionProseComparisonJSON `json:"prose_comparison"`
 }
 
 type cogloadBlockJSON struct {
@@ -973,6 +1112,7 @@ type cogloadBlockJSON struct {
 	RequirementActionDensity cogloadBlockActionDensityJSON    `json:"requirement_action_density"`
 	ListAsProse              cogloadBlockListAsProseJSON      `json:"list_as_prose"`
 	EntityLayerChurn         cogloadBlockEntityLayerChurnJSON `json:"entity_layer_churn"`
+	ProseComparison          cogloadBlockProseComparisonJSON  `json:"prose_comparison"`
 	Sentences                []cogloadSentenceJSON            `json:"sentences"`
 }
 
@@ -1028,6 +1168,8 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			RequirementActionDensity: newCogloadActionDensityJSON(report.RequirementActionDensity),
 			ListAsProse:              newCogloadListAsProseJSON(report.ListAsProse),
 			EntityLayerChurn:         newCogloadEntityLayerChurnJSON(report.EntityLayerChurn),
+			Tables:                   report.Tables,
+			ProseComparison:          newCogloadProseComparisonJSON(report.ProseComparison),
 		},
 		Vocabulary: cogloadVocabularyJSON{Sets: make([]cogloadSetJSON, 0, len(sets))},
 		Sections:   make([]cogloadSectionJSON, 0, len(report.Sections)),
@@ -1063,6 +1205,8 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			RequirementActionDensity: newCogloadActionDensityJSON(section.RequirementActionDensity),
 			ListAsProse:              newCogloadListAsProseJSON(section.ListAsProse),
 			EntityLayerChurn:         newCogloadEntityLayerChurnJSON(section.EntityLayerChurn),
+			Tables:                   section.Tables,
+			ProseComparison:          newCogloadSectionProseComparisonJSON(section.ProseComparison),
 		})
 	}
 	for _, block := range report.Blocks {
@@ -1076,6 +1220,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			ListAsProse:              newCogloadBlockListAsProseJSON(block.ListAsProse),
 			Sentences:                make([]cogloadSentenceJSON, 0, len(block.Sentences)),
 			EntityLayerChurn:         newCogloadBlockEntityLayerChurnJSON(block.EntityLayerChurn),
+			ProseComparison:          newCogloadBlockProseComparisonJSON(block.ProseComparison),
 		}
 		for _, sentence := range block.Sentences {
 			text := sentence.Text

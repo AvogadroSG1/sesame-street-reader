@@ -59,6 +59,10 @@ type Report struct {
 	ListAsProse ListAsProse
 	// EntityLayerChurn measures distinct Entities and transitions between their primary mentions.
 	EntityLayerChurn EntityLayerChurn
+	// Tables is the number of Markdown tables in the Document.
+	Tables int
+	// ProseComparison measures Prose Comparison & Pseudo-Table Density for the Document.
+	ProseComparison ProseComparisonDensity
 	// SyntaxCapabilities reports the sidecar models available during parsing.
 	SyntaxCapabilities SyntaxCapabilities
 }
@@ -91,6 +95,10 @@ type Section struct {
 	ListAsProse ListAsProse
 	// EntityLayerChurn measures distinct Entities and primary Entity transitions in the Section.
 	EntityLayerChurn EntityLayerChurn
+	// Tables is the number of Markdown tables in the Section.
+	Tables int
+	// ProseComparison measures Prose Comparison & Pseudo-Table Density for the Section.
+	ProseComparison ProseComparisonDensity
 }
 
 // Block is one Prose Block.
@@ -113,6 +121,12 @@ type Block struct {
 	ListAsProse BlockListAsProse
 	// EntityLayerChurn counts distinct Entities and primary Entity transitions.
 	EntityLayerChurn BlockEntityLayerChurn
+	// ProseComparison measures Prose Comparison & Pseudo-Table Density for this Prose Block.
+	ProseComparison BlockProseComparison
+	// listGroup and listItem identify sibling list items belonging to the same
+	// Markdown list (0 when the block is not a list item).
+	listGroup int
+	listItem  int
 	// opening is the block's opening Words: its whole text when it has eight
 	// Words or fewer, otherwise the text up to the eighth Word followed by "…".
 	opening string
@@ -299,8 +313,11 @@ type walker struct {
 	// heading, which goldmark gives no text segment.
 	cursor int
 	// current is the index of the open Section, or -1 before the first Section.
-	current int
-	result  Report
+	current        int
+	untitledTables int
+	listGroups     map[*ast.List]int
+	listItems      map[*ast.ListItem]int
+	result         Report
 }
 
 func (w *walker) visit(n ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -313,6 +330,9 @@ func (w *walker) visit(n ast.Node, entering bool) (ast.WalkStatus, error) {
 	switch node := n.(type) {
 	case *fast.FootnoteList, *fast.Footnote:
 		// Footnote definitions are not Prose Blocks.
+		return ast.WalkSkipChildren, nil
+	case *fast.Table:
+		w.addTable(node)
 		return ast.WalkSkipChildren, nil
 	case *ast.Heading:
 		w.startSection(node)
@@ -335,16 +355,33 @@ func (w *walker) startSection(heading *ast.Heading) {
 	w.current = len(w.result.Sections) - 1
 }
 
+// addTable records a Markdown table in the open Section (or defers it until
+// an untitled Section opens).
+func (w *walker) addTable(n ast.Node) {
+	w.result.Tables++
+	if w.current >= 0 {
+		w.result.Sections[w.current].Tables++
+	} else {
+		w.untitledTables++
+	}
+	if n.Lines().Len() > 0 {
+		w.place(n)
+	}
+}
+
 // addBlock records a Prose Block in the open Section. Prose before the first
 // heading opens the untitled Section.
 func (w *walker) addBlock(n ast.Node) {
 	if w.current < 0 {
-		w.result.Sections = append(w.result.Sections, Section{Title: "", Line: 1})
+		w.result.Sections = append(w.result.Sections, Section{Title: "", Line: 1, Tables: w.untitledTables})
+		w.untitledTables = 0
 		w.current = 0
 	}
 	kind := KindParagraph
-	if _, inItem := n.Parent().(*ast.ListItem); inItem {
+	listGroup, listItem := 0, 0
+	if item, inItem := n.Parent().(*ast.ListItem); inItem {
 		kind = KindListItem
+		listGroup, listItem = w.listIDs(item)
 	}
 	tokens, visible := tokenize(blockSegments(n, w.src))
 	infos := classifyTokens(tokens)
@@ -364,6 +401,8 @@ func (w *walker) addBlock(n ast.Node) {
 		Words:     words,
 		Sentences: sentences,
 		opening:   blockOpening(units, visible),
+		listGroup: listGroup,
+		listItem:  listItem,
 	}
 	w.result.Blocks = append(w.result.Blocks, block)
 
@@ -376,6 +415,30 @@ func (w *walker) addBlock(n ast.Node) {
 	w.result.Words += words
 	w.result.Syllables += syllables
 	w.result.ProseWords += proseWords
+}
+
+func (w *walker) listIDs(item *ast.ListItem) (groupID, itemID int) {
+	if w.listItems == nil {
+		w.listItems = make(map[*ast.ListItem]int)
+	}
+	if id, ok := w.listItems[item]; ok {
+		itemID = id
+	} else {
+		itemID = len(w.listItems) + 1
+		w.listItems[item] = itemID
+	}
+	if list, ok := item.Parent().(*ast.List); ok {
+		if w.listGroups == nil {
+			w.listGroups = make(map[*ast.List]int)
+		}
+		if id, ok := w.listGroups[list]; ok {
+			groupID = id
+		} else {
+			groupID = len(w.listGroups) + 1
+			w.listGroups[list] = groupID
+		}
+	}
+	return groupID, itemID
 }
 
 // lemmatize sets the Lemma of each Word of kind word in the Sentences.
@@ -423,7 +486,7 @@ func (w *walker) place(n ast.Node) int {
 // one untitled Section.
 func (w *walker) report() Report {
 	if len(w.result.Sections) == 0 {
-		w.result.Sections = []Section{{Title: "", Line: 1}}
+		w.result.Sections = []Section{{Title: "", Line: 1, Tables: w.untitledTables}}
 	}
 	sectionTypes := make([][]string, len(w.result.Sections))
 	var documentTypes []string
@@ -449,6 +512,7 @@ func (w *walker) report() Report {
 	w.measureActionDensity()
 	w.measureListAsProse()
 	w.measureEntityLayerChurn()
+	w.measureProseComparison()
 	return w.result
 }
 

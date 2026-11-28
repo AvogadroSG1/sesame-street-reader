@@ -1,6 +1,6 @@
 ---
 name: cognitive-load-writer
-description: Measure, diagnose, draft, rewrite, and adapt Markdown documents for cognitive load and reader fit using `sesame-street-reader`. Use this skill whenever the user wants to make a technical doc, RFC, design plan, runbook, or brief easier to read or scan, mentions being tired/overloaded/low-bandwidth, asks to reduce density or cognitive load, asks to adapt a document for a specific audience or persona (such as engineering, CPTO/executive, PMM, or support), or mentions `sesame-street-reader`, `cogload`, or any Cognitive Load Metrics (MSL, Flesch-Kincaid, T-units, nominalizations, MTLD, action density, list-as-prose, entity churn).
+description: Measure, diagnose, draft, rewrite, and adapt Markdown documents for cognitive load and reader fit using `sesame-street-reader`. Use this skill whenever the user wants to make a technical doc, RFC, design plan, runbook, or brief easier to read or scan, mentions being tired/overloaded/low-bandwidth, asks to reduce density or cognitive load, asks to adapt a document for a specific audience or persona (such as engineering, CPTO/executive, PMM, or support), or mentions `sesame-street-reader`, `cogload`, or any Cognitive Load Metrics (MSL, Flesch-Kincaid, T-units, nominalizations, MTLD, action density, list-as-prose, entity churn, prose comparison / pseudo-table density).
 ---
 
 # Cognitive Load Writer
@@ -13,10 +13,10 @@ This skill pairs **Universal Design for Learning (UDL)** principles with objecti
 
 Read these as needed rather than loading everything up front:
 
-- `references/metrics-reference.md` — Factual definitions, formulas, directional levers ("how to move higher / lower"), and inspection granularity for all eleven Cognitive Load Metrics. Read when interpreting unfamiliar metrics or choosing which lever to pull.
+- `references/metrics-reference.md` — Factual definitions, formulas, directional levers ("how to move higher / lower"), and inspection granularity for all twelve Cognitive Load Metrics. Read when interpreting unfamiliar metrics or choosing which lever to pull.
 - `references/reader-profiles.md` — How **Reading Load Posture** and **Audience Persona** work as orthogonal dimensions, how to map a reader's request to metric levers, and what changes vs. stays intact in each mode.
 - `references/examples.md` — Concrete before/after excerpts with real `cogload` numbers, including the `always_bad` → `better_still_dense` → `good` progression (and the bullet-packing trap) plus CPTO, PMM, and Support persona adaptations.
-- `references/glossary.md` — Canonical definitions for domain terms (`Sentence`, `Word`, `Prose Block`, `Immutable Term`, `Canonical Preferred Term`, `T-Unit`, `Clause`, `Entity`, `Action Unit`, `Inline Enumeration`, `Churn Transition`, `Reading Load Posture`, `Audience Persona`).
+- `references/glossary.md` — Canonical definitions for domain terms (`Sentence`, `Word`, `Prose Block`, `Immutable Term`, `Canonical Preferred Term`, `T-Unit`, `Clause`, `Entity`, `Action Unit`, `Inline Enumeration`, `Churn Transition`, `Comparison Marker`, `Repeated Attribute Slot`, `Spec Token`, `Reading Load Posture`, `Audience Persona`).
 
 ## Choose the Workflow
 
@@ -59,7 +59,7 @@ sesame-street-reader cogload --json path/to/doc.md
 
 `cogload --json` reports `spacy` and `gliner` availability independently:
 
-- Six metrics run purely in Go (`mean_sentence_length`, `flesch_kincaid_grade`, `max_sentence_length`, `paragraph_length`, `mtld`, `nominalization_density`).
+- Seven metrics run purely in Go (`mean_sentence_length`, `flesch_kincaid_grade`, `max_sentence_length`, `paragraph_length`, `mtld`, `nominalization_density`, `prose_comparison`).
 - Four syntax metrics depend on spaCy (`mean_t_unit_length`, `clauses_per_t_unit`, `requirement_action_density`, `list_as_prose`).
 - `entity_layer_churn` depends on both spaCy and GLiNER.
 
@@ -73,9 +73,9 @@ Leave `sesame-street-reader analyze` (Simple Readability Metrics) out unless the
 
 Read the `cogload --json` output at the granularity where each bottleneck lives rather than relying on document averages alone:
 
-- **Document extremes**: `document.max_sentence_length`, `document.paragraph_length.max`, `document.clauses_per_t_unit.densest`, `document.nominalization_density.top` and `.densest_block`, `document.requirement_action_density.densest`, `document.list_as_prose.densest`, `document.entity_layer_churn.densest_entities_block` and `.most_transitions_block`.
-- **Section level**: `sections[]` for pacing (`mean_sentence_length`, `flesch_kincaid_grade`, `mtld`, `mean_t_unit_length`, `clauses_per_t_unit`, `list_as_prose`, `entity_layer_churn`).
-- **Prose Block and Sentence level**: `blocks[]` and `blocks[].sentences[]` for localized walls of text, stacked Action Units, Inline Enumerations, and Entity switching.
+- **Document extremes**: `document.max_sentence_length`, `document.paragraph_length.max`, `document.clauses_per_t_unit.densest`, `document.nominalization_density.top` and `.densest_block`, `document.requirement_action_density.densest`, `document.list_as_prose.densest`, `document.entity_layer_churn.densest_entities_block` and `.most_transitions_block`, `document.prose_comparison.densest_block` and `.densest_section`.
+- **Section level**: `sections[]` for pacing (`mean_sentence_length`, `flesch_kincaid_grade`, `mtld`, `mean_t_unit_length`, `clauses_per_t_unit`, `list_as_prose`, `entity_layer_churn`, `prose_comparison`, `tables`).
+- **Prose Block and Sentence level**: `blocks[]` and `blocks[].sentences[]` for localized walls of text, stacked Action Units, Inline Enumerations, Entity switching, and prose comparisons / pseudo-tables.
 
 ### Watch Out for the Bullet-Packing Trap
 

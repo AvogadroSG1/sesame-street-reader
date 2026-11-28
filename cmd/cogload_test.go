@@ -32,24 +32,25 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 		t.Fatalf("cogload error = %v", err)
 	}
 	// The VALUE column is as wide as "unavailable". The METRIC column is as wide as
-	// "List-as-Prose / Enumeration Density".
+	// "Prose Comparison & Pseudo-Table Density".
 	want := "Document: 5 words, 2 sentences\n\n" +
-		"METRIC                                     VALUE  BASIS\n" +
-		"Mean Sentence Length                        2.50  2 sentences\n" +
-		"Flesch-Kincaid Grade Level                  1.91  5 words, 2 sentences; 7 syllables in 5 prose words\n" +
-		"Max Sentence Length                            3  line 5: Alpha words here.\n" +
-		"Paragraph Length                            2.50  2 blocks; longest 3 words, line 5: Alpha words here.\n" +
-		"MTLD                                   too short  5 eligible words\n" +
-		"Nominalization Density                      0.00  0 of 5 words; 0 exempt\n" +
-		"Mean T-Unit Length                   unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
-		"Clauses per T-Unit                   unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
-		"Requirement / Action Density         unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
-		"List-as-Prose / Enumeration Density  unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
-		"Entity / Layer Churn                 unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n\n" +
+		"METRIC                                         VALUE  BASIS\n" +
+		"Mean Sentence Length                            2.50  2 sentences\n" +
+		"Flesch-Kincaid Grade Level                      1.91  5 words, 2 sentences; 7 syllables in 5 prose words\n" +
+		"Max Sentence Length                                3  line 5: Alpha words here.\n" +
+		"Paragraph Length                                2.50  2 blocks; longest 3 words, line 5: Alpha words here.\n" +
+		"MTLD                                       too short  5 eligible words\n" +
+		"Nominalization Density                          0.00  0 of 5 words; 0 exempt\n" +
+		"Mean T-Unit Length                       unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
+		"Clauses per T-Unit                       unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
+		"Requirement / Action Density             unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
+		"List-as-Prose / Enumeration Density      unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
+		"Entity / Layer Churn                     unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
+		"Prose Comparison & Pseudo-Table Density         0.00  score 0.00 (0 markers, 0 slots, 0 spec tokens); 0 tables\n\n" +
 		"Sections: 2\n\n" +
-		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH  FK GRADE       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT  ACTION DENSITY  LIST-AS-PROSE  ENTITY CHURN\n" +
-		"   1  (untitled)      2          1                  2.00      2.89  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n" +
-		"   3  Alpha           3          1                  3.00      1.31  too short         unavailable         unavailable     unavailable    unavailable   unavailable\n"
+		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH  FK GRADE       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT  ACTION DENSITY  LIST-AS-PROSE  ENTITY CHURN  PROSE COMPARISON\n" +
+		"   1  (untitled)      2          1                  2.00      2.89  too short         unavailable         unavailable     unavailable    unavailable   unavailable              0.00\n" +
+		"   3  Alpha           3          1                  3.00      1.31  too short         unavailable         unavailable     unavailable    unavailable   unavailable              0.00\n"
 	if out != want {
 		t.Fatalf("table = %q, want %q", out, want)
 	}
