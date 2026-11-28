@@ -54,3 +54,6 @@ sidecar/.venv/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Skill evaluation scratch workspaces
+skills/*-workspace/

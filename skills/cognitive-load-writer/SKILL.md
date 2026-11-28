@@ -94,6 +94,7 @@ After editing, save the revised Markdown (or write to a temporary file if drafti
 
 - Confirm the metrics relevant to the reader's posture moved in the intended direction.
 - Check for unintended regressions (especially MSL, MLTU, Action Density, or List-as-Prose spiking after restructuring).
+- Interpret per-block metrics (**Paragraph Length** and **Entity / Layer Churn**) honestly: splitting a paragraph into one-sentence bullets lowers both mechanically because each bullet is its own Prose Block, so check that sentences actually stay short and entities stay grouped across adjacent bullets rather than treating a lower block average as proof by itself.
 - Stop after **2–3 passes** once the document fits the requested posture — avoid over-polishing or sacrificing clarity just to chase a number.
 
 ## Step 4: Report Results Clearly

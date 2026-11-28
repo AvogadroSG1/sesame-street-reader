@@ -23,9 +23,11 @@ Reading accessibility is not one-size-fits-all. Under Universal Design for Learn
 | Persona | Primary Decision Context | What to Emphasize | What to Trim or Summarize |
 | --- | --- | --- | --- |
 | **Engineering implementer** | Building, reviewing, or testing the system | Contracts, invariants, edge cases, failure modes, API/schema constraints, completion checks | Keep full technical fidelity; reduce cognitive load through structure rather than omission |
-| **Executive / CPTO** | Alignment, ownership, investment, risk, and release gates | Executive takeaway, layer/team ownership, open decisions needed before/during build, key risks and launch gates | Collapse endpoint mechanics, flag names, and implementation steps into high-level constraints |
+| **Executive / CPTO** | Alignment, ownership, investment, risk, and release gates | Executive takeaway, layer/team ownership, open decisions needed before/during build, key risks and launch gates | Compress total length aggressively: collapse endpoint mechanics, flag names, implementation steps, and background rationale into high-level constraints and decisions |
 | **Product Marketing (PMM)** | Positioning, customer value, launch messaging, and scope guardrails | What customers get, parity vs. explicit non-gates, open scope decisions that constrain external claims | Remove internal service names, event schemas, key-vault details, and internal engineering tasks |
 | **Support & Operations** | Triaging incidents, checking feature flags, escalating failures | Current rollout state and feature gates, known gaps, common failure modes and what to check, ownership and escalation paths | Omit greenfield design debates and pre-build planning work unless they affect current support behavior |
+
+> **Scope compression:** When adapting an engineering document for an Executive/CPTO or PMM reader, aim to meaningfully compress total word count rather than just reformatting the same detail into shorter bullets. If the brief is nearly as long as the source spec, it is still carrying implementation detail the reader does not need to make their decision.
 
 ## Combining the Two Dimensions
 
