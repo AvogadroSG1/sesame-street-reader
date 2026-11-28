@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sesame-street-reader",
+  "version": "0.1.0",
+  "description": "Cognitive load and readability writing skills backed by the sesame-street-reader CLI.",
+  "author": {
+    "name": "Peter O'Connor"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/AvogadroSG1/sesame-street-reader",
+  "extensions": {
+    "com.microsoft.apm": {
+      "schemaVersion": "1"
+    }
+  }
+}

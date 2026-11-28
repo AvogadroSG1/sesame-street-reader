@@ -133,6 +133,27 @@ Exit codes:
 
 `setup:l2sca` downloads NeoSCA, the Stanford Parser, and Tregex into `.tools/l2sca/`. It requires Java 11+ on `PATH`, or automatically installs Temurin 21 via `mise` when no Java is found.
 
+## Agent Plugin / Skill (APM)
+
+This repository is packaged as a portable Agent Plugins v1 plugin (`plugin.json` + `apm.yml`) and ships the `cognitive-load-writer` skill under `skills/cognitive-load-writer/`.
+
+Install with [Microsoft APM](https://github.com/microsoft/apm):
+
+```bash
+# Full plugin from GitHub (discovers all skills under skills/)
+apm install AvogadroSG1/sesame-street-reader
+
+# Single skill from GitHub
+apm install AvogadroSG1/sesame-street-reader/skills/cognitive-load-writer
+
+# Single skill from a local checkout
+apm install /path/to/sesame-street-reader/skills/cognitive-load-writer
+```
+
+Pointing APM directly at a local checkout root is not supported when `sidecar/.venv` is present, because APM's local-directory copier rejects symlinks that escape the package root; use the skill subpath for local installs.
+
+The skill expects `sesame-street-reader` on `PATH` (for example via `mise run install` or `go install .`); when the CLI is absent, it falls back to qualitative guidance without fabricating metric scores.
+
 ## Development
 
 See [`AGENTS.md`](AGENTS.md) for repository layout, coding patterns, and contributor workflow.

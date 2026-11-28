@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -55,4 +58,75 @@ func TestCognitiveLoadSkillReferencesSync(t *testing.T) {
 				skillMirrorPath, canonicalPath, canonicalPath, skillMirrorPath)
 		}
 	})
+}
+
+func TestAPMPackageManifest(t *testing.T) {
+	t.Parallel()
+
+	apmBytes, err := os.ReadFile("apm.yml")
+	if err != nil {
+		t.Fatalf("read apm.yml: %v", err)
+	}
+
+	var apmName, apmVersion string
+	var section string
+	var badRuntimeDeps []string
+
+	scanner := bufio.NewScanner(bytes.NewReader(apmBytes))
+	for scanner.Scan() {
+		raw := scanner.Text()
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+
+		// Top-level key (no leading indentation).
+		if raw[0] != ' ' && raw[0] != '\t' {
+			key, val, ok := strings.Cut(trimmed, ":")
+			if !ok {
+				continue
+			}
+			section = strings.TrimSpace(key)
+			val = strings.Trim(strings.TrimSpace(val), `"'`)
+			switch section {
+			case "name":
+				apmName = val
+			case "version":
+				apmVersion = val
+			}
+			continue
+		}
+
+		if section == "dependencies" && strings.HasPrefix(trimmed, "- ") {
+			entry := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "- ")), `"'`)
+			if strings.HasPrefix(entry, "/") || strings.HasPrefix(entry, "~") || entry == ".." || strings.HasPrefix(entry, "../") {
+				badRuntimeDeps = append(badRuntimeDeps, entry)
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatalf("scan apm.yml: %v", err)
+	}
+
+	if len(badRuntimeDeps) > 0 {
+		t.Fatalf("apm.yml dependencies contains local path(s) %v; move repo-authoring skills to devDependencies so remote installs do not fail", badRuntimeDeps)
+	}
+
+	pluginBytes, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatalf("read plugin.json: %v", err)
+	}
+	var plugin struct {
+		Name    string `json:"name"`
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(pluginBytes, &plugin); err != nil {
+		t.Fatalf("parse plugin.json: %v", err)
+	}
+	if plugin.Name == "" || plugin.Name != apmName {
+		t.Fatalf("plugin.json name %q does not match apm.yml name %q", plugin.Name, apmName)
+	}
+	if plugin.Version == "" || plugin.Version != apmVersion {
+		t.Fatalf("plugin.json version %q does not match apm.yml version %q", plugin.Version, apmVersion)
+	}
 }

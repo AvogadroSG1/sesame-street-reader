@@ -1794,7 +1794,8 @@ dependencies:
     .codex/hooks/go-skills/go_skills_hook.py: sha256:e6645d6044ce68a2db383c4d7a83b68a75b3ed3d376570a2fe78a20249a33033
   source: local
   local_path: /Users/poconnor/peter_code/go-skills
-  content_hash: sha256:84b924795bbcde976809cd3673d00e0ea9197570ebd54a48baed5fc9f4518862
+  content_hash: sha256:26f0839060936c828daa12fdfebc33856889b0f07b030da0d79da8741abb7230
+  is_dev: true
   package_targets:
   - claude
   - codex
@@ -1810,6 +1811,7 @@ dependencies:
   source: local
   local_path: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/herdr
   content_hash: sha256:5d5cb7b982fff0827cb549c6de6b30fe291b107172b532f2935fd9467eb6a70b
+  is_dev: true
 - repo_url: _local/mattpocock
   name: mattpocock-skills
   version: 1.3.1
@@ -2004,6 +2006,7 @@ dependencies:
   source: local
   local_path: /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
   content_hash: sha256:d2f82d5eb9652636f1e34c2763a0a588524443c1b63fc07bc552f3568ea882e6
+  is_dev: true
   declared_license: MIT
 - repo_url: _local/mermaid-base
   name: mermaid-base
@@ -2029,6 +2032,7 @@ dependencies:
   source: local
   local_path: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
   content_hash: sha256:0cef613ecd4032a234d110ab9ebb80982deadaf762d4fb27284e15229e4caaba
+  is_dev: true
 - repo_url: _local/mermaid-diagram-builder
   name: mermaid-diagram-builder
   version: unknown
@@ -2045,6 +2049,7 @@ dependencies:
   source: local
   local_path: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
   content_hash: sha256:14adfbe3df90fe56f77f46e63b93f6be52e4df9debe24ee14474e1754f2e1920
+  is_dev: true
 - repo_url: _local/mermaid-preview-refinement
   name: mermaid-preview-refinement
   version: unknown
@@ -2059,6 +2064,7 @@ dependencies:
   source: local
   local_path: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-preview-refinement
   content_hash: sha256:714972f11cbaba3fa8dc6e01a0c9b299bb02b81134b2afd6d66443a1d00de719
+  is_dev: true
 - repo_url: _local/mermaid-publishing
   name: mermaid-publishing
   version: unknown
@@ -2075,6 +2081,7 @@ dependencies:
   source: local
   local_path: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
   content_hash: sha256:57b8ef8118e8ae46c5d74f7255422dce554e7ee65c0a325931282346024ef35a
+  is_dev: true
 - repo_url: _local/skill-creator
   name: skill-creator
   version: unknown
@@ -2121,6 +2128,7 @@ dependencies:
   source: local
   local_path: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
   content_hash: sha256:c72bdb540a3d119e2b27eae5f45d991e91434627857267bb8e7e63baf4792d41
+  is_dev: true
 deployments:
 - kind: project-relative
   target: agent-skills
