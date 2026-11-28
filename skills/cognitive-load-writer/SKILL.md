@@ -15,7 +15,7 @@ Read these as needed rather than loading everything up front:
 
 - `references/metrics-reference.md` — Factual definitions, formulas, directional levers ("how to move higher / lower"), and inspection granularity for all twelve Cognitive Load Metrics. Read when interpreting unfamiliar metrics or choosing which lever to pull.
 - `references/reader-profiles.md` — How **Reading Load Posture** and **Audience Persona** work as orthogonal dimensions, how to map a reader's request to metric levers, and what changes vs. stays intact in each mode.
-- `references/examples.md` — Concrete before/after excerpts with real `cogload` numbers, including the `always_bad` → `better_still_dense` → `good` progression (and the bullet-packing trap) plus CPTO, PMM, and Support persona adaptations.
+- `references/examples.md` — Concrete before/after excerpts with real `cogload` numbers, including the `always_bad` → `better_still_dense` → `good` progression (and the bullet-packing trap), CPTO/PMM/Support persona adaptations, and a prose-comparison-to-table conversion.
 - `references/glossary.md` — Canonical definitions for domain terms (`Sentence`, `Word`, `Prose Block`, `Immutable Term`, `Canonical Preferred Term`, `T-Unit`, `Clause`, `Entity`, `Action Unit`, `Inline Enumeration`, `Churn Transition`, `Comparison Marker`, `Repeated Attribute Slot`, `Spec Token`, `Reading Load Posture`, `Audience Persona`).
 
 ## Choose the Workflow
@@ -88,6 +88,14 @@ Instead:
 - Replace non-immutable Nominalizations with active verbs and explicit actors (*"make a decision"* → *"decide"*).
 - Reuse **Canonical Preferred Terms** consistently rather than varying vocabulary for style.
 
+### Turn Prose Comparisons into Markdown Tables (the 3×3 Rule)
+
+Whenever prose compares **3 or more options/subjects across 3 or more recurring attributes/criteria** (the **3×3 rule**), convert it into a Markdown table with a brief framing sentence. (A 2-option comparison with 4+ repeated attributes also reads faster as a table; 1–2 attribute mentions usually stay cleaner as concise prose or short bullets.)
+
+- **Use both signals:** Check `prose_comparison` hotspots (`densest_block`, `densest_section`, and `table_free_sections`) *and* apply the 3×3 rule directly while reading. Narrative comparisons written with everyday connectors (*"even if"*, *"but"*, *"finally"*) instead of explicit **Comparison Markers** (*whereas, while, instead of, vs.*) or `slot: value` phrasing can score `0` on **Prose Comparison & Pseudo-Table Density** while still spiking **Entity / Layer Churn** and **List-as-Prose**.
+- **Structure columns by recurring criteria:** Give each recurring comparison dimension its own column (and group one-off details into a concise `Notes` or `Notable Extras` column when needed). Moving the matrix into a Markdown table removes mental tracking from Prose Blocks and applies the Section's `0.5` table-presence factor to any remaining framing prose.
+- **Surface missing comparisons honestly:** In fact-preserving rewrites (Mode 2), fill every unmentioned cell explicitly with `Not stated` rather than inventing values. Exposing blank side-by-side cells is a feature—it shows the author where the source prose compared options unevenly.
+
 ### Re-measure to Verify (Max 2–3 Passes)
 
 After editing, save the revised Markdown (or write to a temporary file if drafting in chat) and re-run `sesame-street-reader cogload --json`. Compare against the baseline:
@@ -103,5 +111,5 @@ Deliver:
 
 1. **The revised document** (or diagnostic findings, in Diagnose mode).
 2. **A concise before/after metric delta table** for the measured document (skipping "before" when drafting from scratch). Show unavailable or `too short` statuses honestly.
-3. **Key trade-offs preserved** — for example, Immutable Terms kept intact, or a technical list intentionally kept inline.
+3. **Key trade-offs and exposed gaps** — for example, Immutable Terms kept intact, a technical list intentionally kept inline, or missing side-by-side evaluations (`Not stated` cells) uncovered when converting a prose comparison into a Markdown table.
 4. **Optional Vocabulary Set suggestions** — if missing domain terms inflated Nominalization Density, MTLD, or Entity / Layer Churn, *suggest* specific `immutable`, `[canonical]`, or `[entities]` entries the user could add to `.sesame-street-reader/vocabulary/`. Never modify Vocabulary Set files silently.
