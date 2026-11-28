@@ -31,6 +31,7 @@ import contextlib
 import json
 import math
 import os
+import select
 import signal
 import socket
 import stat
@@ -47,6 +48,10 @@ GLINER_LABELS = ["software system", "architectural layer", "platform", "service"
 GLINER_THRESHOLD = 0.5
 GLINER_BATCH_SIZE = 16
 MAX_DAEMON_WORKERS = 32
+# Keep queue wait + GLINER_TIME_BUDGET_SECONDS (90s) comfortably below Go's 120s
+# DefaultRequestTimeout so queued requests fail fast instead of stalling clients.
+DEFAULT_QUEUE_TIMEOUT = 25.0
+QUEUE_POLL_INTERVAL = 0.05
 # Total wall-clock budget for one parse() batch (spaCy + GLiNER), leaving
 # comfortable headroom below Go's 120s DefaultRequestTimeout so slow GLiNER
 # work degrades only Entity/Layer Churn and never times out spaCy metrics.
@@ -1160,12 +1165,49 @@ def parse(
 
 
 
-def serve(stdin, stdout, nlp, gliner_model=None, parse_lock=None, stop_event=None):
-    """Answers requests until stdin closes."""
+def _is_peer_disconnected(conn):
+    """Check whether the peer can still receive a reply, even after SHUT_WR."""
+    try:
+        if hasattr(select, "kqueue"):
+            try:
+                kq = select.kqueue()
+            except OSError:
+                # Failure to allocate a monitor says nothing about the peer.
+                return False
+            try:
+                watch = select.kevent(
+                    conn.fileno(), filter=select.KQ_FILTER_WRITE,
+                    flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                )
+                kq.control([watch], 0, 0)
+                return any(event.flags & select.KQ_EV_EOF for event in kq.control(None, 1, 0))
+            finally:
+                kq.close()
+        if hasattr(select, "poll"):
+            hangup = select.POLLHUP | select.POLLERR | select.POLLNVAL
+            poller = select.poll()
+            poller.register(conn, hangup)
+            return any(events & hangup for _, events in poller.poll(0))
+        return False
+    except (OSError, ValueError):
+        return True
+
+
+def serve(
+    stdin, stdout, nlp, gliner_model=None, parse_lock=None, stop_event=None,
+    *, queue_timeout=DEFAULT_QUEUE_TIMEOUT, conn=None,
+):
+    """Answer requests until input closes or the connection is cancelled."""
 
     def send(message):
         stdout.write((json.dumps(message) + "\n").encode("utf-8"))
         stdout.flush()
+
+    def cancelled():
+        return (
+            (stop_event is not None and stop_event.is_set())
+            or (conn is not None and _is_peer_disconnected(conn))
+        )
 
     while True:
         if stop_event is not None and stop_event.is_set():
@@ -1194,14 +1236,34 @@ def serve(stdin, stdout, nlp, gliner_model=None, parse_lock=None, stop_event=Non
         except (ValueError, UnicodeDecodeError, RecursionError) as err:
             send({"id": None, "error": "malformed request: %s" % err})
             continue
+        acquired = False
+        deadline = None
         try:
-            with parse_lock if parse_lock is not None else contextlib.nullcontext():
-                if stop_event is not None and stop_event.is_set():
-                    return
+            if parse_lock is not None:
+                deadline = time.monotonic() + queue_timeout
+                while not cancelled():
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    acquired = parse_lock.acquire(timeout=min(remaining, QUEUE_POLL_INTERVAL))
+                    if acquired:
+                        break
+            if cancelled():
+                return
+            if deadline is not None and (not acquired or time.monotonic() >= deadline):
+                response = {"id": request_id, "error": "request timed out waiting for parser"}
+            else:
                 results = parse(nlp, sentences, immutable_spans, gliner_model, code_spans=code_spans)
-            send({"id": request_id, "results": results})
+                response = {"id": request_id, "results": results}
         except Exception as err:  # keep serving after a failed batch
-            send({"id": request_id, "error": "parse failed: %s" % err})
+            response = {"id": request_id, "error": "parse failed: %s" % err}
+        finally:
+            if acquired:
+                parse_lock.release()
+        try:
+            send(response)
+        except BrokenPipeError:
+            return
 
 
 def _load_models():
@@ -1319,6 +1381,7 @@ def _serve_unix_main(socket_path, idle_timeout):
     active_conns = {}
     state_lock = threading.Lock()
     parse_lock = threading.Lock()
+    gliner_lock = threading.Lock()
     stop_event = threading.Event()
 
     def stop(signum, frame):
@@ -1330,15 +1393,37 @@ def _serve_unix_main(socket_path, idle_timeout):
         # Wake the accept loop; shutdown and joins belong outside the signal handler.
         server_sock.close()
 
+    def client_gliner(conn):
+        nonlocal gliner_model, ready_bytes
+        model = gliner_model
+        if model is not None:
+            return ready_bytes, model
+        with gliner_lock:
+            if stop_event.is_set() or _is_peer_disconnected(conn):
+                return ready_bytes, gliner_model
+            if gliner_model is None:
+                model, reason = load_gliner()
+                capability = ready["capabilities"]["gliner"]
+                if model is None:
+                    capability["reason"] = reason
+                else:
+                    capability["available"] = True
+                    capability.pop("reason", None)
+                ready_bytes = _ready_line(ready)
+                # Publish success only after the matching readiness line is ready.
+                gliner_model = model
+            return ready_bytes, gliner_model
+
     def serve_client(conn):
         nonlocal last_disconnect
         try:
             with conn:
                 conn.settimeout(None)
+                client_ready, model = client_gliner(conn)
                 with conn.makefile("rb") as rfile, conn.makefile("wb") as wfile:
-                    wfile.write(ready_bytes)
+                    wfile.write(client_ready)
                     wfile.flush()
-                    serve(rfile, wfile, nlp, gliner_model, parse_lock=parse_lock, stop_event=stop_event)
+                    serve(rfile, wfile, nlp, model, parse_lock=parse_lock, stop_event=stop_event, conn=conn)
         except OSError:
             # Broken pipes and connection resets only affect this client.
             pass

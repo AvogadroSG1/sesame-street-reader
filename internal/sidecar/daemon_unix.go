@@ -118,7 +118,9 @@ func dialDaemon(ctx context.Context, sockPath string, cfg Config) (*Client, erro
 	}
 	c := &Client{cfg: cfg, conn: conn, lines: make(chan []byte), quit: make(chan struct{})}
 	go c.readStdout()
-	line, err := c.readLine(ctx, min(cfg.StartupTimeout, 5*time.Second), "ready line")
+	// Allow enough time for a degraded daemon to retry offline GLiNER loading
+	// without stalling warm clients for the full 180s cold StartupTimeout.
+	line, err := c.readLine(ctx, min(cfg.StartupTimeout, 15*time.Second), "ready line")
 	if err == nil {
 		c.capabilities, err = parseReadyLine(line)
 	}

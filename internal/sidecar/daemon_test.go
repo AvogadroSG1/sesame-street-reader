@@ -294,6 +294,47 @@ func TestConnectCancelsWhileWaitingForSocketReady(t *testing.T) {
 	}
 }
 
+func TestDialDaemonAllowsSlowGlinerRecovery(t *testing.T) {
+	t.Parallel()
+
+	sockPath := filepath.Join(daemonTestDir(t), "d.sock")
+	listener, err := net.Listen("unix", sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	done := make(chan struct{})
+	defer func() {
+		cancel()
+		_ = listener.Close()
+		<-done
+	}()
+	go func() {
+		defer close(done)
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		timer := time.NewTimer(5250 * time.Millisecond) // Exceed the old 5s cap.
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			_, _ = conn.Write([]byte("{\"ready\":true,\"model\":\"daemon\"}\n"))
+		case <-ctx.Done():
+		}
+	}()
+
+	c, err := dialDaemon(ctx, sockPath, Config{StartupTimeout: 9 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	if got := c.Capabilities().Spacy.Model; got != "daemon" {
+		t.Fatalf("dialDaemon reported model %q; want daemon", got)
+	}
+}
+
 func TestConnectCancelsAndReapsDuringStartup(t *testing.T) {
 	pidPath := filepath.Join(t.TempDir(), "pid")
 	t.Setenv("SIDECAR_TEST_PID_PATH", pidPath)
