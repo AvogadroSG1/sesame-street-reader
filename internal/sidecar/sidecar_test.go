@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -37,6 +38,8 @@ func runFake(mode string) {
 	}
 
 	switch mode {
+	case "sleep-before-ready":
+		time.Sleep(10 * time.Second)
 	case "silent":
 		// Never sends the ready line. It waits for stdin to close, as the real sidecar does.
 		_, _ = io.Copy(io.Discard, stdin)
@@ -330,6 +333,33 @@ func TestStartTimesOutWhenNeverReady(t *testing.T) {
 	}
 	if elapsed := time.Since(began); elapsed > 10*time.Second {
 		t.Fatalf("Start() took %s, want it to stop at the timeout", elapsed)
+	}
+}
+
+func TestStartCancelsUnreadyProcessWithoutCloseGracePeriod(t *testing.T) {
+	cfg := fakeConfig(t, "sleep-before-ready")
+	cfg.CloseTimeout = 2 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	began := time.Now()
+	client, err := Start(ctx, cfg)
+	if client != nil {
+		_ = client.Close()
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Start() error = %v, want deadline exceeded", err)
+	}
+	if elapsed := time.Since(began); elapsed >= time.Second {
+		t.Errorf("cancelled Start() took %v, want under one second", elapsed)
+	}
+}
+
+func TestStartDoesNotSpawnWithCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := Start(ctx, Config{Python: "/nonexistent/python"})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Start() error = %v, want context canceled before attempting to spawn", err)
 	}
 }
 

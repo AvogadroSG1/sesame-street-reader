@@ -1,7 +1,7 @@
 // Package sidecar runs the Python sidecar that parses Sentences for the
-// syntax-based Cognitive Load Metrics. The sidecar is a child process that
-// exchanges JSON lines with this package over stdin and stdout. Its program is
-// tunits.py, which is embedded in the binary.
+// syntax-based Cognitive Load Metrics. The sidecar exchanges JSON lines with
+// this package over subprocess pipes or a Unix socket. Its program is tunits.py,
+// which is embedded in the binary.
 //
 // A Client is not safe for concurrent use. Every failure is returned as an error.
 // A failed Client is closed, and each later call returns the same error.
@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os/exec"
 	"strings"
 	"sync"
@@ -39,6 +40,8 @@ const (
 	DefaultBatchSize = 100
 	// DefaultCloseTimeout is how long Close waits for the sidecar to exit after its stdin closes.
 	DefaultCloseTimeout = 5 * time.Second
+	// DefaultIdleTimeout is how long the daemon waits for another connection.
+	DefaultIdleTimeout = 10 * time.Minute
 )
 
 const (
@@ -62,6 +65,12 @@ type Config struct {
 	BatchSize int
 	// CloseTimeout bounds how long Close waits before it kills the sidecar. Zero means DefaultCloseTimeout.
 	CloseTimeout time.Duration
+	// UseDaemon lets Connect reuse or launch a Unix-socket daemon.
+	UseDaemon bool
+	// IdleTimeout sets the daemon's idle lifetime. Zero means DefaultIdleTimeout.
+	IdleTimeout time.Duration
+	// SocketDir overrides the default per-user socket directory.
+	SocketDir string
 }
 
 // ModelCapability describes whether one model-backed capability is available.
@@ -131,6 +140,7 @@ type TUnit struct {
 // Client is a running sidecar.
 type Client struct {
 	cfg     Config
+	conn    net.Conn
 	cmd     *exec.Cmd
 	stdin   io.WriteCloser
 	stdoutR *io.PipeReader
@@ -150,10 +160,25 @@ type Client struct {
 	closeErr  error
 }
 
+// Connect reuses or launches a daemon when requested and supported. Otherwise,
+// it starts a subprocess for this client.
+func Connect(ctx context.Context, cfg Config) (*Client, error) {
+	if cfg.Python == "" {
+		return nil, errors.New("no Python interpreter is set")
+	}
+	if !cfg.UseDaemon || !daemonSupported {
+		return Start(ctx, cfg)
+	}
+	return connectDaemon(ctx, withDefaults(cfg))
+}
+
 // Start runs the sidecar and waits for its ready line. The wait ends when the
 // ready line arrives, when the process exits, when ctx is done or when the
 // startup timeout passes. On failure the process is stopped.
 func Start(ctx context.Context, cfg Config) (*Client, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if cfg.Python == "" {
 		return nil, errors.New("no Python interpreter is set")
 	}
@@ -196,31 +221,40 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 
 	line, err := c.readLine(ctx, cfg.StartupTimeout, "ready line")
 	if err != nil {
+		if ctx.Err() != nil {
+			// An interpreter that is still loading cannot stop by reading EOF.
+			_ = killGroup(c.cmd)
+		}
 		_ = c.Close()
 		return nil, fmt.Errorf("the sidecar did not start: %w", err)
 	}
+	c.capabilities, err = parseReadyLine(line)
+	if err != nil {
+		_ = c.Close()
+		return nil, err
+	}
+	return c, nil
+}
+
+func parseReadyLine(line []byte) (Capabilities, error) {
 	var ready readyLine
 	if err := json.Unmarshal(line, &ready); err != nil {
-		_ = c.Close()
-		return nil, fmt.Errorf("the sidecar sent a bad ready line %q: %w", reasonText(string(line)), err)
+		return Capabilities{}, fmt.Errorf("the sidecar sent a bad ready line %q: %w", reasonText(string(line)), err)
 	}
 	if !ready.Ready {
-		_ = c.Close()
 		reason := ready.Error
 		if reason == "" {
 			reason = "it reported that it is not ready"
 		}
-		return nil, fmt.Errorf("the sidecar is not ready: %s", reason)
+		return Capabilities{}, &notReadyError{reason: reason, socketError: ready.SocketError}
 	}
 	if ready.Capabilities == nil {
-		c.capabilities = Capabilities{
+		return Capabilities{
 			Spacy:  ModelCapability{Available: true, Model: ready.Model},
 			Gliner: ModelCapability{Available: false, Reason: "the sidecar did not report GLiNER capability"},
-		}
-	} else {
-		c.capabilities = *ready.Capabilities
+		}, nil
 	}
-	return c, nil
+	return *ready.Capabilities, nil
 }
 
 // withDefaults fills the settings that a Config leaves at zero.
@@ -236,6 +270,9 @@ func withDefaults(cfg Config) Config {
 	}
 	if cfg.CloseTimeout <= 0 {
 		cfg.CloseTimeout = DefaultCloseTimeout
+	}
+	if cfg.IdleTimeout <= 0 {
+		cfg.IdleTimeout = DefaultIdleTimeout
 	}
 	return cfg
 }
@@ -336,12 +373,17 @@ func (c *Client) parseBatch(ctx context.Context, sentences []string, immutableSp
 	return decodeReply(line, id, len(sentences))
 }
 
-// Close asks the sidecar to exit by closing its stdin. If it has not exited within
-// CloseTimeout, its process group is killed. Any grandchild that holds the pipes
-// is killed too. It is safe to call more than once.
+// Close disconnects from a daemon without stopping it. For a subprocess it
+// closes stdin and kills the process group if it has not exited within
+// CloseTimeout. Any grandchild holding the pipes is killed too. It is safe to
+// call more than once.
 func (c *Client) Close() error {
 	c.closeOnce.Do(func() {
 		close(c.quit)
+		if c.conn != nil {
+			c.closeErr = c.conn.Close()
+			return
+		}
 		// Closing the reader stops the copy from stdout, so Wait cannot block on it.
 		_ = c.stdoutR.Close()
 		_ = c.stdin.Close()
@@ -369,9 +411,13 @@ func (c *Client) fail(err error) error {
 // write sends one batch. A send that the process does not take within the request
 // timeout is an error, because the pipe may be full and the process stuck.
 func (c *Client) write(ctx context.Context, body []byte) error {
+	var transport io.Writer = c.stdin
+	if c.conn != nil {
+		transport = c.conn
+	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := c.stdin.Write(body)
+		_, err := transport.Write(body)
 		done <- err
 	}()
 	timer := time.NewTimer(c.cfg.RequestTimeout)
@@ -379,7 +425,10 @@ func (c *Client) write(ctx context.Context, body []byte) error {
 	select {
 	case err := <-done:
 		if err != nil {
-			return fmt.Errorf("send the request to the sidecar: %w", c.exitCause(err))
+			if c.conn == nil {
+				err = c.exitCause(err)
+			}
+			return fmt.Errorf("send the request to the sidecar: %w", err)
 		}
 		return nil
 	case <-ctx.Done():
@@ -410,6 +459,9 @@ func (c *Client) readLine(ctx context.Context, timeout time.Duration, what strin
 // exitError explains that the sidecar's stdout ended. It adds the exit status and
 // the last line of stderr, when the process has been waited for in time.
 func (c *Client) exitError() error {
+	if c.conn != nil {
+		return errors.New("the sidecar daemon closed the connection")
+	}
 	exited := false
 	select {
 	case <-c.exited:
@@ -438,11 +490,14 @@ func (c *Client) exitCause(err error) error {
 	}
 }
 
-// readStdout sends each line the process writes to stdout. It closes lines when
-// stdout ends, which happens when the process exits.
+// readStdout forwards protocol lines and closes lines when the transport ends.
 func (c *Client) readStdout() {
 	defer close(c.lines)
-	br := bufio.NewReaderSize(c.stdoutR, 64<<10)
+	var transport io.Reader = c.stdoutR
+	if c.conn != nil {
+		transport = c.conn
+	}
+	br := bufio.NewReaderSize(transport, 64<<10)
 	for {
 		line, err := br.ReadBytes('\n')
 		if err != nil {
@@ -474,7 +529,17 @@ type readyLine struct {
 	Ready        bool          `json:"ready"`
 	Model        string        `json:"model"`
 	Error        string        `json:"error"`
+	SocketError  bool          `json:"socket_error,omitempty"`
 	Capabilities *Capabilities `json:"capabilities"`
+}
+
+type notReadyError struct {
+	reason      string
+	socketError bool
+}
+
+func (e *notReadyError) Error() string {
+	return "the sidecar is not ready: " + e.reason
 }
 
 type reply struct {

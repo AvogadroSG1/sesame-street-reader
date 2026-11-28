@@ -11,8 +11,9 @@ A request is {"id": N, "sentences": [...]}. The reply is {"id": N, "results":
 
 start and end are character offsets of the T-unit in its Sentence, end exclusive.
 A request that cannot be read gets {"id": null, "error": "..."} and the process
-keeps running. It exits when stdin closes. Nothing but protocol lines goes to
-stdout; diagnostics go to stderr.
+keeps running. In stdio mode it exits when stdin closes. With --serve-unix,
+clients use the same protocol over a Unix socket, and the daemon exits after
+the configured idle timeout. Diagnostics go to stderr.
 
 The rules are those of the prototype: a Clause is a finite verb or auxiliary with
 a subject, or an imperative root. An imperative root is a bare verb (VB) with no
@@ -28,8 +29,14 @@ and a Sentence is a fragment only when none of its roots yields a T-unit head.
 
 import contextlib
 import json
+import math
 import os
+import select
+import signal
+import socket
+import stat
 import sys
+import threading
 import time
 
 MODEL = "en_core_web_trf"
@@ -40,6 +47,11 @@ DEBERTA_REVISION = "8ccc9b6f36199bec6961081d44eb72fb3f7353f3"
 GLINER_LABELS = ["software system", "architectural layer", "platform", "service", "actor"]
 GLINER_THRESHOLD = 0.5
 GLINER_BATCH_SIZE = 16
+MAX_DAEMON_WORKERS = 32
+# Keep queue wait + GLINER_TIME_BUDGET_SECONDS (90s) comfortably below Go's 120s
+# DefaultRequestTimeout so queued requests fail fast instead of stalling clients.
+DEFAULT_QUEUE_TIMEOUT = 25.0
+QUEUE_POLL_INTERVAL = 0.05
 # Total wall-clock budget for one parse() batch (spaCy + GLiNER), leaving
 # comfortable headroom below Go's 120s DefaultRequestTimeout so slow GLiNER
 # work degrades only Entity/Layer Churn and never times out spaCy metrics.
@@ -830,6 +842,32 @@ def analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
 
 
 
+@contextlib.contextmanager
+def _skip_weight_init():
+    """Skip initializers for parameters that the saved weights replace."""
+    import torch
+
+    initializers = tuple(
+        (torch.nn.init, name)
+        for name in ("normal_", "uniform_", "kaiming_uniform_", "xavier_uniform_", "zeros_", "ones_")
+    ) + ((torch.Tensor, "normal_"),)
+    originals = [(owner, name, getattr(owner, name)) for owner, name in initializers]
+    skip_init = lambda tensor, *args, **kwargs: tensor
+    try:
+        for owner, name, _ in originals:
+            setattr(owner, name, skip_init)
+        yield
+    finally:
+        for owner, name, original in originals:
+            setattr(owner, name, original)
+
+
+def _inference_mode():
+    if "torch" in sys.modules:
+        return sys.modules["torch"].inference_mode()
+    return contextlib.nullcontext()
+
+
 def load_gliner():
     """Loads the pinned GLiNER and DeBERTa snapshots only from the local cache."""
     os.environ["HF_HUB_OFFLINE"] = "1"
@@ -876,7 +914,7 @@ def load_gliner():
                 encoding="utf-8",
             ) as target:
                 json.dump(config, target)
-            with contextlib.redirect_stdout(sys.stderr):
+            with contextlib.redirect_stdout(sys.stderr), _skip_weight_init():
                 model = GLiNER.from_pretrained(
                     model_dir,
                     local_files_only=True,
@@ -908,7 +946,8 @@ def own_tokens(head, head_ids):
 def load_pipeline():
     import spacy
 
-    return spacy.load(MODEL, exclude=EXCLUDED)
+    with _skip_weight_init():
+        return spacy.load(MODEL, exclude=EXCLUDED)
 
 
 def validate_immutable_spans(sentences, immutable_spans):
@@ -1031,6 +1070,8 @@ def _populate_gliner_results(
 
     use_batch = hasattr(gliner_model, "batch_predict_entities")
     step = max(1, int(batch_size)) if use_batch else 1
+    if use_batch and len(nonempty) > step:
+        nonempty.sort(key=lambda item: len(item[1].text))
 
     for pos in range(0, len(nonempty), step):
         if budget_seconds is not None and (time.monotonic() - start_time) >= budget_seconds:
@@ -1040,11 +1081,12 @@ def _populate_gliner_results(
         chunk = nonempty[pos : pos + step]
         if use_batch:
             try:
-                raw_batches = gliner_model.batch_predict_entities(
-                    [doc.text for _, doc in chunk],
-                    GLINER_LABELS,
-                    threshold=GLINER_THRESHOLD,
-                )
+                with _inference_mode():
+                    raw_batches = gliner_model.batch_predict_entities(
+                        [doc.text for _, doc in chunk],
+                        GLINER_LABELS,
+                        threshold=GLINER_THRESHOLD,
+                    )
                 if len(raw_batches) != len(chunk):
                     raise ValueError(
                         "GLiNER batch returned %d results for %d sentences"
@@ -1062,11 +1104,12 @@ def _populate_gliner_results(
         else:
             idx, doc = chunk[0]
             try:
-                raw_entities = gliner_model.predict_entities(
-                    doc.text,
-                    GLINER_LABELS,
-                    threshold=GLINER_THRESHOLD,
-                )
+                with _inference_mode():
+                    raw_entities = gliner_model.predict_entities(
+                        doc.text,
+                        GLINER_LABELS,
+                        threshold=GLINER_THRESHOLD,
+                    )
                 sentence_code_spans = code_spans[idx] if code_spans is not None else None
                 results[idx]["entities"] = _format_gliner_entities(
                     doc, raw_entities, code_spans=sentence_code_spans
@@ -1093,16 +1136,17 @@ def parse(
         code_spans = [None for _ in sentences]
     else:
         code_spans = validate_code_spans(sentences, code_spans)
-    nonempty_docs = iter(nlp.pipe([sentence for sentence in sentences if sentence.strip()]))
     docs = []
     results = []
-    for sentence, spans, sentence_code_spans in zip(sentences, immutable_spans, code_spans):
-        doc = next(nonempty_docs) if sentence.strip() else nlp.make_doc(sentence)
-        docs.append(doc)
-        guarded = normalize_immutable_spans(doc, spans)
-        results.append(
-            analyse(doc, immutable_spans=guarded, gliner_model=None, code_spans=sentence_code_spans)
-        )
+    with _inference_mode():
+        nonempty_docs = iter(nlp.pipe([sentence for sentence in sentences if sentence.strip()]))
+        for sentence, spans, sentence_code_spans in zip(sentences, immutable_spans, code_spans):
+            doc = next(nonempty_docs) if sentence.strip() else nlp.make_doc(sentence)
+            docs.append(doc)
+            guarded = normalize_immutable_spans(doc, spans)
+            results.append(
+                analyse(doc, immutable_spans=guarded, gliner_model=None, code_spans=sentence_code_spans)
+            )
     if gliner_model is not None:
         _populate_gliner_results(
             docs,
@@ -1121,14 +1165,53 @@ def parse(
 
 
 
-def serve(stdin, stdout, nlp, gliner_model=None):
-    """Answers requests until stdin closes."""
+def _is_peer_disconnected(conn):
+    """Check whether the peer can still receive a reply, even after SHUT_WR."""
+    try:
+        if hasattr(select, "kqueue"):
+            try:
+                kq = select.kqueue()
+            except OSError:
+                # Failure to allocate a monitor says nothing about the peer.
+                return False
+            try:
+                watch = select.kevent(
+                    conn.fileno(), filter=select.KQ_FILTER_WRITE,
+                    flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                )
+                kq.control([watch], 0, 0)
+                return any(event.flags & select.KQ_EV_EOF for event in kq.control(None, 1, 0))
+            finally:
+                kq.close()
+        if hasattr(select, "poll"):
+            hangup = select.POLLHUP | select.POLLERR | select.POLLNVAL
+            poller = select.poll()
+            poller.register(conn, hangup)
+            return any(events & hangup for _, events in poller.poll(0))
+        return False
+    except (OSError, ValueError):
+        return True
+
+
+def serve(
+    stdin, stdout, nlp, gliner_model=None, parse_lock=None, stop_event=None,
+    *, queue_timeout=DEFAULT_QUEUE_TIMEOUT, conn=None,
+):
+    """Answer requests until input closes or the connection is cancelled."""
 
     def send(message):
         stdout.write((json.dumps(message) + "\n").encode("utf-8"))
         stdout.flush()
 
+    def cancelled():
+        return (
+            (stop_event is not None and stop_event.is_set())
+            or (conn is not None and _is_peer_disconnected(conn))
+        )
+
     while True:
+        if stop_event is not None and stop_event.is_set():
+            return
         raw = stdin.readline()
         if not raw:
             return
@@ -1150,33 +1233,40 @@ def serve(stdin, stdout, nlp, gliner_model=None):
             if not isinstance(request.get("id"), int):
                 raise ValueError('"id" must be an integer')
             request_id = request["id"]
-        except (ValueError, UnicodeDecodeError) as err:
+        except (ValueError, UnicodeDecodeError, RecursionError) as err:
             send({"id": None, "error": "malformed request: %s" % err})
             continue
+        acquired = False
+        deadline = None
         try:
-            send(
-                {
-                    "id": request_id,
-                    "results": parse(
-                        nlp,
-                        sentences,
-                        immutable_spans,
-                        gliner_model,
-                        code_spans=code_spans,
-                    ),
-                }
-            )
+            if parse_lock is not None:
+                deadline = time.monotonic() + queue_timeout
+                while not cancelled():
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    acquired = parse_lock.acquire(timeout=min(remaining, QUEUE_POLL_INTERVAL))
+                    if acquired:
+                        break
+            if cancelled():
+                return
+            if deadline is not None and (not acquired or time.monotonic() >= deadline):
+                response = {"id": request_id, "error": "request timed out waiting for parser"}
+            else:
+                results = parse(nlp, sentences, immutable_spans, gliner_model, code_spans=code_spans)
+                response = {"id": request_id, "results": results}
         except Exception as err:  # keep serving after a failed batch
-            send({"id": request_id, "error": "parse failed: %s" % err})
+            response = {"id": request_id, "error": "parse failed: %s" % err}
+        finally:
+            if acquired:
+                parse_lock.release()
+        try:
+            send(response)
+        except BrokenPipeError:
+            return
 
 
-def main():
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    os.environ["TRANSFORMERS_OFFLINE"] = "1"
-    # Protocol lines go to the real stdout. Anything else written by a library
-    # goes to stderr instead of corrupting the stream.
-    stdout = sys.stdout.buffer
-    sys.stdout = sys.stderr
+def _load_models():
     try:
         nlp = load_pipeline()
     except Exception as err:
@@ -1189,10 +1279,7 @@ def main():
                 "reason": GLINER_UNAVAILABLE_REASON,
             },
         }
-        handshake = {"ready": False, "error": str(err), "capabilities": capabilities}
-        stdout.write((json.dumps(handshake) + "\n").encode("utf-8"))
-        stdout.flush()
-        sys.exit(1)
+        return None, None, {"ready": False, "error": str(err), "capabilities": capabilities}
 
     gliner_model, gliner_reason = load_gliner()
     gliner_capability = {
@@ -1210,8 +1297,244 @@ def main():
             "gliner": gliner_capability,
         },
     }
-    stdout.write((json.dumps(ready) + "\n").encode("utf-8"))
+    return nlp, gliner_model, ready
+
+
+def _ready_line(ready):
+    return (json.dumps(ready) + "\n").encode("utf-8")
+
+
+def _fail_startup(stdout, error, socket_error=False):
+    ready = {"ready": False, "error": str(error)}
+    if socket_error:
+        ready["socket_error"] = True
+    stdout.write(_ready_line(ready))
     stdout.flush()
+    sys.exit(1)
+
+
+def _parse_daemon_args(args):
+    socket_path = None
+    idle_timeout = 600.0
+    values = iter(args)
+    for flag in values:
+        if flag not in ("--serve-unix", "--idle-timeout"):
+            raise ValueError("unknown argument: %s" % flag)
+        value = next(values, "")
+        if not value or value.startswith("--"):
+            raise ValueError("%s requires a value" % flag)
+        if flag == "--serve-unix":
+            socket_path = value
+        else:
+            try:
+                idle_timeout = float(value)
+            except ValueError:
+                raise ValueError("--idle-timeout must be a positive finite number") from None
+            if not math.isfinite(idle_timeout) or idle_timeout <= 0:
+                raise ValueError("--idle-timeout must be a positive finite number")
+    if socket_path is None:
+        raise ValueError("--idle-timeout requires --serve-unix")
+    if len(os.fsencode(socket_path)) > 103:
+        raise ValueError("AF_UNIX socket path too long (max 103 bytes)")
+    return socket_path, idle_timeout
+
+
+def _detach_stdio():
+    null_fd = os.open(os.devnull, os.O_RDWR)
+    try:
+        for fd in (0, 1, 2):
+            os.dup2(null_fd, fd)
+    finally:
+        if null_fd > 2:
+            os.close(null_fd)
+    sys.stdin = open(os.devnull, "r")
+    sys.stdout = sys.stderr = open(os.devnull, "w")
+
+
+# Bound each accept wait to stay within socket.settimeout's platform limit.
+# The daemon still computes expiration against the full configured idle timeout.
+MAX_ACCEPT_TIMEOUT = 3600.0
+
+
+def _publish_unix_socket(server_sock, socket_path, idle_timeout):
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(socket_path)
+
+    old_umask = os.umask(0o177)  # Create the socket with mode 0600 at bind time.
+    try:
+        server_sock.bind(socket_path)
+    finally:
+        os.umask(old_umask)
+
+    bound_stat = os.lstat(socket_path)
+    if not stat.S_ISSOCK(bound_stat.st_mode):
+        raise OSError("bound path is not a socket: %s" % socket_path)
+    server_sock.listen(64)
+    server_sock.settimeout(min(idle_timeout, MAX_ACCEPT_TIMEOUT))
+    return bound_stat
+
+
+def _serve_unix_main(socket_path, idle_timeout):
+    server_sock = None
+    sock_stat = None
+    stopping = False
+    active_conns = {}
+    state_lock = threading.Lock()
+    parse_lock = threading.Lock()
+    gliner_lock = threading.Lock()
+    stop_event = threading.Event()
+
+    def stop(signum, frame):
+        nonlocal stopping
+        if stopping:
+            return
+        stopping = True
+        stop_event.set()
+        # Wake the accept loop; shutdown and joins belong outside the signal handler.
+        server_sock.close()
+
+    def client_gliner(conn):
+        nonlocal gliner_model, ready_bytes
+        model = gliner_model
+        if model is not None:
+            return ready_bytes, model
+        with gliner_lock:
+            if stop_event.is_set() or _is_peer_disconnected(conn):
+                return ready_bytes, gliner_model
+            if gliner_model is None:
+                model, reason = load_gliner()
+                capability = ready["capabilities"]["gliner"]
+                if model is None:
+                    capability["reason"] = reason
+                else:
+                    capability["available"] = True
+                    capability.pop("reason", None)
+                ready_bytes = _ready_line(ready)
+                # Publish success only after the matching readiness line is ready.
+                gliner_model = model
+            return ready_bytes, gliner_model
+
+    def serve_client(conn):
+        nonlocal last_disconnect
+        try:
+            with conn:
+                conn.settimeout(None)
+                client_ready, model = client_gliner(conn)
+                with conn.makefile("rb") as rfile, conn.makefile("wb") as wfile:
+                    wfile.write(client_ready)
+                    wfile.flush()
+                    serve(rfile, wfile, nlp, model, parse_lock=parse_lock, stop_event=stop_event, conn=conn)
+        except OSError:
+            # Broken pipes and connection resets only affect this client.
+            pass
+        finally:
+            with state_lock:
+                del active_conns[conn]
+                if not active_conns:
+                    last_disconnect = time.monotonic()
+
+    try:
+        with os.fdopen(os.dup(1), "wb") as ready_out:
+            # Keep Python and native library diagnostics off the readiness pipe.
+            sys.stdout = sys.stderr
+            os.dup2(2, 1)
+            nlp, gliner_model, ready = _load_models()
+            if not ready["ready"]:
+                ready_out.write(_ready_line(ready))
+                ready_out.flush()
+                sys.exit(1)
+
+            try:
+                server_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                sock_stat = _publish_unix_socket(server_sock, socket_path, idle_timeout)
+            except (OSError, OverflowError) as err:
+                _fail_startup(ready_out, err, socket_error=True)
+
+            # The launcher can signal the daemon as soon as it sees readiness.
+            signal.signal(signal.SIGTERM, stop)
+            signal.signal(signal.SIGINT, stop)
+            ready_bytes = _ready_line(ready)
+            ready_out.write(ready_bytes)
+            ready_out.flush()
+
+        _detach_stdio()
+        last_disconnect = time.monotonic()
+
+        while not stopping:
+            with state_lock:
+                timeout = idle_timeout
+                if not active_conns:
+                    timeout -= time.monotonic() - last_disconnect
+                    if timeout <= 0:
+                        break
+            try:
+                server_sock.settimeout(min(timeout, MAX_ACCEPT_TIMEOUT))
+                conn, _ = server_sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                if stopping:
+                    break
+                raise
+            if stopping:
+                conn.close()
+                break
+            worker = None
+            with state_lock:
+                if len(active_conns) < MAX_DAEMON_WORKERS:
+                    worker = threading.Thread(target=serve_client, args=(conn,))
+                    active_conns[conn] = worker
+            if worker is None:
+                conn.close()
+                continue
+            try:
+                worker.start()
+            except RuntimeError:
+                with state_lock:
+                    del active_conns[conn]
+                conn.close()
+                continue
+    finally:
+        if server_sock is not None:
+            server_sock.close()
+        with state_lock:
+            connections = list(active_conns.items())
+        for conn, _ in connections:
+            with contextlib.suppress(OSError):
+                conn.shutdown(socket.SHUT_RDWR)
+            with contextlib.suppress(OSError):
+                conn.close()
+        for _, worker in connections:
+            worker.join()
+        if sock_stat is not None:
+            with contextlib.suppress(OSError):
+                current = os.lstat(socket_path)
+                if (current.st_dev, current.st_ino) == (sock_stat.st_dev, sock_stat.st_ino):
+                    os.unlink(socket_path)
+
+
+def main():
+    args = sys.argv[1:]
+    if args:
+        try:
+            socket_path, idle_timeout = _parse_daemon_args(args)
+        except ValueError as err:
+            _fail_startup(sys.stdout.buffer, err)
+
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    if args:
+        _serve_unix_main(socket_path, idle_timeout)
+        return
+
+    # Protocol lines go to the real stdout; library output goes to stderr.
+    stdout = sys.stdout.buffer
+    sys.stdout = sys.stderr
+    nlp, gliner_model, ready = _load_models()
+    stdout.write(_ready_line(ready))
+    stdout.flush()
+    if not ready["ready"]:
+        sys.exit(1)
     serve(sys.stdin.buffer, stdout, nlp, gliner_model)
 
 

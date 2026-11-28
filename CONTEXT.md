@@ -77,7 +77,7 @@ One main Clause plus every Clause attached to or embedded in it. Parts of a Sent
 
 ### Sidecar
 
-The local Python subprocess that parses Sentences for the syntax- and entity-based Cognitive Load Metrics over JSON lines; when a required model is absent, the metrics that depend on it report as unavailable while the remaining metrics still run. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md` and `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`.
+The local Python process that parses Sentences for the syntax- and entity-based Cognitive Load Metrics over JSON lines. On Unix it runs by default as an auto-managed per-user background daemon over a local `AF_UNIX` socket (with a 10-minute idle timeout, `SESAME_SIDECAR_NO_DAEMON=1` opt-out, and transparent fallback to a direct stdio subprocess). When a required model is absent, the metrics that depend on it report as unavailable while the remaining metrics still run. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`, `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`, and `docs/adr/0003-sidecar-unix-socket-daemon.md`.
 
 ### Nominalization
 
@@ -98,3 +98,13 @@ A coordination chain of three or more parallel items (nouns, phrases, or coordin
 ### Churn Transition
 
 A change in primary Entity between two consecutive Entity-bearing Sentences within the same Prose Block. A Sentence with no Entities is skipped rather than breaking adjacency.
+
+### Reading Load Posture
+
+The level of working-memory demand a reader wants from a Document at a given moment (for example, low-bandwidth scannable prose versus denser technical prose). The tool and skill do not prescribe a single posture; they provide measurements and levers to steer a Document toward the posture the reader asks for.
+_Avoid_: difficulty level, reading level
+
+### Audience Persona
+
+The role and decision context of the reader a Document is written for (such as engineering implementer, executive/CPTO, product marketing, or support/operations), governing what information is included, omitted, or reframed independently of Reading Load Posture.
+_Avoid_: target demographic, user type

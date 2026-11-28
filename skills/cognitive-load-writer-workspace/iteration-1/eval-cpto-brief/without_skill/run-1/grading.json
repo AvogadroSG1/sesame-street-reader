@@ -1,0 +1,30 @@
+{
+  "expectations": [
+    {
+      "text": "brief.md is concise (< 300 words) and structured around CPTO decision needs (ownership, open decisions, key risks)",
+      "passed": false,
+      "evidence": "brief.md is structured around CPTO decision needs, but programmatic cogload counts 383 words (virtually identical to the 384-word source ADR, exceeding the < 300 word conciseness target)."
+    },
+    {
+      "text": "brief.md lowers Paragraph Length mean (< 76.8) and Mean Sentence Length (< 19.20)",
+      "passed": true,
+      "evidence": "Programmatic cogload on brief.md: paragraph_length.mean = 17.41 (< 76.8) and MSL = 14.73 (< 19.20), though FK Grade worsened (9.48 -> 12.29), Nominalization Density worsened (3.39% -> 5.74%), MTLD worsened (110.65 -> 136.79), and List-as-Prose more than doubled (10.0% -> 23.08%)."
+    },
+    {
+      "text": "brief.md lowers Entity / Layer Churn (mean distinct entities < 3.40 or transitions < 6)",
+      "passed": true,
+      "evidence": "Programmatic cogload on brief.md: mean_distinct_entities = 0.86 (< 3.40) and transitions = 3 (< 6)."
+    },
+    {
+      "text": "report.md reports real sesame-street-reader cogload measurements for the brief",
+      "passed": false,
+      "evidence": "report.md contains no sesame-street-reader cogload measurements at all (never measured the source or the brief)."
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 2,
+    "total": 4,
+    "pass_rate": 0.5
+  }
+}

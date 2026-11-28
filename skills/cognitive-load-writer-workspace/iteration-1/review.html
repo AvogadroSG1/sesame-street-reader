@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eval Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #faf9f5;
+      --surface: #ffffff;
+      --border: #e8e6dc;
+      --text: #141413;
+      --text-muted: #b0aea5;
+      --accent: #d97757;
+      --accent-hover: #c4613f;
+      --green: #788c5d;
+      --green-bg: #eef2e8;
+      --red: #c44;
+      --red-bg: #fceaea;
+      --header-bg: #141413;
+      --header-text: #faf9f5;
+      --radius: 6px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Lora', Georgia, serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---- Header ---- */
+    .header {
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    .header .instructions {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      margin-top: 0.25rem;
+    }
+    .header .progress {
+      font-size: 0.875rem;
+      opacity: 0.8;
+      text-align: right;
+    }
+
+    /* ---- Main content ---- */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* ---- Sections ---- */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      flex-shrink: 0;
+    }
+    .section-header {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.75rem 1rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .section-body {
+      padding: 1rem;
+    }
+
+    /* ---- Config badge ---- */
+    .config-badge {
+      display: inline-block;
+      padding: 0.2rem 0.625rem;
+      border-radius: 9999px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-left: 0.75rem;
+      vertical-align: middle;
+    }
+    .config-badge.config-primary {
+      background: rgba(33, 150, 243, 0.12);
+      color: #1976d2;
+    }
+    .config-badge.config-baseline {
+      background: rgba(255, 193, 7, 0.15);
+      color: #f57f17;
+    }
+
+    /* ---- Prompt ---- */
+    .prompt-text {
+      white-space: pre-wrap;
+      font-size: 0.9375rem;
+      line-height: 1.6;
+    }
+
+    /* ---- Outputs ---- */
+    .output-file {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .output-file + .output-file {
+      margin-top: 1rem;
+    }
+    .output-file-header {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .output-file-header .dl-btn {
+      font-size: 0.7rem;
+      color: var(--accent);
+      text-decoration: none;
+      cursor: pointer;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-weight: 500;
+      opacity: 0.8;
+    }
+    .output-file-header .dl-btn:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
+    .output-file-content {
+      padding: 0.75rem;
+      overflow-x: auto;
+    }
+    .output-file-content pre {
+      font-size: 0.8125rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+    }
+    .output-file-content img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+    .output-file-content iframe {
+      width: 100%;
+      height: 600px;
+      border: none;
+    }
+    .output-file-content table {
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+      width: 100%;
+    }
+    .output-file-content table td,
+    .output-file-content table th {
+      border: 1px solid var(--border);
+      padding: 0.375rem 0.5rem;
+      text-align: left;
+    }
+    .output-file-content table th {
+      background: var(--bg);
+      font-weight: 600;
+    }
+    .output-file-content .download-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    .output-file-content .download-link:hover {
+      background: var(--border);
+    }
+    .empty-state {
+      color: var(--text-muted);
+      font-style: italic;
+      padding: 2rem;
+      text-align: center;
+    }
+
+    /* ---- Feedback ---- */
+    .prev-feedback {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.625rem 0.75rem;
+      margin-top: 0.75rem;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .prev-feedback-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.25rem;
+      color: var(--text-muted);
+    }
+    .feedback-textarea {
+      width: 100%;
+      min-height: 100px;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.5;
+      resize: vertical;
+      color: var(--text);
+    }
+    .feedback-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    }
+    .feedback-status {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+      min-height: 1.1em;
+    }
+
+    /* ---- Grades (collapsible) ---- */
+    .grades-toggle {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .grades-toggle:hover {
+      color: var(--accent);
+    }
+    .grades-toggle .arrow {
+      margin-right: 0.5rem;
+      transition: transform 0.15s;
+      font-size: 0.75rem;
+    }
+    .grades-toggle .arrow.open {
+      transform: rotate(90deg);
+    }
+    .grades-content {
+      display: none;
+      margin-top: 0.75rem;
+    }
+    .grades-content.open {
+      display: block;
+    }
+    .grades-summary {
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .grade-badge {
+      display: inline-block;
+      padding: 0.125rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .grade-pass { background: var(--green-bg); color: var(--green); }
+    .grade-fail { background: var(--red-bg); color: var(--red); }
+    .assertion-list {
+      list-style: none;
+    }
+    .assertion-item {
+      padding: 0.625rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8125rem;
+    }
+    .assertion-item:last-child { border-bottom: none; }
+    .assertion-status {
+      font-weight: 600;
+      margin-right: 0.5rem;
+    }
+    .assertion-status.pass { color: var(--green); }
+    .assertion-status.fail { color: var(--red); }
+    .assertion-evidence {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      margin-top: 0.25rem;
+      padding-left: 1.5rem;
+    }
+
+    /* ---- View tabs ---- */
+    .view-tabs {
+      display: flex;
+      gap: 0;
+      padding: 0 2rem;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .view-tab {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.625rem 1.25rem;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: var(--text-muted);
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+    .view-tab:hover { color: var(--text); }
+    .view-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .view-panel { display: none; }
+    .view-panel.active { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+
+    /* ---- Benchmark view ---- */
+    .benchmark-view {
+      padding: 1.5rem 2rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .benchmark-table {
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.8125rem;
+      width: 100%;
+      margin-bottom: 1.5rem;
+    }
+    .benchmark-table th, .benchmark-table td {
+      padding: 0.625rem 0.75rem;
+      text-align: left;
+      border: 1px solid var(--border);
+    }
+    .benchmark-table th {
+      font-family: 'Poppins', sans-serif;
+      background: var(--header-bg);
+      color: var(--header-text);
+      font-weight: 500;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .benchmark-table tr:hover { background: var(--bg); }
+    .benchmark-table tr.benchmark-row-with { background: rgba(33, 150, 243, 0.06); }
+    .benchmark-table tr.benchmark-row-without { background: rgba(255, 193, 7, 0.06); }
+    .benchmark-table tr.benchmark-row-with:hover { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-without:hover { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-table tr.benchmark-row-avg { font-weight: 600; border-top: 2px solid var(--border); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-with { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-without { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-delta-positive { color: var(--green); font-weight: 600; }
+    .benchmark-delta-negative { color: var(--red); font-weight: 600; }
+    .benchmark-notes {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+    }
+    .benchmark-notes h3 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+    }
+    .benchmark-notes ul {
+      list-style: disc;
+      padding-left: 1.25rem;
+    }
+    .benchmark-notes li {
+      font-size: 0.8125rem;
+      line-height: 1.6;
+      margin-bottom: 0.375rem;
+    }
+    .benchmark-empty {
+      color: var(--text-muted);
+      font-style: italic;
+      text-align: center;
+      padding: 3rem;
+    }
+
+    /* ---- Navigation ---- */
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 2rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text);
+      transition: all 0.15s;
+    }
+    .nav-btn:hover:not(:disabled) {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .nav-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .done-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.5rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .done-btn:hover {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .done-btn.ready {
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+    }
+    .done-btn.ready:hover {
+      background: var(--accent-hover);
+    }
+    /* ---- Done overlay ---- */
+    .done-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 100;
+      justify-content: center;
+      align-items: center;
+    }
+    .done-overlay.visible {
+      display: flex;
+    }
+    .done-card {
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 2rem 3rem;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      max-width: 500px;
+    }
+    .done-card h2 {
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+    }
+    .done-card p {
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+      line-height: 1.5;
+    }
+    .done-card .btn-row {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+    }
+    .done-card button {
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+    }
+    .done-card button:hover {
+      background: var(--bg);
+    }
+    /* ---- Toast ---- */
+    .toast {
+      position: fixed;
+      bottom: 5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 0.625rem 1.25rem;
+      border-radius: var(--radius);
+      font-size: 0.875rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 200;
+    }
+    .toast.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" style="height:100vh; display:flex; flex-direction:column;">
+    <div class="header">
+      <div>
+        <h1>Eval Review: <span id="skill-name"></span></h1>
+        <div class="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, copy feedback and paste into Claude Code.</div>
+      </div>
+      <div class="progress" id="progress"></div>
+    </div>
+
+    <!-- View tabs (only shown when benchmark data exists) -->
+    <div class="view-tabs" id="view-tabs" style="display:none;">
+      <button class="view-tab active" onclick="switchView('outputs')">Outputs</button>
+      <button class="view-tab" onclick="switchView('benchmark')">Benchmark</button>
+    </div>
+
+    <!-- Outputs panel (qualitative review) -->
+    <div class="view-panel active" id="panel-outputs">
+    <div class="main">
+      <!-- Prompt -->
+      <div class="section">
+        <div class="section-header">Prompt <span class="config-badge" id="config-badge" style="display:none;"></span></div>
+        <div class="section-body">
+          <div class="prompt-text" id="prompt-text"></div>
+        </div>
+      </div>
+
+      <!-- Outputs -->
+      <div class="section">
+        <div class="section-header">Output</div>
+        <div class="section-body" id="outputs-body">
+          <div class="empty-state">No output files found</div>
+        </div>
+      </div>
+
+      <!-- Previous Output (collapsible) -->
+      <div class="section" id="prev-outputs-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="togglePrevOutputs()">
+            <span class="arrow" id="prev-outputs-arrow">&#9654;</span>
+            Previous Output
+          </div>
+        </div>
+        <div class="grades-content" id="prev-outputs-content"></div>
+      </div>
+
+      <!-- Grades (collapsible) -->
+      <div class="section" id="grades-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="toggleGrades()">
+            <span class="arrow" id="grades-arrow">&#9654;</span>
+            Formal Grades
+          </div>
+        </div>
+        <div class="grades-content" id="grades-content"></div>
+      </div>
+
+      <!-- Feedback -->
+      <div class="section">
+        <div class="section-header">Your Feedback</div>
+        <div class="section-body">
+          <textarea
+            class="feedback-textarea"
+            id="feedback"
+            placeholder="What do you think of this output? Any issues, suggestions, or things that look great?"
+          ></textarea>
+          <div class="feedback-status" id="feedback-status"></div>
+          <div class="prev-feedback" id="prev-feedback" style="display:none;">
+            <div class="prev-feedback-label">Previous feedback</div>
+            <div id="prev-feedback-text"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav" id="outputs-nav">
+      <button class="nav-btn" id="prev-btn" onclick="navigate(-1)">&#8592; Previous</button>
+      <button class="done-btn" id="done-btn" onclick="showDoneDialog()">Submit All Reviews</button>
+      <button class="nav-btn" id="next-btn" onclick="navigate(1)">Next &#8594;</button>
+    </div>
+    </div><!-- end panel-outputs -->
+
+    <!-- Benchmark panel (quantitative stats) -->
+    <div class="view-panel" id="panel-benchmark">
+      <div class="benchmark-view" id="benchmark-content">
+        <div class="benchmark-empty">No benchmark data available. Run a benchmark to see quantitative results here.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Done overlay -->
+  <div class="done-overlay" id="done-overlay">
+    <div class="done-card">
+      <h2>Review Complete</h2>
+      <p>Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.</p>
+      <div class="btn-row">
+        <button onclick="closeDoneDialog()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ---- Embedded data (injected by generate_review.py) ----
+    const EMBEDDED_DATA = {"skill_name": "cognitive-load-writer", "runs": [{"id": "eval-cpto-brief-with_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "brief.md", "type": "text", "content": "# CPTO Brief: Billing Monolith Split\n\n## Executive Takeaway\n\nLast spring, the platform group proposed splitting the six-year-old billing monolith into billing services. Engineering chose a staged split instead of keeping the billing monolith or doing a full split.\n\n- **Year 1 scope:** Teams split out only the payment path first, since it caused most billing incidents.\n- **Core goal:** Let teams release billing code at their own pace rather than build a simpler system.\n- **Review gate:** Leadership will review the payment split at twelve months before approving more splits.\n\n## Ownership Model\n\nClear ownership rules apply to every billing service that leaves the billing monolith.\n\n- **Sponsor:** The platform group proposed the billing monolith split, while service owners run each extracted billing service.\n- **On-call owner:** No team may split out a billing service without a named service owner who carries its pager.\n- **Database owner:** Each billing service owns its database instead of sharing tables with the billing monolith.\n- **Release owner:** Each service owner releases its own billing code instead of sharing one billing pipeline.\n\n## Open Decisions\n\nEngineering paused further billing splits until the twelve-month review. Leadership should align on the review gate and open items at Thursday's sync.\n\n### Twelve-Month Review Gate\n\nAt twelve months, engineering will check three review measures:\n\n- Lead time for billing changes.\n- Incidents that cross a service boundary.\n- How often one team blocks another team's release.\n\nIf these review measures do not improve, engineering will revisit scope before splitting invoicing or tax handling.\n\n### Decisions for Thursday's Sync\n\n- **Agree on review targets:** The record names three review measures, yet it sets no target numbers for them.\n- **Name future service owners:** Confirm a service owner before approving any split of invoicing or tax handling.\n\n## Key Risks and Trade-Offs\n\n- **More failure points:** Independent releases move faster, yet one user action can now fail in four places instead of one.\n- **Hidden coupling delays:** Shared tables and drifted field meanings forced two months of compatibility-layer work on the payment split. Future splits carry the same delay risk.\n- **Extra reporting work:** Separate databases remove direct joins. Teams must run an event stream and a read model for cross-service reports.\n- **Unowned service risk:** Relaxing the on-call owner rule creates an unowned billing service that nobody understands.\n- **Higher system cost:** This split buys team release speed, not a simpler system.\n"}, {"name": "report.md", "type": "text", "content": "# Cognitive Load & Framing Report: CPTO Executive Brief\n\n## Workflow & Reader Intent\n\n- **Workflow mode:** Audience Persona adaptation (Mode 3 \u2014 engineering architecture decision record adapted for an executive decision context).\n- **Audience Persona:** Executive / CPTO (aligned for Thursday's leadership sync, emphasizing strategic takeaway, ownership rules, open decisions/gates, and key risks).\n- **Reading Load Posture:** Low-bandwidth / scannable (short Prose Blocks, one clear thought per sentence with real periods, structured bullets instead of inline lists, consistent terminology, and minimal intra-block entity switching).\n- **Active Vocabulary Sets:** Only the built-in `engineering` set (`built-in/engineering.toml`, 24 Immutable Terms, 7 Identifiers, 0 Canonical Preferred Terms, 0 Entities). No `user` or `repo` Vocabulary Sets were active, and `testdata/l2sca/01-architecture-decision.md` was left unmodified.\n\n---\n\n## Baseline Diagnosis (`testdata/l2sca/01-architecture-decision.md`)\n\nAll eleven Cognitive Load Metrics ran with full spaCy and GLiNER availability (`status: \"ok\"`). The source ADR is a single untitled Section of 5 dense paragraphs (384 words, 20 sentences) with several scannability bottlenecks for an executive sync:\n\n- **Walls of text:** Paragraph Length averaged `76.80` words (max `86` words on line 5) with zero headings or bullet structure.\n- **Runaway & deeply nested sentences:** Max Sentence Length reached `38` words (line 9, enumerating the three twelve-month review measures inline), and Clauses per T-Unit averaged `1.73` with a `6`-clause peak on line 7 (*\"We also agreed that no service would be extracted unless it had an owner who would carry the pager for it, because a service without an owner quickly becomes a second monolith that nobody understands.\"*).\n- **Stacked obligations:** Requirement / Action Density averaged `2.25` Action Units per Sentence, peaking at `5` on line 7.\n- **Inline enumerations:** List-as-Prose hit `10.00%` (2 enumerated sentences, including the 3-item list *\"invoicing, tax handling or payment retries\"* on line 1).\n- **High context switching & vocabulary scatter:** Entity / Layer Churn averaged `3.40` distinct entities per Prose Block (max `7` on line 1) with `6` Churn Transitions at a `1.00` transition rate; MTLD was `110.65`.\n\n---\n\n## Before / After Cognitive Load Measurements\n\nMeasured with `sesame-street-reader cogload --json` against `testdata/l2sca/01-architecture-decision.md` (before) and `outputs/brief.md` (after):\n\n| Metric | Source ADR (Before) | CPTO Brief (After) | Delta / Notes |\n| --- | ---: | ---: | --- |\n| Words / Sentences | 384 / 20 | 358 / 26 | -6.8% words; +30% sentences (shorter, single-thought sentences) |\n| Mean Sentence Length (MSL) | 19.20 | **13.77** | **-28.3%** |\n| Flesch-Kincaid Grade Level | 9.48 | **8.95** | **-0.52 grades** |\n| Max Sentence Length | 38 (line 9) | **20** (line 41) | **-47.4%** |\n| Paragraph Length (blocks / mean / max) | 5 / 76.80 / 86 | **22 / 16.27 / 30** | **-78.8%** mean; **-65.1%** max |\n| MTLD (Lexical Diversity) | 110.65 (`ok`) | **75.28** (`ok`) | **-32.0%** (consistent domain terms) |\n| Nominalization Density | 3.39% (13; 0 exempted) | **1.12%** (4; 0 exempted) | **-67.0%** (remaining: `payment` \u00d73, `action` \u00d71) |\n| Mean T-Unit Length (MLTU) | 14.77 (26 T-units) | **13.11** (19 T-units) | **-11.3%** *(8 short fragments excluded, mostly review-measure list items)* |\n| Clauses per T-Unit | 1.73 (max 6, line 7) | **1.21** (max 2, line 13) | **-30.1%** mean; **-66.7%** peak |\n| Req / Action Density (mean / max / total) | 2.25 / 5 / 45 | **1.35 / 3 / 35** | **-40.2%** mean; **-40.0%** peak |\n| List-as-Prose (% sentences / count) | 10.00% (2 / 2) | **0.00%** (0 / 0) | **-100%** (3-item enumerations converted to bullets) |\n| Entity / Layer Churn (mean ent / max / trans / rate) | 3.40 / 7 / 6 / 1.00 (`ok`) | **0.59 / 3 / 0 / `too short`** | **-82.6%** mean entities; **0** transitions (no Prose Block has 2+ entity-bearing sentences) |\n\n### Note on Section-Level `too_short` Statuses\n\nBecause the brief is organized into short, scannable sections (22\u201396 words per section), section-level MTLD reports `too_short` for every section and document-level Entity Churn transition rate reports `too short` (since each Prose Block stays focused on a single entity or topic rather than switching across multiple entity-bearing sentences). Document-level MTLD (`75.28`, `357` eligible words) and all eleven document-level metrics ran normally.\n\n### Iteration Notes (Bounded 3-Pass Loop)\n\n1. **Pass 1** restructured the ADR into CPTO sections and cut Paragraph Length (`76.80 \u2192 15.00`) and Entity Churn (`3.40 \u2192 0.75`), but `cogload --json` caught two regressions: polysyllabic executive filler (*accountability, compatibility, alignment, complexity, frequency*) pushed Flesch-Kincaid Grade up (`9.48 \u2192 10.01`), synonym variation spiked MTLD (`110.65 \u2192 162.21`), and two inline enumerations remained (`6.67%`).\n2. **Pass 2** replaced abstract nominalizations with plain active verbs, collapsed the 3-item technical coupling list into an executive-level summary (*\"shared tables and drifted field meanings\"*), and eliminated List-as-Prose (`0.00%`). Flesch-Kincaid Grade dropped to `7.94` and Nominalization Density to `0.60%`, while MTLD was still slightly above baseline (`123.97`) with `1` remaining Entity Churn transition.\n3. **Pass 3 (+ final fidelity polish)** standardized recurring terms (`billing monolith`, `billing service`, `service owner`, `review measures`, `release`) and aligned the Sponsor bullet strictly to the source ADR. This dropped MTLD to `75.28`, kept Entity Churn transitions at `0`, held List-as-Prose at `0.00%`, and avoided the bullet-packing trap (every bullet ends cleanly in periods with max sentence length `20` words).\n\n---\n\n## Persona Framing Decisions & Trade-Offs Preserved\n\n### What Was Emphasized (Executive / CPTO Decision Context)\n\n- **Executive Takeaway:** Front-loaded the strategic choice (staged Year 1 payment-path split over keeping the monolith or a full split), the real goal (independent team release speed, not system simplification), and the twelve-month review gate.\n- **Ownership Model:** Separated accountability into four clear roles/rules grounded in the ADR \u2014 Sponsor (`platform group`), On-call owner (no extraction without a pager-carrying owner), Database owner (per-service database ownership), and Release owner (independent release pipelines).\n- **Open Decisions:** Isolated the twelve-month scope gate and its three review measures as scannable bullets, followed by two concrete leadership-sync decisions that arise directly from gaps in the ADR:\n  1. Setting numeric success targets for the three review measures (explicitly noting that the ADR names the measures without setting targets).\n  2. Confirming named on-call service owners before approving any future split of invoicing or tax handling.\n- **Key Risks and Trade-Offs:** Surfaced the five executive-level exposures: 4x failure surface per user action, hidden-coupling delay risk (anchored in the two months of unplanned compatibility-layer work), ongoing reporting overhead (event stream + read model), orphan-service risk if the owner gate slips, and net system complexity.\n\n### What Was Intentionally Trimmed or Summarized\n\n- Collapsed implementation-level migration mechanics from paragraph 3 (specific foreign-key references into invoicing code, \"two reporting jobs reading directly from payment tables\", and the narrative about writing down field meanings) into a high-level schedule/coupling risk (*\"Shared tables and drifted field meanings forced two months of compatibility-layer work on the payment split\"*).\n- Collapsed the narrative walkthrough of Option 1 (\"better tests and faster builds\") into the concise strategic trade-off statement so the CPTO can scan options without wading through rejected-option history.\n- Preserved exact factual fidelity: no invented metrics, target dates, team names, or unstated decisions were added.\n\n---\n\n## Optional Vocabulary Set Suggestions\n\nIf the team tracks billing architecture docs and executive briefs regularly with `sesame-street-reader`, adding a repo-layer Vocabulary Set under `.sesame-street-reader/vocabulary/` would reduce false-positive nominalizations and make Entity / Layer Churn tracking sharper across documents (not created automatically):\n\n```toml\nimmutable = [\n  \"payment\",\n  \"compatibility layer\",\n  \"event stream\",\n  \"read model\",\n]\n\n[canonical]\n\"billing monolith\" = [\"monolith\", \"old code\"]\n\"billing service\" = [\"new service\", \"extracted service\"]\n\n[entities]\n\"Platform Group\" = [\"platform group\"]\n\"Billing Monolith\" = [\"billing monolith\", \"monolith\"]\n\"Payment Path\" = [\"payment path\", \"payment split\"]\n\"Invoicing\" = [\"invoicing\"]\n\"Tax Handling\" = [\"tax handling\"]\n```\n"}], "grading": {"expectations": [{"text": "brief.md is concise (< 300 words) and structured around CPTO decision needs (ownership, open decisions, key risks)", "passed": false, "evidence": "brief.md is well-structured around Executive Takeaway, Ownership Model, Open Decisions, and Key Risks, but programmatic cogload counts 358 words (exceeding the < 300 word conciseness target; baseline ADR was 384 words)."}, {"text": "brief.md lowers Paragraph Length mean (< 76.8) and Mean Sentence Length (< 19.20)", "passed": true, "evidence": "Programmatic cogload on brief.md: paragraph_length.mean = 16.27 (< 76.8), MSL = 13.77 (< 19.20), Max SL = 20 (< 38), List-as-Prose = 0.00%."}, {"text": "brief.md lowers Entity / Layer Churn (mean distinct entities < 3.40 or transitions < 6)", "passed": true, "evidence": "Programmatic cogload on brief.md: mean_distinct_entities = 0.59 (< 3.40) and transitions = 0 (< 6)."}, {"text": "report.md reports real sesame-street-reader cogload measurements for the brief", "passed": true, "evidence": "report.md includes a complete 11-metric before/after table matching programmatic cogload output (MSL 19.20 -> 13.77, FK 9.48 -> 8.95, MTLD 110.65 -> 75.28, List-as-Prose 10% -> 0%, Entity Churn 3.40/6 -> 0.59/0) plus 3-pass iteration notes and Vocabulary Set suggestions."}], "summary": {"passed": 3, "failed": 1, "total": 4, "pass_rate": 0.75}}}, {"id": "eval-cpto-brief-without_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "brief.md", "type": "text", "content": "# Executive Brief: Billing Monolith Decomposition\n\n**Prepared for:** CPTO \u2014 Thursday Leadership Sync  \n**Source:** Architecture Decision Record (`testdata/l2sca/01-architecture-decision.md`)\n\n---\n\n## Bottom Line\n\nLast spring, the platform group proposed splitting our 6-year-old billing monolith (invoicing, tax handling, payment retries) into services. Rather than maintaining the status quo or attempting a full rewrite, leadership chose a **Year-1 bounded bet: extract only the payment path**\u2014the highest-incident area\u2014to validate service boundaries under real traffic.\n\nExtraction exposed heavier-than-expected data coupling and required **two months** to build a compatibility layer. The architecture does **not** make the system simpler; it trades simplicity for team deployment autonomy. Any further extraction is gated on a **12-month review** across three delivery and reliability metrics.\n\n**Focus for Thursday:** Confirm named owners (not specified in the ADR), lock in pass/fail thresholds for the 12-month gate, and align on operational risk posture.\n\n---\n\n## 1. Ownership & Accountability\n\n**Core Policy Guardrail:** No service may be extracted unless a named owner agrees to carry the pager for it. Without clear ownership, extracted services become an unowned \"second monolith\" nobody understands.\n\n| Scope | What the ADR Establishes | Gap to Close Thursday |\n| --- | --- | --- |\n| **Initiative Proposal** | Originated by the **platform group** last spring. | Confirm executive sponsor for the 12-month review. |\n| **Payment Service** | Extracted for Year 1; must have a pager-carrying owner under policy. | Name the accountable team/owner and confirm on-call health. |\n| **Compatibility Layer** | Built over 2 months so legacy code and the new service agree on shared records and field meanings. | Confirm who owns ongoing maintenance and eventual retirement. |\n| **Cross-Service Reporting** | Separate service databases break direct SQL joins; requires an **event stream + read model** (two legacy reporting jobs read payment tables directly). | Confirm owner for event stream/read model and legacy job migration. |\n| **Remaining Monolith (Invoicing, Tax)** | Kept intact for Year 1; extraction deferred. | Confirm interim ownership and future on-call capacity before any Phase 2 split. |\n\n---\n\n## 2. Open Decisions\n\n1. **Go / No-Go on Phase 2 Extractions (Invoicing & Tax Handling)**\n   - **Gate:** Deferred until the 12-month review completes.\n   - **Rule:** If the three review metrics do not move in the right direction, revisit scope before extracting anything else.\n2. **Success Criteria & Baselines for the 12-Month Review**\n   - The ADR defines *what* to measure, but **not** baselines, targets, or reporting ownership:\n     - **Lead time** for changes in the billing area\n     - **Cross-boundary incidents** (count of incidents spanning service boundaries)\n     - **Cross-team release blocks** (how often teams report being blocked by another team's release)\n   - **Decision needed:** Agree on baselines, target thresholds, and exact review date before the 12-month checkpoint.\n3. **Compatibility Layer Sunset Plan**\n   - **Decision needed:** Define target timeline and exit criteria to deprecate the compatibility layer so it does not become permanent dual-write tech debt.\n4. **Future On-Call Capacity**\n   - **Decision needed:** Verify which teams can realistically absorb pager ownership if leadership green-lights extracting invoicing or tax handling.\n\n---\n\n## 3. Key Risks & Accepted Trade-Offs\n\n| Risk | Type | Impact | Mitigation / Monitoring |\n| --- | --- | --- | --- |\n| **4\u00d7 Failure Surface per User Action** | Operational | Deployments are faster and more independent, but a single user action can now fail in **four places instead of one**. | Accepted trade-off; monitor closely via cross-boundary incident count. |\n| **Hidden Data Coupling & Schedule Drag** | Delivery | Payment extraction hit foreign keys into invoicing, drifted field definitions across 6 years, and direct DB reads by 2 reporting jobs\u2014adding **2 months** for a compatibility layer. | Treat as a leading indicator: budget discovery and schema-reconciliation time before approving any next extraction. *(Silver lining: documenting field semantics surfaced latent bugs.)* |\n| **Reporting Complexity & Maintenance** | Architectural | Per-service database ownership eliminates direct joins, requiring an event stream and read model for cross-service reports. | Track build/run cost of the event pipeline and ensure legacy reporting jobs are cleanly migrated. |\n| **Unowned Services (\"Second Monolith\")** | Organizational | Distributed services without clear owners degrade reliability and comprehensibility. | Enforced by hard policy: no pager owner, no extraction. |\n| **Complexity Without Velocity Payoff** | Strategic | System complexity is higher by design; if delivery speed and autonomy do not measurably improve, the trade-off fails. | Hard stop at the 12-month review gate before expanding scope. |\n\n---\n\n## 4. Recommended Questions for Thursday's Sync\n\n- **Ownership:** Who holds the pager for the payment service, the compatibility layer, and the cross-service reporting read model today?\n- **Metrics:** Do we have baseline numbers for billing lead time, cross-boundary incidents, and release blocks\u2014and what threshold triggers a pause vs. Phase 2?\n- **Reliability:** How are we trending on the 4-point failure path since payment traffic moved over?\n- **Debt:** What is the concrete timeline to retire the compatibility layer and migrate the two legacy reporting jobs?\n"}, {"name": "report.md", "type": "text", "content": "# Summary Report: CPTO Executive Brief\n\n## Output Location\n- **Executive Brief:** `skills/cognitive-load-writer-workspace/iteration-1/eval-cpto-brief/without_skill/outputs/brief.md`\n- **Source Material:** `testdata/l2sca/01-architecture-decision.md` (read-only; unmodified)\n\n## Summary of the Brief\n`brief.md` translates the narrative architecture decision record on the billing monolith decomposition into a single-page, scannable executive brief tailored for the CPTO ahead of Thursday's leadership sync.\n\n### Structure & Focus Areas\n1. **Bottom Line:** Summarizes the platform group's Year-1 decision to extract only the payment path (Option 2 of three options considered), the 2-month compatibility layer reality check, and the core trade-off (higher operational complexity in exchange for team deployment autonomy).\n2. **Ownership & Accountability:** Highlights the agreed policy guardrail (no extraction without a pager-carrying owner) and maps what the ADR establishes versus concrete ownership gaps leadership should confirm on Thursday (payment service on-call owner, compatibility layer owner, cross-service reporting/event stream owner, and 12-month review sponsor).\n3. **Open Decisions:** Calls out four actionable items: the 12-month go/no-go gate on extracting invoicing and tax handling, missing baselines/thresholds for the three review metrics (billing lead time, cross-boundary incidents, cross-team release blocks), compatibility layer sunset criteria, and team pager capacity for future splits.\n4. **Key Risks & Accepted Trade-Offs:** Consolidates five risks directly grounded in the ADR\u20144\u00d7 failure surface per user action, hidden data coupling/schedule drag, event-stream reporting overhead, unowned-service (\"second monolith\") risk, and strategic risk of complexity without velocity payoff\u2014paired with their mitigations or review checks.\n5. **Recommended Questions for Thursday's Sync:** Gives the CPTO four targeted discussion prompts ready to use in the meeting.\n\n### Grounding & Fidelity\n- Every factual claim (6-year monolith, three evaluated options, Year-1 payment-only scope, foreign keys into invoicing, two direct-read reporting jobs, 2-month compatibility layer, drifted field meanings, event stream + read model, 4 failure points per user action, pager-ownership rule, 12-month review and three metrics) is taken directly from `testdata/l2sca/01-architecture-decision.md`.\n- Where the source ADR omits operational specifics (named owners, review date, metric baselines/targets, sunset timeline), the brief explicitly surfaces them as gaps to close at Thursday's sync rather than inventing details.\n"}], "grading": {"expectations": [{"text": "brief.md is concise (< 300 words) and structured around CPTO decision needs (ownership, open decisions, key risks)", "passed": false, "evidence": "brief.md is structured around CPTO decision needs, but programmatic cogload counts 383 words (virtually identical to the 384-word source ADR, exceeding the < 300 word conciseness target)."}, {"text": "brief.md lowers Paragraph Length mean (< 76.8) and Mean Sentence Length (< 19.20)", "passed": true, "evidence": "Programmatic cogload on brief.md: paragraph_length.mean = 17.41 (< 76.8) and MSL = 14.73 (< 19.20), though FK Grade worsened (9.48 -> 12.29), Nominalization Density worsened (3.39% -> 5.74%), MTLD worsened (110.65 -> 136.79), and List-as-Prose more than doubled (10.0% -> 23.08%)."}, {"text": "brief.md lowers Entity / Layer Churn (mean distinct entities < 3.40 or transitions < 6)", "passed": true, "evidence": "Programmatic cogload on brief.md: mean_distinct_entities = 0.86 (< 3.40) and transitions = 3 (< 6)."}, {"text": "report.md reports real sesame-street-reader cogload measurements for the brief", "passed": false, "evidence": "report.md contains no sesame-street-reader cogload measurements at all (never measured the source or the brief)."}], "summary": {"passed": 2, "failed": 2, "total": 4, "pass_rate": 0.5}}}, {"id": "eval-diagnose-hotspots-with_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "diagnosis.md", "type": "text", "content": "# Cognitive-Load Diagnosis: `testdata/l2sca/03-quarterly-planning-memo.md`\n\n- **Workflow Mode**: Diagnose only (source file unmodified)\n- **Audience Persona**: Engineering implementer (fact-preserving \u2014 every priority, owner, metric, timebox, dependency, and escalation rule must stay intact)\n- **Reading Load Posture**: Evaluated for engineering review (defaulting to balanced working prose, with low-bandwidth / scannable levers called out where obligations are buried)\n- **Active Vocabulary Sets**: Only the built-in `engineering` set (`built-in/engineering.toml`, `mode: append`: 24 Immutable Terms, 7 Identifiers, 0 Canonical Preferred Terms, 0 Entities, 0 entity ignores). No user or repo `.sesame-street-reader/vocabulary/` sets are loaded.\n- **Tool Availability**: All 11 Cognitive Load Metrics ran cleanly via `sesame-street-reader cogload --json` (`status: \"ok\"`, both spaCy and GLiNER active, `0` untagged sentences, `0` fragments excluded).\n\n---\n\n## 1. Baseline Measurement\n\n### Document Summary (`368` words, `18` sentences, `1` untitled Section, `5` Prose Blocks)\n\n| Cognitive Load Metric | Baseline Value | Status | Basis & Measured Hotspot |\n| --- | ---: | --- | --- |\n| **Mean Sentence Length (MSL)** | **20.44** | `ok` | `368` words across `18` sentences |\n| **Flesch-Kincaid Grade Level** | **10.60** | `ok` | `568` syllables in `368` prose words (`18` sentences) |\n| **Max Sentence Length** | **32 words** | `ok` | **Line 3, S3**: *\"Next quarter the order team will own a reliability budget, expressed as failed checkouts per week, and will spend its first three weeks on the failover follow-ups before it starts new features.\"* |\n| **Paragraph Length** (mean / max) | **73.60 / 79 words** | `ok` | `5` Prose Blocks (`63`, `73`, `76`, `77`, `79` words); longest at **Line 9** (*\"We are deliberately not requesting a headcount increase...\"*) |\n| **MTLD (Lexical Diversity)** | **95.66** | `ok` | `368` eligible words |\n| **Nominalization Density** | **3.53%** | `ok` | `13` of `368` words (`0` exempt); top: `extraction` (4), `reliability` (3), `commitment` (2), `cadence` (1), `decision` (1); densest block **Line 1** (`4.76%`: `commitment`, `extraction`, `decision`) |\n| **Mean T-Unit Length (MLTU)** | **13.63** | `ok` | `27` T-Units across `18` sentences (`1.50` T-Units/sentence) |\n| **Clauses per T-Unit** | **1.52** | `ok` | `41` Clauses in `27` T-Units; densest **`3` Clauses** at **Line 1, S3**: *\"the rest moved forward because it depended on the billing extraction that the architecture decision described\"* |\n| **Requirement / Action Density** | **1.89** | `ok` | `34` Action Units total; densest **`4` Action Units** at **Line 1, S3**: *\"We finished roughly three quarters of the planned work, and the rest moved forward because it depended on the billing extraction that the architecture decision described.\"* |\n| **List-as-Prose / Enumeration Density** | **11.11%** | `ok` | `2` of `18` sentences (`2` Inline Enumerations), both in **Line 7**; densest **`1` enumeration (3 items)** at **Line 7, S3**: *\"Each team that owns a dataset will publish a short description of its fields, its consumers and its retention rules.\"* |\n| **Entity / Layer Churn** (mean ent / max / trans / rate) | **1.20 / 2 / 2 / 1.00** | `ok` | `2` Churn Transitions across the 2 blocks with \u22652 entity-bearing sentences (**Lines 3 & 5**, both rate `1.00`); Lines 1, 7, and 9 are `too short` for transition rate. First-in-document tie-breaker flags **Line 3** as densest entities and most transitions block. |\n\n### Prose Block Breakdown\n\nBecause the memo contains **no Markdown headings**, `cogload` sees a single untitled `Section` (Line 1). Inspecting `blocks[]` reveals where each bottleneck actually concentrates:\n\n| Block (Line) | Topic | Words | Sentences (Avg Words) | Nom. Density | Action Density (Mean / Max / Total) | Inline Enumerations | Entities & Transitions |\n| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| **Block 1 (Line 1)** | Context & Q-1 carryover | 63 | 3 (21.00) | **4.76%** *(max)* | **3.00 / 4** *(max)* / 9 | 0 | 0 (`too short`) |\n| **Block 2 (Line 3)** | Priority 1: Order path reliability | 73 | 3 (**24.33**) | 2.74% | 1.67 / 3 / 5 | 0 | **2 ent, 1 trans (1.00)**: `order processing` \u2192 `failover follow-up` |\n| **Block 3 (Line 5)** | Priority 2: Billing services throughput | 76 | 4 (19.00) | 3.95% | 2.00 / 3 / 8 | 0 | **2 ent, 1 trans (1.00)**: `billing service` \u2192 `pipeline` |\n| **Block 4 (Line 7)** | Priority 3: Data ownership docs | 77 | 4 (19.25) | 2.60% | 1.25 / 2 / 5 | **2** *(100% of doc)* | 0 (`too short`) |\n| **Block 5 (Line 9)** | Staffing & scope guardrails | **79** *(max)* | 4 (19.75) | 3.80% | 1.75 / 3 / 7 | 0 | 2 ent (`extraction`, `reliability work` in S2), 0 trans (`too short`) |\n\n---\n\n## 2. Biggest Cognitive-Load Bottlenecks for an Engineering Reader\n\nOverall readability (`Flesch-Kincaid Grade 10.60`, `Nominalization Density 3.53%`) is not obstructed by academic jargon. Instead, working-memory friction for an engineering reader comes from **four structural and syntactic bottlenecks**:\n\n1. **Flat, unheaded structure with uniform 63\u201379 word Prose Blocks (`1` untitled Section; `73.60` words/block mean)**\n   - Five distinct topics\u2014and two unrelated governance rules inside Block 5\u2014sit as five nearly identical paragraphs with no headings, lists, or visual separation between **context/rationale** (\"why we chose this\") and **engineering commitments/constraints** (\"what teams must build, defer, or escalate\").\n   - An engineer checking what applies to their team or how scope exceptions work has to scan every paragraph linearly.\n\n2. **Compound and nested sentences packing multiple clauses and obligations (`MSL 20.44` vs. `MLTU 13.63`; `Clauses/T-Unit 1.52`; `Action Density 1.89`, peak `4`)**\n   - The gap between `MSL` (`20.44`) and `MLTU` (`13.63`) shows `27` T-Units squeezed into `18` sentences (`1.50` T-Units per sentence). Half the memo glues two independent clauses together with `, and`, `, but`, or `, so`, then layers subordinate clauses (`because`, `before`, `unless`, `while`, `that`) on top.\n   - Four of the five paragraphs contain a 26\u201332 word sentence (`32w` at Line 3 S3, `31w` at Line 3 S2, `30w` at Line 7 S4, `28w` at Line 9 S2, `26w` at Line 1 S3), and six of the 18 sentences carry `3\u20134` Action Units.\n\n3. **Critical engineering gates and deliverables buried inside prose**\n   - **Sequencing gate** (Line 3, S3): the 3-week feature freeze for the order team is attached to the end of a 32-word sentence defining a reliability budget.\n   - **Release-process changes + roadmap trade-off** (Line 5, S3\u2013S4): two pipeline deliverables and a product-leadership cadence ask sit across two 23-word, 3-action sentences.\n   - **Deliverable checklist** (Line 7, S3): the 3 required sections of each dataset doc (`fields`, `consumers`, `retention rules`) are hidden in an Inline Enumeration.\n   - **Scope freeze & escalation rule** (Line 9, S4): the exception policy (`blocks a customer commitment` + `my sign-off`) is tacked onto the end of the headcount paragraph.\n\n4. **Terminology drift inflating lexical diversity (`MTLD 95.66`) and obscuring system boundaries (`Entity Churn 1.20 / 1.00`)**\n   - Recurring systems and workstreams shift names across blocks: `order path` vs. `order processing` vs. `order team`; `billing extraction` vs. `extraction`; `billing services` vs. `their services` vs. `payment path`; `headcount increase` vs. `more people`.\n   - For an engineer, it is immediately ambiguous whether `payment path` (Line 5, S3) is the same surface as `billing services` (Line 5, S1) or a separate checkout/payment surface.\n   - Note also a measurement caveat: `Entity / Layer Churn` reports only `max 2` entities/block largely because no `[entities]` Vocabulary Set is configured yet\u2014GLiNER detects ad-hoc phrases (`failover follow-up`, `extraction`, `reliability work`) while missing actual teams and systems (`order team`, `payment path`, `platform group`, `product leadership`). Even so, both entity-bearing blocks (`Lines 3 & 5`) switch Primary Entity on 100% of adjacent pairs (`rate: 1.00`).\n\n---\n\n## 3. Priority Order: What to Tackle First and Why\n\nTackle the memo in this sequence to get the biggest reduction in working-memory load for engineers with minimal churn:\n\n### Priority 1 \u2014 Document Structure (All 5 Blocks, Lines 1\u20139)\n- **What to target**: The single untitled Section (`5` uniform `63\u201379` word blocks).\n- **Why first**: Adding concise topic headings (e.g., *Q-1 Carryover*, *Priority 1: Order Path Reliability*, *Priority 2: Billing Services Throughput*, *Priority 3: Data Ownership Documentation*, *Staffing*, and *Scope & Exceptions*) immediately unlocks scanning by team/topic and exposes per-section `cogload` metrics before any sentence-level tuning.\n- **Editing lever**: Separate *why* (context/rationale) from *what* (obligations, metrics, dates, gates) inside each section.\n- **Avoid the Bullet-Packing Trap**: Do not turn paragraphs into long bold-label bullets joined by semicolons or comma chains\u2014that shrinks Paragraph Length while driving MSL, FK Grade, MLTU, Action Density, and List-as-Prose *up*. Every bullet or split sentence should hold one clear thought or obligation and end in a period.\n\n### Priority 2 \u2014 Block 2 (Line 3: Priority 1 \u2014 Order Path Reliability)\nBlock 2 has the **highest average sentence length (`24.33` words/sentence)**, the **document's longest sentence (`32` words)**, the **second-longest sentence (`31` words)**, and a **`1.00` Entity Churn transition rate**.\n\n- **Sentence to tackle first \u2014 Line 3, S3 (`32` words [Doc Max], `3` Action Units)**:\n  > *\"Next quarter the order team will own a reliability budget, expressed as failed checkouts per week, and will spend its first three weeks on the failover follow-ups before it starts new features.\"*\n  - **Why**: Packs three separate engineering facts into one 32-word sentence: (1) budget ownership, (2) the metric definition (`failed checkouts per week`), and (3) a hard 3-week sequencing gate before new feature work.\n  - **Lever**: Split into 2\u20133 short sentences or single-obligation bullets (lowers Max Sentence Length, MSL, MLTU, and Action Density).\n- **Sentence to tackle second \u2014 Line 3, S2 (`31` words [2nd longest], `2` Action Units, Entity `order processing`)**:\n  > *\"Over the last two quarters, order processing caused more customer complaints than any other area, and the database failover review showed that our recovery steps had never been tested under load.\"*\n  - **Why**: Glues two independent risk findings (customer complaint volume vs. untested failover recovery under load) at `, and`, then jumps from `order processing` to `failover follow-up` in S3.\n  - **Lever**: Split at `, and` into two rationale sentences, and keep the failover review finding directly adjacent to the failover follow-up commitment.\n\n### Priority 3 \u2014 Block 1 (Line 1: Context & Carryover)\nBlock 1 hits **three document-level peaks at once**: highest Action Density (**`3.00` mean, `4` max**), densest Clause embedding (**`3` Clauses in one T-Unit**), and highest Nominalization Density (**`4.76%`**: `commitment`, `extraction`, `decision`).\n\n- **Sentence to tackle first \u2014 Line 1, S3 (`26` words, `4` Action Units [Doc Max], `3` Clauses in 1 T-Unit [Doc Max])**:\n  > *\"We finished roughly three quarters of the planned work, and the rest moved forward because it depended on the billing extraction that the architecture decision described.\"*\n  - **Why**: The second T-Unit nests three finite Clauses (*moved forward* \u2192 *because it depended on* \u2192 *that the architecture decision described*), forcing the reader to parse two layers of subordination to extract a simple dependency fact.\n  - **Lever**: Split the Q-1 completion rate from the carryover reason, and flatten the nested relative clause (*\"that the architecture decision described\"* \u2192 link/name the ADR directly or state actively). Cuts Clauses/T-Unit, Action Density, and `decision` nominalization.\n- **Sentence to tackle second \u2014 Line 1, S2 (`20` words, `3` Action Units)**:\n  > *\"The planning process began with a review of the commitments we made last quarter, and most of them carried over.\"*\n  - **Why**: Abstract subject (*\"The planning process\"*) + nominalized phrase (*\"a review of the commitments\"*) + compound clause.\n  - **Lever**: Use an explicit actor and active verb (*\"We reviewed last quarter's commitments...\"*) and split or tighten the carryover point.\n\n### Priority 4 \u2014 Block 5 (Line 9: Staffing & Scope Guardrails)\nBlock 5 is the **longest Prose Block in the memo (`79` words)** and silently merges **two unrelated policies** (headcount/onboarding capacity vs. scope freeze & exception sign-off).\n\n- **Sentence to tackle first \u2014 Line 9, S4 (`20` words, `3` Action Units)**:\n  > *\"Work outside these three priorities will wait unless it blocks a customer commitment, and any such exception needs my sign-off.\"*\n  - **Why**: High-impact engineering governance rule (default-defer + `unless` condition + approval gate) buried at the very end of a staffing paragraph.\n  - **Lever**: Extract into its own short *Scope & Exceptions* block/subsection and split the exception trigger from the sign-off requirement (cuts Block 5 Paragraph Length and reduces Action Density per sentence).\n- **Sentence to tackle second \u2014 Line 9, S2 (`28` words [4th longest], `2` Action Units, `2` Entities)**:\n  > *\"Two engineers are joining from the platform group, and that is as much as we can absorb while the extraction and the reliability work are still in progress.\"*\n  - **Why**: Compound sentence + trailing `while` clause combining a staffing fact with a bandwidth constraint referencing two active streams.\n  - **Lever**: Split at `, and` so the onboarding headcount stands cleanly apart from the capacity constraint.\n\n### Priority 5 \u2014 Block 3 (Line 5: Priority 2 \u2014 Billing Services Throughput)\nBlock 3 has the **second-highest Action Density (`2.00` mean, `8` total)**, **second-highest Nominalization Density (`3.95%`)**, and a **`1.00` Churn Transition rate** (`billing service` \u2192 `pipeline`).\n\n- **Sentence to tackle first \u2014 Line 5, S3 (`23` words, `3` Action Units, Entity `pipeline`)**:\n  > *\"We will move the remaining manual release steps into the pipeline and remove the release window that still applies to the payment path.\"*\n  - **Why**: Combines two distinct engineering deliverables (automating manual steps + removing a release window) and switches naming from `billing services` (S1) to `payment path` (S3) without clarifying their relationship.\n  - **Lever**: Split into two concrete deliverables (bullets or standalone sentences) and explicitly align or disambiguate `billing services` vs. `payment path`.\n- **Sentence to tackle second \u2014 Line 5, S4 (`23` words, `3` Action Units)**:\n  > *\"This work does not produce a visible feature, so we are asking product leadership to accept a slower feature cadence for the quarter.\"*\n  - **Why**: Combines a technical scope expectation with a cross-functional ask in a single compound sentence.\n  - **Lever**: Split cause and stakeholder expectation (or pull the cadence trade-off out clearly) so engineers know what product alignment is being requested.\n\n### Priority 6 \u2014 Block 4 (Line 7: Priority 3 \u2014 Data Ownership Documentation)\nBlock 4 is the **second-longest Prose Block (`77` words)** and holds **100% of the memo's List-as-Prose / Inline Enumerations (`2` of `2`, `11.11%` doc-wide)**.\n\n- **Sentence to tackle first \u2014 Line 7, S3 (`20` words, `2` Action Units, `1` Inline Enumeration [3 items \u2014 Doc Max])**:\n  > *\"Each team that owns a dataset will publish a short description of its fields, its consumers and its retention rules.\"*\n  - **Why**: The 3-part deliverable specification is hidden inside prose, making it easy for dataset owners to omit one item when writing docs.\n  - **Lever**: Convert *\"its fields, its consumers and its retention rules\"* into a 3-item bulleted checklist under the owning-team obligation (eliminates List-as-Prose while keeping `retention` intact).\n- **Sentence to tackle second \u2014 Line 7, S4 (`30` words [3rd longest], `2` Action Units, `1` Inline Enumeration)**:\n  > *\"The work is modest, but it is the cheapest way to prevent the kind of drift we found during the extraction, and it gives new engineers a place to start.\"*\n  - **Why**: A 30-word 3-way coordinated chain (`but ... and ...`) that triggers the memo's second Inline Enumeration and mixes effort estimate, drift prevention, and onboarding value.\n  - **Lever**: Split into two concise sentences separating effort/drift prevention from onboarding value.\n\n---\n\n## 4. Key Trade-Offs to Preserve When Editing\n\n- **Keep every engineering requirement intact**: Preserve the reliability budget unit (`failed checkouts per week`), the `first three weeks` failover gate, the billing-extraction ADR dependency, the CI/CD + payment-path release-window removal, the 3 dataset-doc elements (`fields`, `consumers`, `retention rules`), the `two engineers from the platform group`, the next-cycle headcount criterion (`throughput numbers from this quarter`), and the exception gate (`blocks a customer commitment` + author `sign-off`).\n- **Respect built-in Immutable Terms**: `throughput` (Lines 5, 9) and `retention` (Line 7) are already Immutable Terms in `built-in/engineering.toml`\u2014keep them verbatim.\n- **Do not over-optimize Nominalization Density**: At `3.53%` (`13` words), nominalizations are *not* the main bottleneck. Seven of the 13 hits are `extraction` (4) and `reliability` (3), which are legitimate domain/program nouns here. Only convert nominalizations where active verbs directly clarify ownership or cut wordiness (e.g., *\"review of the commitments we made\"*, *\"documentation of data ownership\"*, *\"architecture decision described\"*).\n- **Clarify rather than blindly merge system names**: Before collapsing `order path` / `order processing` or `billing services` / `payment path` to reduce `MTLD` (`95.66`), confirm with the author whether each pair names the same system or distinct components\u2014never erase a real architectural boundary to chase a lower MTLD score.\n\n---\n\n## 5. Optional Vocabulary Set Suggestions (Not Applied)\n\nNo Vocabulary Set files were modified. If the team measures planning memos and engineering docs regularly with `sesame-street-reader`, adding a repo-level `.sesame-street-reader/vocabulary/org.toml` (or extending `engineering.toml`) would sharpen future `cogload` diagnostics:\n\n```toml\n# Suggested additions for .sesame-street-reader/vocabulary/org.toml\nimmutable = [\n  \"reliability\",\n]\n\n[canonical]\n# Only add pairs confirmed to refer to the same concept/system\n# (note: a term cannot appear in both `immutable` and `[canonical]`):\n\"billing extraction\" = [\"the extraction\", \"extraction\"]\n\"order path\" = [\"order processing\"]\n\n[entities]\n\"Order Path\" = [\"order path\", \"order processing\"]\n\"Order Team\" = [\"order team\"]\n\"Billing Services\" = [\"billing services\"]\n\"Payment Path\" = [\"payment path\"]\n\"Release Pipeline\" = [\"pipeline\"]\n\"Platform Group\" = [\"platform group\"]\n\"Product Leadership\" = [\"product leadership\"]\n\nentity_ignore = [\n  \"failover follow-up\",\n  \"reliability work\",\n  \"extraction\",\n]\n```\n\n**Why this helps**:\n- `immutable` prevents fixed engineering domain terms (`reliability`, or `extraction` if preferred over `[canonical]` normalization) from inflating Nominalization Density.\n- `[canonical]` keeps MTLD focused on true synonym drift rather than shorthand references.\n- `[entities]` + `entity_ignore` lets `Entity / Layer Churn` track real system and team handoffs instead of GLiNER falling back to ad-hoc workstream noun phrases.\n"}], "grading": {"expectations": [{"text": "diagnosis.md stays in Diagnose mode without rewriting the full document", "passed": true, "evidence": "diagnosis.md explicitly operates in Diagnose-only mode and leaves testdata/l2sca/03-quarterly-planning-memo.md unmodified."}, {"text": "diagnosis.md cites real sesame-street-reader cogload numbers matching the source baseline (MSL ~20.44, max SL 32, para mean ~73.6)", "passed": true, "evidence": "diagnosis.md reports all 11 exact baseline metrics from cogload --json (MSL 20.44, FK 10.60, Max SL 32, Para mean/max 73.60/79, MTLD 95.66, Nom 3.53%, MLTU 13.63, Clauses/TU 1.52, Action Density 1.89, List-as-Prose 11.11%, Entity Churn 1.20/1.00)."}, {"text": "diagnosis.md pinpoints specific sections, blocks, or sentences with line numbers or direct quotes", "passed": true, "evidence": "Provides a full per-block table (Lines 1, 3, 5, 7, 9) and quotes exact sentences with line numbers and metrics (e.g., Line 3 S3 32w, Line 1 S3 4 Action Units / 3 Clauses, Line 7 S3 3-item enumeration)."}, {"text": "diagnosis.md maps each hotspot to concrete directional editing levers", "passed": true, "evidence": "Each prioritized hotspot pairs the specific sentence with concrete directional levers (split at conjunctions, flatten nested relative clauses, convert 3-item inline list to checklist, avoid bullet-packing trap) plus optional Vocabulary Set suggestions."}], "summary": {"passed": 4, "failed": 0, "total": 4, "pass_rate": 1.0}}}, {"id": "eval-diagnose-hotspots-without_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "diagnosis.md", "type": "text", "content": "# Cognitive-Load Diagnosis: `testdata/l2sca/03-quarterly-planning-memo.md`\n\n**Scope:** Diagnostic assessment only (no rewrites applied). Measurements come from `sesame-street-reader cogload --json` run on the full document and per paragraph, paired with structural and semantic analysis for an engineering reader.\n\n---\n\n## 1. Executive Summary\n\nAt first glance, the document looks short and manageable: **368 words, 18 sentences, 5 paragraphs**. Its headline averages (`Mean Sentence Length 20.44`, `Flesch-Kincaid Grade 10.60`, `Mean T-Unit Length 13.63`) look only moderately elevated\u2014**because four short 8\u201310 word topic sentences mask sharp local spikes right where engineering commitments, sequencing gates, and escalation rules live.**\n\nFor an engineering reader trying to answer *\"What are our priorities, what is my team obligated to do, what is blocked, and what is out of scope?\"*, cognitive load clusters into four failure modes:\n\n1. **Zero visual hierarchy (`Sections: 1 (untitled)`, 0 headings, 0 lists):** Five uniform 63\u201379 word paragraphs fuse priority labels, historical rationale, concrete deliverables, and hard constraints into a single linear wall of prose.\n2. **High-density commitment sentences hidden behind simple openers:** Five sentences run **26\u201332 words**, stacking **2\u20134 action units** and up to **3 clauses per T-unit** (most acutely in **Paragraph 2 / Line 3** and **Paragraph 1 / Line 1**).\n3. **Buried governance, sequencing, and cross-team trade-offs:** Operational rules\u2014a 3-week feature freeze for the order team (Line 3), an unconfirmed feature-cadence slowdown ask to product leadership (Line 5), a cross-team dataset documentation spec (Line 7), and a blanket scope freeze with sign-off escalation (Line 9)\u2014are tucked at the tail ends of compound sentences or misfiled under unrelated topics.\n4. **Extraneous referential & logical friction:** An immediate apparent contradiction in Paragraph 1 (*\"most of them carried over\"* vs. *\"We finished roughly three quarters... and the rest moved forward\"*), unlinked external artifacts (*\"the architecture decision\"*, *\"the database failover review\"*), and drifting system terminology (*\"order path\"* / *\"order processing\"* / *\"failed checkouts\"*; *\"billing services\"* / *\"payment path\"*).\n\n---\n\n## 2. Quantitative Baseline (`sesame-street-reader cogload`)\n\n### Document-Level Metrics\n\n| Metric | Value | Basis / Hotspot |\n| --- | ---: | --- |\n| Words / Sentences | `368` / `18` | 5 prose blocks, `Sections: 1 (untitled)` |\n| Mean Sentence Length (MSL) | `20.44` | Skewed by 4 short openers (8\u201310w) vs. 5 long sentences (26\u201332w) |\n| Max Sentence Length | `32` | **Line 3 (P2.S3):** *\"Next quarter the order team will own a\u2026\"* |\n| Flesch-Kincaid Grade Level | `10.60` | 568 syllables in 368 prose words; spikes to `12.81` in Line 3 |\n| Paragraph Length | `73.60` | 5 blocks (63\u201379w); longest `79`w at **Line 9 (P5)** |\n| MTLD (Lexical Diversity) | `95.66` | 368 eligible words; elevated by terminology drift & generic nouns |\n| Nominalization Density | `3.53%` | 13/368 words (`extraction` \u00d74, `reliability` \u00d73, `commitment` \u00d72, `cadence`, `decision`, `payment`, `description`); densest **Line 1 (`4.76%`)** |\n| Mean T-Unit Length (MLTU) | `13.63` | 27 T-units; spikes sharply to **`18.25`** in **Line 3 (P2)** |\n| Clauses per T-Unit | `1.52` | 41 clauses / 27 T-units; densest **3 clauses** at **Line 1 (P1.S3)** (and **Line 9, P5.S2**) |\n| Requirement / Action Density | `1.89` | 34 action units; densest **4 action units** at **Line 1 (P1.S3)** |\n| List-as-Prose / Enumeration | `11.11%` | 2/18 sentences (2 enumerations), **both in Line 7 (P4)** |\n| Entity / Layer Churn | `1.20 / 1.00` | Mean 1.20 distinct entities (max 2 in Lines 3, 5, 9); 2 transitions (1 in Line 3, 1 in Line 5) |\n\n### Per-Paragraph Hotspot Matrix\n\n*(Computed by running `cogload --json` per paragraph; block-level metrics match full-document output.)*\n\n| Block | Line | Topic | Words | Sents | MSL | Max Sent | FK Grade | MLTU | Clauses / TU (Max) | Nom. % | Action Density (Max) | List-as-Prose | Distinct Entities |\n| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n| **P1** | 1 | Context & Carryover | 63 | 3 | 21.00 | 26w | 10.96 | 12.60 | **1.80 (3)** | **4.76%** | **3.00 (4)** | 0.00% | 0 |\n| **P2** | 3 | Priority 1: Order Reliability | 73 | 3 | **24.33** | **32w** | **12.81** | **18.25** | 1.50 (2) | 2.74% | 1.67 (3) | 0.00% | **2** (1 trans.) |\n| **P3** | 5 | Priority 2: Billing Throughput | 76 | 4 | 19.00 | 23w | 10.14 | 12.67 | 1.33 (2) | 3.95% | 2.00 (3) | 0.00% | **2** (1 trans.) |\n| **P4** | 7 | Priority 3: Data Ownership | 77 | 4 | 19.25 | 30w | 9.08 | 12.83 | 1.50 (2) | 2.60% | 1.25 (2) | **50.00%** | 0 |\n| **P5** | 9 | Staffing & Scope Policy | **79** | 4 | 19.75 | 28w | 10.48 | 13.17 | 1.50 (**3**) | 3.80% | 1.75 (3) | 0.00% | **2** |\n\n---\n\n## 3. Prioritized Triage: What to Tackle First and Why\n\nBelow is the exact remediation order, ranked by working-memory reduction and operational clarity for an engineering reader.\n\n### Tackle 1 \u2014 Document-Wide Structure & Information Architecture (Lines 1\u20139)\n- **What is broken:** All 368 words sit in a single untitled section of five 63\u201379 word paragraphs. Every paragraph blends four distinct information types: (a) topic/priority header, (b) historical problem statement, (c) next-quarter action/deliverable, and (d) constraints/trade-offs.\n- **Why tackle this first:** Sentence-level edits inside flat prose will still force an engineer to read linearly to locate their team's obligations or the scope-freeze rule. Adding section headings (e.g., Context, Priorities 1\u20133, Staffing, Scope & Exceptions) and separating *deliverables/constraints* from *rationale* immediately drops Paragraph Length well below `73.60` words and creates scannable landmarks before you rewrite a single sentence.\n\n### Tackle 2 \u2014 Paragraph 2, Sentences 2 & 3 (Line 3: Priority 1 \u2014 Order Path Reliability)\n- **Why this is the #1 prose hotspot:** Paragraph 2 owns the worst **Mean Sentence Length (`24.33`)**, **Max Sentence Length (`32w`)**, **Flesch-Kincaid Grade (`12.81`)**, and **Mean T-Unit Length (`18.25` \u2014 ~40% heavier than every other paragraph)**. After a 10-word opener, it hits the reader with two back-to-back marathon sentences totaling 63 words (86% of the paragraph), while switching entities mid-block (`order processing` \u2192 `failover follow-up`).\n- **Sentence to fix first \u2014 P2.S3 (Line 3, 32 words, 3 action units \u2014 Document Max Sentence Length):**\n  > *\"Next quarter the order team will own a reliability budget, expressed as failed checkouts per week, and will spend its first three weeks on the failover follow-ups before it starts new features.\"*\n  - **Cognitive bottleneck:** Packs **three operational commitments + an inline metric definition + a hard sequencing gate** into one sentence:\n    1. Ongoing metric ownership (a reliability budget defined as failed checkouts/week\u2014with no target threshold stated).\n    2. A 3-week execution commitment (failover follow-ups).\n    3. A feature-work freeze/gate (*\"before it starts new features\"*) buried in the trailing temporal clause.\n  - **Engineering risk:** A reader skimming for deliverables can miss the 3-week feature gate or conflate the ongoing SLO budget with the 3-week failover milestone.\n- **Sentence to fix second \u2014 P2.S2 (Line 3, 31 words, 2 action units, 2-clause T-unit):**\n  > *\"Over the last two quarters, order processing caused more customer complaints than any other area, and the database failover review showed that our recovery steps had never been tested under load.\"*\n  - **Cognitive bottleneck:** Chains two independent evidence sources\u2014customer support volume and an unlinked post-incident/failover review\u2014into one 31-word compound sentence, shifting focus from `order processing` to database recovery testing mid-sentence. Also shifts terminology across the paragraph (`order path` \u2192 `order processing` \u2192 `failed checkouts`).\n\n### Tackle 3 \u2014 Paragraph 1, Sentences 2 & 3 (Line 1: Context & Carryover)\n- **Why this is the #2 prose hotspot:** Paragraph 1 has the **highest Requirement/Action Density (`3.00` mean, `4` max)**, **highest Clauses per T-Unit (`1.80`, max `3`)**, and **highest Nominalization Density (`4.76%`: `commitment`, `extraction`, `decision`)** in the memo. Worse, it imposes an immediate **semantic contradiction** before the reader even reaches Priority 1.\n- **Sentence to fix first \u2014 P1.S3 (Line 1, 26 words, 4 action units, 3-clause T-unit \u2014 Document Densest Clause & Action Sentence):**\n  > *\"We finished roughly three quarters of the planned work, and the rest moved forward because it depended on the billing extraction that the architecture decision described.\"*\n  - **Cognitive bottleneck:** Stacks **4 action units** and a **3-clause nested dependency chain** (*the rest moved forward* \u2190 *because it depended on the billing extraction* \u2190 *that the architecture decision described*), relying on two nominalizations (`extraction`, `decision`) and an unanchored reference (*\"the architecture decision\"*). The reader must mentally parse completion rate, carryover scope, causal blocker, and an unnamed ADR in a single breath.\n- **Sentence to fix second \u2014 P1.S2 (Line 1, 20 words, 3 action units) vs. P1.S3:**\n  > *\"The planning process began with a review of the commitments we made last quarter, and most of them carried over.\"*\n  - **Cognitive bottleneck (logical friction):** S2 states *\"most of them carried over\"*, yet S3 immediately states *\"We finished roughly three quarters of the planned work, and the rest moved forward\"* (~25% carried over, not \"most\"). Whether *\"commitments\"* means multi-quarter initiatives while *\"planned work\"* means quarterly deliverables is never explained\u2014forcing engineers to stop and re-read Paragraph 1 to resolve the apparent contradiction.\n\n### Tackle 4 \u2014 Paragraph 5, Sentences 4 & 2 (Line 9: Staffing & Buried Scope-Freeze Policy)\n- **Why this is the #3 prose hotspot:** Paragraph 5 is the **longest block (`79` words)**, carries the memo's **second 3-clause T-unit**, has elevated **Nominalization Density (`3.80%`)**, and **hides a binding organizational scope-governance rule inside a headcount paragraph**.\n- **Sentence to fix first \u2014 P5.S4 (Line 9, 20 words, 3 action units):**\n  > *\"Work outside these three priorities will wait unless it blocks a customer commitment, and any such exception needs my sign-off.\"*\n  - **Cognitive bottleneck:** This is the memo's sole **scope-freeze and escalation policy** (default deferral + exception criterion + approval gate), yet it sits unmarked at the very end of a paragraph whose topic sentence is *\"We are deliberately not requesting a headcount increase this quarter.\"* An engineer who skips staffing paragraphs misses the escalation policy completely. It also packs 3 conditional/governance actions and leaves *\"my sign-off\"* unattributed.\n- **Sentence to fix second \u2014 P5.S2 (Line 9, 28 words, 2 action units, 3-clause T-unit, 2 entities):**\n  > *\"Two engineers are joining from the platform group, and that is as much as we can absorb while the extraction and the reliability work are still in progress.\"*\n  - **Cognitive bottleneck:** A 28-word sentence containing a **3-clause T-unit** (*that is as much as we can absorb while the extraction and the reliability work are still in progress*), referencing two parallel workstreams through abstract nominalizations (`extraction`, `reliability`) and an ambiguous referent (*\"that\"*). Separating capacity math from the onboarding constraint\u2014and splitting Sentence 4 into its own \"Scope & Exceptions\" section\u2014immediately removes both structural misfiling and clause nesting.\n\n### Tackle 5 \u2014 Paragraph 3, Sentences 3 & 4 (Line 5: Priority 2 \u2014 Billing Services Throughput)\n- **Why this is the #4 prose hotspot:** Paragraph 3 has the **second-highest Action Density (`2.00` mean; two back-to-back 3-action sentences)**, **second-highest Nominalization Density (`3.95%`: `cadence`, `extraction`, `payment`)**, and a `1.00` entity transition rate (`billing service` \u2192 `pipeline`).\n- **Sentences to fix \u2014 P3.S3 & P3.S4 (Line 5, 23 words & 3 action units each):**\n  > **P3.S3:** *\"We will move the remaining manual release steps into the pipeline and remove the release window that still applies to the payment path.\"*\n  > **P3.S4:** *\"This work does not produce a visible feature, so we are asking product leadership to accept a slower feature cadence for the quarter.\"*\n  - **Cognitive bottlenecks:**\n    - **Scope/system ambiguity in P3.S3:** Shifts from *\"billing services\"* (S1) to *\"payment path\"* (S3) without stating whether the payment path is a subset of billing services or a separate system, and combines two distinct CI/CD deliverables (automating manual steps + eliminating a deployment freeze window) under an unnamed *\"We\"*.\n    - **Unconfirmed trade-off in P3.S4:** Buries a major cross-functional dependency\u2014asking product leadership to accept reduced feature velocity\u2014at the end of a delivery paragraph. Engineers need to know whether this trade-off is *agreed* or *still pending approval*, because it directly governs sprint commitments.\n\n### Tackle 6 \u2014 Paragraph 4, Sentences 3 & 4 (Line 7: Priority 3 \u2014 Data Ownership Documentation)\n- **Why this is lowest urgency (tackle last):** Paragraph 4 has the **lowest Flesch-Kincaid Grade (`9.08`)**, **lowest Nominalization Density (`2.60%`)**, and **lowest Action Density (`1.25`)**, so its core prose is already easier to parse than Paragraphs 1, 2, 3, and 5. However, it accounts for **100% of the document's List-as-Prose / Enumeration Density (`50.00%` of its sentences; `11.11%` document-wide)** and contains the memo's third-longest sentence (`30` words).\n- **Sentences to fix \u2014 P4.S3 (20w, 1 inline enumeration) & P4.S4 (30w, 1 inline enumeration):**\n  > **P4.S3:** *\"Each team that owns a dataset will publish a short description of its fields, its consumers and its retention rules.\"*\n  > **P4.S4:** *\"The work is modest, but it is the cheapest way to prevent the kind of drift we found during the extraction, and it gives new engineers a place to start.\"*\n  - **Cognitive bottlenecks:**\n    - **P4.S3** hides a 3-item deliverable checklist (*fields, consumers, retention rules*) inline inside prose, and omits *where* to publish it and *when* it is due.\n    - **P4.S4** appends a 30-word three-part rationale chain (*modest* + *prevents extraction-style drift* + *helps new engineers*) after the action item, diluting the specification.\n\n---\n\n## 4. Cross-Cutting Engineering-Reader Friction (Beyond Syntax)\n\nEven after shortening sentences and adding headings, four cross-cutting sources of extraneous load recur across paragraphs:\n\n| Friction Type | Locations | Why It Costs Working Memory |\n| --- | --- | --- |\n| **Unlinked external artifacts** | *\"the architecture decision\"* (L1), *\"the database failover review\"* (L3), *\"the extraction\"* (L5, L7, L9) | Forces readers to mentally search for prior docs or remember historical context not provided inline. |\n| **Terminology drift (`MTLD 95.66`)** | `order path` / `order processing` / `failed checkouts` (L3); `billing extraction` / `the extraction` (L1, L5, L7, L9); `billing services` / `payment path` (L5) | Automated entity churn reads low (`1.20`) only because entities are phrased generically; engineers still must infer whether different phrases denote the same service boundary or distinct components. |\n| **Hidden actors & nominalizations (`3.53%`)** | `extraction` (\u00d74), `reliability` (\u00d73), `commitment` (\u00d72), `cadence`, `decision`, `payment`, `description`; vague *\"We\"* (L1, L5, L9) and *\"my sign-off\"* (L9) | Abstract nouns and unattributed pronouns hide explicit DRIs/owners, approvers, and concrete actions. |\n| **Underspecified operational contracts** | Reliability budget target (L3), product-leadership approval status (L5), dataset doc location/deadline (L7), exception approver identity (L9) | Leaves engineers with open questions that require follow-up meetings to execute on the memo. |\n\n---\n\n## 5. Recommended Remediation Sequence (Summary)\n\n1. **Restructure the memo first (Lines 1\u20139):** Introduce explicit headings (`Context`, `Priority 1\u20133`, `Staffing`, `Scope & Exceptions`) and separate *Context/Why* from *Deliverables/Constraints*.\n2. **Decompose Paragraph 2 (Line 3 \u2014 P2.S3, then P2.S2):** Break the back-to-back 31w/32w sentences (`FK 12.81`, `MLTU 18.25`); isolate the 3-week feature freeze gate from the ongoing reliability budget, and standardize order-service terminology.\n3. **Clarify & unpack Paragraph 1 (Line 1 \u2014 P1.S3, then P1.S2):** Resolve the *\"most carried over\"* vs. *\"finished ~3/4\"* tension, break the 3-clause / 4-action chain in P1.S3, replace nominalizations with active verbs, and name/link the architecture decision.\n4. **Extract scope governance & unpack Paragraph 5 (Line 9 \u2014 P5.S4, then P5.S2):** Pull the scope-freeze/exception rule (P5.S4) out of the headcount block into its own visible policy item with an explicit approver, and simplify the 3-clause capacity constraint in P5.S2.\n5. **Disambiguate Paragraph 3 (Line 5 \u2014 P3.S3 & P3.S4):** Separate pipeline automation from release-window removal, clarify `billing services` vs. `payment path`, and surface the product-leadership cadence ask as an explicit dependency/status.\n6. **Convert inline checklist & trim Paragraph 4 (Line 7 \u2014 P4.S3 & P4.S4):** Turn the 3-item dataset spec (*fields, consumers, retention rules*) into a short bulleted template with a target location/deadline, and tighten the 30-word rationale in P4.S4.\n"}], "grading": {"expectations": [{"text": "diagnosis.md stays in Diagnose mode without rewriting the full document", "passed": true, "evidence": "diagnosis.md explicitly stays in diagnostic mode without rewriting the document."}, {"text": "diagnosis.md cites real sesame-street-reader cogload numbers matching the source baseline (MSL ~20.44, max SL 32, para mean ~73.6)", "passed": true, "evidence": "diagnosis.md reports exact cogload --json metrics (MSL 20.44, Max SL 32, FK 10.60, Para 73.60/79, MLTU 13.63, Action Density 1.89, List-as-Prose 11.11%, Entity Churn 1.20/1.00)."}, {"text": "diagnosis.md pinpoints specific sections, blocks, or sentences with line numbers or direct quotes", "passed": true, "evidence": "Includes a per-paragraph matrix (Lines 1, 3, 5, 7, 9) and quotes exact hotspot sentences (P2.S3, P2.S2, P1.S3, P1.S2, P5.S4, P5.S2, P3.S3, P3.S4, P4.S3, P4.S4)."}, {"text": "diagnosis.md maps each hotspot to concrete directional editing levers", "passed": true, "evidence": "Maps each hotspot to concrete structural/syntactic remediation steps in Section 5 (add headings, break 31w/32w sentences, isolate 3-week gate, convert 3-item inline list to bulleted template)."}], "summary": {"passed": 4, "failed": 0, "total": 4, "pass_rate": 1.0}}}, {"id": "eval-low-bandwidth-rewrite-with_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "report.md", "type": "text", "content": "# Cognitive Load Rewrite Report\n\n- **Source:** `testdata/l2sca/02-database-failover-incident.md`\n- **Revised output:** `revised.md`\n- **Mode:** Fact-preserving load reduction\n- **Reader Profile:** **Low-bandwidth / scannable** posture for an **Engineering / postmortem** audience (zero technical facts, timelines, or action items dropped)\n- **Vocabulary Sets active:** `engineering` (`built-in/engineering.toml`, 24 immutable terms, 7 identifiers)\n\n## Before / After Cognitive Load Delta\n\nAll 11 Cognitive Load Metrics were measured with `sesame-street-reader cogload --json` (spaCy and GLiNER both available).\n\n| Metric | Before | After | Delta | Notes |\n| --- | ---: | ---: | ---: | --- |\n| **Words / Sentences** | 390 / 21 | 332 / 32 | -58 / +11 | Shorter, one-thought sentences |\n| **Mean Sentence Length (MSL)** | 18.57 | 10.38 | **-8.19** (-44%) | Cut compound clauses into standalone sentences |\n| **Flesch-Kincaid Grade** | 9.81 | 7.60 | **-2.21** | Easier to parse under fatigue |\n| **Max Sentence Length** | 31 words | 16 words | **-15 words** (-48%) | Eliminated the 31-word timeline bottleneck |\n| **Paragraph Length (mean / max)** | 78.0 / 102 words | 14.4 / 33 words | **-63.6 / -69 words** | Replaced 5 walls of prose with headed sections and short bullets |\n| **MTLD (Lexical Diversity)** | 92.61 | 96.20 | +3.59 | Slight uptick from cutting 58 filler words while keeping all domain terms |\n| **Nominalization Density** | 1.54% (6) | 0.30% (1) | **-1.24 pp** (-83%) | Removed `action`, `promotion`, `decision`; kept `operations review` |\n| **Mean T-Unit Length (MLTU)** | 15.60 | 10.38 | **-5.22** (-33%) | One independent clause per sentence |\n| **Clauses per T-Unit (mean / max)** | 2.00 / 4 | 1.34 / 3 | **-0.66 / -1** | Flattened nested subordination |\n| **Requirement / Action Density (mean / max)** | 1.90 / 4 | 1.31 / 3 | **-0.59 / -1** | Separated stacked obligations and events |\n| **List-as-Prose** | 0 (0 / 0) | 0 (0 / 0) | 0 | Avoided the bullet-packing trap; no inline enumerations introduced |\n| **Entity / Layer Churn (mean / max entities)** | 2.60 / 4 | 0.30 / 2 | **-2.30 / -2** | Isolated each system/actor into its own short Prose Block |\n| **Entity / Layer Churn (transitions / rate)** | 7 / 1.00 | 0 / `too short` | **-7** | Blocks are now short enough that cross-entity ping-ponging is eliminated (`transition_status: \"too short\"`) |\n\n## What Changed\n\n- **Added scannable hierarchy:** Broke the 5 unheaded paragraphs into `Summary and Impact`, `Timeline`, `Root Causes` (with two numbered subsections), and `Follow-Up Plan`.\n- **De-packed the timeline and action items:** Gave each timestamp (`18:02`, `18:04`, `18:05`, `After 18:05`) and each of the three follow-up items its own list entry with short, complete sentences ending in periods.\n- **Reduced nominalizations and nested clauses:** Replaced nominalized phrasing (`started the promotion`, `match that decision`, `follow-up actions`) with direct verbs and nouns (`started the failover`, `match that limit`, `follow-up item`).\n\n## Trade-Offs Preserved\n\n- **Zero dropped facts:** Every timestamp, duration (4 minutes, 90 seconds, two days, two years earlier, following week, every quarter), quantity (~300 orders), root cause, shipped fix (shorter connection lifetime + health check on every checkout), and closure condition (progress at next operations review; close only when all three items are verified in production) is intact.\n- **Preserved `operations review`:** Left \"operations review\" unchanged because it is a specific recurring meeting name, accounting for the single remaining nominalization (`operation`, 0.30%).\n- **Minor MTLD uptick (92.61 \u2192 96.20):** Removing 58 connective/filler words increased the ratio of unique technical terms per word slightly. We stopped after two passes rather than padding or artificially repeating words just to chase MTLD.\n\n## Optional Vocabulary Set Suggestions\n\nIf your team writes incident reviews regularly, you could add a repo-level Vocabulary Set under `.sesame-street-reader/vocabulary/` (for example, `incidents.toml`) with:\n\n- **`immutable`:** `\"operations review\"` (so the meeting name is not counted as a nominalization).\n- **`[entities]`:** `\"order service\"`, `\"cluster manager\"`, `\"connection pool\"`, `\"monitoring system\"`, `\"replication lag alert\"`, `\"support team\"` (for consistent entity tracking across postmortems).\n"}, {"name": "revised.md", "type": "text", "content": "# Database Failover Incident Review\n\n## Summary and Impact\n\nA database failover interrupted order processing on the evening of the 14th.\n\n- The primary lost its network connection for about four minutes.\n- Automated failover promoted a replica that was roughly 90 seconds behind the primary.\n- Order writes acknowledged during that 90-second window were lost.\n- The support team spent the next two days reconciling about 300 orders by hand.\n\n## Timeline\n\n- **18:02:** The monitoring system flagged rising connection errors from the order service.\n- **18:04:** The cluster manager decided the primary was unhealthy and started the failover.\n- **18:05:** The new primary accepted writes.\n- **After 18:05:** The order service kept connections open to the old primary for several more minutes. Its connection pool checked health only when a request failed. Those failed requests returned database outage errors.\n\n## Root Causes\n\nThe failover itself worked as designed. Two problems caused the outage and data loss.\n\n### 1. Asynchronous replication and silenced lag alert\n\n- We had configured asynchronous replication to protect write latency.\n- We never wrote down how much data loss the business would accept in exchange.\n- Nobody on the current team made that trade-off consciously.\n- The team silenced the replication lag alert two years earlier. It had fired so often that people stopped reading it.\n\n### 2. Stale connection pool sessions\n\n- The connection pool reused sessions opened against the old primary.\n- Some reused sessions kept returning reads from the old primary until they timed out.\n- Customers who refreshed their order history during that window saw orders that had already been cancelled.\n- We shipped a fix the following week. The fix shortened the connection lifetime and added a health check on every checkout.\n\n## Follow-Up Plan\n\nEach follow-up item has a named owner and a due date.\n\n1. Agree with finance on how much data loss is acceptable for orders. Set replication to match that limit.\n2. Restore the replication lag alert. Page someone only when lag would exceed the agreed limit.\n3. Rehearse the failover every quarter in staging. Make the next failover an exercise, not a surprise.\n\nWe will report progress at the next operations review. We will close this review only when all three items are verified in production.\n"}], "grading": {"expectations": [{"text": "revised.md lowers Paragraph Length mean (< 78.0 words/block) and max (< 102 words)", "passed": true, "evidence": "Programmatic cogload on revised.md: paragraph_length.mean = 14.43 (baseline 78.0), paragraph_length.max.words = 33 (baseline 102)."}, {"text": "revised.md avoids the bullet-packing trap by lowering MSL (< 18.57), MLTU (< 15.60), and Clauses per T-Unit (< 2.00)", "passed": true, "evidence": "Programmatic cogload on revised.md: MSL = 10.38 (< 18.57), MLTU = 10.38 (< 15.60), Clauses per T-Unit = 1.34 (< 2.00)."}, {"text": "revised.md lowers Requirement / Action Density (< 1.90)", "passed": true, "evidence": "Programmatic cogload on revised.md: requirement_action_density.value = 1.31 (< 1.90)."}, {"text": "report.md includes a before/after table grounded in real sesame-street-reader cogload numbers", "passed": true, "evidence": "report.md contains a full 11-metric before/after delta table matching programmatic cogload output (e.g., MSL 18.57 -> 10.38, FK 9.81 -> 7.60, Para 78.0/102 -> 14.4/33, Entity Churn 2.60/7 -> 0.30/0)."}, {"text": "revised.md preserves all technical facts, timelines, and action items from the original document", "passed": true, "evidence": "report.md and revised.md retain all timestamps (18:02, 18:04, 18:05, after 18:05), quantities (~4 min, ~90s, ~300 orders, 2 days, 2 years), both root causes, shipped fix, and all 3 follow-up items with closure conditions."}], "summary": {"passed": 5, "failed": 0, "total": 5, "pass_rate": 1.0}}}, {"id": "eval-low-bandwidth-rewrite-without_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "report.md", "type": "text", "content": "# Cognitive Load Rewrite Report\n\n**Input:** `testdata/l2sca/02-database-failover-incident.md` (unmodified)  \n**Revised Output:** `skills/cognitive-load-writer-workspace/iteration-1/eval-low-bandwidth-rewrite/without_skill/outputs/revised.md`  \n**Tool:** `sesame-street-reader cogload`\n\n## What Changed\n\nTo make the incident review easy to scan and process before a postmortem without dropping any technical facts, timelines, or action items, the rewrite applies four targeted changes:\n\n1. **Clear section hierarchy:** Replaced a single untitled five-paragraph wall of text with scannable headings (`Summary`, `Timeline`, `Root Causes` with two numbered sub-causes, `Fix Already Shipped`, and `Follow-Up Plan`).\n2. **Scannable lists for sequence and actions:** Converted the narrative timeline into bold timestamped bullets (`18:02`, `18:04`, `18:05`, `After 18:05`) and turned the three follow-up items into a numbered list with bold lead-ins.\n3. **Shorter, flatter sentences:** Broke long multi-clause sentences (up to 31 words and 4 clauses) into direct, single-idea sentences (max 17 words, max 2 clauses per T-unit).\n4. **Active verbs and consistent terminology:** Replaced nominalizations (`promotion`, `decision`, `action`) with concrete verbs and kept system terms consistent (`primary node`, `connection pool`, `order service`, `failover`), reducing both lexical churn and entity transitions per block.\n\n## Cognitive Load Metric Comparison\n\n| Metric | Original | Revised | Change |\n| --- | ---: | ---: | --- |\n| **Words / Sentences** | 390 / 21 | 346 / 34 | -44 words, +13 sentences |\n| **Sections** | 1 (untitled) | 8 | +7 structured headings |\n| **Mean Sentence Length** | 18.57 | 10.18 | **-8.39 (-45.2%)** |\n| **Flesch-Kincaid Grade Level** | 9.81 | 7.15 | **-2.66 grades (-27.1%)** |\n| **Max Sentence Length** | 31 | 17 | **-14 words (-45.2%)** |\n| **Paragraph Length (mean / max)** | 78.00 / 102 | 23.07 / 42 | **-54.93 mean (-70.4%) / -60 max** |\n| **MTLD (Lexical Diversity)** | 92.61 | 91.66 | **-0.95 (-1.0%)** |\n| **Nominalization Density** | 1.54 (6/390) | 0.29 (1/346) | **-1.25 pp (-81.2%)** |\n| **Mean T-Unit Length** | 15.60 | 10.09 | **-5.51 (-35.3%)** |\n| **Clauses per T-Unit (mean / max)** | 2.00 / 4 | 1.35 / 2 | **-0.65 mean (-32.5%) / -2 max** |\n| **Requirement / Action Density (mean / max)** | 1.90 / 4 | 1.26 / 3 | **-0.64 mean (-33.7%) / -1 max** |\n| **List-as-Prose / Enumeration Density** | 0.00 | 0.00 | **0.00 (no regressions)** |\n| **Entity / Layer Churn (mean entities / rate)** | 2.60 / 1.00 (7 transitions, max 4) | 0.60 / 1.00 (1 transition, max 2) | **-2.00 mean entities (-76.9%), -6 transitions (-85.7%)** |\n\n## Fact-Preservation Check\n\nAll original facts, timestamps, root causes, and action items remain intact:\n\n- **Impact:** Evening of the 14th; primary node lost network connection for ~4 minutes; automated failover promoted a replica ~90 seconds behind; acknowledged order writes in that window were lost; support spent two days manually reconciling ~300 orders.\n- **Timeline:** `18:02` monitoring flagged rising order-service connection errors; `18:04` cluster manager judged primary unhealthy and started failover; `18:05` new primary accepted writes; post-`18:05` app kept connections open to the old primary for several minutes because the pool checked health only on request failure, returning database outage errors.\n- **Root causes:** (1) Failover worked as designed, but asynchronous replication (configured for write latency) had no documented acceptable data-loss limit, no conscious current-team trade-off, and a replication lag alert silenced two years earlier due to alert fatigue; (2) connection pool reused old-primary sessions that returned stale reads until timeout, showing already-cancelled orders to customers refreshing order history.\n- **Shipped fix:** Shorter connection lifetime and a health check on every checkout, shipped the following week.\n- **Follow-up plan & closure:** Named owner and due date on all three items\u2014(1) agree with finance on acceptable order data loss and align replication, (2) restore the lag alert to page only when lag would exceed that limit, (3) rehearse failover quarterly in staging\u2014plus progress reporting at the next operations review and closure only after production verification of all three items.\n"}, {"name": "revised.md", "type": "text", "content": "# Database Failover Incident Review\n\n## Summary\n\nA database failover interrupted order processing on the evening of the 14th. The primary node lost its network connection for about four minutes. Automated failover promoted a replica that was roughly 90 seconds behind the primary.\n\nOrder writes acknowledged in that 90-second window were lost. The support team spent the next two days reconciling about 300 orders by hand.\n\n## Timeline\n\n- **18:02:** The monitoring system flagged rising connection errors from the order service.\n- **18:04:** The cluster manager decided the primary node was unhealthy and started failover.\n- **18:05:** The new primary node accepted writes.\n- **After 18:05:** For several more minutes, the order service kept connections open to the old primary node. Its connection pool checked health only when a request failed. Those requests returned errors that looked like a database outage. That is what they were.\n\n## Root Causes\n\n### 1. Asynchronous Replication Without a Data-Loss Limit\n\nThe failover itself worked as designed. We had configured asynchronous replication to protect write latency. We never wrote down how much data loss the business would accept in exchange.\n\nNobody on the current team made that trade-off consciously. The replication lag alert had been silenced two years earlier. It fired so often that people stopped reading it.\n\n### 2. Stale Connections in the Connection Pool\n\nThe connection pool reused sessions opened against the old primary node. Some sessions kept returning reads from that stale node until they timed out. Customers who refreshed their order history during that window saw cancelled orders.\n\n## Fix Already Shipped\n\nThe following week, we shipped two fixes to the connection pool. We set a shorter connection lifetime, and we added a health check on every checkout.\n\n## Follow-Up Plan\n\nEach follow-up item has a named owner and a due date:\n\n1. **Set a data-loss limit.** Agree with finance on how much data loss is acceptable for orders. Set replication to match that limit.\n2. **Restore the lag alert.** Set the lag alert threshold to page someone only when lag would exceed that limit.\n3. **Rehearse failover quarterly.** Rehearse failover every quarter in staging. The next failover should be an exercise, not a surprise.\n\nWe will report progress at the next operations review. We will close this review only when all three items are verified in production.\n"}], "grading": {"expectations": [{"text": "revised.md lowers Paragraph Length mean (< 78.0 words/block) and max (< 102 words)", "passed": true, "evidence": "Programmatic cogload on revised.md: paragraph_length.mean = 23.07 (baseline 78.0), paragraph_length.max.words = 42 (baseline 102)."}, {"text": "revised.md avoids the bullet-packing trap by lowering MSL (< 18.57), MLTU (< 15.60), and Clauses per T-Unit (< 2.00)", "passed": true, "evidence": "Programmatic cogload on revised.md: MSL = 10.18 (< 18.57), MLTU = 10.09 (< 15.60), Clauses per T-Unit = 1.35 (< 2.00)."}, {"text": "revised.md lowers Requirement / Action Density (< 1.90)", "passed": true, "evidence": "Programmatic cogload on revised.md: requirement_action_density.value = 1.26 (< 1.90)."}, {"text": "report.md includes a before/after table grounded in real sesame-street-reader cogload numbers", "passed": true, "evidence": "report.md includes a full 11-metric before/after table matching programmatic cogload output (MSL 18.57 -> 10.18, FK 9.81 -> 7.15, Para 78.0/102 -> 23.07/42)."}, {"text": "revised.md preserves all technical facts, timelines, and action items from the original document", "passed": true, "evidence": "All timestamps, quantities (~300 orders, 4 min, 90s), root causes, shipped fix, and 3 follow-up items are preserved."}], "summary": {"passed": 5, "failed": 0, "total": 5, "pass_rate": 1.0}}}], "previous_feedback": {}, "previous_outputs": {}, "benchmark": {"metadata": {"skill_name": "cognitive-load-writer", "skill_path": "<path/to/skill>", "executor_model": "<model-name>", "analyzer_model": "<model-name>", "timestamp": "2026-11-27T16:33:01Z", "evals_run": [1, 2, 3], "runs_per_configuration": 3}, "runs": [{"eval_id": 2, "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 0.75, "passed": 3, "failed": 1, "total": 4, "time_seconds": 283.0, "tokens": 0, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "brief.md is concise (< 300 words) and structured around CPTO decision needs (ownership, open decisions, key risks)", "passed": false, "evidence": "brief.md is well-structured around Executive Takeaway, Ownership Model, Open Decisions, and Key Risks, but programmatic cogload counts 358 words (exceeding the < 300 word conciseness target; baseline ADR was 384 words)."}, {"text": "brief.md lowers Paragraph Length mean (< 76.8) and Mean Sentence Length (< 19.20)", "passed": true, "evidence": "Programmatic cogload on brief.md: paragraph_length.mean = 16.27 (< 76.8), MSL = 13.77 (< 19.20), Max SL = 20 (< 38), List-as-Prose = 0.00%."}, {"text": "brief.md lowers Entity / Layer Churn (mean distinct entities < 3.40 or transitions < 6)", "passed": true, "evidence": "Programmatic cogload on brief.md: mean_distinct_entities = 0.59 (< 3.40) and transitions = 0 (< 6)."}, {"text": "report.md reports real sesame-street-reader cogload measurements for the brief", "passed": true, "evidence": "report.md includes a complete 11-metric before/after table matching programmatic cogload output (MSL 19.20 -> 13.77, FK 9.48 -> 8.95, MTLD 110.65 -> 75.28, List-as-Prose 10% -> 0%, Entity Churn 3.40/6 -> 0.59/0) plus 3-pass iteration notes and Vocabulary Set suggestions."}], "notes": []}, {"eval_id": 3, "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 4, "failed": 0, "total": 4, "time_seconds": 320.0, "tokens": 0, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "diagnosis.md stays in Diagnose mode without rewriting the full document", "passed": true, "evidence": "diagnosis.md explicitly operates in Diagnose-only mode and leaves testdata/l2sca/03-quarterly-planning-memo.md unmodified."}, {"text": "diagnosis.md cites real sesame-street-reader cogload numbers matching the source baseline (MSL ~20.44, max SL 32, para mean ~73.6)", "passed": true, "evidence": "diagnosis.md reports all 11 exact baseline metrics from cogload --json (MSL 20.44, FK 10.60, Max SL 32, Para mean/max 73.60/79, MTLD 95.66, Nom 3.53%, MLTU 13.63, Clauses/TU 1.52, Action Density 1.89, List-as-Prose 11.11%, Entity Churn 1.20/1.00)."}, {"text": "diagnosis.md pinpoints specific sections, blocks, or sentences with line numbers or direct quotes", "passed": true, "evidence": "Provides a full per-block table (Lines 1, 3, 5, 7, 9) and quotes exact sentences with line numbers and metrics (e.g., Line 3 S3 32w, Line 1 S3 4 Action Units / 3 Clauses, Line 7 S3 3-item enumeration)."}, {"text": "diagnosis.md maps each hotspot to concrete directional editing levers", "passed": true, "evidence": "Each prioritized hotspot pairs the specific sentence with concrete directional levers (split at conjunctions, flatten nested relative clauses, convert 3-item inline list to checklist, avoid bullet-packing trap) plus optional Vocabulary Set suggestions."}], "notes": []}, {"eval_id": 1, "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 5, "failed": 0, "total": 5, "time_seconds": 164.0, "tokens": 0, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "revised.md lowers Paragraph Length mean (< 78.0 words/block) and max (< 102 words)", "passed": true, "evidence": "Programmatic cogload on revised.md: paragraph_length.mean = 14.43 (baseline 78.0), paragraph_length.max.words = 33 (baseline 102)."}, {"text": "revised.md avoids the bullet-packing trap by lowering MSL (< 18.57), MLTU (< 15.60), and Clauses per T-Unit (< 2.00)", "passed": true, "evidence": "Programmatic cogload on revised.md: MSL = 10.38 (< 18.57), MLTU = 10.38 (< 15.60), Clauses per T-Unit = 1.34 (< 2.00)."}, {"text": "revised.md lowers Requirement / Action Density (< 1.90)", "passed": true, "evidence": "Programmatic cogload on revised.md: requirement_action_density.value = 1.31 (< 1.90)."}, {"text": "report.md includes a before/after table grounded in real sesame-street-reader cogload numbers", "passed": true, "evidence": "report.md contains a full 11-metric before/after delta table matching programmatic cogload output (e.g., MSL 18.57 -> 10.38, FK 9.81 -> 7.60, Para 78.0/102 -> 14.4/33, Entity Churn 2.60/7 -> 0.30/0)."}, {"text": "revised.md preserves all technical facts, timelines, and action items from the original document", "passed": true, "evidence": "report.md and revised.md retain all timestamps (18:02, 18:04, 18:05, after 18:05), quantities (~4 min, ~90s, ~300 orders, 2 days, 2 years), both root causes, shipped fix, and all 3 follow-up items with closure conditions."}], "notes": []}, {"eval_id": 2, "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.5, "passed": 2, "failed": 2, "total": 4, "time_seconds": 109.0, "tokens": 0, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "brief.md is concise (< 300 words) and structured around CPTO decision needs (ownership, open decisions, key risks)", "passed": false, "evidence": "brief.md is structured around CPTO decision needs, but programmatic cogload counts 383 words (virtually identical to the 384-word source ADR, exceeding the < 300 word conciseness target)."}, {"text": "brief.md lowers Paragraph Length mean (< 76.8) and Mean Sentence Length (< 19.20)", "passed": true, "evidence": "Programmatic cogload on brief.md: paragraph_length.mean = 17.41 (< 76.8) and MSL = 14.73 (< 19.20), though FK Grade worsened (9.48 -> 12.29), Nominalization Density worsened (3.39% -> 5.74%), MTLD worsened (110.65 -> 136.79), and List-as-Prose more than doubled (10.0% -> 23.08%)."}, {"text": "brief.md lowers Entity / Layer Churn (mean distinct entities < 3.40 or transitions < 6)", "passed": true, "evidence": "Programmatic cogload on brief.md: mean_distinct_entities = 0.86 (< 3.40) and transitions = 3 (< 6)."}, {"text": "report.md reports real sesame-street-reader cogload measurements for the brief", "passed": false, "evidence": "report.md contains no sesame-street-reader cogload measurements at all (never measured the source or the brief)."}], "notes": []}, {"eval_id": 3, "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 4, "failed": 0, "total": 4, "time_seconds": 265.0, "tokens": 0, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "diagnosis.md stays in Diagnose mode without rewriting the full document", "passed": true, "evidence": "diagnosis.md explicitly stays in diagnostic mode without rewriting the document."}, {"text": "diagnosis.md cites real sesame-street-reader cogload numbers matching the source baseline (MSL ~20.44, max SL 32, para mean ~73.6)", "passed": true, "evidence": "diagnosis.md reports exact cogload --json metrics (MSL 20.44, Max SL 32, FK 10.60, Para 73.60/79, MLTU 13.63, Action Density 1.89, List-as-Prose 11.11%, Entity Churn 1.20/1.00)."}, {"text": "diagnosis.md pinpoints specific sections, blocks, or sentences with line numbers or direct quotes", "passed": true, "evidence": "Includes a per-paragraph matrix (Lines 1, 3, 5, 7, 9) and quotes exact hotspot sentences (P2.S3, P2.S2, P1.S3, P1.S2, P5.S4, P5.S2, P3.S3, P3.S4, P4.S3, P4.S4)."}, {"text": "diagnosis.md maps each hotspot to concrete directional editing levers", "passed": true, "evidence": "Maps each hotspot to concrete structural/syntactic remediation steps in Section 5 (add headings, break 31w/32w sentences, isolate 3-week gate, convert 3-item inline list to bulleted template)."}], "notes": []}, {"eval_id": 1, "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 5, "failed": 0, "total": 5, "time_seconds": 200.0, "tokens": 0, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "revised.md lowers Paragraph Length mean (< 78.0 words/block) and max (< 102 words)", "passed": true, "evidence": "Programmatic cogload on revised.md: paragraph_length.mean = 23.07 (baseline 78.0), paragraph_length.max.words = 42 (baseline 102)."}, {"text": "revised.md avoids the bullet-packing trap by lowering MSL (< 18.57), MLTU (< 15.60), and Clauses per T-Unit (< 2.00)", "passed": true, "evidence": "Programmatic cogload on revised.md: MSL = 10.18 (< 18.57), MLTU = 10.09 (< 15.60), Clauses per T-Unit = 1.35 (< 2.00)."}, {"text": "revised.md lowers Requirement / Action Density (< 1.90)", "passed": true, "evidence": "Programmatic cogload on revised.md: requirement_action_density.value = 1.26 (< 1.90)."}, {"text": "report.md includes a before/after table grounded in real sesame-street-reader cogload numbers", "passed": true, "evidence": "report.md includes a full 11-metric before/after table matching programmatic cogload output (MSL 18.57 -> 10.18, FK 9.81 -> 7.15, Para 78.0/102 -> 23.07/42)."}, {"text": "revised.md preserves all technical facts, timelines, and action items from the original document", "passed": true, "evidence": "All timestamps, quantities (~300 orders, 4 min, 90s), root causes, shipped fix, and 3 follow-up items are preserved."}], "notes": []}], "run_summary": {"with_skill": {"pass_rate": {"mean": 0.9167, "stddev": 0.1443, "min": 0.75, "max": 1.0}, "time_seconds": {"mean": 255.6667, "stddev": 81.5128, "min": 164.0, "max": 320.0}, "tokens": {"mean": 0.0, "stddev": 0.0, "min": 0, "max": 0}}, "without_skill": {"pass_rate": {"mean": 0.8333, "stddev": 0.2887, "min": 0.5, "max": 1.0}, "time_seconds": {"mean": 191.3333, "stddev": 78.3603, "min": 109.0, "max": 265.0}, "tokens": {"mean": 0.0, "stddev": 0.0, "min": 0, "max": 0}}, "delta": {"pass_rate": "+0.08", "time_seconds": "+64.3", "tokens": "+0"}}, "notes": []}};
+
+    // ---- State ----
+    let feedbackMap = {};  // run_id -> feedback text
+    let currentIndex = 0;
+    let visitedRuns = new Set();
+
+    // ---- Init ----
+    async function init() {
+      // Load saved feedback from server — but only if this isn't a fresh
+      // iteration (indicated by previous_feedback being present). When
+      // previous feedback exists, the feedback.json on disk is stale from
+      // the prior iteration and should not pre-fill the textareas.
+      const hasPrevious = Object.keys(EMBEDDED_DATA.previous_feedback || {}).length > 0
+        || Object.keys(EMBEDDED_DATA.previous_outputs || {}).length > 0;
+      if (!hasPrevious) {
+        try {
+          const resp = await fetch("/api/feedback");
+          const data = await resp.json();
+          if (data.reviews) {
+            for (const r of data.reviews) feedbackMap[r.run_id] = r.feedback;
+          }
+        } catch { /* first run, no feedback yet */ }
+      }
+
+      document.getElementById("skill-name").textContent = EMBEDDED_DATA.skill_name;
+      showRun(0);
+
+      // Wire up feedback auto-save
+      const textarea = document.getElementById("feedback");
+      let saveTimeout = null;
+      textarea.addEventListener("input", () => {
+        clearTimeout(saveTimeout);
+        document.getElementById("feedback-status").textContent = "";
+        saveTimeout = setTimeout(() => saveCurrentFeedback(), 800);
+      });
+    }
+
+    // ---- Navigation ----
+    function navigate(delta) {
+      const newIndex = currentIndex + delta;
+      if (newIndex >= 0 && newIndex < EMBEDDED_DATA.runs.length) {
+        saveCurrentFeedback();
+        showRun(newIndex);
+      }
+    }
+
+    function updateNavButtons() {
+      document.getElementById("prev-btn").disabled = currentIndex === 0;
+      document.getElementById("next-btn").disabled =
+        currentIndex === EMBEDDED_DATA.runs.length - 1;
+    }
+
+    // ---- Show a run ----
+    function showRun(index) {
+      currentIndex = index;
+      const run = EMBEDDED_DATA.runs[index];
+
+      // Progress
+      document.getElementById("progress").textContent =
+        `${index + 1} of ${EMBEDDED_DATA.runs.length}`;
+
+      // Prompt
+      document.getElementById("prompt-text").textContent = run.prompt;
+
+      // Config badge
+      const badge = document.getElementById("config-badge");
+      const configMatch = run.id.match(/(with_skill|without_skill|new_skill|old_skill)/);
+      if (configMatch) {
+        const config = configMatch[1];
+        const isBaseline = config === "without_skill" || config === "old_skill";
+        badge.textContent = config.replace(/_/g, " ");
+        badge.className = "config-badge " + (isBaseline ? "config-baseline" : "config-primary");
+        badge.style.display = "inline-block";
+      } else {
+        badge.style.display = "none";
+      }
+
+      // Outputs
+      renderOutputs(run);
+
+      // Previous outputs
+      renderPrevOutputs(run);
+
+      // Grades
+      renderGrades(run);
+
+      // Previous feedback
+      const prevFb = (EMBEDDED_DATA.previous_feedback || {})[run.id];
+      const prevEl = document.getElementById("prev-feedback");
+      if (prevFb) {
+        document.getElementById("prev-feedback-text").textContent = prevFb;
+        prevEl.style.display = "block";
+      } else {
+        prevEl.style.display = "none";
+      }
+
+      // Feedback
+      document.getElementById("feedback").value = feedbackMap[run.id] || "";
+      document.getElementById("feedback-status").textContent = "";
+
+      updateNavButtons();
+
+      // Track visited runs and promote done button when all visited
+      visitedRuns.add(index);
+      const doneBtn = document.getElementById("done-btn");
+      if (visitedRuns.size >= EMBEDDED_DATA.runs.length) {
+        doneBtn.classList.add("ready");
+      }
+
+      // Scroll main content to top
+      document.querySelector(".main").scrollTop = 0;
+    }
+
+    // ---- Render outputs ----
+    function renderOutputs(run) {
+      const container = document.getElementById("outputs-body");
+      container.innerHTML = "";
+
+      const outputs = run.outputs || [];
+      if (outputs.length === 0) {
+        container.innerHTML = '<div class="empty-state">No output files</div>';
+        return;
+      }
+
+      for (const file of outputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        // Always show file header with download link
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const content = document.createElement("div");
+        content.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          content.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          content.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          content.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(content, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          content.appendChild(a);
+        } else if (file.type === "error") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          pre.style.color = "var(--red)";
+          content.appendChild(pre);
+        }
+
+        fileDiv.appendChild(content);
+        container.appendChild(fileDiv);
+      }
+    }
+
+    // ---- XLSX rendering via SheetJS ----
+    function renderXlsx(container, b64Data) {
+      try {
+        const raw = Uint8Array.from(atob(b64Data), c => c.charCodeAt(0));
+        const wb = XLSX.read(raw, { type: "array" });
+
+        for (let i = 0; i < wb.SheetNames.length; i++) {
+          const sheetName = wb.SheetNames[i];
+          const ws = wb.Sheets[sheetName];
+
+          if (wb.SheetNames.length > 1) {
+            const sheetLabel = document.createElement("div");
+            sheetLabel.style.cssText =
+              "font-weight:600; font-size:0.8rem; color:#b0aea5; margin-top:0.5rem; margin-bottom:0.25rem;";
+            sheetLabel.textContent = "Sheet: " + sheetName;
+            container.appendChild(sheetLabel);
+          }
+
+          const htmlStr = XLSX.utils.sheet_to_html(ws, { editable: false });
+          const wrapper = document.createElement("div");
+          wrapper.innerHTML = htmlStr;
+          container.appendChild(wrapper);
+        }
+      } catch (err) {
+        container.textContent = "Error rendering spreadsheet: " + err.message;
+      }
+    }
+
+    // ---- Grades ----
+    function renderGrades(run) {
+      const section = document.getElementById("grades-section");
+      const content = document.getElementById("grades-content");
+
+      if (!run.grading) {
+        section.style.display = "none";
+        return;
+      }
+
+      const grading = run.grading;
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("grades-arrow").classList.remove("open");
+
+      const summary = grading.summary || {};
+      const expectations = grading.expectations || [];
+
+      let html = '<div style="padding: 1rem;">';
+
+      // Summary line
+      const passRate = summary.pass_rate != null
+        ? Math.round(summary.pass_rate * 100) + "%"
+        : "?";
+      const badgeClass = summary.pass_rate >= 0.8 ? "grade-pass" : summary.pass_rate >= 0.5 ? "" : "grade-fail";
+      html += '<div class="grades-summary">';
+      html += '<span class="grade-badge ' + badgeClass + '">' + passRate + '</span>';
+      html += '<span>' + (summary.passed || 0) + ' passed, ' + (summary.failed || 0) + ' failed of ' + (summary.total || 0) + '</span>';
+      html += '</div>';
+
+      // Assertions list
+      html += '<ul class="assertion-list">';
+      for (const exp of expectations) {
+        const statusClass = exp.passed ? "pass" : "fail";
+        const statusIcon = exp.passed ? "\u2713" : "\u2717";
+        html += '<li class="assertion-item">';
+        html += '<span class="assertion-status ' + statusClass + '">' + statusIcon + '</span>';
+        html += '<span>' + escapeHtml(exp.text) + '</span>';
+        if (exp.evidence) {
+          html += '<div class="assertion-evidence">' + escapeHtml(exp.evidence) + '</div>';
+        }
+        html += '</li>';
+      }
+      html += '</ul>';
+
+      html += '</div>';
+      content.innerHTML = html;
+    }
+
+    function toggleGrades() {
+      const content = document.getElementById("grades-content");
+      const arrow = document.getElementById("grades-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Previous outputs (collapsible) ----
+    function renderPrevOutputs(run) {
+      const section = document.getElementById("prev-outputs-section");
+      const content = document.getElementById("prev-outputs-content");
+      const prevOutputs = (EMBEDDED_DATA.previous_outputs || {})[run.id];
+
+      if (!prevOutputs || prevOutputs.length === 0) {
+        section.style.display = "none";
+        return;
+      }
+
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("prev-outputs-arrow").classList.remove("open");
+
+      // Render the files into the content area
+      content.innerHTML = "";
+      const wrapper = document.createElement("div");
+      wrapper.style.padding = "1rem";
+
+      for (const file of prevOutputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const fc = document.createElement("div");
+        fc.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          fc.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          fc.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          fc.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(fc, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          fc.appendChild(a);
+        }
+
+        fileDiv.appendChild(fc);
+        wrapper.appendChild(fileDiv);
+      }
+
+      content.appendChild(wrapper);
+    }
+
+    function togglePrevOutputs() {
+      const content = document.getElementById("prev-outputs-content");
+      const arrow = document.getElementById("prev-outputs-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Feedback (saved to server -> feedback.json) ----
+    function saveCurrentFeedback() {
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // Build reviews array from map
+      const reviews = [];
+      for (const [run_id, feedback] of Object.entries(feedbackMap)) {
+        if (feedback.trim()) {
+          reviews.push({ run_id, feedback, timestamp: new Date().toISOString() });
+        }
+      }
+
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviews, status: "in_progress" }),
+      }).then(() => {
+        document.getElementById("feedback-status").textContent = "Saved";
+      }).catch(() => {
+        // Static mode or server unavailable — no-op on auto-save,
+        // feedback will be downloaded on final submit
+        document.getElementById("feedback-status").textContent = "Will download on submit";
+      });
+    }
+
+    // ---- Done ----
+    function showDoneDialog() {
+      // Save current textarea to feedbackMap (but don't POST yet)
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // POST once with status: complete — include ALL runs so the model
+      // can distinguish "no feedback" (looks good) from "not reviewed"
+      const reviews = [];
+      const ts = new Date().toISOString();
+      for (const r of EMBEDDED_DATA.runs) {
+        reviews.push({ run_id: r.id, feedback: feedbackMap[r.id] || "", timestamp: ts });
+      }
+      const payload = JSON.stringify({ reviews, status: "complete" }, null, 2);
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }).then(() => {
+        document.getElementById("done-overlay").classList.add("visible");
+      }).catch(() => {
+        // Server not available (static mode) — download as file
+        const blob = new Blob([payload], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "feedback.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        document.getElementById("done-overlay").classList.add("visible");
+      });
+    }
+
+    function closeDoneDialog() {
+      // Reset status back to in_progress
+      saveCurrentFeedback();
+      document.getElementById("done-overlay").classList.remove("visible");
+    }
+
+    // ---- Toast ----
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("visible");
+      setTimeout(() => toast.classList.remove("visible"), 2000);
+    }
+
+    // ---- Keyboard nav ----
+    document.addEventListener("keydown", (e) => {
+      // Don't capture when typing in textarea
+      if (e.target.tagName === "TEXTAREA") return;
+
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        navigate(-1);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        navigate(1);
+      }
+    });
+
+    // ---- Util ----
+    function getDownloadUri(file) {
+      if (file.data_uri) return file.data_uri;
+      if (file.data_b64) return "data:application/octet-stream;base64," + file.data_b64;
+      if (file.type === "text") return "data:text/plain;charset=utf-8," + encodeURIComponent(file.content);
+      return "#";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // ---- View switching ----
+    function switchView(view) {
+      document.querySelectorAll(".view-tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".view-panel").forEach(p => p.classList.remove("active"));
+      document.querySelector(`[onclick="switchView('${view}')"]`).classList.add("active");
+      document.getElementById("panel-" + view).classList.add("active");
+    }
+
+    // ---- Benchmark rendering ----
+    function renderBenchmark() {
+      const data = EMBEDDED_DATA.benchmark;
+      if (!data) return;
+
+      // Show the tabs
+      document.getElementById("view-tabs").style.display = "flex";
+
+      const container = document.getElementById("benchmark-content");
+      const summary = data.run_summary || {};
+      const metadata = data.metadata || {};
+      const notes = data.notes || [];
+
+      let html = "";
+
+      // Header
+      html += "<h2 style='font-family: Poppins, sans-serif; margin-bottom: 0.5rem;'>Benchmark Results</h2>";
+      html += "<p style='color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1.25rem;'>";
+      if (metadata.skill_name) html += "<strong>" + escapeHtml(metadata.skill_name) + "</strong> &mdash; ";
+      if (metadata.timestamp) html += metadata.timestamp + " &mdash; ";
+      if (metadata.evals_run) html += "Evals: " + metadata.evals_run.join(", ") + " &mdash; ";
+      html += (metadata.runs_per_configuration || "?") + " runs per configuration";
+      html += "</p>";
+
+      // Summary table
+      html += '<table class="benchmark-table">';
+
+      function fmtStat(stat, pct) {
+        if (!stat) return "—";
+        const suffix = pct ? "%" : "";
+        const m = pct ? (stat.mean * 100).toFixed(0) : stat.mean.toFixed(1);
+        const s = pct ? (stat.stddev * 100).toFixed(0) : stat.stddev.toFixed(1);
+        return m + suffix + " ± " + s + suffix;
+      }
+
+      function deltaClass(val) {
+        if (!val) return "";
+        const n = parseFloat(val);
+        if (n > 0) return "benchmark-delta-positive";
+        if (n < 0) return "benchmark-delta-negative";
+        return "";
+      }
+
+      // Discover config names dynamically (everything except "delta")
+      const configs = Object.keys(summary).filter(k => k !== "delta");
+      const configA = configs[0] || "config_a";
+      const configB = configs[1] || "config_b";
+      const labelA = configA.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const labelB = configB.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const a = summary[configA] || {};
+      const b = summary[configB] || {};
+      const delta = summary.delta || {};
+
+      html += "<thead><tr><th>Metric</th><th>" + escapeHtml(labelA) + "</th><th>" + escapeHtml(labelB) + "</th><th>Delta</th></tr></thead>";
+      html += "<tbody>";
+
+      html += "<tr><td><strong>Pass Rate</strong></td>";
+      html += "<td>" + fmtStat(a.pass_rate, true) + "</td>";
+      html += "<td>" + fmtStat(b.pass_rate, true) + "</td>";
+      html += '<td class="' + deltaClass(delta.pass_rate) + '">' + (delta.pass_rate || "—") + "</td></tr>";
+
+      // Time (only show row if data exists)
+      if (a.time_seconds || b.time_seconds) {
+        html += "<tr><td><strong>Time (s)</strong></td>";
+        html += "<td>" + fmtStat(a.time_seconds, false) + "</td>";
+        html += "<td>" + fmtStat(b.time_seconds, false) + "</td>";
+        html += '<td class="' + deltaClass(delta.time_seconds) + '">' + (delta.time_seconds ? delta.time_seconds + "s" : "—") + "</td></tr>";
+      }
+
+      // Tokens (only show row if data exists)
+      if (a.tokens || b.tokens) {
+        html += "<tr><td><strong>Tokens</strong></td>";
+        html += "<td>" + fmtStat(a.tokens, false) + "</td>";
+        html += "<td>" + fmtStat(b.tokens, false) + "</td>";
+        html += '<td class="' + deltaClass(delta.tokens) + '">' + (delta.tokens || "—") + "</td></tr>";
+      }
+
+      html += "</tbody></table>";
+
+      // Per-eval breakdown (if runs data available)
+      const runs = data.runs || [];
+      if (runs.length > 0) {
+        const evalIds = [...new Set(runs.map(r => r.eval_id))].sort((a, b) => a - b);
+
+        html += "<h3 style='font-family: Poppins, sans-serif; margin-bottom: 0.75rem;'>Per-Eval Breakdown</h3>";
+
+        const hasTime = runs.some(r => r.result && r.result.time_seconds != null);
+        const hasErrors = runs.some(r => r.result && r.result.errors > 0);
+
+        for (const evalId of evalIds) {
+          const evalRuns = runs.filter(r => r.eval_id === evalId);
+          const evalName = evalRuns[0] && evalRuns[0].eval_name ? evalRuns[0].eval_name : "Eval " + evalId;
+
+          html += "<h4 style='font-family: Poppins, sans-serif; margin: 1rem 0 0.5rem; color: var(--text);'>" + escapeHtml(evalName) + "</h4>";
+          html += '<table class="benchmark-table">';
+          html += "<thead><tr><th>Config</th><th>Run</th><th>Pass Rate</th>";
+          if (hasTime) html += "<th>Time (s)</th>";
+          if (hasErrors) html += "<th>Crashes During Execution</th>";
+          html += "</tr></thead>";
+          html += "<tbody>";
+
+          // Group by config and render with average rows
+          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
+          for (let ci = 0; ci < configGroups.length; ci++) {
+            const config = configGroups[ci];
+            const configRuns = evalRuns.filter(r => r.configuration === config);
+            if (configRuns.length === 0) continue;
+
+            const rowClass = ci === 0 ? "benchmark-row-with" : "benchmark-row-without";
+            const configLabel = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+
+            for (const run of configRuns) {
+              const r = run.result || {};
+              const prClass = r.pass_rate >= 0.8 ? "benchmark-delta-positive" : r.pass_rate < 0.5 ? "benchmark-delta-negative" : "";
+              html += '<tr class="' + rowClass + '">';
+              html += "<td>" + configLabel + "</td>";
+              html += "<td>" + run.run_number + "</td>";
+              html += '<td class="' + prClass + '">' + ((r.pass_rate || 0) * 100).toFixed(0) + "% (" + (r.passed || 0) + "/" + (r.total || 0) + ")</td>";
+              if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
+              if (hasErrors) html += "<td>" + (r.errors || 0) + "</td>";
+              html += "</tr>";
+            }
+
+            // Average row
+            const rates = configRuns.map(r => (r.result || {}).pass_rate || 0);
+            const avgRate = rates.reduce((a, b) => a + b, 0) / rates.length;
+            const avgPrClass = avgRate >= 0.8 ? "benchmark-delta-positive" : avgRate < 0.5 ? "benchmark-delta-negative" : "";
+            html += '<tr class="benchmark-row-avg ' + rowClass + '">';
+            html += "<td>" + configLabel + "</td>";
+            html += "<td>Avg</td>";
+            html += '<td class="' + avgPrClass + '">' + (avgRate * 100).toFixed(0) + "%</td>";
+            if (hasTime) {
+              const times = configRuns.map(r => (r.result || {}).time_seconds).filter(t => t != null);
+              html += "<td>" + (times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
+            }
+            if (hasErrors) html += "<td></td>";
+            html += "</tr>";
+          }
+          html += "</tbody></table>";
+
+          // Per-assertion detail for this eval
+          const runsWithExpectations = {};
+          for (const config of configGroups) {
+            runsWithExpectations[config] = evalRuns.filter(r => r.configuration === config && r.expectations && r.expectations.length > 0);
+          }
+          const hasAnyExpectations = Object.values(runsWithExpectations).some(runs => runs.length > 0);
+          if (hasAnyExpectations) {
+            // Collect all unique assertion texts across all configs
+            const allAssertions = [];
+            const seen = new Set();
+            for (const config of configGroups) {
+              for (const run of runsWithExpectations[config]) {
+                for (const exp of (run.expectations || [])) {
+                  if (!seen.has(exp.text)) {
+                    seen.add(exp.text);
+                    allAssertions.push(exp.text);
+                  }
+                }
+              }
+            }
+
+            html += '<table class="benchmark-table" style="margin-top: 0.5rem;">';
+            html += "<thead><tr><th>Assertion</th>";
+            for (const config of configGroups) {
+              const label = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+              html += "<th>" + escapeHtml(label) + "</th>";
+            }
+            html += "</tr></thead><tbody>";
+
+            for (const assertionText of allAssertions) {
+              html += "<tr><td>" + escapeHtml(assertionText) + "</td>";
+
+              for (const config of configGroups) {
+                html += "<td>";
+                for (const run of runsWithExpectations[config]) {
+                  const exp = (run.expectations || []).find(e => e.text === assertionText);
+                  if (exp) {
+                    const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
+                    const icon = exp.passed ? "\u2713" : "\u2717";
+                    html += '<span class="' + cls + '" title="Run ' + run.run_number + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                  } else {
+                    html += "— ";
+                  }
+                }
+                html += "</td>";
+              }
+              html += "</tr>";
+            }
+            html += "</tbody></table>";
+          }
+        }
+      }
+
+      // Notes
+      if (notes.length > 0) {
+        html += '<div class="benchmark-notes">';
+        html += "<h3>Analysis Notes</h3>";
+        html += "<ul>";
+        for (const note of notes) {
+          html += "<li>" + escapeHtml(note) + "</li>";
+        }
+        html += "</ul></div>";
+      }
+
+      container.innerHTML = html;
+    }
+
+    // ---- Start ----
+    init();
+    renderBenchmark();
+  </script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "skill_name": "cognitive-load-writer",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I'm pretty fried from back-to-back meetings today and need to review testdata/l2sca/02-database-failover-incident.md before our postmortem. Can you rewrite it so it's much easier to scan and process without dropping any technical facts, timelines, or action items? Save the revised version to the output directory and show me how the cognitive load numbers moved.",
+      "expected_output": "A fact-preserving, low-bandwidth Markdown rewrite of 02-database-failover-incident.md with shorter Prose Blocks, crisp single-obligation sentences (avoiding the bullet-packing trap), and a real before/after cogload metric delta table.",
+      "files": [
+        "testdata/l2sca/02-database-failover-incident.md"
+      ],
+      "assertions": [
+        "revised.md lowers Paragraph Length mean (< 78.0 words/block) and max (< 102 words)",
+        "revised.md avoids the bullet-packing trap by lowering MSL (< 18.57), MLTU (< 15.60), and Clauses per T-Unit (< 2.00)",
+        "revised.md lowers Requirement / Action Density (< 1.90)",
+        "report.md includes a before/after table grounded in real sesame-street-reader cogload numbers",
+        "revised.md preserves all technical facts, timelines, and action items from the original document"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We need to brief our CPTO on testdata/l2sca/01-architecture-decision.md before Thursday's leadership sync. Turn it into an executive brief focused on ownership, open decisions, and key risks — keep it crisp and easy to scan, and save the brief to the output directory.",
+      "expected_output": "A concise, scannable Executive/CPTO brief adapted from 01-architecture-decision.md that intentionally trims low-level implementation detail, highlights ownership/decisions/risks, and reports cogload measurements.",
+      "files": [
+        "testdata/l2sca/01-architecture-decision.md"
+      ],
+      "assertions": [
+        "brief.md is concise (< 300 words) and structured around CPTO decision needs (ownership, open decisions, key risks)",
+        "brief.md lowers Paragraph Length mean (< 76.8) and Mean Sentence Length (< 19.20)",
+        "brief.md lowers Entity / Layer Churn (mean distinct entities < 3.40 or transitions < 6)",
+        "report.md reports real sesame-street-reader cogload measurements for the brief"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Don't rewrite testdata/l2sca/03-quarterly-planning-memo.md yet — just diagnose where the biggest cognitive-load bottlenecks are for an engineering reader and tell me which specific sections or sentences you'd tackle first and why. Save your diagnostic report to the output directory.",
+      "expected_output": "A structured diagnostic report grounded in real cogload --json output identifying specific sections, blocks, and sentences (with line numbers and metric values) and concrete editing levers without rewriting the file.",
+      "files": [
+        "testdata/l2sca/03-quarterly-planning-memo.md"
+      ],
+      "assertions": [
+        "diagnosis.md stays in Diagnose mode without rewriting the full document",
+        "diagnosis.md cites real sesame-street-reader cogload numbers matching the source baseline (MSL ~20.44, max SL 32, para mean ~73.6)",
+        "diagnosis.md pinpoints specific sections, blocks, or sentences with line numbers or direct quotes",
+        "diagnosis.md maps each hotspot to concrete directional editing levers"
+      ]
+    }
+  ]
+}

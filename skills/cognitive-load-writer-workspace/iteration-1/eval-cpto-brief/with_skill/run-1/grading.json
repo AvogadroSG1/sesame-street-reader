@@ -1,0 +1,30 @@
+{
+  "expectations": [
+    {
+      "text": "brief.md is concise (< 300 words) and structured around CPTO decision needs (ownership, open decisions, key risks)",
+      "passed": false,
+      "evidence": "brief.md is well-structured around Executive Takeaway, Ownership Model, Open Decisions, and Key Risks, but programmatic cogload counts 358 words (exceeding the < 300 word conciseness target; baseline ADR was 384 words)."
+    },
+    {
+      "text": "brief.md lowers Paragraph Length mean (< 76.8) and Mean Sentence Length (< 19.20)",
+      "passed": true,
+      "evidence": "Programmatic cogload on brief.md: paragraph_length.mean = 16.27 (< 76.8), MSL = 13.77 (< 19.20), Max SL = 20 (< 38), List-as-Prose = 0.00%."
+    },
+    {
+      "text": "brief.md lowers Entity / Layer Churn (mean distinct entities < 3.40 or transitions < 6)",
+      "passed": true,
+      "evidence": "Programmatic cogload on brief.md: mean_distinct_entities = 0.59 (< 3.40) and transitions = 0 (< 6)."
+    },
+    {
+      "text": "report.md reports real sesame-street-reader cogload measurements for the brief",
+      "passed": true,
+      "evidence": "report.md includes a complete 11-metric before/after table matching programmatic cogload output (MSL 19.20 -> 13.77, FK 9.48 -> 8.95, MTLD 110.65 -> 75.28, List-as-Prose 10% -> 0%, Entity Churn 3.40/6 -> 0.59/0) plus 3-pass iteration notes and Vocabulary Set suggestions."
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 1,
+    "total": 4,
+    "pass_rate": 0.75
+  }
+}

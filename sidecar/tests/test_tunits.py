@@ -5,11 +5,21 @@ cannot be imported. The script is loaded by path because it is embedded in the G
 binary and is not an installed package.
 """
 
+import errno
 import importlib.util
 import io
 import json
+import select
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
 import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -284,6 +294,7 @@ def test_main_reports_unavailable_capabilities_when_pipeline_load_fails(tunits, 
     stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
     monkeypatch.setattr(tunits.sys, "stdout", stdout)
     monkeypatch.setattr(tunits.sys, "stderr", io.StringIO())
+    monkeypatch.setattr(tunits.sys, "argv", [str(SCRIPT)])
     monkeypatch.setattr(tunits, "load_pipeline", fail_load)
 
     with pytest.raises(SystemExit) as error:
@@ -313,6 +324,7 @@ def test_main_enables_hf_offline_before_loading_spacy(tunits, monkeypatch):
     stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
     monkeypatch.setattr(tunits.sys, "stdout", stdout)
     monkeypatch.setattr(tunits.sys, "stderr", io.StringIO())
+    monkeypatch.setattr(tunits.sys, "argv", [str(SCRIPT)])
     monkeypatch.setattr(tunits, "load_pipeline", load_pipeline)
     monkeypatch.setattr(tunits, "load_gliner", lambda: (None, "not cached"))
     monkeypatch.setattr(tunits, "serve", lambda *args: None)
@@ -320,6 +332,519 @@ def test_main_enables_hf_offline_before_loading_spacy(tunits, monkeypatch):
     tunits.main()
 
     assert json.loads(stdout.buffer.getvalue())["ready"] is True
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--unknown"],
+        ["--serve-unix"],
+        ["--serve-unix", ""],
+        ["--idle-timeout", "10"],
+        *(
+            ["--serve-unix", "d.sock", "--idle-timeout", *value]
+            for value in ([], ["bad"], ["0"], ["-1"], ["NaN"], ["inf"], ["-inf"])
+        ),
+    ],
+)
+def test_daemon_rejects_invalid_args_before_loading_models(tunits, monkeypatch, capsys, args):
+    def unexpected_load():
+        pytest.fail("invalid arguments must be rejected before loading models")
+
+    monkeypatch.setattr(tunits.sys, "argv", [str(SCRIPT), *args])
+    monkeypatch.setattr(tunits, "load_pipeline", unexpected_load)
+    monkeypatch.setattr(tunits, "load_gliner", unexpected_load)
+
+    with pytest.raises(SystemExit) as error:
+        tunits.main()
+
+    assert error.value.code == 1
+    stdout, _ = capsys.readouterr()
+    payload = json.loads(stdout)
+    assert payload["ready"] is False
+    assert payload["error"]
+
+
+@contextmanager
+def run_daemon(socket_path, idle_timeout="60", before_main=""):
+    launcher = """
+import os
+import sys
+from types import SimpleNamespace
+
+sys.path.insert(0, sys.argv.pop(1))
+import tunits
+
+class Doc(list):
+    def __init__(self, text):
+        self.text = text
+
+def load_pipeline():
+    print("loading fake pipeline", flush=True)
+    os.write(1, b"native diagnostic\\n")
+    return SimpleNamespace(pipe=lambda sentences: map(Doc, sentences))
+
+tunits.load_pipeline = load_pipeline
+tunits.load_gliner = lambda: (None, "not cached")
+""" + before_main + "\ntunits.main()\n"
+    args = [
+        sys.executable, "-c", launcher, str(SCRIPT.parent),
+        "--serve-unix", str(socket_path), "--idle-timeout", idle_timeout,
+    ]
+    with subprocess.Popen(
+        args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        bufsize=0, umask=0,
+    ) as proc:
+        try:
+            assert select.select([proc.stdout], [], [], 5)[0], "no startup readiness"
+            ready_line = proc.stdout.readline()
+            assert ready_line, proc.stderr.read()
+            yield proc, ready_line
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+
+
+@pytest.fixture
+def daemon_socket_path():
+    # Keep the path within the macOS AF_UNIX path limit.
+    with tempfile.TemporaryDirectory(prefix="ssr-daemon-", dir="/tmp") as directory:
+        yield Path(directory) / "d.sock"
+
+
+@contextmanager
+def connect_daemon(socket_path, ready_line):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(5)
+        conn.connect(str(socket_path))
+        with conn.makefile("rb") as incoming:
+            assert incoming.readline() == ready_line
+            yield conn, incoming
+
+
+def test_daemon_serves_sequential_clients_and_removes_socket_on_idle_exit(daemon_socket_path):
+    sock_path = daemon_socket_path
+    sock_path.write_text("stale", encoding="utf-8")
+    with run_daemon(sock_path, idle_timeout="1") as (proc, ready_line):
+        assert json.loads(ready_line)["ready"] is True
+        assert sock_path.stat().st_mode & 0o777 == 0o600
+
+        for request_id in (1, 2):
+            request = {"id": request_id, "sentences": ["A fragment."]}
+            with connect_daemon(sock_path, ready_line) as (conn, incoming):
+                if request_id == 1:
+                    assert select.select([proc.stdout], [], [], 2)[0]
+                    assert proc.stdout.read(1) == b""
+                    assert select.select([proc.stderr], [], [], 2)[0]
+                    assert proc.stderr.readline() == b"loading fake pipeline\n"
+                    assert proc.stderr.readline() == b"native diagnostic\n"
+                    assert select.select([proc.stderr], [], [], 2)[0]
+                    assert proc.stderr.read(1) == b""
+                conn.sendall((json.dumps(request) + "\n").encode())
+                reply = json.loads(incoming.readline())
+
+            assert reply == {"id": request_id, "results": [{
+                "fragment": True,
+                "t_units": [],
+                "action_units": 0,
+                "inline_enumerations": [],
+                "nsubj_span": None,
+            }]}
+
+        assert proc.wait(timeout=5) == 0
+        assert not sock_path.exists()
+
+
+def test_daemon_recovers_gliner_for_subsequent_connections(daemon_socket_path):
+    before_main = """
+model = object()
+attempts = iter([(None, "cache still missing"), (model, "")])
+
+tunits._load_models = lambda: (object(), None, {
+    "ready": True,
+    "capabilities": {
+        "spacy": {"available": True},
+        "gliner": {"available": False, "reason": "cache missing at startup"},
+    },
+})
+tunits.load_gliner = lambda: next(attempts)
+tunits.parse = lambda nlp, sentences, spans, gliner_model, **kwargs: [
+    {"has_gliner": gliner_model is model},
+]
+"""
+    with run_daemon(daemon_socket_path, before_main=before_main) as (_, ready_line):
+        assert json.loads(ready_line)["capabilities"]["gliner"] == {
+            "available": False, "reason": "cache missing at startup",
+        }
+        for request_id, capability in enumerate([
+            {"available": False, "reason": "cache still missing"},
+            {"available": True},
+            {"available": True},
+        ], start=1):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+                conn.settimeout(5)
+                conn.connect(str(daemon_socket_path))
+                with conn.makefile("rb") as incoming:
+                    ready = json.loads(incoming.readline())
+                    assert ready["capabilities"]["gliner"] == capability
+                    conn.sendall((json.dumps({"id": request_id, "sentences": ["Text."]}) + "\n").encode())
+                    assert json.loads(incoming.readline()) == {
+                        "id": request_id,
+                        "results": [{"has_gliner": capability["available"]}],
+                    }
+
+
+def test_protocol_times_out_waiting_for_parser(tunits, monkeypatch):
+    def unexpected_parse(*args, **kwargs):
+        pytest.fail("an expired request must not invoke parse()")
+
+    monkeypatch.setattr(tunits, "parse", unexpected_parse)
+    stdin = io.BytesIO(b'{"id":1,"sentences":["Queued."]}\n')
+    stdout = io.BytesIO()
+    parse_lock = threading.Lock()
+    with parse_lock:
+        worker = threading.Thread(
+            target=tunits.serve, args=(stdin, stdout, object()),
+            kwargs={"parse_lock": parse_lock, "queue_timeout": 0.01},
+        )
+        worker.start()
+        worker.join(timeout=2)
+        finished_while_locked = not worker.is_alive()
+    worker.join(timeout=2)
+    assert finished_while_locked
+    assert json.loads(stdout.getvalue()) == {"id": 1, "error": "request timed out waiting for parser"}
+
+
+@pytest.mark.parametrize("pipelined", [False, True])
+def test_protocol_discards_disconnected_queued_request(tunits, monkeypatch, pipelined):
+    parse_lock = threading.Lock()
+    waiting = threading.Event()
+    parsed = []
+
+    def acquire(timeout):
+        waiting.set()
+        return parse_lock.acquire(timeout=timeout)
+
+    def fake_parse(nlp, sentences, *args, **kwargs):
+        parsed.extend(sentences)
+        return []
+
+    monkeypatch.setattr(tunits, "parse", fake_parse)
+    lock = SimpleNamespace(acquire=acquire, release=parse_lock.release)
+
+    def serve_client(conn):
+        with conn, conn.makefile("rb", buffering=0) as stdin, conn.makefile("wb") as stdout:
+            tunits.serve(stdin, stdout, object(), parse_lock=lock, conn=conn)
+
+    client, server = socket.socketpair()
+    first = threading.Thread(target=serve_client, args=(server,))
+    try:
+        with parse_lock, client:
+            client.sendall(b'{"id":1,"sentences":["Disconnected."]}\n')
+            first.start()
+            assert waiting.wait(timeout=2)
+            if pipelined:
+                client.sendall(b'{"id":2,"sentences":["Abandoned pipeline."]}\n')
+            client.close()
+            first.join(timeout=2)
+            assert not first.is_alive(), "disconnected client kept waiting for the parser"
+    finally:
+        first.join(timeout=2)
+
+    client, server = socket.socketpair()
+    second = threading.Thread(target=serve_client, args=(server,))
+    try:
+        with client, client.makefile("rb") as incoming:
+            client.settimeout(5)
+            client.sendall(b'{"id":2,"sentences":["Next."]}\n{"id":3,"sentences":["Pipelined."]}\n')
+            second.start()
+            assert json.loads(incoming.readline()) == {"id": 2, "results": []}
+            assert json.loads(incoming.readline()) == {"id": 3, "results": []}
+    finally:
+        second.join(timeout=2)
+    assert not second.is_alive()
+    assert parsed == ["Next.", "Pipelined."]
+
+
+def test_protocol_replies_after_client_shuts_down_write_side(tunits, monkeypatch):
+    monkeypatch.setattr(tunits, "parse", lambda *args, **kwargs: ["parsed"])
+    client, server = socket.socketpair()
+    with client:
+        client.settimeout(3)
+        client.sendall(b'{"id":1,"sentences":["Text."]}\n')
+        client.shutdown(socket.SHUT_WR)
+        with server, server.makefile("rb") as stdin, server.makefile("wb") as stdout:
+            tunits.serve(stdin, stdout, object(), parse_lock=threading.Lock(), conn=server)
+        with client.makefile("rb") as incoming:
+            assert json.loads(incoming.readline()) == {"id": 1, "results": ["parsed"]}
+
+
+@pytest.mark.parametrize("error_number", [errno.EMFILE, errno.ENFILE])
+def test_protocol_replies_when_kqueue_allocation_fails(tunits, monkeypatch, error_number):
+    def fail_kqueue():
+        raise OSError(error_number, "Too many open files")
+
+    monkeypatch.setattr(select, "kqueue", fail_kqueue, raising=False)
+    monkeypatch.setattr(tunits, "parse", lambda *args, **kwargs: ["parsed"])
+    client, server = socket.socketpair()
+    with client, server, server.makefile("wb") as stdout, client.makefile("rb") as incoming:
+        client.settimeout(3)
+        stdin = io.BytesIO(b'{"id":1,"sentences":["Text."]}\n')
+        tunits.serve(stdin, stdout, object(), parse_lock=threading.Lock(), conn=server)
+        server.shutdown(socket.SHUT_WR)
+        assert json.loads(incoming.readline()) == {"id": 1, "results": ["parsed"]}
+
+
+@pytest.mark.parametrize("cancel", ["shutdown", "disconnect"])
+def test_daemon_skips_cancelled_queued_gliner_retries(daemon_socket_path, tmp_path, cancel):
+    loading = tmp_path / "loading"
+    queued = tmp_path / "queued"
+    release = tmp_path / "release"
+    retried = tmp_path / "retried"
+    before_main = f"""
+import threading
+import time
+from pathlib import Path
+
+locks = iter([threading.Lock(), threading.Lock()])
+
+class ObservedGlinerLock:
+    def __init__(self):
+        self.lock = threading.Lock()
+
+    def __enter__(self):
+        if self.lock.locked():
+            Path({str(queued)!r}).touch()
+        self.lock.acquire()
+
+    def __exit__(self, *args):
+        self.lock.release()
+
+tunits.threading = SimpleNamespace(
+    Lock=lambda: next(locks, gliner_lock), Thread=threading.Thread, Event=threading.Event,
+)
+gliner_lock = ObservedGlinerLock()
+tunits._load_models = lambda: (object(), None, {{
+    "ready": True, "capabilities": {{"gliner": {{"available": False, "reason": "missing"}}}},
+}})
+
+def load_gliner():
+    loading = Path({str(loading)!r})
+    if loading.exists():
+        Path({str(retried)!r}).touch()
+    else:
+        loading.touch()
+        deadline = time.monotonic() + 10
+        while not Path({str(release)!r}).exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+    return None, "missing"
+
+tunits.load_gliner = load_gliner
+"""
+
+    def wait_for_file(path):
+        deadline = time.monotonic() + 3
+        while not path.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert path.exists()
+
+    with run_daemon(daemon_socket_path, idle_timeout="0.5", before_main=before_main) as (proc, _):
+        with socket.socket(socket.AF_UNIX) as first, socket.socket(socket.AF_UNIX) as second:
+            first.settimeout(3)
+            first.connect(str(daemon_socket_path))
+            wait_for_file(loading)
+            second.connect(str(daemon_socket_path))
+            wait_for_file(queued)
+            if cancel == "shutdown":
+                proc.send_signal(signal.SIGTERM)
+                assert first.recv(1) == b""  # Shutdown has interrupted both clients.
+                release.touch()
+            else:
+                second.close()
+                release.touch()
+                with first.makefile("rb") as incoming:
+                    ready = json.loads(incoming.readline())
+                    assert not ready["capabilities"]["gliner"]["available"]
+        assert proc.wait(timeout=3) == 0
+    assert not retried.exists()
+
+
+def test_daemon_serves_with_huge_idle_timeout(daemon_socket_path):
+    with run_daemon(daemon_socket_path, idle_timeout="9223372036.854776") as (proc, ready_line):
+        assert json.loads(ready_line)["ready"] is True
+        with connect_daemon(daemon_socket_path, ready_line):
+            pass
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=3) == 0
+    assert not daemon_socket_path.exists()
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGINT])
+def test_daemon_signal_interrupts_clients_with_pending_reads(daemon_socket_path, signum):
+    sock_path = daemon_socket_path
+    with run_daemon(sock_path) as (proc, ready_line):
+        assert json.loads(ready_line)["ready"] is True
+        with connect_daemon(sock_path, ready_line) as (first, _):
+            first.sendall(b'{"id":')
+            with connect_daemon(sock_path, ready_line) as (second, _):
+                second.sendall(b'{"id":')
+                proc.send_signal(signum)
+                assert proc.wait(timeout=3) == 0
+        assert not sock_path.exists()
+
+
+def test_daemon_idle_exit_preserves_replacement_symlink(daemon_socket_path):
+    sock_path = daemon_socket_path
+    with run_daemon(sock_path, idle_timeout="0.5") as (proc, ready_line):
+        assert json.loads(ready_line)["ready"] is True
+        original = sock_path.with_name("original.sock")
+        sock_path.rename(original)
+        sock_path.symlink_to(original)
+        assert proc.wait(timeout=3) == 0
+        assert sock_path.readlink() == original
+
+
+def test_daemon_binds_socket_with_private_mode_without_chmodding_replacement(daemon_socket_path):
+    before_main = """
+import socket
+import stat
+
+class ReplacingSocket(socket.socket):
+    def bind(self, path):
+        super().bind(path)
+        assert stat.S_IMODE(os.lstat(path).st_mode) == 0o600
+        os.rename(path, path + ".original")
+        with open(path, "w", encoding="utf-8") as replacement:
+            replacement.write("replacement")
+        os.chmod(path, 0o644)
+
+tunits.socket.socket = ReplacingSocket
+"""
+    sock_path = daemon_socket_path
+    with run_daemon(sock_path, before_main=before_main) as (proc, ready_line):
+        ready = json.loads(ready_line)
+        assert ready["ready"] is False
+        assert "not a socket" in ready["error"]
+        assert proc.wait(timeout=3) == 1
+        assert sock_path.stat().st_mode & 0o777 == 0o644
+        assert sock_path.read_text(encoding="utf-8") == "replacement"
+
+
+def test_daemon_rejects_unix_socket_path_over_103_bytes():
+    too_long = "/tmp/" + ("a" * 100) + ".sock"
+    assert len(too_long.encode()) > 103
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "--serve-unix", too_long],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert proc.returncode == 1
+    ready = json.loads(proc.stdout.splitlines()[0])
+    assert ready["ready"] is False
+    assert "too long" in ready["error"]
+
+def assert_daemon_rejects_connection(sock_path):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(3)
+        conn.connect(str(sock_path))
+        assert conn.recv(1) == b""
+
+
+def test_daemon_rejects_connections_above_worker_limit(daemon_socket_path):
+    sock_path = daemon_socket_path
+    with run_daemon(sock_path, before_main="tunits.MAX_DAEMON_WORKERS = 1") as (proc, ready_line):
+        assert json.loads(ready_line)["ready"] is True
+        with connect_daemon(sock_path, ready_line) as (conn, incoming):
+            assert_daemon_rejects_connection(sock_path)
+            conn.sendall(b'{"id":1,"sentences":[]}\n')
+            assert json.loads(incoming.readline()) == {"id": 1, "results": []}
+        proc.terminate()
+        assert proc.wait(timeout=3) == 0
+
+
+def test_daemon_isolates_worker_start_failures(daemon_socket_path):
+    before_main = """
+import threading
+
+class ThreadWithFailure(threading.Thread):
+    starts = 0
+
+    def start(self):
+        ThreadWithFailure.starts += 1
+        if ThreadWithFailure.starts == 2:
+            raise RuntimeError("can't start new thread")
+        super().start()
+
+tunits.threading.Thread = ThreadWithFailure
+"""
+    sock_path = daemon_socket_path
+    with run_daemon(sock_path, before_main=before_main) as (proc, ready_line):
+        assert json.loads(ready_line)["ready"] is True
+        with connect_daemon(sock_path, ready_line) as (first, first_incoming):
+            assert_daemon_rejects_connection(sock_path)
+            with connect_daemon(sock_path, ready_line) as (third, third_incoming):
+                first.sendall(b'{"id":1,"sentences":[]}\n')
+                third.sendall(b'{"id":3,"sentences":[]}\n')
+                assert json.loads(first_incoming.readline()) == {"id": 1, "results": []}
+                assert json.loads(third_incoming.readline()) == {"id": 3, "results": []}
+        proc.terminate()
+        assert proc.wait(timeout=3) == 0
+
+
+@pytest.mark.parametrize("shutdown_before_read", [True, False])
+def test_protocol_stops_before_inference_on_shutdown(tunits, shutdown_before_read):
+    stop_event = threading.Event()
+    if shutdown_before_read:
+        stop_event.set()
+
+    parse_lock = threading.Lock()
+
+    def acquire(timeout):
+        # Simulate shutdown while this request is waiting for the model lock.
+        stop_event.set()
+        return parse_lock.acquire(timeout=timeout)
+
+    def unexpected_inference(sentences):
+        pytest.fail("shutdown must not start inference")
+
+    stdin = io.BytesIO(b'{"id":1,"sentences":["A fragment."]}\n')
+    stdout = io.BytesIO()
+    nlp = SimpleNamespace(pipe=unexpected_inference)
+    lock = SimpleNamespace(acquire=acquire, release=parse_lock.release)
+    tunits.serve(stdin, stdout, nlp, parse_lock=lock, stop_event=stop_event)
+    assert (stdin.tell() == 0) is shutdown_before_read
+    assert stdout.getvalue() == b""
+    assert not parse_lock.locked()
+
+
+def test_daemon_idle_timer_does_not_expire_while_clients_are_connected(daemon_socket_path):
+    sock_path = daemon_socket_path
+    with run_daemon(sock_path, idle_timeout="0.5") as (proc, ready_line):
+        assert json.loads(ready_line)["ready"] is True
+        with connect_daemon(sock_path, ready_line):
+            with pytest.raises(subprocess.TimeoutExpired):
+                proc.wait(timeout=0.75)
+            with connect_daemon(sock_path, ready_line) as (conn, incoming):
+                conn.sendall(b'{"id":1,"sentences":[]}\n')
+                assert json.loads(incoming.readline()) == {"id": 1, "results": []}
+        assert proc.wait(timeout=3) == 0
+        assert not sock_path.exists()
+
+
+def test_protocol_rejects_deeply_nested_json_and_keeps_serving(tunits):
+    depth = max(10_000, sys.getrecursionlimit() + 1)
+    nested = "[" * depth + "0" + "]" * depth
+    payload = '{"id":1,"sentences":[],"extra":' + nested + "}"
+    with pytest.raises(RecursionError):
+        json.loads(payload)
+    nlp = SimpleNamespace(pipe=lambda sentences: iter(()))
+    bad, good = run_protocol(tunits, nlp, [payload, '{"id":2,"sentences":[]}'])
+    assert bad["id"] is None
+    assert bad["error"].startswith("malformed request:")
+    assert good == {"id": 2, "results": []}
 
 
 
@@ -1114,3 +1639,69 @@ def test_parse_batches_gliner_and_degrades_on_budget(tunits, nlp):
     )
     assert all(not r["fragment"] and r["action_units"] == 1 for r in budget_results)
     assert all("budget" in r.get("gliner_error", "") for r in budget_results)
+
+
+@needs_model
+def test_pretrained_models_match_with_and_without_weight_init(tunits, nlp, monkeypatch):
+    from contextlib import nullcontext
+
+    sentences = ["Slack sends alerts to engineering.", "Postgres stores the delivery history."]
+    model, reason = tunits.load_gliner()
+    assert model is not None, reason
+    optimized = tunits.parse(nlp, sentences, gliner_model=model, gliner_budget_seconds=None)
+    assert all(result["entities"] for result in optimized)
+
+    monkeypatch.setattr(tunits, "_skip_weight_init", nullcontext)
+    baseline_nlp = tunits.load_pipeline()
+    baseline_model, reason = tunits.load_gliner()
+    assert baseline_model is not None, reason
+    baseline = tunits.parse(
+        baseline_nlp, sentences, gliner_model=baseline_model, gliner_budget_seconds=None
+    )
+    assert optimized == baseline
+
+
+@needs_model
+@pytest.mark.parametrize("budget", [None, 1.0])
+def test_parse_length_sorted_batches_keep_sentence_order(tunits, nlp, monkeypatch, budget):
+    sentences = [
+        "Postgres stores the delivery history for all outgoing notifications.",
+        "Redis caches keys.",
+        "Slack sends alerts to engineering.",
+        " ",
+    ]
+    calls = []
+
+    class BatchedGLiNER:
+        def batch_predict_entities(self, texts, labels, threshold):
+            calls.append(texts)
+            names = [text.split()[0] for text in texts]
+            return [
+                [{"text": name, "start": 0, "end": len(name), "score": 0.9}]
+                for name in names
+            ]
+
+    monkeypatch.setattr(tunits, "time", type("Clock", (), {"monotonic": lambda: float(len(calls))}))
+    results = tunits.parse(
+        nlp, sentences, gliner_model=BatchedGLiNER(), gliner_batch_size=2,
+        gliner_budget_seconds=budget,
+    )
+
+    assert calls[0] == sentences[1:3]
+    assert [result.get("gliner_error") for result in results] == [
+        None if budget is None else "GLiNER batch time budget exceeded",
+        None, None, None,
+    ]
+    expected_names = ["Postgres", "Redis", "Slack", None]
+    if budget is None:
+        assert calls == [sentences[1:3], sentences[:1]]
+    else:
+        assert calls == [sentences[1:3]]
+        assert "entities" not in results[0]
+        assert not results[0]["fragment"]
+        expected_names[0] = None
+    assert [
+        result["entities"][0]["text"] if result.get("entities") else None
+        for result in results
+    ] == expected_names
+    assert results[3]["entities"] == []
