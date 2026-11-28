@@ -8,7 +8,8 @@ targets:
   - agent-skills
 includes: auto
 dependencies:
-  apm: []
+  apm:
+    - /Users/poconnor/peter_code/sesame-street-reader
   mcp: []
 devDependencies:
   apm:
