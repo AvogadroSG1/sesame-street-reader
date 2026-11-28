@@ -33,7 +33,7 @@ Chosen option: **Auto-managed per-user Unix-socket Sidecar daemon combined with 
 3. **Transparent Go client & launcher (`internal/sidecar/`):**
    - `sidecar.Connect()` hashes the Python invocation path + symlink target, embedded `tunits.py`, and model-cache env vars (both raw and `filepath.Abs`-resolved) into a 12-hex socket key under `$XDG_RUNTIME_DIR/sesame-street-reader` (when absolute and resulting socket path `<= 95` bytes) or `/tmp/ssr-<uid>` (`0700`, verified non-symlink, UID-owned, no group/other bits).
    - Startup is serialized via `syscall.Flock` (`unix && !aix && !solaris`; other targets fall back to `Start`). Unsafe directories, socket-bind failures (`socket_error: true`), or post-launch dial failures fall back transparently to direct stdio `Start()`.
-   - `cmd/sidecar.go` pre-starts `sidecar.Connect()` in parallel with Go prose analysis, honoring `SESAME_SIDECAR_NO_DAEMON` (`1`/`true`/`yes`) and `SESAME_SIDECAR_IDLE_TIMEOUT` (integer seconds or Go duration, default `10m`).
+   - `cmd/sidecar.go` pre-starts `sidecar.Connect()` in parallel with Go prose analysis, honoring `SESAME_SIDECAR_NO_DAEMON` (`1`/`true`/`yes`). `SESAME_SIDECAR_IDLE_TIMEOUT` (integer seconds or Go duration, default `10m`) applies only at daemon launch. Warm connections reuse the already-running daemon with its launch-time idle timeout.
 
 ## Accepted Trade-offs
 

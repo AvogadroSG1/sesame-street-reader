@@ -28,29 +28,24 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	// Isolate BDD sidecar daemons from any user daemon and use a short idle TTL
-	// so scenarios still benefit from daemon reuse without leaving a 10m daemon behind.
-	runtimeDir, err := os.MkdirTemp("/tmp", "ssr-bdd-*")
+	cleanupDaemon, err := isolateBDDDaemon()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		_ = os.RemoveAll(dir)
 		os.Exit(1)
 	}
-	_ = os.Chmod(runtimeDir, 0o700)
-	_ = os.Setenv("XDG_RUNTIME_DIR", runtimeDir)
-	_ = os.Setenv("SESAME_SIDECAR_IDLE_TIMEOUT", "5s")
 
 	binary = filepath.Join(dir, "sesame-street-reader")
 	build := exec.Command("go", "build", "-o", binary, "..")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "build failed:", err)
-		_ = os.RemoveAll(runtimeDir)
+		cleanupDaemon()
 		_ = os.RemoveAll(dir)
 		os.Exit(1)
 	}
 	code := m.Run()
-	_ = os.RemoveAll(runtimeDir)
+	cleanupDaemon()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }
@@ -166,11 +161,18 @@ func (w *world) setEnv(key, value string) error {
 func (w *world) iRun(command string) error {
 	cmd := exec.Command(binary, strings.Fields(command)...)
 	cmd.Dir = w.work
-	cmd.Env = append([]string{
+	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
 		"HOME=" + filepath.Dir(w.work),
 		"XDG_CONFIG_HOME=" + w.config,
-	}, w.env...)
+	}
+	for _, key := range []string{"XDG_RUNTIME_DIR", "SESAME_SIDECAR_IDLE_TIMEOUT"} {
+		if value := os.Getenv(key); value != "" {
+			cmd.Env = append(cmd.Env, key+"="+value)
+		}
+	}
+	// exec.Cmd uses the last value for a duplicate key, so scenario overrides win.
+	cmd.Env = append(cmd.Env, w.env...)
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err := cmd.Run()

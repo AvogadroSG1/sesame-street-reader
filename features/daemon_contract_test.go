@@ -4,13 +4,18 @@ package features
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/tidwall/gjson"
 )
 
 func runBuiltCogload(t *testing.T, extraEnv []string, args ...string) (string, time.Duration) {
@@ -87,10 +92,44 @@ func TestCogloadDaemonEnvControls(t *testing.T) {
 	if err != nil {
 		t.Skip("python3 not found")
 	}
+	// Keep the socket path short and isolate this daemon from all other tests.
+	runtimeDir, err := os.MkdirTemp("/tmp", "ssr-env-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(runtimeDir) })
+	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+
 	argsLog := filepath.Join(t.TempDir(), "args.log")
+	requestsLog := filepath.Join(t.TempDir(), "requests.log")
+	pidFile := filepath.Join(runtimeDir, "daemon.pid")
+	t.Cleanup(func() {
+		raw, err := os.ReadFile(pidFile)
+		if errors.Is(err, os.ErrNotExist) {
+			return
+		}
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		pid, err := strconv.Atoi(string(raw))
+		if err != nil || pid <= 1 {
+			t.Errorf("invalid fake daemon PID: %q", raw)
+			return
+		}
+		proc, err := os.FindProcess(pid)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer func() { _ = proc.Release() }()
+		if err := proc.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			t.Errorf("stop fake daemon: %v", err)
+		}
+	})
 	wrapper := filepath.Join(t.TempDir(), "fake-python")
 	body := fmt.Sprintf(`#!%s
-import json, os, socket, sys
+import json, os, signal, socket, sys
 
 args = sys.argv[1:]
 if len(args) >= 2 and args[0] == "-c":
@@ -109,7 +148,7 @@ ready = {
 }
 ready_bytes = (json.dumps(ready) + "\n").encode("utf-8")
 
-def serve_stream(rf, wf):
+def serve_stream(rf, wf, idle=None):
     while True:
         raw = rf.readline()
         if not raw:
@@ -125,6 +164,9 @@ def serve_stream(rf, wf):
             }
             for s in req["sentences"]
         ]
+        if idle is not None:
+            with open(%q, "a", encoding="utf-8") as f:
+                f.write(f"{idle}\n")
         wf.write((json.dumps({"id": req["id"], "results": results}) + "\n").encode("utf-8"))
         wf.flush()
 
@@ -136,6 +178,7 @@ if "--serve-unix" not in args:
 
 sock_path = args[args.index("--serve-unix") + 1]
 idle = float(args[args.index("--idle-timeout") + 1]) if "--idle-timeout" in args else 60.0
+pid_file = %q
 try:
     os.unlink(sock_path)
 except FileNotFoundError:
@@ -147,14 +190,17 @@ try:
 finally:
     os.umask(old_umask)
 srv.listen(16)
-sys.stdout.buffer.write(ready_bytes)
-sys.stdout.buffer.flush()
-null_fd = os.open(os.devnull, os.O_RDWR)
-for fd in (0, 1, 2):
-    os.dup2(null_fd, fd)
-if null_fd > 2:
-    os.close(null_fd)
+signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
 try:
+    with open(pid_file, "w", encoding="utf-8") as f:
+        f.write(str(os.getpid()))
+    sys.stdout.buffer.write(ready_bytes)
+    sys.stdout.buffer.flush()
+    null_fd = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(null_fd, fd)
+    if null_fd > 2:
+        os.close(null_fd)
     srv.settimeout(idle)
     while True:
         try:
@@ -166,14 +212,15 @@ try:
             with conn.makefile("rb") as rf, conn.makefile("wb") as wf:
                 wf.write(ready_bytes)
                 wf.flush()
-                serve_stream(rf, wf)
+                serve_stream(rf, wf, idle)
 finally:
     srv.close()
-    try:
-        os.unlink(sock_path)
-    except OSError:
-        pass
-`, py, argsLog)
+    for path in (pid_file, sock_path):
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+`, py, argsLog, requestsLog, pidFile)
 	if err := os.WriteFile(wrapper, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -189,12 +236,20 @@ finally:
 		"SESAME_SIDECAR_NO_DAEMON=1",
 	}, "--json", doc)
 
-	// 2. Default daemon mode with SESAME_SIDECAR_IDLE_TIMEOUT=2s must pass --serve-unix and --idle-timeout 2.
-	runBuiltCogload(t, []string{
-		"SESAME_SIDECAR_PYTHON=" + wrapper,
-		"SESAME_SIDECAR_NO_DAEMON=",
-		"SESAME_SIDECAR_IDLE_TIMEOUT=2s",
-	}, "--json", doc)
+	// 2. Launch with a generous timeout, then reuse the daemon with a shorter override.
+	runDaemon := func(timeout string) {
+		t.Helper()
+		out, _ := runBuiltCogload(t, []string{
+			"SESAME_SIDECAR_PYTHON=" + wrapper,
+			"SESAME_SIDECAR_NO_DAEMON=",
+			"SESAME_SIDECAR_IDLE_TIMEOUT=" + timeout,
+		}, "--json", doc)
+		if status := gjson.Get(out, "document.mean_t_unit_length.status").String(); status != "ok" {
+			t.Fatalf("daemon invocation with timeout %s: mean T-Unit length status = %q, want ok\n%s", timeout, status, out)
+		}
+	}
+	runDaemon("15s")
+	runDaemon("1s")
 
 	raw, err := os.ReadFile(argsLog)
 	if err != nil {
@@ -202,12 +257,20 @@ finally:
 	}
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
 	if len(lines) != 2 {
-		t.Fatalf("expected 2 python invocations, got %d:\n%s", len(lines), string(raw))
+		t.Fatalf("expected 2 python invocations after warm reuse, got %d:\n%s", len(lines), raw)
 	}
 	if strings.Contains(lines[0], "--serve-unix") {
 		t.Fatalf("SESAME_SIDECAR_NO_DAEMON=1 unexpectedly passed --serve-unix: %s", lines[0])
 	}
-	if !strings.Contains(lines[1], "--serve-unix") || !strings.Contains(lines[1], `"--idle-timeout", "2"`) {
-		t.Fatalf("daemon mode did not pass --serve-unix and --idle-timeout 2: %s", lines[1])
+	if !strings.Contains(lines[1], "--serve-unix") || !strings.Contains(lines[1], `"--idle-timeout", "15"`) {
+		t.Fatalf("daemon mode did not pass --serve-unix and --idle-timeout 15: %s", lines[1])
+	}
+
+	raw, err = os.ReadFile(requestsLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(raw), "15.0\n15.0\n"; got != want {
+		t.Fatalf("daemon request timeouts = %q, want %q", got, want)
 	}
 }
