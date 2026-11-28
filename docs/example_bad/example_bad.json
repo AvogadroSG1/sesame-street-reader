@@ -1,0 +1,3034 @@
+{
+  "document": {
+    "words": 2090,
+    "sentences": 47,
+    "prose_words": 1979,
+    "syllables": 4109,
+    "mean_sentence_length": 44.46808510638298,
+    "flesch_kincaid_grade": 26.252906905486338,
+    "max_sentence_length": {
+      "words": 85,
+      "line": 53,
+      "text": "Because each cloud team uses familiar managed brokers…"
+    },
+    "paragraph_length": {
+      "blocks": 40,
+      "mean": 52.25,
+      "max": {
+        "words": 130,
+        "line": 53,
+        "text": "Option A keeps Azure Service Bus or Event…"
+      }
+    },
+    "mtld": {
+      "status": "ok",
+      "value": 191.36909255102603,
+      "eligible_words": 1979
+    },
+    "nominalization_density": {
+      "value": 2.248803827751196,
+      "nominalizations": 47,
+      "exempted": 12,
+      "untagged_sentences": 0,
+      "top": [
+        {
+          "word": "portability",
+          "count": 7
+        },
+        {
+          "word": "deployment",
+          "count": 5
+        },
+        {
+          "word": "failure",
+          "count": 4
+        },
+        {
+          "word": "persistence",
+          "count": 3
+        },
+        {
+          "word": "reliability",
+          "count": 3
+        }
+      ],
+      "densest_block": {
+        "line": 46,
+        "value": 15,
+        "words": [
+          "conformance",
+          "validation",
+          "deployment"
+        ]
+      }
+    },
+    "mean_t_unit_length": {
+      "status": "ok",
+      "value": 38.4
+    },
+    "clauses_per_t_unit": {
+      "status": "ok",
+      "value": 2,
+      "densest": {
+        "clauses": 6,
+        "line": 11,
+        "text": "Because some C# services write to SQL Server…"
+      }
+    },
+    "requirement_action_density": {
+      "status": "ok",
+      "value": 2.2127659574468086,
+      "total": 104,
+      "densest": {
+        "action_units": 8,
+        "line": 53,
+        "text": "Because each cloud team uses familiar managed brokers…"
+      }
+    },
+    "list_as_prose": {
+      "status": "ok",
+      "value": 53.191489361702125,
+      "enumerated_sentences": 25,
+      "inline_enumerations": 38,
+      "densest": {
+        "inline_enumerations": 4,
+        "max_items": 4,
+        "line": 83,
+        "text": "Infrastructure, Observability \u0026 Walking Skeleton Rollout: Provision the Kafka-compatible…"
+      }
+    },
+    "entity_layer_churn": {
+      "status": "ok",
+      "mean_distinct_entities": 3.825,
+      "max_distinct_entities": 10,
+      "transitions": 6,
+      "transition_status": "ok",
+      "transition_rate": 1,
+      "densest_entities_block": {
+        "distinct_entities": 10,
+        "line": 5,
+        "text": "Our C# microservices currently emit domain mutations and…"
+      },
+      "most_transitions_block": {
+        "transitions": 1,
+        "transition_rate": 1,
+        "line": 5,
+        "text": "Our C# microservices currently emit domain mutations and…"
+      }
+    },
+    "tables": 0,
+    "prose_comparison": {
+      "value": 2.1770334928229667,
+      "score": 45.5,
+      "raw_score": 45.5,
+      "comparison_markers": 18,
+      "repeated_attribute_slots": 6,
+      "spec_tokens": 25,
+      "tables": 0,
+      "table_free_sections": 10,
+      "densest_block": {
+        "score": 6,
+        "value": 7.59493670886076,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 9,
+        "line": 79,
+        "text": "C# Domain \u0026 Transactional Outbox Layer: Each C# service…"
+      },
+      "densest_section": {
+        "title": "8. How we would architect it and implement in the infrastructure and services",
+        "line": 75,
+        "score": 15.5,
+        "value": 3.875,
+        "tables": 0
+      }
+    },
+    "t_units": 35,
+    "clauses": 70,
+    "fragments_excluded": 20
+  },
+  "vocabulary": {
+    "sets": [
+      {
+        "name": "engineering",
+        "source": "built-in",
+        "path": "built-in/engineering.toml",
+        "mode": "append"
+      }
+    ]
+  },
+  "sections": [
+    {
+      "title": "Event Delivery Architecture for C# Services Across Azure and GCP with CNCF Portability",
+      "line": 1,
+      "sentences": 0,
+      "words": 0,
+      "prose_words": 0,
+      "syllables": 0,
+      "mean_sentence_length": 0,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 0
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 0
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0,
+        "max_distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "1. Executive Readout",
+      "line": 3,
+      "sentences": 4,
+      "words": 170,
+      "prose_words": 163,
+      "syllables": 367,
+      "mean_sentence_length": 42.5,
+      "flesch_kincaid_grade": 27.5530981595092,
+      "mtld": {
+        "status": "ok",
+        "value": 212.55200000000002,
+        "eligible_words": 163
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 42.5
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 2
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 2.5,
+        "total": 10,
+        "densest": {
+          "action_units": 5,
+          "line": 7,
+          "text": "While keeping infrastructure portable on CNCF standards reduces…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 100,
+        "enumerated_sentences": 4,
+        "inline_enumerations": 5,
+        "densest": {
+          "inline_enumerations": 2,
+          "max_items": 3,
+          "line": 7,
+          "text": "While keeping infrastructure portable on CNCF standards reduces…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 10,
+        "max_distinct_entities": 10,
+        "transitions": 2,
+        "transition_status": "ok",
+        "transition_rate": 1,
+        "densest_entities_block": {
+          "distinct_entities": 10,
+          "line": 5,
+          "text": "Our C# microservices currently emit domain mutations and…"
+        },
+        "most_transitions_block": {
+          "transitions": 1,
+          "transition_rate": 1,
+          "line": 5,
+          "text": "Our C# microservices currently emit domain mutations and…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 1.7647058823529411,
+        "score": 3,
+        "raw_score": 3,
+        "comparison_markers": 2,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "2. Current State",
+      "line": 9,
+      "sentences": 4,
+      "words": 195,
+      "prose_words": 188,
+      "syllables": 373,
+      "mean_sentence_length": 48.75,
+      "flesch_kincaid_grade": 26.834202127659577,
+      "mtld": {
+        "status": "ok",
+        "value": 224.91636363636366,
+        "eligible_words": 188
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 27.857142857142858
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 2.142857142857143
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 3.75,
+        "total": 15,
+        "densest": {
+          "action_units": 6,
+          "line": 11,
+          "text": "Because some C# services write to SQL Server…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 50,
+        "enumerated_sentences": 2,
+        "inline_enumerations": 2,
+        "densest": {
+          "inline_enumerations": 1,
+          "max_items": 4,
+          "line": 11,
+          "text": "Today our C# services run across .NET 8…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 6.5,
+        "max_distinct_entities": 9,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1,
+        "densest_entities_block": {
+          "distinct_entities": 9,
+          "line": 11,
+          "text": "Today our C# services run across .NET 8…"
+        },
+        "most_transitions_block": {
+          "transitions": 1,
+          "transition_rate": 1,
+          "line": 11,
+          "text": "Today our C# services run across .NET 8…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 2.307692307692308,
+        "score": 4.5,
+        "raw_score": 4.5,
+        "comparison_markers": 3,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "3. Ecosystem of Options",
+      "line": 15,
+      "sentences": 4,
+      "words": 204,
+      "prose_words": 190,
+      "syllables": 385,
+      "mean_sentence_length": 51,
+      "flesch_kincaid_grade": 28.210526315789476,
+      "mtld": {
+        "status": "ok",
+        "value": 112.2822631913541,
+        "eligible_words": 190
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 45.5
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0.75,
+        "total": 3,
+        "densest": {
+          "action_units": 1,
+          "line": 17,
+          "text": "To satisfy at-least-once delivery for C# systems across…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 50,
+        "enumerated_sentences": 2,
+        "inline_enumerations": 2,
+        "densest": {
+          "inline_enumerations": 1,
+          "max_items": 3,
+          "line": 20,
+          "text": "Option B — Portable Kafka-Compatible Event Log (Strimzi / Redpanda…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 5,
+        "max_distinct_entities": 7,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 7,
+          "line": 17,
+          "text": "To satisfy at-least-once delivery for C# systems across…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 1.9607843137254901,
+        "score": 4,
+        "raw_score": 4,
+        "comparison_markers": 2,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 2,
+        "tables": 0
+      }
+    },
+    {
+      "title": "4. Our Constraints",
+      "line": 23,
+      "sentences": 5,
+      "words": 139,
+      "prose_words": 133,
+      "syllables": 278,
+      "mean_sentence_length": 27.8,
+      "flesch_kincaid_grade": 19.916661654135343,
+      "mtld": {
+        "status": "ok",
+        "value": 198.11679999999998,
+        "eligible_words": 133
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 23
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.5
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1.8,
+        "total": 9,
+        "densest": {
+          "action_units": 3,
+          "line": 27,
+          "text": "Language \u0026 Runtime: Primary business services are written in…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 80,
+        "enumerated_sentences": 4,
+        "inline_enumerations": 5,
+        "densest": {
+          "inline_enumerations": 2,
+          "max_items": 4,
+          "line": 27,
+          "text": "Language \u0026 Runtime: Primary business services are written in…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 3.2,
+        "max_distinct_entities": 5,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 5,
+          "line": 29,
+          "text": "Cloud \u0026 CNCF Portability: Workloads must target both Azure…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 2.158273381294964,
+        "score": 3,
+        "raw_score": 3,
+        "comparison_markers": 2,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "5. Success Metrics",
+      "line": 32,
+      "sentences": 13,
+      "words": 336,
+      "prose_words": 318,
+      "syllables": 660,
+      "mean_sentence_length": 25.846153846153847,
+      "flesch_kincaid_grade": 18.98056603773585,
+      "mtld": {
+        "status": "ok",
+        "value": 169.88092262834533,
+        "eligible_words": 318
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 12
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0.7692307692307693,
+        "total": 10,
+        "densest": {
+          "action_units": 3,
+          "line": 44,
+          "text": "Operational \u0026 On-Call Burden Index: Number of distinct stateful…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 7.6923076923076925,
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1,
+        "densest": {
+          "inline_enumerations": 1,
+          "max_items": 3,
+          "line": 47,
+          "text": "Multi-Region / Cross-Cloud Failover RTO: Recovery time objective when…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 1.7692307692307692,
+        "max_distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 4,
+          "line": 40,
+          "text": "Cross-Cloud Egress \u0026 Broker Cost Efficiency: Monthly total cost…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 1.7857142857142856,
+        "score": 6,
+        "raw_score": 6,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 3,
+        "spec_tokens": 6,
+        "tables": 0
+      }
+    },
+    {
+      "title": "6. Option details",
+      "line": 49,
+      "sentences": 0,
+      "words": 0,
+      "prose_words": 0,
+      "syllables": 0,
+      "mean_sentence_length": 0,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 0
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 0
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0,
+        "max_distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Option A: Cloud-Native Brokers Behind a CNCF / Dapr PubSub \u0026 Outbox Abstraction",
+      "line": 51,
+      "sentences": 3,
+      "words": 192,
+      "prose_words": 185,
+      "syllables": 369,
+      "mean_sentence_length": 64,
+      "flesch_kincaid_grade": 32.90621621621622,
+      "mtld": {
+        "status": "ok",
+        "value": 151.12849533954727,
+        "eligible_words": 185
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 38.4
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 2.8
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 4.666666666666667,
+        "total": 14,
+        "densest": {
+          "action_units": 8,
+          "line": 53,
+          "text": "Because each cloud team uses familiar managed brokers…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 66.66666666666666,
+        "enumerated_sentences": 2,
+        "inline_enumerations": 3,
+        "densest": {
+          "inline_enumerations": 2,
+          "max_items": 4,
+          "line": 53,
+          "text": "Because each cloud team uses familiar managed brokers…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 6,
+        "max_distinct_entities": 10,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1,
+        "densest_entities_block": {
+          "distinct_entities": 10,
+          "line": 53,
+          "text": "Option A keeps Azure Service Bus or Event…"
+        },
+        "most_transitions_block": {
+          "transitions": 1,
+          "transition_rate": 1,
+          "line": 53,
+          "text": "Option A keeps Azure Service Bus or Event…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 1.5625,
+        "score": 3,
+        "raw_score": 3,
+        "comparison_markers": 2,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Option B: Portable Kafka-Compatible Event Log (Strimzi / Redpanda / Confluent / Event Hubs Kafka Endpoint) on CNCF",
+      "line": 57,
+      "sentences": 3,
+      "words": 172,
+      "prose_words": 163,
+      "syllables": 347,
+      "mean_sentence_length": 57.333333333333336,
+      "flesch_kincaid_grade": 31.890245398773008,
+      "mtld": {
+        "status": "ok",
+        "value": 201.0627027027027,
+        "eligible_words": 163
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 34.4
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 2
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 3.6666666666666665,
+        "total": 11,
+        "densest": {
+          "action_units": 5,
+          "line": 61,
+          "text": "Furthermore, End-to-End p99 Delivery Latency can vary with…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 66.66666666666666,
+        "enumerated_sentences": 2,
+        "inline_enumerations": 5,
+        "densest": {
+          "inline_enumerations": 3,
+          "max_items": 3,
+          "line": 59,
+          "text": "Option B standardizes on a Kafka-compatible streaming log…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 4.5,
+        "max_distinct_entities": 6,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1,
+        "densest_entities_block": {
+          "distinct_entities": 6,
+          "line": 59,
+          "text": "Option B standardizes on a Kafka-compatible streaming log…"
+        },
+        "most_transitions_block": {
+          "transitions": 1,
+          "transition_rate": 1,
+          "line": 59,
+          "text": "Option B standardizes on a Kafka-compatible streaming log…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 2.0348837209302326,
+        "score": 3.5,
+        "raw_score": 3.5,
+        "comparison_markers": 2,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 1,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Option C: Lightweight CNCF Messaging (NATS JetStream) with CloudEvents \u0026 Transactional Outbox in C#",
+      "line": 63,
+      "sentences": 3,
+      "words": 170,
+      "prose_words": 165,
+      "syllables": 346,
+      "mean_sentence_length": 56.666666666666664,
+      "flesch_kincaid_grade": 31.25424242424243,
+      "mtld": {
+        "status": "ok",
+        "value": 224.2058823529412,
+        "eligible_words": 165
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 42.5
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 2.5
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 3,
+        "total": 9,
+        "densest": {
+          "action_units": 4,
+          "line": 65,
+          "text": "However, Operational \u0026 On-Call Burden Index increases because our…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 100,
+        "enumerated_sentences": 3,
+        "inline_enumerations": 5,
+        "densest": {
+          "inline_enumerations": 2,
+          "max_items": 3,
+          "line": 65,
+          "text": "Option C runs NATS JetStream on Kubernetes across…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 5.5,
+        "max_distinct_entities": 9,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1,
+        "densest_entities_block": {
+          "distinct_entities": 9,
+          "line": 65,
+          "text": "Option C runs NATS JetStream on Kubernetes across…"
+        },
+        "most_transitions_block": {
+          "transitions": 1,
+          "transition_rate": 1,
+          "line": 65,
+          "text": "Option C runs NATS JetStream on Kubernetes across…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "7. Conclusion and option picked",
+      "line": 69,
+      "sentences": 2,
+      "words": 112,
+      "prose_words": 109,
+      "syllables": 240,
+      "mean_sentence_length": 56,
+      "flesch_kincaid_grade": 32.2316513761468,
+      "mtld": {
+        "status": "ok",
+        "value": 158.41333333333338,
+        "eligible_words": 109
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 56
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.5
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1.5,
+        "total": 3,
+        "densest": {
+          "action_units": 2,
+          "line": 71,
+          "text": "We pick Option B (Portable Kafka-Compatible Event Log…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 50,
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1,
+        "densest": {
+          "inline_enumerations": 1,
+          "max_items": 4,
+          "line": 73,
+          "text": "This choice best balances our non-negotiable need for…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 2.5,
+        "max_distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 3,
+          "line": 71,
+          "text": "We pick Option B (Portable Kafka-Compatible Event Log…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 2.6785714285714284,
+        "score": 3,
+        "raw_score": 3,
+        "comparison_markers": 2,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "8. How we would architect it and implement in the infrastructure and services",
+      "line": 75,
+      "sentences": 6,
+      "words": 400,
+      "prose_words": 365,
+      "syllables": 744,
+      "mean_sentence_length": 66.66666666666667,
+      "flesch_kincaid_grade": 34.46260273972604,
+      "mtld": {
+        "status": "ok",
+        "value": 149.2808362661304,
+        "eligible_words": 365
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 61.333333333333336
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.3333333333333333
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 3.3333333333333335,
+        "total": 20,
+        "densest": {
+          "action_units": 6,
+          "line": 81,
+          "text": "C# Consumer \u0026 Idempotency Layer: Build a shared .NET…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 66.66666666666666,
+        "enumerated_sentences": 4,
+        "inline_enumerations": 9,
+        "densest": {
+          "inline_enumerations": 4,
+          "max_items": 4,
+          "line": 83,
+          "text": "Infrastructure, Observability \u0026 Walking Skeleton Rollout: Provision the Kafka-compatible…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 4,
+        "max_distinct_entities": 9,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 9,
+          "line": 82,
+          "text": "Kubernetes, KEDA \u0026 CNCF Runtime Layer: Deploy C# producers/consumers…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 3.875,
+        "score": 15.5,
+        "raw_score": 15.5,
+        "comparison_markers": 3,
+        "repeated_attribute_slots": 3,
+        "spec_tokens": 16,
+        "tables": 0
+      }
+    }
+  ],
+  "blocks": [
+    {
+      "line": 5,
+      "kind": "paragraph",
+      "section": 1,
+      "words": 83,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 2.4096385542168677
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1.5,
+        "max": 2,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 2,
+        "inline_enumerations": 2
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 10,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1
+      },
+      "prose_comparison": {
+        "value": 1.8072289156626504,
+        "score": 1.5,
+        "raw_score": 1.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 5,
+          "text": "Our C# microservices currently emit domain mutations and operational signals in ad-hoc ways across Azure and GCP, creating uneven delivery guarantees, fragile retry loops, and vendor-coupled routing that will block multi-region scale and cloud portability.",
+          "action_units": 2,
+          "inline_enumerations": 1,
+          "entities": [
+            "c# microservice",
+            "azure",
+            "gcp",
+            "vendor-coupled routing"
+          ],
+          "primary_entity": "c# microservice"
+        },
+        {
+          "line": 5,
+          "text": "We need an at-least-once event delivery architecture built on CNCF primitives—specifically CloudEvents, Kubernetes, Dapr or KEDA-driven consumers, and an open log/broker abstraction—while accommodating Azure Service Bus, Azure Event Hubs, Google Cloud Pub/Sub, and self-hosted or managed Kafka/NATS/Strimzi options without locking C# domain code into proprietary SDKs.",
+          "action_units": 1,
+          "inline_enumerations": 1,
+          "entities": [
+            "cncf",
+            "kubernetes",
+            "dapr",
+            "keda-driven consumers",
+            "open log/broker abstraction",
+            "azure",
+            "azure event hubs"
+          ],
+          "primary_entity": "cncf"
+        }
+      ]
+    },
+    {
+      "line": 7,
+      "kind": "paragraph",
+      "section": 1,
+      "words": 87,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 2.2988505747126435
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 3.5,
+        "max": 5,
+        "total": 7
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 2,
+        "inline_enumerations": 3
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 10,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1
+      },
+      "prose_comparison": {
+        "value": 1.7241379310344827,
+        "score": 1.5,
+        "raw_score": 1.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 7,
+          "text": "Delivering at-least-once semantics across heterogeneous C# runtimes and dual clouds requires aligning transactional outbox persistence, idempotent consumer deduplication, dead-letter quarantine, and cloud-neutral event envelopes before migrating production traffic.",
+          "action_units": 2,
+          "inline_enumerations": 1,
+          "entities": [
+            "c# runtime",
+            "dual cloud",
+            "transactional outbox persistence",
+            "idempotent consumer deduplication",
+            "dead-letter quarantine",
+            "cloud-neutral event envelope"
+          ],
+          "primary_entity": "c# runtime"
+        },
+        {
+          "line": 7,
+          "text": "While keeping infrastructure portable on CNCF standards reduces single-cloud lock-in and lets teams deploy identical C# worker images on AKS and GKE, it introduces cross-cloud egress costs, operational overhead for shared abstractions, and subtle semantic mismatches between broker acknowledgment models, ordering guarantees, and poison-message handling that a tired reader will have to untangle unless each trade-off is stated plainly.",
+          "action_units": 5,
+          "inline_enumerations": 2,
+          "entities": [
+            "team",
+            "aks",
+            "gke",
+            "shared abstraction"
+          ],
+          "primary_entity": "team"
+        }
+      ]
+    },
+    {
+      "line": 11,
+      "kind": "paragraph",
+      "section": 2,
+      "words": 104,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 2.8846153846153846
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 4,
+        "max": 6,
+        "total": 8
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 9,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1
+      },
+      "prose_comparison": {
+        "value": 2.8846153846153846,
+        "score": 3,
+        "raw_score": 3,
+        "comparison_markers": 2,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 11,
+          "text": "Today our C# services run across .NET 8 and .NET 9 workloads deployed on both Azure Kubernetes Service and Google Kubernetes Engine, yet event publishing mixes direct HTTP calls, fire-and-forget background tasks, Azure Service Bus queues, and Google Cloud Pub/Sub topics with inconsistent schema conventions and uneven observability.",
+          "action_units": 2,
+          "inline_enumerations": 1,
+          "entities": [
+            "azure",
+            "google kubernetes engine",
+            "google cloud pub/sub topic"
+          ],
+          "primary_entity": "azure"
+        },
+        {
+          "line": 11,
+          "text": "Because some C# services write to SQL Server or PostgreSQL while others write to Cloud SQL or Cosmos DB without a standardized outbox pattern, dual-write failures occur during transient network blips, whereas consumers on the receiving end sometimes acknowledge messages before downstream projections commit, causing silent data loss when pods restart or get evicted during deployments.",
+          "action_units": 6,
+          "inline_enumerations": 0,
+          "entities": [
+            "c# service",
+            "sql server",
+            "postgresql",
+            "cloud sql",
+            "cosmos db",
+            "consumer"
+          ],
+          "primary_entity": "c# service"
+        }
+      ]
+    },
+    {
+      "line": 13,
+      "kind": "paragraph",
+      "section": 2,
+      "words": 91,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 2.197802197802198
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 3.5,
+        "max": 4,
+        "total": 7
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 1.6483516483516485,
+        "score": 1.5,
+        "raw_score": 1.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 13,
+          "text": "Furthermore, retry policies are currently hardcoded per repository—some using exponential backoff with jitter, others retrying immediately in tight loops, and a few lacking dead-letter queues altogether—which means a single malformed payload or downstream dependency timeout can amplify load across Azure and GCP while leaving operators to inspect raw logs across separate cloud consoles.",
+          "action_units": 3,
+          "inline_enumerations": 0,
+          "entities": [
+            "retry policy",
+            "azure",
+            "gcp",
+            "operator"
+          ],
+          "primary_entity": "retry policy"
+        },
+        {
+          "line": 13,
+          "text": "CloudEvents adoption is partial and inconsistent across teams, custom headers carry mixed casing and correlation metadata, and local developer workflows often bypass brokers entirely or rely on cloud-specific emulators that diverge from staging and production behavior.",
+          "action_units": 4,
+          "inline_enumerations": 1,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 17,
+      "kind": "paragraph",
+      "section": 3,
+      "words": 38,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 2.631578947368421
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 7,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 3.9473684210526314,
+        "score": 1.5,
+        "raw_score": 1.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 17,
+          "text": "To satisfy at-least-once delivery for C# systems across Azure and GCP while remaining anchored to CNCF standards, our options center on pairing CloudEvents (a CNCF specification) and Kubernetes / KEDA / OpenTelemetry with one of three transport and runtime topologies:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure",
+            "gcp",
+            "cloudevents",
+            "kubernetes",
+            "keda",
+            "opentelemetry",
+            "transport and runtime topology"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 19,
+      "kind": "list_item",
+      "section": 3,
+      "words": 55,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 6,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 2.727272727272727,
+        "score": 1.5,
+        "raw_score": 1.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 19,
+          "text": "Option A — Cloud-Native Brokers Behind a CNCF/Dapr PubSub \u0026 Outbox Abstraction: Use Azure Service Bus / Event Hubs on Azure and Google Cloud Pub/Sub on GCP, wrapped by Dapr building blocks (Pub/Sub, State/Outbox, Dead Letter) or a thin internal C# port/adapter layer over CloudEvents so application code stays decoupled from native SDKs while leveraging managed cloud brokers.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure",
+            "event hubs",
+            "azure",
+            "google cloud",
+            "pub/sub",
+            "gcp",
+            "pub/sub",
+            "c# port/adapter layer"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 20,
+      "kind": "list_item",
+      "section": 3,
+      "words": 58,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 1.7241379310344827,
+        "score": 1,
+        "raw_score": 1,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 2
+      },
+      "sentences": [
+        {
+          "line": 20,
+          "text": "Option B — Portable Kafka-Compatible Event Log (Strimzi / Redpanda / Confluent / Event Hubs Kafka Endpoint) on CNCF: Standardize on the Kafka wire protocol and event-streaming semantics across Kubernetes clusters in Azure and GCP using CNCF operators (such as Strimzi or KEDA scalers) and `Confluent.Kafka` / `System.Text.Json` CloudEvents serializers in C#, giving uniform partitioning, replay, and consumer-group offset control across both clouds.",
+          "action_units": 0,
+          "inline_enumerations": 1,
+          "entities": [
+            "cncf",
+            "kubernetes",
+            "azure",
+            "gcp",
+            "cncf"
+          ],
+          "primary_entity": "cncf"
+        }
+      ]
+    },
+    {
+      "line": 21,
+      "kind": "list_item",
+      "section": 3,
+      "words": 53,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 21,
+          "text": "Option C — Lightweight CNCF Messaging (NATS JetStream) with CloudEvents \u0026 Transactional Outbox in C#: Deploy NATS JetStream on Kubernetes across Azure and GCP alongside a shared .NET outbox/inbox library and KEDA autoscaling, offering a compact CNCF-aligned footprint with streams, consumer acks, and deduplication windows without heavy JVM/Kafka operational weight or proprietary cloud queue lock-in.",
+          "action_units": 1,
+          "inline_enumerations": 1,
+          "entities": [
+            "kubernetes",
+            "azure",
+            "gcp"
+          ],
+          "primary_entity": "kubernetes"
+        }
+      ]
+    },
+    {
+      "line": 25,
+      "kind": "paragraph",
+      "section": 4,
+      "words": 12,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 25,
+          "text": "Every design choice must operate within concrete organizational, runtime, and cloud boundaries:",
+          "action_units": 1,
+          "inline_enumerations": 1,
+          "entities": [
+            "runtime",
+            "cloud"
+          ],
+          "primary_entity": "runtime"
+        }
+      ]
+    },
+    {
+      "line": 27,
+      "kind": "list_item",
+      "section": 4,
+      "words": 27,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 3,
+        "max": 3,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 2
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 27,
+          "text": "Language \u0026 Runtime: Primary business services are written in C# (.NET 8/9) and must compile cleanly, run deterministically in containers, and expose structured OpenTelemetry traces, metrics, and logs.",
+          "action_units": 3,
+          "inline_enumerations": 2,
+          "entities": [
+            "primary business service",
+            ".net 8/9",
+            "container"
+          ],
+          "primary_entity": "primary business service"
+        }
+      ]
+    },
+    {
+      "line": 28,
+      "kind": "list_item",
+      "section": 4,
+      "words": 30,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 3.3333333333333335
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 5,
+        "score": 1.5,
+        "raw_score": 1.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 28,
+          "text": "Delivery Guarantee: At-least-once delivery is mandatory across all production event flows, which requires idempotent consumers, safe retries, and explicit dead-letter handling rather than best-effort or strictly-once assumptions across every hop.",
+          "action_units": 1,
+          "inline_enumerations": 1,
+          "entities": [
+            "at-least-once delivery",
+            "idempotent consumer"
+          ],
+          "primary_entity": "at-least-once delivery"
+        }
+      ]
+    },
+    {
+      "line": 29,
+      "kind": "list_item",
+      "section": 4,
+      "words": 34,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 2.941176470588235
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 3,
+        "max": 3,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 5,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 4.411764705882353,
+        "score": 1.5,
+        "raw_score": 1.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 29,
+          "text": "Cloud \u0026 CNCF Portability: Workloads must target both Azure and GCP while staying aligned with CNCF standards and portable Kubernetes primitives so we can shift workloads or avoid single-vendor lock-in without rewriting C# domain logic.",
+          "action_units": 3,
+          "inline_enumerations": 0,
+          "entities": [
+            "workloads",
+            "azure",
+            "gcp",
+            "kubernetes",
+            "workload"
+          ],
+          "primary_entity": "workloads"
+        }
+      ]
+    },
+    {
+      "line": 30,
+      "kind": "list_item",
+      "section": 4,
+      "words": 36,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 2.7777777777777777
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 30,
+          "text": "Operational \u0026 Cost Reality: Teams have finite on-call capacity, strict p99 latency budgets, cross-cloud network egress costs to watch when replicating or bridging events between Azure and GCP, and compliance/data-residency rules that may keep tenant data regionalized.",
+          "action_units": 1,
+          "inline_enumerations": 1,
+          "entities": [
+            "teams",
+            "azure",
+            "gcp",
+            "compliance/data-residency rule"
+          ],
+          "primary_entity": "teams"
+        }
+      ]
+    },
+    {
+      "line": 34,
+      "kind": "paragraph",
+      "section": 5,
+      "words": 12,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 34,
+          "text": "We will evaluate candidate architectures against twelve concrete engineering and operational metrics:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "candidate architecture"
+          ],
+          "primary_entity": "candidate architecture"
+        }
+      ]
+    },
+    {
+      "line": 36,
+      "kind": "list_item",
+      "section": 5,
+      "words": 36,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 1.3888888888888888,
+        "score": 0.5,
+        "raw_score": 0.5,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 1
+      },
+      "sentences": [
+        {
+          "line": 36,
+          "text": "At-Least-Once Delivery \u0026 Zero Unintended Loss Rate: Percentage of committed outbox events that reach a consumer or dead-letter queue without silent drop during pod restarts, node drains, or broker blips (target: 100% of committed events accounted for).",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 37,
+      "kind": "list_item",
+      "section": 5,
+      "words": 29,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 3.4482758620689653,
+        "score": 1,
+        "raw_score": 1,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 2
+      },
+      "sentences": [
+        {
+          "line": 37,
+          "text": "End-to-End p99 Delivery Latency: Time from database commit of the domain event to first consumer handler invocation across intra-cloud and cross-cloud paths (target: \u003c 250 ms intra-region, \u003c 1,500 ms cross-cloud).",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "intra-cloud",
+            "cross-cloud",
+            "intra-region",
+            "cross-cloud"
+          ],
+          "primary_entity": "intra-cloud"
+        }
+      ]
+    },
+    {
+      "line": 38,
+      "kind": "list_item",
+      "section": 5,
+      "words": 27,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 9.25925925925926,
+        "score": 2.5,
+        "raw_score": 2.5,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 2,
+        "spec_tokens": 1
+      },
+      "sentences": [
+        {
+          "line": 38,
+          "text": "Duplicate Handling \u0026 Idempotency Success Rate: Percentage of duplicate deliveries safely deduplicated without corrupting read models or repeating side effects (target: 100% idempotent under synthetic duplicate/replay chaos tests).",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "target"
+          ],
+          "primary_entity": "target"
+        }
+      ]
+    },
+    {
+      "line": 39,
+      "kind": "list_item",
+      "section": 5,
+      "words": 33,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 9.090909090909092
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 1.5151515151515151,
+        "score": 0.5,
+        "raw_score": 0.5,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 1
+      },
+      "sentences": [
+        {
+          "line": 39,
+          "text": "CNCF Portability \u0026 Vendor Lock-In Score: Proportion of deployment manifests, scaling rules, event envelopes, and C# messaging interfaces that run unchanged across Azure and GCP on CNCF/open standards (target: \u003e= 85% portable configuration and code).",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure",
+            "gcp",
+            "cncf"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 40,
+      "kind": "list_item",
+      "section": 5,
+      "words": 27,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 40,
+          "text": "Cross-Cloud Egress \u0026 Broker Cost Efficiency: Monthly total cost of ownership (broker fees, compute, storage, and inter-cloud network egress) normalized per million delivered events at projected peak volume.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "broker fee",
+            "compute",
+            "storage",
+            "inter-cloud network egress"
+          ],
+          "primary_entity": "broker fee"
+        }
+      ]
+    },
+    {
+      "line": 41,
+      "kind": "list_item",
+      "section": 5,
+      "words": 30,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 3.3333333333333335
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 1.6666666666666667,
+        "score": 0.5,
+        "raw_score": 0.5,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 1
+      },
+      "sentences": [
+        {
+          "line": 41,
+          "text": "Consumer Lag Recovery Time (MTTR for Backlog): Time required for KEDA-scaled C# consumers to drain a 10x traffic spike or 30-minute outage backlog back within SLO without cascading downstream failures.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "slo"
+          ],
+          "primary_entity": "slo"
+        }
+      ]
+    },
+    {
+      "line": 42,
+      "kind": "list_item",
+      "section": 5,
+      "words": 24,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 42,
+          "text": "Dead-Letter Quarantine \u0026 Replay Accuracy: Percentage of poison messages captured with full CloudEvents metadata and replayed cleanly after schema or downstream fixes without data loss.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 43,
+      "kind": "list_item",
+      "section": 5,
+      "words": 17,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 43,
+          "text": "Outbox Commit-to-Publish Reliability: Reliability of atomic local transaction + relay/CDC publishing under database failover and transient broker unavailability.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 44,
+      "kind": "list_item",
+      "section": 5,
+      "words": 26,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 3.8461538461538463
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 3,
+        "max": 3,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 44,
+          "text": "Operational \u0026 On-Call Burden Index: Number of distinct stateful subsystems, custom operators, and failure modes our on-call engineers must monitor, upgrade, and patch across Azure and GCP.",
+          "action_units": 3,
+          "inline_enumerations": 0,
+          "entities": [
+            "stateful subsystem",
+            "custom operator",
+            "azure",
+            "gcp"
+          ],
+          "primary_entity": "stateful subsystem"
+        }
+      ]
+    },
+    {
+      "line": 45,
+      "kind": "list_item",
+      "section": 5,
+      "words": 30,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 3.3333333333333335
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 45,
+          "text": "C# Developer Onboarding \u0026 Local Testability: Time for a C# engineer to spin up a local broker/outbox test harness and write an end-to-end integration test without live Azure or GCP credentials.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure",
+            "gcp"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 46,
+      "kind": "list_item",
+      "section": 5,
+      "words": 20,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 15
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 5,
+        "score": 1,
+        "raw_score": 1,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 1,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 46,
+          "text": "Schema \u0026 CloudEvents Conformance Rate: Percentage of emitted events passing CloudEvents v1.0 validation and registered schema checks in CI/CD before deployment.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "cloudevents",
+            "ci/cd"
+          ],
+          "primary_entity": "cloudevents"
+        }
+      ]
+    },
+    {
+      "line": 47,
+      "kind": "list_item",
+      "section": 5,
+      "words": 25,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 47,
+          "text": "Multi-Region / Cross-Cloud Failover RTO: Recovery time objective when a primary broker zone, region, or cloud control plane degrades and traffic shifts to an alternate path.",
+          "action_units": 2,
+          "inline_enumerations": 1,
+          "entities": [
+            "region",
+            "cloud control plane"
+          ],
+          "primary_entity": "region"
+        }
+      ]
+    },
+    {
+      "line": 53,
+      "kind": "paragraph",
+      "section": 7,
+      "words": 130,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0.7692307692307693
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 5,
+        "max": 8,
+        "total": 10
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 2
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 10,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1
+      },
+      "prose_comparison": {
+        "value": 2.307692307692308,
+        "score": 3,
+        "raw_score": 3,
+        "comparison_markers": 2,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 53,
+          "text": "Option A keeps Azure Service Bus or Event Hubs on Azure and Google Cloud Pub/Sub on GCP so each cloud uses managed messaging native to its control plane, while standardizing C# services on CloudEvents and Dapr (or a small internal C# messaging abstraction) on Kubernetes.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure",
+            "event hubs",
+            "azure",
+            "google cloud",
+            "gcp",
+            "managed messaging",
+            "control plane",
+            "c# service",
+            "dapr",
+            "kubernetes"
+          ],
+          "primary_entity": "azure"
+        },
+        {
+          "line": 53,
+          "text": "Because each cloud team uses familiar managed brokers, Operational \u0026 On-Call Burden Index stays comparatively low on broker patching, and End-to-End p99 Delivery Latency benefits from regional managed infrastructure—provided the abstraction layer does not add excessive serialization hops—while Cross-Cloud Egress \u0026 Broker Cost Efficiency avoids paying for heavy cross-cloud cluster replication when events stay regional, though CNCF Portability \u0026 Vendor Lock-In Score is tempered because underlying ack semantics, message locking, batching limits, and dead-letter behaviors differ subtly between Azure Service Bus, Event Hubs, and GCP Pub/Sub.",
+          "action_units": 8,
+          "inline_enumerations": 2,
+          "entities": [
+            "abstraction layer",
+            "azure",
+            "event hubs",
+            "gcp"
+          ],
+          "primary_entity": "abstraction layer"
+        }
+      ]
+    },
+    {
+      "line": 55,
+      "kind": "paragraph",
+      "section": 7,
+      "words": 62,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 4,
+        "max": 4,
+        "total": 4
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 55,
+          "text": "In practice, C# services still have to test against both semantic profiles or risk subtle edge cases when Duplicate Handling \u0026 Idempotency Success Rate and Dead-Letter Quarantine \u0026 Replay Accuracy are exercised across clouds, and C# Developer Onboarding \u0026 Local Testability depends on how reliably Dapr sidecars or local emulators mirror production broker quirks without slowing down local startup or complicating debugging across sidecar boundaries.",
+          "action_units": 4,
+          "inline_enumerations": 1,
+          "entities": [
+            "c# service",
+            "cloud"
+          ],
+          "primary_entity": "c# service"
+        }
+      ]
+    },
+    {
+      "line": 59,
+      "kind": "paragraph",
+      "section": 8,
+      "words": 111,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 1.8018018018018018
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 3,
+        "max": 4,
+        "total": 6
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 3
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 6,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1
+      },
+      "prose_comparison": {
+        "value": 3.153153153153153,
+        "score": 3.5,
+        "raw_score": 3.5,
+        "comparison_markers": 2,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 1
+      },
+      "sentences": [
+        {
+          "line": 59,
+          "text": "Option B standardizes on a Kafka-compatible streaming log across Kubernetes clusters in Azure and GCP using CNCF operators, KEDA autoscaling, and `Confluent.Kafka` in C# with CloudEvents envelopes, giving strong alignment on CNCF Portability \u0026 Vendor Lock-In Score and Consumer Lag Recovery Time (MTTR for Backlog) because partition offsets, consumer groups, and retention windows behave consistently across environments.",
+          "action_units": 2,
+          "inline_enumerations": 3,
+          "entities": [
+            "azure",
+            "gcp",
+            "cncf operator",
+            "keda autoscaling"
+          ],
+          "primary_entity": "azure"
+        },
+        {
+          "line": 59,
+          "text": "At the same time, Operational \u0026 On-Call Burden Index rises sharply if teams self-manage Kafka/Strimzi clusters across both clouds—or Cross-Cloud Egress \u0026 Broker Cost Efficiency climbs if managed clusters or cross-cloud mirror/replication links are provisioned—while Multi-Region / Cross-Cloud Failover RTO requires careful partition leadership and ISR tuning rather than relying on a single managed queue failover.",
+          "action_units": 4,
+          "inline_enumerations": 0,
+          "entities": [
+            "kafka",
+            "strimzi"
+          ],
+          "primary_entity": "kafka"
+        }
+      ]
+    },
+    {
+      "line": 61,
+      "kind": "paragraph",
+      "section": 8,
+      "words": 61,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 4.918032786885246
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 5,
+        "max": 5,
+        "total": 5
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 2
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 61,
+          "text": "Furthermore, End-to-End p99 Delivery Latency can vary with producer batching, acks configuration, and rebalance pauses during rolling C# pod deployments, and C# Developer Onboarding \u0026 Local Testability requires running a local Kafka/Redpanda container alongside SQL/Postgres outbox tables, even though At-Least-Once Delivery \u0026 Zero Unintended Loss Rate and Schema \u0026 CloudEvents Conformance Rate become straightforward to enforce centrally once producer and consumer interceptors are standardized.",
+          "action_units": 5,
+          "inline_enumerations": 2,
+          "entities": [
+            "kafka",
+            "redpanda",
+            "postgres"
+          ],
+          "primary_entity": "kafka"
+        }
+      ]
+    },
+    {
+      "line": 65,
+      "kind": "paragraph",
+      "section": 9,
+      "words": 103,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 2.912621359223301
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 3,
+        "max": 4,
+        "total": 6
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 2,
+        "inline_enumerations": 4
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 9,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 65,
+          "text": "Option C runs NATS JetStream on Kubernetes across Azure and GCP paired with a shared .NET transactional outbox/inbox package, KEDA event-driven scaling, and CloudEvents payloads, delivering high CNCF Portability \u0026 Vendor Lock-In Score and fast End-to-End p99 Delivery Latency with a lightweight binary footprint and built-in stream deduplication windows that reinforce Duplicate Handling \u0026 Idempotency Success Rate.",
+          "action_units": 2,
+          "inline_enumerations": 2,
+          "entities": [
+            "nats jetstream",
+            "kubernetes",
+            "azure",
+            "gcp",
+            "cloudevents"
+          ],
+          "primary_entity": "nats jetstream"
+        },
+        {
+          "line": 65,
+          "text": "However, Operational \u0026 On-Call Burden Index increases because our engineering group takes direct operational responsibility for JetStream cluster sizing, stream limits, and storage persistence on both clouds, and Multi-Region / Cross-Cloud Failover RTO depends on clustering topology, leaf nodes, or stream mirroring choices that must be tested under network partitions.",
+          "action_units": 4,
+          "inline_enumerations": 2,
+          "entities": [
+            "cloud",
+            "multi-region / cross-cloud failover rto",
+            "clustering topology",
+            "leaf node"
+          ],
+          "primary_entity": "cloud"
+        }
+      ]
+    },
+    {
+      "line": 67,
+      "kind": "paragraph",
+      "section": 9,
+      "words": 67,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 2.9850746268656714
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 3,
+        "max": 3,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 67,
+          "text": "In addition, Cross-Cloud Egress \u0026 Broker Cost Efficiency stays lean for regional traffic on existing Kubernetes nodes without separate per-message cloud broker bills, yet Dead-Letter Quarantine \u0026 Replay Accuracy and Outbox Commit-to-Publish Reliability require disciplined C# max-deliver limits, nak/term handling, and outbox relay backpressure so slow or failing downstream consumers do not exhaust stream memory or replay loops before Consumer Lag Recovery Time (MTTR for Backlog) targets are met.",
+          "action_units": 3,
+          "inline_enumerations": 1,
+          "entities": [
+            "kubernetes",
+            "dead-letter quarantine \u0026 replay accuracy"
+          ],
+          "primary_entity": "dead-letter quarantine \u0026 replay accuracy"
+        }
+      ]
+    },
+    {
+      "line": 71,
+      "kind": "paragraph",
+      "section": 10,
+      "words": 65,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 4.615384615384616,
+        "score": 3,
+        "raw_score": 3,
+        "comparison_markers": 2,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 71,
+          "text": "We pick Option B (Portable Kafka-Compatible Event Log on CNCF with CloudEvents and a Shared C# Outbox/Idempotency Library) for core cross-service event delivery, with explicit guardrails to keep operational overhead bounded by preferring a managed Kafka-compatible offering where available over heavy self-managed clusters, while keeping regional data residency intact so cross-cloud replication is used only for intentionally shared events rather than every chatty internal message.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": [
+            "portable kafka-compatible event log",
+            "cncf",
+            "explicit guardrail"
+          ],
+          "primary_entity": "portable kafka-compatible event log"
+        }
+      ]
+    },
+    {
+      "line": 73,
+      "kind": "paragraph",
+      "section": 10,
+      "words": 47,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 6.382978723404255
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 73,
+          "text": "This choice best balances our non-negotiable need for true at-least-once delivery in C#, strong CNCF portability across Azure and GCP, replayable consumer offsets during incidents, and uniform CloudEvents schema enforcement—accepting higher initial operational and tuning discipline in exchange for fewer semantic surprises between Azure and GCP.",
+          "action_units": 1,
+          "inline_enumerations": 1,
+          "entities": [
+            "azure",
+            "gcp",
+            "azure",
+            "gcp"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 77,
+      "kind": "paragraph",
+      "section": 11,
+      "words": 23,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 77,
+          "text": "To implement this across Azure and GCP without coupling C# domain logic to transport details, we will structure the system into five layers:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure",
+            "gcp",
+            "system",
+            "five layer"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 79,
+      "kind": "list_item",
+      "section": 11,
+      "words": 79,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 1.2658227848101267
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 4,
+        "max": 4,
+        "total": 4
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 7.59493670886076,
+        "score": 6,
+        "raw_score": 6,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 9
+      },
+      "sentences": [
+        {
+          "line": 79,
+          "text": "C# Domain \u0026 Transactional Outbox Layer: Each C# service persists state changes and outbox event records (containing `id`, `type`, `source`, `subject`, `time`, `datacontenttype`, `tenantid` / `partitionkey`, and JSON `data` following CloudEvents v1.0) inside the same database transaction, while a background relay or CDC publisher reads uncommitted/unpublished outbox rows in ordered batches, publishes to the Kafka-compatible topic with idempotent producer settings and correlation/trace headers, and marks rows published—retrying with exponential backoff and jitter on transient errors without dropping rows on failure.",
+          "action_units": 4,
+          "inline_enumerations": 1,
+          "entities": [
+            "background relay",
+            "cdc publisher"
+          ],
+          "primary_entity": "background relay"
+        }
+      ]
+    },
+    {
+      "line": 80,
+      "kind": "list_item",
+      "section": 11,
+      "words": 72,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 1.3888888888888888
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 3,
+        "max": 3,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 3
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 3.4722222222222223,
+        "score": 2.5,
+        "raw_score": 2.5,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 1,
+        "spec_tokens": 3
+      },
+      "sentences": [
+        {
+          "line": 80,
+          "text": "Event Envelope, Schema \u0026 Topic Layer: Standardize all topics on `domain.subdomain.event-name.v1` naming with explicit partition keys (such as tenant or aggregate ID when per-entity ordering matters, or independent keys when throughput dominates), enforce CloudEvents v1.0 headers and JSON Schema validation in CI/CD, and route unparseable or repeatedly failing messages after `N` attempts to a dedicated `.dlq.v1` topic carrying original headers, error reason, attempt count, and timestamp so operators can inspect and replay safely.",
+          "action_units": 3,
+          "inline_enumerations": 3,
+          "entities": [
+            "topic layer",
+            "schema",
+            "ci/cd",
+            "operator"
+          ],
+          "primary_entity": "topic layer"
+        }
+      ]
+    },
+    {
+      "line": 81,
+      "kind": "list_item",
+      "section": 11,
+      "words": 66,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 1.5151515151515151
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 6,
+        "max": 6,
+        "total": 6
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 5.303030303030303,
+        "score": 3.5,
+        "raw_score": 3.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 1,
+        "spec_tokens": 2
+      },
+      "sentences": [
+        {
+          "line": 81,
+          "text": "C# Consumer \u0026 Idempotency Layer: Build a shared .NET consumer hosting abstraction that subscribes via `Confluent.Kafka`, extracts OpenTelemetry context, checks an inbox / processed-event store (keyed by CloudEvents `id` and consumer group/handler name) before applying side effects, commits consumer offsets only after durable state/inbox persistence succeeds (or after routing a terminal poison message to DLQ), and handles transient downstream faults by backing off rather than committing premature offsets.",
+          "action_units": 6,
+          "inline_enumerations": 0,
+          "entities": [
+            "consumer \u0026 idempotency layer",
+            ".net",
+            "consumer"
+          ],
+          "primary_entity": "consumer \u0026 idempotency layer"
+        }
+      ]
+    },
+    {
+      "line": 82,
+      "kind": "list_item",
+      "section": 11,
+      "words": 78,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 3.8461538461538463
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 9,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 4.487179487179487,
+        "score": 3.5,
+        "raw_score": 3.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 1,
+        "spec_tokens": 2
+      },
+      "sentences": [
+        {
+          "line": 82,
+          "text": "Kubernetes, KEDA \u0026 CNCF Runtime Layer: Deploy C# producers/consumers and supporting components via portable Helm/Kustomize manifests across AKS and GKE using workload identity (Azure Workload Identity on AKS, GKE Workload Identity Federation on GCP) instead of static long-lived secrets, use KEDA scalers driven by topic lag metrics to scale C# consumer deployments up during spikes and down cleanly during quiet periods, and configure liveness/readiness probes and `SIGUSR1`/`SIGTERM` graceful shutdown hooks so in-flight batch processing finishes before pod termination.",
+          "action_units": 2,
+          "inline_enumerations": 1,
+          "entities": [
+            "kubernetes",
+            "keda",
+            "runtime layer",
+            "helm",
+            "aks",
+            "gke",
+            "azure",
+            "workload identity",
+            "aks",
+            "gke",
+            "gcp",
+            "keda"
+          ],
+          "primary_entity": "kubernetes"
+        }
+      ]
+    },
+    {
+      "line": 83,
+      "kind": "list_item",
+      "section": 11,
+      "words": 82,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 2.4390243902439024
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 4,
+        "max": 4,
+        "total": 4
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 4
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 83,
+          "text": "Infrastructure, Observability \u0026 Walking Skeleton Rollout: Provision the Kafka-compatible clusters, TLS/mTLS endpoints, network policies, and alerting rules via modular Terraform across Azure and GCP, emit OpenTelemetry metrics (outbox backlog age, publish latency, consumer lag, duplicate rate, DLQ count, and handler duration) into our shared observability stack, and start with a Walking Skeleton on one non-critical C# event flow across one Azure and one GCP environment—proving end-to-end outbox commit, at-least-once delivery, duplicate injection, DLQ replay, and KEDA scaling before migrating core production workflows.",
+          "action_units": 4,
+          "inline_enumerations": 4,
+          "entities": [
+            "azure",
+            "gcp",
+            "azure",
+            "gcp"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6052 @@
+{
+  "document": {
+    "words": 934,
+    "sentences": 110,
+    "prose_words": 902,
+    "syllables": 1661,
+    "mean_sentence_length": 8.49090909090909,
+    "flesch_kincaid_grade": 9.450722838137473,
+    "max_sentence_length": {
+      "words": 24,
+      "line": 253,
+      "text": "Before migrating core production flows, we will ship…"
+    },
+    "paragraph_length": {
+      "blocks": 102,
+      "mean": 9.156862745098039,
+      "max": {
+        "words": 35,
+        "line": 5,
+        "text": "Our C# services emit domain changes and operational…"
+      }
+    },
+    "mtld": {
+      "status": "ok",
+      "value": 149.7035233243365,
+      "eligible_words": 902
+    },
+    "nominalization_density": {
+      "value": 1.177730192719486,
+      "nominalizations": 11,
+      "exempted": 3,
+      "untagged_sentences": 0,
+      "top": [
+        {
+          "word": "portability",
+          "count": 2
+        },
+        {
+          "word": "balance",
+          "count": 1
+        },
+        {
+          "word": "eviction",
+          "count": 1
+        },
+        {
+          "word": "failure",
+          "count": 1
+        },
+        {
+          "word": "federation",
+          "count": 1
+        }
+      ],
+      "densest_block": {
+        "line": 63,
+        "value": 9.090909090909092,
+        "words": [
+          "projection",
+          "eviction"
+        ]
+      }
+    },
+    "mean_t_unit_length": {
+      "status": "ok",
+      "value": 11.088235294117647
+    },
+    "clauses_per_t_unit": {
+      "status": "ok",
+      "value": 1.1911764705882353,
+      "densest": {
+        "clauses": 3,
+        "line": 231,
+        "text": "Add `SIGUSR1` and `SIGTERM` shutdown hooks so in-flight…"
+      }
+    },
+    "requirement_action_density": {
+      "status": "ok",
+      "value": 0.7909090909090909,
+      "total": 87,
+      "densest": {
+        "action_units": 3,
+        "line": 206,
+        "text": "Each `.dlq.v1` message stores four fields so operators…"
+      }
+    },
+    "list_as_prose": {
+      "status": "ok",
+      "value": 5.454545454545454,
+      "enumerated_sentences": 6,
+      "inline_enumerations": 6,
+      "densest": {
+        "inline_enumerations": 1,
+        "max_items": 3,
+        "line": 5,
+        "text": "This creates uneven delivery guarantees, fragile retry loops…"
+      }
+    },
+    "entity_layer_churn": {
+      "status": "ok",
+      "mean_distinct_entities": 0.7254901960784313,
+      "max_distinct_entities": 4,
+      "transitions": 1,
+      "transition_status": "ok",
+      "transition_rate": 1,
+      "densest_entities_block": {
+        "distinct_entities": 4,
+        "line": 85,
+        "text": "Every option runs C# services on Azure and…"
+      },
+      "most_transitions_block": {
+        "transitions": 1,
+        "transition_rate": 1,
+        "line": 63,
+        "text": "On the consumer side, some consumers ack messages…"
+      }
+    },
+    "tables": 6,
+    "prose_comparison": {
+      "value": 0.7762312633832976,
+      "score": 7.25,
+      "raw_score": 7.5,
+      "comparison_markers": 2,
+      "repeated_attribute_slots": 0,
+      "spec_tokens": 9,
+      "tables": 6,
+      "table_free_sections": 13,
+      "densest_block": {
+        "score": 1.5,
+        "value": 10,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "line": 167,
+        "text": "Prefer managed brokers: Use a managed Kafka-compatible service…"
+      },
+      "densest_section": {
+        "title": "Layer 3: C# Consumer and Idempotency",
+        "line": 213,
+        "score": 2.5,
+        "value": 3.6231884057971016,
+        "tables": 0
+      }
+    },
+    "t_units": 68,
+    "clauses": 81,
+    "fragments_excluded": 42
+  },
+  "vocabulary": {
+    "sets": [
+      {
+        "name": "engineering",
+        "source": "built-in",
+        "path": "built-in/engineering.toml",
+        "mode": "append"
+      }
+    ]
+  },
+  "sections": [
+    {
+      "title": "Event Delivery Architecture for C# Services Across Azure and GCP with CNCF Portability",
+      "line": 1,
+      "sentences": 0,
+      "words": 0,
+      "prose_words": 0,
+      "syllables": 0,
+      "mean_sentence_length": 0,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 0
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 0
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0,
+        "max_distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "1. Executive Readout",
+      "line": 3,
+      "sentences": 17,
+      "words": 127,
+      "prose_words": 124,
+      "syllables": 240,
+      "mean_sentence_length": 7.470588235294118,
+      "flesch_kincaid_grade": 10.162239089184062,
+      "mtld": {
+        "status": "ok",
+        "value": 153.76000000000002,
+        "eligible_words": 124
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 10.428571428571429
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.1428571428571428
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0.5294117647058824,
+        "total": 9,
+        "densest": {
+          "action_units": 2,
+          "line": 20,
+          "text": "Before we migrate production traffic, we must align…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 11.76470588235294,
+        "enumerated_sentences": 2,
+        "inline_enumerations": 2,
+        "densest": {
+          "inline_enumerations": 1,
+          "max_items": 3,
+          "line": 5,
+          "text": "This creates uneven delivery guarantees, fragile retry loops…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0.8666666666666667,
+        "max_distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 3,
+          "line": 5,
+          "text": "Our C# services emit domain changes and operational…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Core Trade-Off",
+      "line": 27,
+      "sentences": 6,
+      "words": 45,
+      "prose_words": 44,
+      "syllables": 79,
+      "mean_sentence_length": 7.5,
+      "flesch_kincaid_grade": 8.521363636363638,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 44
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 8
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0.6666666666666666,
+        "total": 4,
+        "densest": {
+          "action_units": 1,
+          "line": 29,
+          "text": "CNCF standards reduce single-cloud lock-in."
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 16.666666666666664,
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1,
+        "densest": {
+          "inline_enumerations": 1,
+          "max_items": 3,
+          "line": 35,
+          "text": "Subtle mismatches in broker ack models, ordering rules…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0.6,
+        "max_distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 2,
+          "line": 29,
+          "text": "CNCF standards reduce single-cloud lock-in. Teams can run…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "2. Current State",
+      "line": 37,
+      "sentences": 0,
+      "words": 0,
+      "prose_words": 0,
+      "syllables": 0,
+      "mean_sentence_length": 0,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 0
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 0
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0,
+        "max_distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Runtimes and Publishing",
+      "line": 39,
+      "sentences": 7,
+      "words": 48,
+      "prose_words": 42,
+      "syllables": 77,
+      "mean_sentence_length": 6.857142857142857,
+      "flesch_kincaid_grade": 8.717619047619046,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 42
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 9.25
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0.7142857142857143,
+        "total": 5,
+        "densest": {
+          "action_units": 2,
+          "line": 46,
+          "text": "Fire-and-forget background tasks."
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0.42857142857142855,
+        "max_distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 1,
+          "line": 41,
+          "text": "Our C# services run on .NET 8 and…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Databases and Silent Data Loss",
+      "line": 52,
+      "sentences": 8,
+      "words": 52,
+      "prose_words": 51,
+      "syllables": 94,
+      "mean_sentence_length": 6.5,
+      "flesch_kincaid_grade": 8.694019607843138,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 51
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 11.25
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.25
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0.625,
+        "total": 5,
+        "densest": {
+          "action_units": 2,
+          "line": 63,
+          "text": "On the consumer side, some consumers ack messages…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 1,
+        "max_distinct_entities": 3,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1,
+        "densest_entities_block": {
+          "distinct_entities": 3,
+          "line": 63,
+          "text": "On the consumer side, some consumers ack messages…"
+        },
+        "most_transitions_block": {
+          "transitions": 1,
+          "transition_rate": 1,
+          "line": 63,
+          "text": "On the consumer side, some consumers ack messages…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Retries and Operations",
+      "line": 65,
+      "sentences": 6,
+      "words": 54,
+      "prose_words": 54,
+      "syllables": 87,
+      "mean_sentence_length": 9,
+      "flesch_kincaid_grade": 6.9311111111111146,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 54
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 9
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1,
+        "total": 6,
+        "densest": {
+          "action_units": 1,
+          "line": 67,
+          "text": "Each code repo hardcodes its own retry logic:"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0.8333333333333334,
+        "max_distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 2,
+          "line": 73,
+          "text": "One bad payload or slow downstream service can…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Schemas and Local Testing",
+      "line": 77,
+      "sentences": 4,
+      "words": 34,
+      "prose_words": 34,
+      "syllables": 58,
+      "mean_sentence_length": 8.5,
+      "flesch_kincaid_grade": 7.854411764705883,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 34
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 8.5
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.25
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1.25,
+        "total": 5,
+        "densest": {
+          "action_units": 2,
+          "line": 81,
+          "text": "Other local setups use cloud emulators that behave…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 1,
+        "max_distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 1,
+          "line": 79,
+          "text": "Teams adopt CloudEvents only in part. Custom headers…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "3. Ecosystem of Options",
+      "line": 83,
+      "sentences": 5,
+      "words": 42,
+      "prose_words": 41,
+      "syllables": 76,
+      "mean_sentence_length": 8.4,
+      "flesch_kincaid_grade": 9.559170731707319,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 41
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 11.5
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0.4,
+        "total": 2,
+        "densest": {
+          "action_units": 1,
+          "line": 85,
+          "text": "Every option runs C# services on Azure and…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 20,
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1,
+        "densest": {
+          "inline_enumerations": 1,
+          "max_items": 3,
+          "line": 89,
+          "text": "OpenTelemetry for traces, metrics, and logs."
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 1.6,
+        "max_distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 4,
+          "line": 85,
+          "text": "Every option runs C# services on Azure and…"
+        }
+      },
+      "tables": 1,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 1
+      }
+    },
+    {
+      "title": "4. Our Constraints",
+      "line": 99,
+      "sentences": 1,
+      "words": 7,
+      "prose_words": 7,
+      "syllables": 12,
+      "mean_sentence_length": 7,
+      "flesch_kincaid_grade": 7.368571428571428,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 7
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 7
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1,
+        "total": 1,
+        "densest": {
+          "action_units": 1,
+          "line": 101,
+          "text": "Every option must meet four fixed boundaries."
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0,
+        "max_distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "tables": 1,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 1
+      }
+    },
+    {
+      "title": "5. Success Metrics",
+      "line": 110,
+      "sentences": 1,
+      "words": 11,
+      "prose_words": 11,
+      "syllables": 24,
+      "mean_sentence_length": 11,
+      "flesch_kincaid_grade": 14.445454545454545,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 11
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 11
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1,
+        "total": 1,
+        "densest": {
+          "action_units": 1,
+          "line": 112,
+          "text": "We evaluate all three options against twelve engineering…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0,
+        "max_distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "tables": 1,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 1
+      }
+    },
+    {
+      "title": "6. Option Comparison",
+      "line": 129,
+      "sentences": 2,
+      "words": 26,
+      "prose_words": 25,
+      "syllables": 37,
+      "mean_sentence_length": 13,
+      "flesch_kincaid_grade": 6.944000000000003,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 25
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 13
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.5
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1.5,
+        "total": 3,
+        "densest": {
+          "action_units": 2,
+          "line": 131,
+          "text": "Cells marked `Not stated` show gaps where the original…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0,
+        "max_distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "tables": 1,
+      "prose_comparison": {
+        "value": 0.9615384615384616,
+        "score": 0.25,
+        "raw_score": 0.5,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 1,
+        "tables": 1
+      }
+    },
+    {
+      "title": "7. Decision and Guardrails",
+      "line": 148,
+      "sentences": 1,
+      "words": 23,
+      "prose_words": 21,
+      "syllables": 43,
+      "mean_sentence_length": 23,
+      "flesch_kincaid_grade": 17.541904761904764,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 21
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 23
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1,
+        "total": 1,
+        "densest": {
+          "action_units": 1,
+          "line": 150,
+          "text": "We select Option B: Portable Kafka-Compatible Event Log…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 1,
+        "max_distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 1,
+          "line": 150,
+          "text": "We select Option B: Portable Kafka-Compatible Event Log…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Why Option B Wins",
+      "line": 152,
+      "sentences": 6,
+      "words": 49,
+      "prose_words": 48,
+      "syllables": 94,
+      "mean_sentence_length": 8.166666666666666,
+      "flesch_kincaid_grade": 10.703333333333333,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 48
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 14
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0.3333333333333333,
+        "total": 2,
+        "densest": {
+          "action_units": 1,
+          "line": 154,
+          "text": "Option B gives the best balance across four…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0.8333333333333334,
+        "max_distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 2,
+          "line": 157,
+          "text": "Strong CNCF portability across Azure and GCP."
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Guardrails",
+      "line": 163,
+      "sentences": 3,
+      "words": 41,
+      "prose_words": 41,
+      "syllables": 76,
+      "mean_sentence_length": 13.666666666666666,
+      "flesch_kincaid_grade": 11.613170731707317,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 41
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 13.666666666666666
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.3333333333333333
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1.3333333333333333,
+        "total": 4,
+        "densest": {
+          "action_units": 2,
+          "line": 168,
+          "text": "Keep regional data local: Replicate across clouds only…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0.3333333333333333,
+        "max_distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 1,
+          "line": 167,
+          "text": "Prefer managed brokers: Use a managed Kafka-compatible service…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 3.6585365853658534,
+        "score": 1.5,
+        "raw_score": 1.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "8. Architecture and Rollout Plan",
+      "line": 170,
+      "sentences": 1,
+      "words": 16,
+      "prose_words": 15,
+      "syllables": 24,
+      "mean_sentence_length": 16,
+      "flesch_kincaid_grade": 9.530000000000005,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 15
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 16
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 2
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 2,
+        "total": 2,
+        "densest": {
+          "action_units": 2,
+          "line": 172,
+          "text": "We split the design into five layers so…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 1,
+        "max_distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 1,
+          "line": 172,
+          "text": "We split the design into five layers so…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Layer 1: C# Domain and Transactional Outbox",
+      "line": 174,
+      "sentences": 6,
+      "words": 61,
+      "prose_words": 60,
+      "syllables": 111,
+      "mean_sentence_length": 10.166666666666666,
+      "flesch_kincaid_grade": 10.205000000000002,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 60
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 10.166666666666666
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.1666666666666667
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1.1666666666666667,
+        "total": 7,
+        "densest": {
+          "action_units": 2,
+          "line": 193,
+          "text": "Mark rows as published after the broker confirms…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0.16666666666666666,
+        "max_distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 1,
+          "line": 176,
+          "text": "Each C# service writes domain state and outbox…"
+        }
+      },
+      "tables": 1,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 1
+      }
+    },
+    {
+      "title": "Layer 2: Event Envelope, Schema, and Topic",
+      "line": 196,
+      "sentences": 11,
+      "words": 77,
+      "prose_words": 71,
+      "syllables": 124,
+      "mean_sentence_length": 7,
+      "flesch_kincaid_grade": 7.748450704225352,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 71
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 10.833333333333334
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.5
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0.9090909090909091,
+        "total": 10,
+        "densest": {
+          "action_units": 3,
+          "line": 206,
+          "text": "Each `.dlq.v1` message stores four fields so operators…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0.18181818181818182,
+        "max_distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 1,
+          "line": 203,
+          "text": "Enforce CloudEvents v1.0 headers and JSON Schema checks…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 2.5974025974025974,
+        "score": 2,
+        "raw_score": 2,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 4,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Layer 3: C# Consumer and Idempotency",
+      "line": 213,
+      "sentences": 6,
+      "words": 69,
+      "prose_words": 66,
+      "syllables": 111,
+      "mean_sentence_length": 11.5,
+      "flesch_kincaid_grade": 8.740454545454547,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 66
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 11.5
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.1666666666666667
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1.3333333333333333,
+        "total": 8,
+        "densest": {
+          "action_units": 2,
+          "line": 215,
+          "text": "A shared .NET consumer host wraps `Confluent.Kafka` and…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 16.666666666666664,
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1,
+        "densest": {
+          "inline_enumerations": 1,
+          "max_items": 3,
+          "line": 219,
+          "text": "Key the inbox store by CloudEvents `id` and…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0.5,
+        "max_distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 1,
+          "line": 215,
+          "text": "A shared .NET consumer host wraps `Confluent.Kafka` and…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 3.6231884057971016,
+        "score": 2.5,
+        "raw_score": 2.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 2,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Layer 4: Kubernetes, KEDA, and CNCF Runtime",
+      "line": 223,
+      "sentences": 6,
+      "words": 79,
+      "prose_words": 75,
+      "syllables": 147,
+      "mean_sentence_length": 13.166666666666666,
+      "flesch_kincaid_grade": 12.673000000000002,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 75
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 13.2
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1.4
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 1.3333333333333333,
+        "total": 8,
+        "densest": {
+          "action_units": 3,
+          "line": 231,
+          "text": "Add `SIGUSR1` and `SIGTERM` shutdown hooks so in-flight…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 16.666666666666664,
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1,
+        "densest": {
+          "inline_enumerations": 1,
+          "max_items": 3,
+          "line": 227,
+          "text": "Package C# producers, consumers, and supporting components with…"
+        }
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 1.6666666666666667,
+        "max_distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 4,
+          "line": 228,
+          "text": "Authenticate with Azure Workload Identity on AKS and…"
+        }
+      },
+      "tables": 0,
+      "prose_comparison": {
+        "value": 1.2658227848101267,
+        "score": 1,
+        "raw_score": 1,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 2,
+        "tables": 0
+      }
+    },
+    {
+      "title": "Layer 5: Infrastructure, Observability, and Walking Skeleton",
+      "line": 233,
+      "sentences": 13,
+      "words": 73,
+      "prose_words": 72,
+      "syllables": 147,
+      "mean_sentence_length": 5.615384615384615,
+      "flesch_kincaid_grade": 10.691666666666666,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 72
+      },
+      "mean_t_unit_length": {
+        "status": "ok",
+        "value": 12.75
+      },
+      "clauses_per_t_unit": {
+        "status": "ok",
+        "value": 1
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "value": 0.3076923076923077,
+        "total": 4,
+        "densest": {
+          "action_units": 1,
+          "line": 235,
+          "text": "Modular Terraform provisions shared infra across Azure and…"
+        }
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "value": 0,
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "mean_distinct_entities": 0.75,
+        "max_distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short",
+        "densest_entities_block": {
+          "distinct_entities": 3,
+          "line": 235,
+          "text": "Modular Terraform provisions shared infra across Azure and…"
+        }
+      },
+      "tables": 1,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 1
+      }
+    }
+  ],
+  "blocks": [
+    {
+      "line": 5,
+      "kind": "paragraph",
+      "section": 1,
+      "words": 35,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 2.857142857142857
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 5,
+          "text": "Our C# services emit domain changes and operational signals in ad-hoc ways across Azure and GCP.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "c# service",
+            "azure",
+            "gcp"
+          ],
+          "primary_entity": "c# service"
+        },
+        {
+          "line": 5,
+          "text": "This creates uneven delivery guarantees, fragile retry loops, and vendor-coupled routing.",
+          "action_units": 1,
+          "inline_enumerations": 1,
+          "entities": []
+        },
+        {
+          "line": 5,
+          "text": "These gaps block multi-region scale and cloud portability.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 7,
+      "kind": "paragraph",
+      "section": 1,
+      "words": 11,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 7,
+          "text": "We need an at-least-once event delivery architecture built on CNCF primitives:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "cncf",
+            "primitive"
+          ],
+          "primary_entity": "cncf"
+        }
+      ]
+    },
+    {
+      "line": 9,
+      "kind": "list_item",
+      "section": 1,
+      "words": 4,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 9,
+          "text": "CloudEvents for event envelopes.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "cloudevents"
+          ],
+          "primary_entity": "cloudevents"
+        }
+      ]
+    },
+    {
+      "line": 10,
+      "kind": "list_item",
+      "section": 1,
+      "words": 4,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 10,
+          "text": "Kubernetes for compute orchestration.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "kubernetes"
+          ],
+          "primary_entity": "kubernetes"
+        }
+      ]
+    },
+    {
+      "line": 11,
+      "kind": "list_item",
+      "section": 1,
+      "words": 6,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 11,
+          "text": "Dapr or KEDA for event-driven consumers.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "dapr",
+            "keda"
+          ],
+          "primary_entity": "dapr"
+        }
+      ]
+    },
+    {
+      "line": 12,
+      "kind": "list_item",
+      "section": 1,
+      "words": 15,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 12,
+          "text": "An open log or broker layer that keeps C# domain code free of vendor SDKs.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "open log or broker layer"
+          ],
+          "primary_entity": "open log or broker layer"
+        }
+      ]
+    },
+    {
+      "line": 14,
+      "kind": "paragraph",
+      "section": 1,
+      "words": 10,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 14,
+          "text": "The design must support our target brokers without vendor lock-in:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 16,
+      "kind": "list_item",
+      "section": 1,
+      "words": 7,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 16,
+          "text": "Azure Service Bus and Azure Event Hubs.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure",
+            "azure"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 17,
+      "kind": "list_item",
+      "section": 1,
+      "words": 3,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 17,
+          "text": "Google Cloud Pub/Sub.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "google cloud"
+          ],
+          "primary_entity": "google cloud"
+        }
+      ]
+    },
+    {
+      "line": 18,
+      "kind": "list_item",
+      "section": 1,
+      "words": 7,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 18,
+          "text": "Managed or self-hosted Kafka, NATS, or Strimzi.",
+          "action_units": 0,
+          "inline_enumerations": 1,
+          "entities": [
+            "strimzi"
+          ],
+          "primary_entity": "strimzi"
+        }
+      ]
+    },
+    {
+      "line": 20,
+      "kind": "paragraph",
+      "section": 1,
+      "words": 14,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 20,
+          "text": "Before we migrate production traffic, we must align four core controls across both clouds:",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 22,
+      "kind": "list_item",
+      "section": 1,
+      "words": 3,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 22,
+          "text": "Transactional outbox writes.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 23,
+      "kind": "list_item",
+      "section": 1,
+      "words": 3,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 23,
+          "text": "Idempotent consumer checks.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 24,
+      "kind": "list_item",
+      "section": 1,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 24,
+          "text": "Dead-letter quarantine.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 25,
+      "kind": "list_item",
+      "section": 1,
+      "words": 3,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 25,
+          "text": "Cloud-neutral event envelopes.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 29,
+      "kind": "paragraph",
+      "section": 2,
+      "words": 18,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 29,
+          "text": "CNCF standards reduce single-cloud lock-in.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        },
+        {
+          "line": 29,
+          "text": "Teams can run the same C# worker images on both AKS and GKE.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "aks",
+            "gke"
+          ],
+          "primary_entity": "aks"
+        }
+      ]
+    },
+    {
+      "line": 31,
+      "kind": "paragraph",
+      "section": 2,
+      "words": 6,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 31,
+          "text": "However, cross-cloud standards add real costs:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 33,
+      "kind": "list_item",
+      "section": 2,
+      "words": 4,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 33,
+          "text": "Cross-cloud network egress fees.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 34,
+      "kind": "list_item",
+      "section": 2,
+      "words": 6,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 34,
+          "text": "Shared layer upkeep for on-call teams.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "shared layer upkeep"
+          ],
+          "primary_entity": "shared layer upkeep"
+        }
+      ]
+    },
+    {
+      "line": 35,
+      "kind": "list_item",
+      "section": 2,
+      "words": 11,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 35,
+          "text": "Subtle mismatches in broker ack models, ordering rules, and poison-message paths.",
+          "action_units": 0,
+          "inline_enumerations": 1,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 41,
+      "kind": "paragraph",
+      "section": 4,
+      "words": 20,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 41,
+          "text": "Our C# services run on .NET 8 and .NET 9 across Azure Kubernetes Service (AKS) and Google Kubernetes Engine (GKE).",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure kubernetes service"
+          ],
+          "primary_entity": "azure kubernetes service"
+        }
+      ]
+    },
+    {
+      "line": 43,
+      "kind": "paragraph",
+      "section": 4,
+      "words": 7,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 43,
+          "text": "Teams publish events in four mixed ways:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 45,
+      "kind": "list_item",
+      "section": 4,
+      "words": 3,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 45,
+          "text": "Direct HTTP calls.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 46,
+      "kind": "list_item",
+      "section": 4,
+      "words": 3,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 46,
+          "text": "Fire-and-forget background tasks.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 47,
+      "kind": "list_item",
+      "section": 4,
+      "words": 4,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 47,
+          "text": "Azure Service Bus queues.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 48,
+      "kind": "list_item",
+      "section": 4,
+      "words": 4,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 48,
+          "text": "Google Cloud Pub/Sub topics.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "google cloud"
+          ],
+          "primary_entity": "google cloud"
+        }
+      ]
+    },
+    {
+      "line": 50,
+      "kind": "paragraph",
+      "section": 4,
+      "words": 7,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 50,
+          "text": "Schema rules and observability vary across teams.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 54,
+      "kind": "paragraph",
+      "section": 5,
+      "words": 13,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 54,
+          "text": "Our C# services write to four different databases without a standard outbox pattern:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "our c# service"
+          ],
+          "primary_entity": "our c# service"
+        }
+      ]
+    },
+    {
+      "line": 56,
+      "kind": "list_item",
+      "section": 5,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 56,
+          "text": "SQL Server.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "sql server"
+          ],
+          "primary_entity": "sql server"
+        }
+      ]
+    },
+    {
+      "line": 57,
+      "kind": "list_item",
+      "section": 5,
+      "words": 1,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 57,
+          "text": "PostgreSQL.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "postgresql"
+          ],
+          "primary_entity": "postgresql"
+        }
+      ]
+    },
+    {
+      "line": 58,
+      "kind": "list_item",
+      "section": 5,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 58,
+          "text": "Cloud SQL.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 59,
+      "kind": "list_item",
+      "section": 5,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 59,
+          "text": "Cosmos DB.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "cosmos db"
+          ],
+          "primary_entity": "cosmos db"
+        }
+      ]
+    },
+    {
+      "line": 61,
+      "kind": "paragraph",
+      "section": 5,
+      "words": 10,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 61,
+          "text": "Transient network faults cause dual-write errors on the write side.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 63,
+      "kind": "paragraph",
+      "section": 5,
+      "words": 22,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 9.090909090909092
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1.5,
+        "max": 2,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 1,
+        "transition_status": "ok",
+        "transition_rate": 1
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 63,
+          "text": "On the consumer side, some consumers ack messages before downstream projections commit.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": [
+            "consumer",
+            "downstream projection"
+          ],
+          "primary_entity": "consumer"
+        },
+        {
+          "line": 63,
+          "text": "Pod restarts or evictions during rollouts then drop data silently.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "pod"
+          ],
+          "primary_entity": "pod"
+        }
+      ]
+    },
+    {
+      "line": 67,
+      "kind": "paragraph",
+      "section": 6,
+      "words": 8,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 67,
+          "text": "Each code repo hardcodes its own retry logic:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 69,
+      "kind": "list_item",
+      "section": 6,
+      "words": 7,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 69,
+          "text": "Some repos use exponential backoff with jitter.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 70,
+      "kind": "list_item",
+      "section": 6,
+      "words": 8,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 70,
+          "text": "Some repos retry at once in tight loops.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "tight loop"
+          ],
+          "primary_entity": "tight loop"
+        }
+      ]
+    },
+    {
+      "line": 71,
+      "kind": "list_item",
+      "section": 6,
+      "words": 7,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 71,
+          "text": "Some repos have no dead-letter queue (DLQ).",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "dlq"
+          ],
+          "primary_entity": "dlq"
+        }
+      ]
+    },
+    {
+      "line": 73,
+      "kind": "paragraph",
+      "section": 6,
+      "words": 14,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 73,
+          "text": "One bad payload or slow downstream service can amplify load across Azure and GCP.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure",
+            "gcp"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 75,
+      "kind": "paragraph",
+      "section": 6,
+      "words": 10,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 75,
+          "text": "Operators must then inspect raw logs in separate cloud consoles.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "cloud console"
+          ],
+          "primary_entity": "cloud console"
+        }
+      ]
+    },
+    {
+      "line": 79,
+      "kind": "paragraph",
+      "section": 7,
+      "words": 15,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 79,
+          "text": "Teams adopt CloudEvents only in part.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "cloudevents"
+          ],
+          "primary_entity": "cloudevents"
+        },
+        {
+          "line": 79,
+          "text": "Custom headers use mixed casing and uneven trace fields.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 81,
+      "kind": "paragraph",
+      "section": 7,
+      "words": 19,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1.5,
+        "max": 2,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 81,
+          "text": "Local dev workflows often skip brokers.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "local dev workflow"
+          ],
+          "primary_entity": "local dev workflow"
+        },
+        {
+          "line": 81,
+          "text": "Other local setups use cloud emulators that behave differently from staging and production.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 85,
+      "kind": "paragraph",
+      "section": 8,
+      "words": 14,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 85,
+          "text": "Every option runs C# services on Azure and GCP with a shared CNCF base:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "c# service",
+            "azure",
+            "gcp",
+            "cncf base"
+          ],
+          "primary_entity": "c# service"
+        }
+      ]
+    },
+    {
+      "line": 87,
+      "kind": "list_item",
+      "section": 8,
+      "words": 6,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 87,
+          "text": "CloudEvents (CNCF spec) for event envelopes.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "cloudevents",
+            "cncf"
+          ],
+          "primary_entity": "cloudevents"
+        }
+      ]
+    },
+    {
+      "line": 88,
+      "kind": "list_item",
+      "section": 8,
+      "words": 7,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 88,
+          "text": "Kubernetes and KEDA for hosting and autoscaling.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "kubernetes"
+          ],
+          "primary_entity": "kubernetes"
+        }
+      ]
+    },
+    {
+      "line": 89,
+      "kind": "list_item",
+      "section": 8,
+      "words": 6,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 89,
+          "text": "OpenTelemetry for traces, metrics, and logs.",
+          "action_units": 0,
+          "inline_enumerations": 1,
+          "entities": [
+            "opentelemetry"
+          ],
+          "primary_entity": "opentelemetry"
+        }
+      ]
+    },
+    {
+      "line": 91,
+      "kind": "paragraph",
+      "section": 8,
+      "words": 9,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 91,
+          "text": "The three options differ in transport and runtime design.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 101,
+      "kind": "paragraph",
+      "section": 9,
+      "words": 7,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 101,
+          "text": "Every option must meet four fixed boundaries.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 112,
+      "kind": "paragraph",
+      "section": 10,
+      "words": 11,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 112,
+          "text": "We evaluate all three options against twelve engineering and operational metrics.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 131,
+      "kind": "paragraph",
+      "section": 11,
+      "words": 26,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1.5,
+        "max": 2,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0.9615384615384616,
+        "score": 0.25,
+        "raw_score": 0.5,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 1
+      },
+      "sentences": [
+        {
+          "line": 131,
+          "text": "The table below maps all three options against the twelve success metrics.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        },
+        {
+          "line": 131,
+          "text": "Cells marked `Not stated` show gaps where the original document did not score that option.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 150,
+      "kind": "paragraph",
+      "section": 12,
+      "words": 23,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 150,
+          "text": "We select Option B: Portable Kafka-Compatible Event Log on CNCF with CloudEvents and a Shared C# Outbox/Idempotency Library for core cross-service event delivery.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "cncf"
+          ],
+          "primary_entity": "cncf"
+        }
+      ]
+    },
+    {
+      "line": 154,
+      "kind": "paragraph",
+      "section": 13,
+      "words": 10,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 154,
+          "text": "Option B gives the best balance across four core needs:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "option b"
+          ],
+          "primary_entity": "option b"
+        }
+      ]
+    },
+    {
+      "line": 156,
+      "kind": "list_item",
+      "section": 13,
+      "words": 5,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 156,
+          "text": "True at-least-once delivery in C#.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 157,
+      "kind": "list_item",
+      "section": 13,
+      "words": 7,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 157,
+          "text": "Strong CNCF portability across Azure and GCP.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure",
+            "gcp"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 158,
+      "kind": "list_item",
+      "section": 13,
+      "words": 5,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 158,
+          "text": "Replayable consumer offsets during incidents.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 159,
+      "kind": "list_item",
+      "section": 13,
+      "words": 4,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 159,
+          "text": "Uniform CloudEvents schema checks.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 161,
+      "kind": "paragraph",
+      "section": 13,
+      "words": 18,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 161,
+          "text": "We accept higher initial tuning and ops discipline in return for fewer semantic surprises between Azure and GCP.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure",
+            "gcp"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 165,
+      "kind": "paragraph",
+      "section": 14,
+      "words": 7,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 165,
+          "text": "Two rules bound cost and ops risk:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 167,
+      "kind": "list_item",
+      "section": 14,
+      "words": 15,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 10,
+        "score": 1.5,
+        "raw_score": 1.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 167,
+          "text": "Prefer managed brokers: Use a managed Kafka-compatible service where available instead of heavy self-managed clusters.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "kafka-compatible service"
+          ],
+          "primary_entity": "kafka-compatible service"
+        }
+      ]
+    },
+    {
+      "line": 168,
+      "kind": "list_item",
+      "section": 14,
+      "words": 19,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 168,
+          "text": "Keep regional data local: Replicate across clouds only for events that teams intentionally share, not for chatty internal traffic.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 172,
+      "kind": "paragraph",
+      "section": 15,
+      "words": 16,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 172,
+          "text": "We split the design into five layers so C# domain logic stays decoupled from transport details.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": [
+            "five layer"
+          ],
+          "primary_entity": "five layer"
+        }
+      ]
+    },
+    {
+      "line": 176,
+      "kind": "paragraph",
+      "section": 16,
+      "words": 14,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 176,
+          "text": "Each C# service writes domain state and outbox records inside the same database transaction.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "each c# service"
+          ],
+          "primary_entity": "each c# service"
+        }
+      ]
+    },
+    {
+      "line": 189,
+      "kind": "paragraph",
+      "section": 16,
+      "words": 8,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 189,
+          "text": "A background relay or CDC publisher handles delivery:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 191,
+      "kind": "list_item",
+      "section": 16,
+      "words": 7,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 191,
+          "text": "Read unpublished outbox rows in ordered batches.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 192,
+      "kind": "list_item",
+      "section": 16,
+      "words": 12,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 192,
+          "text": "Publish to the Kafka-compatible topic with idempotent producer settings and trace headers.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 193,
+      "kind": "list_item",
+      "section": 16,
+      "words": 9,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 193,
+          "text": "Mark rows as published after the broker confirms receipt.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 194,
+      "kind": "list_item",
+      "section": 16,
+      "words": 11,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 194,
+          "text": "Retry transient faults with exponential backoff and jitter without dropping rows.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 198,
+      "kind": "paragraph",
+      "section": 17,
+      "words": 6,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 198,
+          "text": "All teams follow one shared contract:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 200,
+      "kind": "list_item",
+      "section": 17,
+      "words": 4,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 12.5,
+        "score": 0.5,
+        "raw_score": 0.5,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 1
+      },
+      "sentences": [
+        {
+          "line": 200,
+          "text": "Name topics using `domain.subdomain.event-name.v1`.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 201,
+      "kind": "list_item",
+      "section": 17,
+      "words": 13,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 201,
+          "text": "Use tenant or aggregate ID as the partition key when per-entity order matters.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 202,
+      "kind": "list_item",
+      "section": 17,
+      "words": 10,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 202,
+          "text": "Use independent partition keys when throughput matters more than order.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 203,
+      "kind": "list_item",
+      "section": 17,
+      "words": 10,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 203,
+          "text": "Enforce CloudEvents v1.0 headers and JSON Schema checks in CI/CD.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "ci/cd"
+          ],
+          "primary_entity": "ci/cd"
+        }
+      ]
+    },
+    {
+      "line": 204,
+      "kind": "list_item",
+      "section": 17,
+      "words": 13,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 7.6923076923076925,
+        "score": 1,
+        "raw_score": 1,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 2
+      },
+      "sentences": [
+        {
+          "line": 204,
+          "text": "Route unparseable or repeatedly failing messages after `N` tries to a `.dlq.v1` topic.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 206,
+      "kind": "paragraph",
+      "section": 17,
+      "words": 13,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 3,
+        "max": 3,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 3.8461538461538463,
+        "score": 0.5,
+        "raw_score": 0.5,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 1
+      },
+      "sentences": [
+        {
+          "line": 206,
+          "text": "Each `.dlq.v1` message stores four fields so operators can inspect and replay safely:",
+          "action_units": 3,
+          "inline_enumerations": 0,
+          "entities": [
+            "operator"
+          ],
+          "primary_entity": "operator"
+        }
+      ]
+    },
+    {
+      "line": 208,
+      "kind": "list_item",
+      "section": 17,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 208,
+          "text": "Original headers.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 209,
+      "kind": "list_item",
+      "section": 17,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 209,
+          "text": "Error reason.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 210,
+      "kind": "list_item",
+      "section": 17,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 210,
+          "text": "Attempt count.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 211,
+      "kind": "list_item",
+      "section": 17,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 211,
+          "text": "Failure timestamp.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 215,
+      "kind": "paragraph",
+      "section": 18,
+      "words": 11,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 4.545454545454546,
+        "score": 0.5,
+        "raw_score": 0.5,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 1
+      },
+      "sentences": [
+        {
+          "line": 215,
+          "text": "A shared .NET consumer host wraps `Confluent.Kafka` and enforces safe handling:",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": [
+            ".net"
+          ],
+          "primary_entity": ".net"
+        }
+      ]
+    },
+    {
+      "line": 217,
+      "kind": "list_item",
+      "section": 18,
+      "words": 6,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 217,
+          "text": "Extract OpenTelemetry context from incoming headers.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 218,
+      "kind": "list_item",
+      "section": 18,
+      "words": 8,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 218,
+          "text": "Check an inbox store before applying side effects.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 219,
+      "kind": "list_item",
+      "section": 18,
+      "words": 13,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 3.8461538461538463,
+        "score": 0.5,
+        "raw_score": 0.5,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 1
+      },
+      "sentences": [
+        {
+          "line": 219,
+          "text": "Key the inbox store by CloudEvents `id` and consumer group or handler name.",
+          "action_units": 1,
+          "inline_enumerations": 1,
+          "entities": [
+            "cloudevents"
+          ],
+          "primary_entity": "cloudevents"
+        }
+      ]
+    },
+    {
+      "line": 220,
+      "kind": "list_item",
+      "section": 18,
+      "words": 20,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 220,
+          "text": "Commit consumer offsets only after durable state and inbox writes succeed, or after routing a poison message to the DLQ.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": [
+            "dlq"
+          ],
+          "primary_entity": "dlq"
+        }
+      ]
+    },
+    {
+      "line": 221,
+      "kind": "list_item",
+      "section": 18,
+      "words": 11,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 13.636363636363635,
+        "score": 1.5,
+        "raw_score": 1.5,
+        "comparison_markers": 1,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 221,
+          "text": "Back off on transient downstream faults instead of committing early offsets.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 225,
+      "kind": "paragraph",
+      "section": 19,
+      "words": 11,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 225,
+          "text": "Teams run C# services on AKS and GKE with portable manifests:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "c# service",
+            "aks",
+            "gke"
+          ],
+          "primary_entity": "c# service"
+        }
+      ]
+    },
+    {
+      "line": 227,
+      "kind": "list_item",
+      "section": 19,
+      "words": 13,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 1,
+        "inline_enumerations": 1
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 2,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 227,
+          "text": "Package C# producers, consumers, and supporting components with portable Helm or Kustomize manifests.",
+          "action_units": 0,
+          "inline_enumerations": 1,
+          "entities": [
+            "producer",
+            "consumer"
+          ],
+          "primary_entity": "producer"
+        }
+      ]
+    },
+    {
+      "line": 228,
+      "kind": "list_item",
+      "section": 19,
+      "words": 18,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 4,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 228,
+          "text": "Authenticate with Azure Workload Identity on AKS and GKE Workload Identity Federation on GCP, never static long-lived secrets.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "azure",
+            "workload identity",
+            "aks",
+            "workload identity",
+            "gcp"
+          ],
+          "primary_entity": "azure"
+        }
+      ]
+    },
+    {
+      "line": 229,
+      "kind": "list_item",
+      "section": 19,
+      "words": 19,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 2,
+        "max": 2,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 229,
+          "text": "Use KEDA scalers driven by topic lag metrics to scale consumers up during spikes and down during quiet periods.",
+          "action_units": 2,
+          "inline_enumerations": 0,
+          "entities": [
+            "consumer"
+          ],
+          "primary_entity": "consumer"
+        }
+      ]
+    },
+    {
+      "line": 230,
+      "kind": "list_item",
+      "section": 19,
+      "words": 5,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 230,
+          "text": "Configure liveness and readiness probes.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 231,
+      "kind": "list_item",
+      "section": 19,
+      "words": 13,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 3,
+        "max": 3,
+        "total": 3
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 7.6923076923076925,
+        "score": 1,
+        "raw_score": 1,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 2
+      },
+      "sentences": [
+        {
+          "line": 231,
+          "text": "Add `SIGUSR1` and `SIGTERM` shutdown hooks so in-flight batches finish before pods stop.",
+          "action_units": 3,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 235,
+      "kind": "paragraph",
+      "section": 20,
+      "words": 9,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 235,
+          "text": "Modular Terraform provisions shared infra across Azure and GCP:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "terraform",
+            "azure",
+            "gcp"
+          ],
+          "primary_entity": "terraform"
+        }
+      ]
+    },
+    {
+      "line": 237,
+      "kind": "list_item",
+      "section": 20,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 237,
+          "text": "Kafka-compatible clusters.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 238,
+      "kind": "list_item",
+      "section": 20,
+      "words": 4,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 238,
+          "text": "TLS and mTLS endpoints.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "tls"
+          ],
+          "primary_entity": "tls"
+        }
+      ]
+    },
+    {
+      "line": 239,
+      "kind": "list_item",
+      "section": 20,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 239,
+          "text": "Network policies.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 240,
+      "kind": "list_item",
+      "section": 20,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 240,
+          "text": "Alert rules.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 242,
+      "kind": "paragraph",
+      "section": 20,
+      "words": 10,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 1
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 242,
+          "text": "Services emit six OpenTelemetry metrics to our shared observability stack:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 253,
+      "kind": "paragraph",
+      "section": 20,
+      "words": 32,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 0
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 1,
+        "max": 1,
+        "total": 2
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 3,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 253,
+          "text": "Before migrating core production flows, we will ship a Walking Skeleton on one non-critical C# event flow across one Azure and one GCP environment.",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": [
+            "walking skeleton",
+            "azure",
+            "gcp"
+          ],
+          "primary_entity": "walking skeleton"
+        },
+        {
+          "line": 253,
+          "text": "It must prove five behaviors end to end:",
+          "action_units": 1,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 255,
+      "kind": "list_item",
+      "section": 20,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 255,
+          "text": "Outbox commit.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 256,
+      "kind": "list_item",
+      "section": 20,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 256,
+          "text": "At-least-once delivery.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "at-least-once delivery"
+          ],
+          "primary_entity": "at-least-once delivery"
+        }
+      ]
+    },
+    {
+      "line": 257,
+      "kind": "list_item",
+      "section": 20,
+      "words": 3,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 257,
+          "text": "Duplicate injection handling.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    },
+    {
+      "line": 258,
+      "kind": "list_item",
+      "section": 20,
+      "words": 2,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 1,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 258,
+          "text": "DLQ replay.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": [
+            "dlq replay"
+          ],
+          "primary_entity": "dlq replay"
+        }
+      ]
+    },
+    {
+      "line": 259,
+      "kind": "list_item",
+      "section": 20,
+      "words": 3,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "ok",
+        "mean": 0,
+        "max": 0,
+        "total": 0
+      },
+      "list_as_prose": {
+        "status": "ok",
+        "enumerated_sentences": 0,
+        "inline_enumerations": 0
+      },
+      "entity_layer_churn": {
+        "status": "ok",
+        "distinct_entities": 0,
+        "transitions": 0,
+        "transition_status": "too short"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "sentences": [
+        {
+          "line": 259,
+          "text": "KEDA lag-based scaling.",
+          "action_units": 0,
+          "inline_enumerations": 0,
+          "entities": []
+        }
+      ]
+    }
+  ]
+}

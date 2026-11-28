@@ -1,0 +1,83 @@
+# Event Delivery Architecture for C# Services Across Azure and GCP with CNCF Portability
+
+## 1. Executive Readout
+
+Our C# microservices currently emit domain mutations and operational signals in ad-hoc ways across Azure and GCP, creating uneven delivery guarantees, fragile retry loops, and vendor-coupled routing that will block multi-region scale and cloud portability. We need an at-least-once event delivery architecture built on CNCF primitives—specifically CloudEvents, Kubernetes, Dapr or KEDA-driven consumers, and an open log/broker abstraction—while accommodating Azure Service Bus, Azure Event Hubs, Google Cloud Pub/Sub, and self-hosted or managed Kafka/NATS/Strimzi options without locking C# domain code into proprietary SDKs.
+
+Delivering at-least-once semantics across heterogeneous C# runtimes and dual clouds requires aligning transactional outbox persistence, idempotent consumer deduplication, dead-letter quarantine, and cloud-neutral event envelopes before migrating production traffic. While keeping infrastructure portable on CNCF standards reduces single-cloud lock-in and lets teams deploy identical C# worker images on AKS and GKE, it introduces cross-cloud egress costs, operational overhead for shared abstractions, and subtle semantic mismatches between broker acknowledgment models, ordering guarantees, and poison-message handling that a tired reader will have to untangle unless each trade-off is stated plainly.
+
+## 2. Current State
+
+Today our C# services run across .NET 8 and .NET 9 workloads deployed on both Azure Kubernetes Service and Google Kubernetes Engine, yet event publishing mixes direct HTTP calls, fire-and-forget background tasks, Azure Service Bus queues, and Google Cloud Pub/Sub topics with inconsistent schema conventions and uneven observability. Because some C# services write to SQL Server or PostgreSQL while others write to Cloud SQL or Cosmos DB without a standardized outbox pattern, dual-write failures occur during transient network blips, whereas consumers on the receiving end sometimes acknowledge messages before downstream projections commit, causing silent data loss when pods restart or get evicted during deployments.
+
+Furthermore, retry policies are currently hardcoded per repository—some using exponential backoff with jitter, others retrying immediately in tight loops, and a few lacking dead-letter queues altogether—which means a single malformed payload or downstream dependency timeout can amplify load across Azure and GCP while leaving operators to inspect raw logs across separate cloud consoles. CloudEvents adoption is partial and inconsistent across teams, custom headers carry mixed casing and correlation metadata, and local developer workflows often bypass brokers entirely or rely on cloud-specific emulators that diverge from staging and production behavior.
+
+## 3. Ecosystem of Options
+
+To satisfy at-least-once delivery for C# systems across Azure and GCP while remaining anchored to CNCF standards, our options center on pairing **CloudEvents** (a CNCF specification) and **Kubernetes / KEDA / OpenTelemetry** with one of three transport and runtime topologies:
+
+1. **Option A — Cloud-Native Brokers Behind a CNCF/Dapr PubSub & Outbox Abstraction:** Use Azure Service Bus / Event Hubs on Azure and Google Cloud Pub/Sub on GCP, wrapped by Dapr building blocks (Pub/Sub, State/Outbox, Dead Letter) or a thin internal C# port/adapter layer over CloudEvents so application code stays decoupled from native SDKs while leveraging managed cloud brokers.
+2. **Option B — Portable Kafka-Compatible Event Log (Strimzi / Redpanda / Confluent / Event Hubs Kafka Endpoint) on CNCF:** Standardize on the Kafka wire protocol and event-streaming semantics across Kubernetes clusters in Azure and GCP using CNCF operators (such as Strimzi or KEDA scalers) and `Confluent.Kafka` / `System.Text.Json` CloudEvents serializers in C#, giving uniform partitioning, replay, and consumer-group offset control across both clouds.
+3. **Option C — Lightweight CNCF Messaging (NATS JetStream) with CloudEvents & Transactional Outbox in C#:** Deploy NATS JetStream on Kubernetes across Azure and GCP alongside a shared .NET outbox/inbox library and KEDA autoscaling, offering a compact CNCF-aligned footprint with streams, consumer acks, and deduplication windows without heavy JVM/Kafka operational weight or proprietary cloud queue lock-in.
+
+## 4. Our Constraints
+
+Every design choice must operate within concrete organizational, runtime, and cloud boundaries:
+
+* **Language & Runtime:** Primary business services are written in C# (.NET 8/9) and must compile cleanly, run deterministically in containers, and expose structured OpenTelemetry traces, metrics, and logs.
+* **Delivery Guarantee:** At-least-once delivery is mandatory across all production event flows, which requires idempotent consumers, safe retries, and explicit dead-letter handling rather than best-effort or strictly-once assumptions across every hop.
+* **Cloud & CNCF Portability:** Workloads must target both Azure and GCP while staying aligned with CNCF standards and portable Kubernetes primitives so we can shift workloads or avoid single-vendor lock-in without rewriting C# domain logic.
+* **Operational & Cost Reality:** Teams have finite on-call capacity, strict p99 latency budgets, cross-cloud network egress costs to watch when replicating or bridging events between Azure and GCP, and compliance/data-residency rules that may keep tenant data regionalized.
+
+## 5. Success Metrics
+
+We will evaluate candidate architectures against twelve concrete engineering and operational metrics:
+
+1. **At-Least-Once Delivery & Zero Unintended Loss Rate:** Percentage of committed outbox events that reach a consumer or dead-letter queue without silent drop during pod restarts, node drains, or broker blips (target: 100% of committed events accounted for).
+2. **End-to-End p99 Delivery Latency:** Time from database commit of the domain event to first consumer handler invocation across intra-cloud and cross-cloud paths (target: < 250 ms intra-region, < 1,500 ms cross-cloud).
+3. **Duplicate Handling & Idempotency Success Rate:** Percentage of duplicate deliveries safely deduplicated without corrupting read models or repeating side effects (target: 100% idempotent under synthetic duplicate/replay chaos tests).
+4. **CNCF Portability & Vendor Lock-In Score:** Proportion of deployment manifests, scaling rules, event envelopes, and C# messaging interfaces that run unchanged across Azure and GCP on CNCF/open standards (target: >= 85% portable configuration and code).
+5. **Cross-Cloud Egress & Broker Cost Efficiency:** Monthly total cost of ownership (broker fees, compute, storage, and inter-cloud network egress) normalized per million delivered events at projected peak volume.
+6. **Consumer Lag Recovery Time (MTTR for Backlog):** Time required for KEDA-scaled C# consumers to drain a 10x traffic spike or 30-minute outage backlog back within SLO without cascading downstream failures.
+7. **Dead-Letter Quarantine & Replay Accuracy:** Percentage of poison messages captured with full CloudEvents metadata and replayed cleanly after schema or downstream fixes without data loss.
+8. **Outbox Commit-to-Publish Reliability:** Reliability of atomic local transaction + relay/CDC publishing under database failover and transient broker unavailability.
+9. **Operational & On-Call Burden Index:** Number of distinct stateful subsystems, custom operators, and failure modes our on-call engineers must monitor, upgrade, and patch across Azure and GCP.
+10. **C# Developer Onboarding & Local Testability:** Time for a C# engineer to spin up a local broker/outbox test harness and write an end-to-end integration test without live Azure or GCP credentials.
+11. **Schema & CloudEvents Conformance Rate:** Percentage of emitted events passing CloudEvents v1.0 validation and registered schema checks in CI/CD before deployment.
+12. **Multi-Region / Cross-Cloud Failover RTO:** Recovery time objective when a primary broker zone, region, or cloud control plane degrades and traffic shifts to an alternate path.
+
+## 6. Option details
+
+### Option A: Cloud-Native Brokers Behind a CNCF / Dapr PubSub & Outbox Abstraction
+
+Option A keeps Azure Service Bus or Event Hubs on Azure and Google Cloud Pub/Sub on GCP so each cloud uses managed messaging native to its control plane, while standardizing C# services on CloudEvents and Dapr (or a small internal C# messaging abstraction) on Kubernetes. Because each cloud team uses familiar managed brokers, **Operational & On-Call Burden Index** stays comparatively low on broker patching, and **End-to-End p99 Delivery Latency** benefits from regional managed infrastructure—provided the abstraction layer does not add excessive serialization hops—while **Cross-Cloud Egress & Broker Cost Efficiency** avoids paying for heavy cross-cloud cluster replication when events stay regional, though **CNCF Portability & Vendor Lock-In Score** is tempered because underlying ack semantics, message locking, batching limits, and dead-letter behaviors differ subtly between Azure Service Bus, Event Hubs, and GCP Pub/Sub.
+
+In practice, C# services still have to test against both semantic profiles or risk subtle edge cases when **Duplicate Handling & Idempotency Success Rate** and **Dead-Letter Quarantine & Replay Accuracy** are exercised across clouds, and **C# Developer Onboarding & Local Testability** depends on how reliably Dapr sidecars or local emulators mirror production broker quirks without slowing down local startup or complicating debugging across sidecar boundaries.
+
+### Option B: Portable Kafka-Compatible Event Log (Strimzi / Redpanda / Confluent / Event Hubs Kafka Endpoint) on CNCF
+
+Option B standardizes on a Kafka-compatible streaming log across Kubernetes clusters in Azure and GCP using CNCF operators, KEDA autoscaling, and `Confluent.Kafka` in C# with CloudEvents envelopes, giving strong alignment on **CNCF Portability & Vendor Lock-In Score** and **Consumer Lag Recovery Time (MTTR for Backlog)** because partition offsets, consumer groups, and retention windows behave consistently across environments. At the same time, **Operational & On-Call Burden Index** rises sharply if teams self-manage Kafka/Strimzi clusters across both clouds—or **Cross-Cloud Egress & Broker Cost Efficiency** climbs if managed clusters or cross-cloud mirror/replication links are provisioned—while **Multi-Region / Cross-Cloud Failover RTO** requires careful partition leadership and ISR tuning rather than relying on a single managed queue failover.
+
+Furthermore, **End-to-End p99 Delivery Latency** can vary with producer batching, acks configuration, and rebalance pauses during rolling C# pod deployments, and **C# Developer Onboarding & Local Testability** requires running a local Kafka/Redpanda container alongside SQL/Postgres outbox tables, even though **At-Least-Once Delivery & Zero Unintended Loss Rate** and **Schema & CloudEvents Conformance Rate** become straightforward to enforce centrally once producer and consumer interceptors are standardized.
+
+### Option C: Lightweight CNCF Messaging (NATS JetStream) with CloudEvents & Transactional Outbox in C#
+
+Option C runs NATS JetStream on Kubernetes across Azure and GCP paired with a shared .NET transactional outbox/inbox package, KEDA event-driven scaling, and CloudEvents payloads, delivering high **CNCF Portability & Vendor Lock-In Score** and fast **End-to-End p99 Delivery Latency** with a lightweight binary footprint and built-in stream deduplication windows that reinforce **Duplicate Handling & Idempotency Success Rate**. However, **Operational & On-Call Burden Index** increases because our engineering group takes direct operational responsibility for JetStream cluster sizing, stream limits, and storage persistence on both clouds, and **Multi-Region / Cross-Cloud Failover RTO** depends on clustering topology, leaf nodes, or stream mirroring choices that must be tested under network partitions.
+
+In addition, **Cross-Cloud Egress & Broker Cost Efficiency** stays lean for regional traffic on existing Kubernetes nodes without separate per-message cloud broker bills, yet **Dead-Letter Quarantine & Replay Accuracy** and **Outbox Commit-to-Publish Reliability** require disciplined C# max-deliver limits, nak/term handling, and outbox relay backpressure so slow or failing downstream consumers do not exhaust stream memory or replay loops before **Consumer Lag Recovery Time (MTTR for Backlog)** targets are met.
+
+## 7. Conclusion and option picked
+
+We pick **Option B (Portable Kafka-Compatible Event Log on CNCF with CloudEvents and a Shared C# Outbox/Idempotency Library)** for core cross-service event delivery, with explicit guardrails to keep operational overhead bounded by preferring a managed Kafka-compatible offering where available over heavy self-managed clusters, while keeping regional data residency intact so cross-cloud replication is used only for intentionally shared events rather than every chatty internal message.
+
+This choice best balances our non-negotiable need for true at-least-once delivery in C#, strong CNCF portability across Azure and GCP, replayable consumer offsets during incidents, and uniform CloudEvents schema enforcement—accepting higher initial operational and tuning discipline in exchange for fewer semantic surprises between Azure and GCP.
+
+## 8. How we would architect it and implement in the infrastructure and services
+
+To implement this across Azure and GCP without coupling C# domain logic to transport details, we will structure the system into five layers:
+
+1. **C# Domain & Transactional Outbox Layer:** Each C# service persists state changes and outbox event records (containing `id`, `type`, `source`, `subject`, `time`, `datacontenttype`, `tenantid` / `partitionkey`, and JSON `data` following CloudEvents v1.0) inside the same database transaction, while a background relay or CDC publisher reads uncommitted/unpublished outbox rows in ordered batches, publishes to the Kafka-compatible topic with idempotent producer settings and correlation/trace headers, and marks rows published—retrying with exponential backoff and jitter on transient errors without dropping rows on failure.
+2. **Event Envelope, Schema & Topic Layer:** Standardize all topics on `domain.subdomain.event-name.v1` naming with explicit partition keys (such as tenant or aggregate ID when per-entity ordering matters, or independent keys when throughput dominates), enforce CloudEvents v1.0 headers and JSON Schema validation in CI/CD, and route unparseable or repeatedly failing messages after `N` attempts to a dedicated `.dlq.v1` topic carrying original headers, error reason, attempt count, and timestamp so operators can inspect and replay safely.
+3. **C# Consumer & Idempotency Layer:** Build a shared .NET consumer hosting abstraction that subscribes via `Confluent.Kafka`, extracts OpenTelemetry context, checks an **inbox / processed-event store** (keyed by CloudEvents `id` and consumer group/handler name) before applying side effects, commits consumer offsets only after durable state/inbox persistence succeeds (or after routing a terminal poison message to DLQ), and handles transient downstream faults by backing off rather than committing premature offsets.
+4. **Kubernetes, KEDA & CNCF Runtime Layer:** Deploy C# producers/consumers and supporting components via portable Helm/Kustomize manifests across AKS and GKE using workload identity (Azure Workload Identity on AKS, GKE Workload Identity Federation on GCP) instead of static long-lived secrets, use **KEDA** scalers driven by topic lag metrics to scale C# consumer deployments up during spikes and down cleanly during quiet periods, and configure liveness/readiness probes and `SIGUSR1`/`SIGTERM` graceful shutdown hooks so in-flight batch processing finishes before pod termination.
+5. **Infrastructure, Observability & Walking Skeleton Rollout:** Provision the Kafka-compatible clusters, TLS/mTLS endpoints, network policies, and alerting rules via modular Terraform across Azure and GCP, emit OpenTelemetry metrics (outbox backlog age, publish latency, consumer lag, duplicate rate, DLQ count, and handler duration) into our shared observability stack, and start with a **Walking Skeleton** on one non-critical C# event flow across one Azure and one GCP environment—proving end-to-end outbox commit, at-least-once delivery, duplicate injection, DLQ replay, and KEDA scaling before migrating core production workflows.
