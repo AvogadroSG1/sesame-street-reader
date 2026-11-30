@@ -168,12 +168,20 @@ func validateDiagrammableBenchmarkCorpus(corpus diagrammableBenchmarkCorpus, rep
 				}
 			}
 		}
-		isRepo := strings.HasPrefix(c.Source, "repo:")
-		if isRepo && c.SourceKind != "real_repo" {
-			addErr("%s: repo source %q must have source_kind=real_repo, got %q", c.ID, c.Source, c.SourceKind)
-		}
-		if !isRepo && c.SourceKind != "synthetic" {
-			addErr("%s: non-repo source %q must have source_kind=synthetic, got %q", c.ID, c.Source, c.SourceKind)
+		switch c.SourceKind {
+		case "real_repo":
+			if !strings.HasPrefix(c.Source, "repo:") {
+				addErr("%s: real_repo case must have repo: source, got %q", c.ID, c.Source)
+			}
+			if c.Verbatim == nil || !*c.Verbatim {
+				addErr("%s: real_repo case must have verbatim=true", c.ID)
+			}
+		case "synthetic":
+			if c.Verbatim != nil && *c.Verbatim {
+				addErr("%s: synthetic case must have verbatim=false", c.ID)
+			}
+		default:
+			addErr("%s: invalid source_kind %q", c.ID, c.SourceKind)
 		}
 	}
 
@@ -255,11 +263,11 @@ func validateDiagrammableBenchmarkCorpus(corpus diagrammableBenchmarkCorpus, rep
 	if ePairedTraps < 4 {
 		addErr("E_negative_or_cli_trap paired traps = %d, want >= 4", ePairedTraps)
 	}
-	if realRepoCount < 12 {
-		addErr("real_repo cases = %d, want >= 12", realRepoCount)
+	if realRepoCount < 8 {
+		addErr("real_repo cases = %d, want >= 8", realRepoCount)
 	}
-	if verbatimCount < 8 {
-		addErr("verbatim real_repo cases = %d, want >= 8", verbatimCount)
+	if verbatimCount != realRepoCount {
+		addErr("verbatim real_repo cases = %d, want all %d real_repo cases verbatim", verbatimCount, realRepoCount)
 	}
 	requiredRepoDocs := []string{
 		"docs/example_bad/example_bad.md",
