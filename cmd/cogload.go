@@ -628,6 +628,8 @@ type cogloadDocumentJSON struct {
 	ListAsProse              cogloadListAsProseJSON      `json:"list_as_prose"`
 	EntityLayerChurn         cogloadEntityLayerChurnJSON `json:"entity_layer_churn"`
 	Tables                   int                         `json:"tables"`
+	Diagrams                 int                         `json:"diagrams"`
+	DiagramFreeSections      int                         `json:"diagram_free_sections"`
 	ProseComparison          cogloadProseComparisonJSON  `json:"prose_comparison"`
 	// The T-unit counts are present only when MeanTUnitLength is ok.
 	TUnits            *int `json:"t_units,omitempty"`
@@ -1100,6 +1102,7 @@ type cogloadSectionJSON struct {
 	ListAsProse              cogloadListAsProseJSON            `json:"list_as_prose"`
 	EntityLayerChurn         cogloadEntityLayerChurnJSON       `json:"entity_layer_churn"`
 	Tables                   int                               `json:"tables"`
+	Diagrams                 int                               `json:"diagrams"`
 	ProseComparison          cogloadSectionProseComparisonJSON `json:"prose_comparison"`
 }
 
@@ -1169,6 +1172,8 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			ListAsProse:              newCogloadListAsProseJSON(report.ListAsProse),
 			EntityLayerChurn:         newCogloadEntityLayerChurnJSON(report.EntityLayerChurn),
 			Tables:                   report.Tables,
+			Diagrams:                 report.Diagrams,
+			DiagramFreeSections:      report.DiagramFreeSections,
 			ProseComparison:          newCogloadProseComparisonJSON(report.ProseComparison),
 		},
 		Vocabulary: cogloadVocabularyJSON{Sets: make([]cogloadSetJSON, 0, len(sets))},
@@ -1206,6 +1211,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			ListAsProse:              newCogloadListAsProseJSON(section.ListAsProse),
 			EntityLayerChurn:         newCogloadEntityLayerChurnJSON(section.EntityLayerChurn),
 			Tables:                   section.Tables,
+			Diagrams:                 section.Diagrams,
 			ProseComparison:          newCogloadSectionProseComparisonJSON(section.ProseComparison),
 		})
 	}

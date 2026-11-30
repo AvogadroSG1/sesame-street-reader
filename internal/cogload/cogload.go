@@ -61,6 +61,11 @@ type Report struct {
 	EntityLayerChurn EntityLayerChurn
 	// Tables is the number of Markdown tables in the Document.
 	Tables int
+	// Diagrams is the number of existing visual diagrams in the Document.
+	Diagrams int
+	// DiagramFreeSections is the number of prose-bearing Sections (Words > 0)
+	// with no existing visual diagrams (Diagrams == 0).
+	DiagramFreeSections int
 	// ProseComparison measures Prose Comparison & Pseudo-Table Density for the Document.
 	ProseComparison ProseComparisonDensity
 	// SyntaxCapabilities reports the sidecar models available during parsing.
@@ -97,6 +102,8 @@ type Section struct {
 	EntityLayerChurn EntityLayerChurn
 	// Tables is the number of Markdown tables in the Section.
 	Tables int
+	// Diagrams is the number of existing visual diagrams in the Section.
+	Diagrams int
 	// ProseComparison measures Prose Comparison & Pseudo-Table Density for the Section.
 	ProseComparison ProseComparisonDensity
 }
@@ -313,11 +320,12 @@ type walker struct {
 	// heading, which goldmark gives no text segment.
 	cursor int
 	// current is the index of the open Section, or -1 before the first Section.
-	current        int
-	untitledTables int
-	listGroups     map[*ast.List]int
-	listItems      map[*ast.ListItem]int
-	result         Report
+	current          int
+	untitledTables   int
+	untitledDiagrams int
+	listGroups       map[*ast.List]int
+	listItems        map[*ast.ListItem]int
+	result           Report
 }
 
 func (w *walker) visit(n ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -336,6 +344,12 @@ func (w *walker) visit(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		return ast.WalkSkipChildren, nil
 	case *ast.Heading:
 		w.startSection(node)
+	case *ast.FencedCodeBlock:
+		w.addFencedCode(node)
+		return ast.WalkSkipChildren, nil
+	case *ast.HTMLBlock:
+		w.addHTMLBlock(node)
+		return ast.WalkSkipChildren, nil
 	case *ast.Paragraph, *ast.TextBlock:
 		w.addBlock(node)
 	default:
@@ -347,16 +361,31 @@ func (w *walker) visit(n ast.Node, entering bool) (ast.WalkStatus, error) {
 }
 
 // startSection opens a Section for a heading. Sections do not nest, so the
-// previous Section ends here.
+// previous Section ends here. If diagrams appeared before the first heading
+// with no leading prose, an untitled Section is opened to hold them so
+// Section.Diagrams always sums to Report.Diagrams without attributing leading
+// diagrams to the first heading.
 func (w *walker) startSection(heading *ast.Heading) {
+	if w.current < 0 && w.untitledDiagrams > 0 {
+		w.result.Sections = append(w.result.Sections, Section{
+			Title:    "",
+			Line:     1,
+			Tables:   w.untitledTables,
+			Diagrams: w.untitledDiagrams,
+		})
+		w.untitledTables = 0
+		w.untitledDiagrams = 0
+	}
 	line := w.place(heading)
 	title := segmentsText(blockSegments(heading, w.src))
 	w.result.Sections = append(w.result.Sections, Section{Title: title, Line: line})
 	w.current = len(w.result.Sections) - 1
+	diagrams, _ := inspectInlineDiagrams(heading, w.src)
+	w.addDiagrams(diagrams)
 }
 
 // addTable records a Markdown table in the open Section (or defers it until
-// an untitled Section opens).
+// an untitled Section opens), along with any inline diagrams inside its cells.
 func (w *walker) addTable(n ast.Node) {
 	w.result.Tables++
 	if w.current >= 0 {
@@ -367,32 +396,88 @@ func (w *walker) addTable(n ast.Node) {
 	if n.Lines().Len() > 0 {
 		w.place(n)
 	}
+	w.addDiagrams(countTableDiagrams(n, w.src))
+}
+
+// addDiagrams records count existing visual diagrams in the open Section (or
+// defers them until an untitled Section opens).
+func (w *walker) addDiagrams(count int) {
+	if count <= 0 {
+		return
+	}
+	w.result.Diagrams += count
+	if w.current >= 0 {
+		w.result.Sections[w.current].Diagrams += count
+	} else {
+		w.untitledDiagrams += count
+	}
+}
+
+// addFencedCode records any diagram found in a fenced code block and advances
+// the cursor past it.
+func (w *walker) addFencedCode(node *ast.FencedCodeBlock) {
+	if node.Lines().Len() > 0 {
+		w.place(node)
+	}
+	w.addDiagrams(fencedCodeDiagrams(node, w.src))
+}
+
+// addHTMLBlock records any <svg> or non-badge <img> diagrams in a block-level
+// HTML block and advances the cursor past it.
+func (w *walker) addHTMLBlock(node *ast.HTMLBlock) {
+	if node.Lines().Len() > 0 {
+		w.place(node)
+	}
+	if node.HasClosure() {
+		last := node.ClosureLine
+		next := w.lines.lineOf(max(last.Start, last.Stop-1)) + 1
+		if next > w.cursor {
+			w.cursor = next
+		}
+	}
+	diagrams, _ := countHTMLDiagrams(htmlBlockText(node, w.src))
+	w.addDiagrams(diagrams)
 }
 
 // addBlock records a Prose Block in the open Section. Prose before the first
 // heading opens the untitled Section.
 func (w *walker) addBlock(n ast.Node) {
+	inlineDiagrams, hasVisual := inspectInlineDiagrams(n, w.src)
+	tokens, visible := tokenize(blockSegments(n, w.src))
+	infos := classifyTokens(tokens)
+	units := buildUnits(infos, visible, w.vocab)
+	sentences := splitSentences(infos, units, visible, w.lines.lineOf)
+	words := 0
+	for _, s := range sentences {
+		words += len(s.Words)
+	}
+	if hasVisual && words == 0 {
+		if n.Lines().Len() > 0 {
+			w.place(n)
+		}
+		w.addDiagrams(inlineDiagrams)
+		return
+	}
 	if w.current < 0 {
-		w.result.Sections = append(w.result.Sections, Section{Title: "", Line: 1, Tables: w.untitledTables})
+		w.result.Sections = append(w.result.Sections, Section{
+			Title:    "",
+			Line:     1,
+			Tables:   w.untitledTables,
+			Diagrams: w.untitledDiagrams,
+		})
 		w.untitledTables = 0
+		w.untitledDiagrams = 0
 		w.current = 0
 	}
+	w.addDiagrams(inlineDiagrams)
 	kind := KindParagraph
 	listGroup, listItem := 0, 0
 	if item, inItem := n.Parent().(*ast.ListItem); inItem {
 		kind = KindListItem
 		listGroup, listItem = w.listIDs(item)
 	}
-	tokens, visible := tokenize(blockSegments(n, w.src))
-	infos := classifyTokens(tokens)
-	units := buildUnits(infos, visible, w.vocab)
-	sentences := splitSentences(infos, units, visible, w.lines.lineOf)
 	w.lemmatize(sentences)
 	w.tag(sentences)
-	words := 0
-	for _, s := range sentences {
-		words += len(s.Words)
-	}
 	syllables, proseWords := countSentenceSyllables(sentences)
 	block := Block{
 		Line:      w.place(n),
@@ -486,7 +571,20 @@ func (w *walker) place(n ast.Node) int {
 // one untitled Section.
 func (w *walker) report() Report {
 	if len(w.result.Sections) == 0 {
-		w.result.Sections = []Section{{Title: "", Line: 1, Tables: w.untitledTables}}
+		w.result.Sections = []Section{{
+			Title:    "",
+			Line:     1,
+			Tables:   w.untitledTables,
+			Diagrams: w.untitledDiagrams,
+		}}
+		w.untitledTables = 0
+		w.untitledDiagrams = 0
+	}
+	w.result.DiagramFreeSections = 0
+	for _, s := range w.result.Sections {
+		if s.Words > 0 && s.Diagrams == 0 {
+			w.result.DiagramFreeSections++
+		}
 	}
 	sectionTypes := make([][]string, len(w.result.Sections))
 	var documentTypes []string

@@ -137,6 +137,7 @@ A `Section` counts every existing visual diagram from four sources:
      - Directory trees (`├──`, `└──` with no closed box and no flow arrows).
      - Bordered CLI tables (`psql`, `MySQL`, `prettytable`, Unicode `┌─┬─┐` / `├─┼─┤` / `└─┴─┘` where box rows form a uniform column grid with repeated `+`/`┬`/`┼`/`┴` junctions across border rows and no external flow connectors).
      - `ls -l` symlink listings (blocks whose only arrows are trailing `\S+ -> \S+` pairs at the end of lines).
+- **Known out-of-scope heuristic limits**: (a) CJK/wide-character terminal display-width alignment in ASCII tables, (b) backslash-escaped badge hostnames (`shields\.io`), and (c) HTML comments spanning across Goldmark block boundaries.
 
 ### 4.2 Section Attenuation Rules
 
