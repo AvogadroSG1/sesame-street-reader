@@ -46,9 +46,61 @@ type InlineEnumeration struct {
 type EntitySpan struct {
 	Text       string
 	Normalized string
+	Label      string
 	Start      int
 	End        int
 	Score      float64
+}
+
+// ControlFlow holds per-Sentence control-flow structural counts extracted by
+// the syntax parser.
+type ControlFlow struct {
+	CondClauses  int
+	WhenClauses  int
+	MaxCondDepth int
+	ElseBranches int
+	RetryLoops   int
+	ParallelOps  int
+}
+
+// StateTransitionFromTo is an explicit "from X to Y" transition span pair in a Sentence.
+type StateTransitionFromTo struct {
+	From         SyntaxSpan
+	To           SyntaxSpan
+	HasStateNoun bool
+}
+
+// StateTransitionTo is an explicit "to/into STATE" target span in a Sentence.
+type StateTransitionTo struct {
+	To           SyntaxSpan
+	HasStateNoun bool
+}
+
+// StateTransitionState is a state-token span for an EARS while guard or
+// standalone lifecycle predicate in a Sentence.
+type StateTransitionState struct {
+	State SyntaxSpan
+	Exit  bool
+}
+
+// StateTransitions holds per-Sentence state-transition span primitives in
+// syntaxText rune coordinates.
+type StateTransitions struct {
+	FromTo       []StateTransitionFromTo
+	ToState      []StateTransitionTo
+	EarsWhile    []StateTransitionState
+	LifecycleOps []StateTransitionState
+}
+
+// EntityInteraction is a directed predicate-argument interaction frame in
+// syntaxText rune coordinates.
+type EntityInteraction struct {
+	Predicate      string
+	SubjectSpan    *SyntaxSpan
+	SubjectPronoun bool
+	ObjectSpans    []SyntaxSpan
+	RecipientSpans []SyntaxSpan
+	PredicateGroup int
 }
 
 // SyntaxResult is the parse of one Sentence.
@@ -67,6 +119,12 @@ type SyntaxResult struct {
 	GlinerError string
 	// NsubjSpan is the root clause's grammatical subject span, when present.
 	NsubjSpan *SyntaxSpan
+	// ControlFlow holds control-flow branching, loop, and parallelism counts.
+	ControlFlow ControlFlow
+	// StateTransitions holds state-transition span primitives in syntaxText coordinates.
+	StateTransitions StateTransitions
+	// EntityInteractions holds directed predicate-argument interaction frames.
+	EntityInteractions []EntityInteraction
 }
 
 // SyntaxTUnit is one T-unit as a parser found it. Start and End are character
@@ -261,6 +319,31 @@ func (s *Sentence) setSyntax(r SyntaxResult, text string) {
 	} else {
 		s.NsubjSpan = &SyntaxSpan{Start: r.NsubjSpan.Start, End: r.NsubjSpan.End}
 	}
+	s.ControlFlow = r.ControlFlow
+	s.StateTransitions = StateTransitions{
+		FromTo:       append([]StateTransitionFromTo(nil), r.StateTransitions.FromTo...),
+		ToState:      append([]StateTransitionTo(nil), r.StateTransitions.ToState...),
+		EarsWhile:    append([]StateTransitionState(nil), r.StateTransitions.EarsWhile...),
+		LifecycleOps: append([]StateTransitionState(nil), r.StateTransitions.LifecycleOps...),
+	}
+	if len(r.EntityInteractions) > 0 {
+		s.EntityInteractions = make([]EntityInteraction, len(r.EntityInteractions))
+		for i, item := range r.EntityInteractions {
+			copied := EntityInteraction{
+				Predicate:      item.Predicate,
+				SubjectPronoun: item.SubjectPronoun,
+				ObjectSpans:    append([]SyntaxSpan(nil), item.ObjectSpans...),
+				RecipientSpans: append([]SyntaxSpan(nil), item.RecipientSpans...),
+				PredicateGroup: item.PredicateGroup,
+			}
+			if item.SubjectSpan != nil {
+				copied.SubjectSpan = &SyntaxSpan{Start: item.SubjectSpan.Start, End: item.SubjectSpan.End}
+			}
+			s.EntityInteractions[i] = copied
+		}
+	} else {
+		s.EntityInteractions = nil
+	}
 	runes := []rune(text)
 	for _, t := range r.TUnits {
 		start, end := clipSpan(t.Start, t.End, len(runes))
@@ -292,6 +375,39 @@ func (s *Sentence) newTUnit(clauses int, parsed string, start, end int) TUnit {
 		unit.opening = openingWords(s.visible, from, to, ends, openingWordCount)
 	}
 	return unit
+}
+
+// resolveSyntaxSpan maps a half-open character span in syntaxText rune
+// coordinates back to the original visible text. For a masked Code Span
+// placeholder ("CODE"), it strips the enclosing backticks and reports
+// isCodeSpan == true.
+func (s *Sentence) resolveSyntaxSpan(sp SyntaxSpan) (text string, isCodeSpan bool, ok bool) {
+	if sp.Start < 0 || sp.End <= sp.Start || sp.End > len(s.syntaxAt) {
+		return "", false, false
+	}
+	visStart := s.syntaxAt[sp.Start].start
+	visEnd := s.syntaxAt[sp.End-1].end
+	if visStart < 0 || visStart >= visEnd || visEnd > len(s.visible) {
+		return "", false, false
+	}
+	raw := strings.TrimSpace(s.visible[visStart:visEnd])
+	if raw == "" {
+		return "", false, false
+	}
+	isMaskedAtom := sp.End-sp.Start > 1 && s.syntaxAt[sp.Start] == s.syntaxAt[sp.End-1]
+	if isMaskedAtom {
+		for i := sp.Start + 1; i < sp.End-1; i++ {
+			if s.syntaxAt[i] != s.syntaxAt[sp.Start] {
+				isMaskedAtom = false
+				break
+			}
+		}
+	}
+	if isMaskedAtom && len(raw) >= 2 && raw[0] == '`' && raw[len(raw)-1] == '`' {
+		inner := strings.TrimSpace(raw[1 : len(raw)-1])
+		return inner, true, inner != ""
+	}
+	return raw, false, true
 }
 
 // clipSpan limits a character span to a text of n characters.
@@ -338,6 +454,7 @@ func (w *walker) releaseSyntaxScratch() {
 			sentences[j].wordEnds = nil
 			sentences[j].syntaxAt = nil
 			sentences[j].syntaxEntities = nil
+			sentences[j].entityMentions = nil
 			sentences[j].codeSpans = nil
 			sentences[j].tokenLines = nil
 		}

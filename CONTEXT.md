@@ -21,7 +21,7 @@ _Avoid_: textstat metrics, readability formulas
 
 ### Cognitive Load Reading and Writing Metrics
 
-The family of twelve measures of how much a reader must hold in mind, all implemented in `cogload`: Mean Sentence Length, Flesch-Kincaid Grade Level, Max Sentence Length, Mean T-Unit Length, Clauses per T-Unit, Nominalization Density, Paragraph Length, MTLD, Requirement / Action Density per Sentence, List-as-Prose / Enumeration Density, Entity / Layer Churn, and Prose Comparison & Pseudo-Table Density. They use their own definitions of Sentence and Word, independent of the Simple Readability Metrics (so `cogload`'s Flesch-Kincaid Grade Level measures Markdown Prose Blocks rather than matching `textstat` on raw text). Short form: Cognitive Load Metrics. See `docs/cognitive-load-metrics-reference.md` for the factual definitions, formulas, directional mechanics, and inspection granularity of each metric.
+The family of thirteen measures of how much a reader must hold in mind, all implemented in `cogload`: Mean Sentence Length, Flesch-Kincaid Grade Level, Max Sentence Length, Mean T-Unit Length, Clauses per T-Unit, Nominalization Density, Paragraph Length, MTLD, Requirement / Action Density per Sentence, List-as-Prose / Enumeration Density, Entity / Layer Churn, Prose Comparison & Pseudo-Table Density, and Diagrammable Prose Density. They use their own definitions of Sentence and Word, independent of the Simple Readability Metrics (so `cogload`'s Flesch-Kincaid Grade Level measures Markdown Prose Blocks rather than matching `textstat` on raw text). Short form: Cognitive Load Metrics. See `docs/cognitive-load-metrics-reference.md` for the factual definitions, formulas, directional mechanics, and inspection granularity of each metric.
 _Avoid_: golden metrics, style metrics
 
 ### Sentence
@@ -110,6 +110,11 @@ A common noun lemma appearing in a slot-value shape (immediately followed by `:`
 ### Spec Token
 
 An inline Code Span, prose CLI flag (`--flag`), `key=value` or colon-scoped permission/config token (`read:org`), or numeric limit, percentage, comparator threshold, or numeric-unit token (`200ms`, `99.9%`, `<= 50`) in prose. Plain-prose Immutable Terms, Vocabulary Identifiers, bare prose numbers, and bare uppercase acronyms are excluded.
+
+### Diagrammable Prose Density
+
+A Cognitive Load Reading and Writing Metric that measures how densely a Prose Block (or sibling list items in the same Markdown list) packs non-linear, high-element-interactivity relational structures—specifically Control-Flow Branching & Loops, State Transitions, and Directed Entity Interactions—into linear prose. It requires structural compounding rather than isolated cues and stays disjoint from flat enumerations, stateless attribute/value comparisons, and bare entity listings.
+_Avoid_: missing diagram score, visual score
 
 ### Reading Load Posture
 

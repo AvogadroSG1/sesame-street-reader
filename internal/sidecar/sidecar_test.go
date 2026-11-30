@@ -596,6 +596,165 @@ func TestDecodeReplyRejectsNonFragmentWithoutTUnits(t *testing.T) {
 	}
 }
 
+func TestDecodeReplyDecodesAndValidatesControlFlow(t *testing.T) {
+	line := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "control_flow": {"cond_clauses": 2, "max_cond_depth": 2, "else_branches": 1, "retry_loops": 1, "parallel_ops": 1}}]}`)
+	results, err := decodeReply(line, 1, 1)
+	if err != nil {
+		t.Fatalf("decodeReply() error = %v", err)
+	}
+	want := ControlFlow{CondClauses: 2, MaxCondDepth: 2, ElseBranches: 1, RetryLoops: 1, ParallelOps: 1}
+	if results[0].ControlFlow != want {
+		t.Fatalf("ControlFlow = %+v, want %+v", results[0].ControlFlow, want)
+	}
+
+	bad := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "control_flow": {"cond_clauses": -1}}]}`)
+	if _, err := decodeReply(bad, 1, 1); err == nil || !strings.Contains(err.Error(), "bad control flow") {
+		t.Fatalf("decodeReply(negative control_flow) error = %v, want bad control flow error", err)
+	}
+}
+
+func TestDecodeReplyDecodesAndValidatesStateTransitions(t *testing.T) {
+	line := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"from_to": [{"from": {"start": 0, "end": 4}, "to": {"start": 8, "end": 14}}], "to_state": [{"to": {"start": 10, "end": 16}}], "ears_while": [{"state": {"start": 6, "end": 12}}], "lifecycle_ops": [{"state": {"start": 15, "end": 22}}]}}]}`)
+	results, err := decodeReply(line, 1, 1)
+	if err != nil {
+		t.Fatalf("decodeReply() error = %v", err)
+	}
+	st := results[0].StateTransitions
+	if len(st.FromTo) != 1 || st.FromTo[0] != (StateTransitionFromTo{From: Span{Start: 0, End: 4}, To: Span{Start: 8, End: 14}}) {
+		t.Fatalf("FromTo = %+v, want [{From:{0 4} To:{8 14}}]", st.FromTo)
+	}
+	if len(st.ToState) != 1 || st.ToState[0] != (StateTransitionTo{To: Span{Start: 10, End: 16}}) {
+		t.Fatalf("ToState = %+v, want [{To:{10 16}}]", st.ToState)
+	}
+	if len(st.EarsWhile) != 1 || st.EarsWhile[0] != (StateTransitionState{State: Span{Start: 6, End: 12}}) {
+		t.Fatalf("EarsWhile = %+v, want [{State:{6 12}}]", st.EarsWhile)
+	}
+	if len(st.LifecycleOps) != 1 || st.LifecycleOps[0] != (StateTransitionState{State: Span{Start: 15, End: 22}}) {
+		t.Fatalf("LifecycleOps = %+v, want [{State:{15 22}}]", st.LifecycleOps)
+	}
+
+	badCases := []struct {
+		name string
+		json string
+	}{
+		{
+			name: "from_to negative start",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"from_to": [{"from": {"start": -1, "end": 4}, "to": {"start": 8, "end": 14}}]}}]}`,
+		},
+		{
+			name: "from_to empty to span",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"from_to": [{"from": {"start": 0, "end": 4}, "to": {"start": 8, "end": 8}}]}}]}`,
+		},
+		{
+			name: "to_state inverted span",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"to_state": [{"to": {"start": 10, "end": 5}}]}}]}`,
+		},
+		{
+			name: "ears_while empty span",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"ears_while": [{"state": {"start": 3, "end": 3}}]}}]}`,
+		},
+		{
+			name: "lifecycle_ops negative start",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"lifecycle_ops": [{"state": {"start": -2, "end": 4}}]}}]}`,
+		},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := decodeReply([]byte(tc.json), 1, 1); err == nil || !strings.Contains(err.Error(), "bad state transition") {
+				t.Fatalf("decodeReply(%s) error = %v, want bad state transition error", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestDecodeReplyDecodesAndValidatesEntityInteractionsAndEntityLabel(t *testing.T) {
+	line := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 40}], "entities": [{"text": "User", "normalized": "user", "label": "actor", "start": 0, "end": 4, "score": 0.9}], "entity_interactions": [{"predicate": "send", "subject_span": {"start": 0, "end": 4}, "subject_pronoun": false, "object_spans": [{"start": 11, "end": 22}], "recipient_spans": [{"start": 26, "end": 33}]}]}]}`)
+	results, err := decodeReply(line, 1, 1)
+	if err != nil {
+		t.Fatalf("decodeReply() error = %v", err)
+	}
+	if len(results[0].Entities) != 1 || results[0].Entities[0].Label != "actor" {
+		t.Fatalf("Entities = %+v, want label=actor", results[0].Entities)
+	}
+	if len(results[0].EntityInteractions) != 1 {
+		t.Fatalf("EntityInteractions len = %d, want 1", len(results[0].EntityInteractions))
+	}
+	ei := results[0].EntityInteractions[0]
+	if ei.Predicate != "send" || ei.SubjectPronoun || ei.SubjectSpan == nil || *ei.SubjectSpan != (Span{Start: 0, End: 4}) {
+		t.Fatalf("EntityInteraction = %+v", ei)
+	}
+	if len(ei.ObjectSpans) != 1 || ei.ObjectSpans[0] != (Span{Start: 11, End: 22}) {
+		t.Fatalf("ObjectSpans = %+v", ei.ObjectSpans)
+	}
+	if len(ei.RecipientSpans) != 1 || ei.RecipientSpans[0] != (Span{Start: 26, End: 33}) {
+		t.Fatalf("RecipientSpans = %+v", ei.RecipientSpans)
+	}
+
+	badCases := []struct {
+		name string
+		json string
+	}{
+		{
+			name: "negative subject_span",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "entity_interactions": [{"predicate": "send", "subject_span": {"start": -1, "end": 4}}]}]}`,
+		},
+		{
+			name: "empty object_span",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "entity_interactions": [{"predicate": "send", "object_spans": [{"start": 4, "end": 4}]}]}]}`,
+		},
+		{
+			name: "inverted recipient_span",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "entity_interactions": [{"predicate": "send", "recipient_spans": [{"start": 10, "end": 5}]}]}]}`,
+		},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := decodeReply([]byte(tc.json), 1, 1); err == nil || !strings.Contains(err.Error(), "bad entity interaction") {
+				t.Fatalf("decodeReply(%s) error = %v, want bad entity interaction error", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestDecodeReplyForSentencesRejectsOutOfRangeEntityInteractionSpans(t *testing.T) {
+	sentence := "API Gateway calls Auth Service."
+	// Byte length != rune length sentence to verify rune-based bounds.
+	unicodeSentence := "API Gateway — calls Auth Service."
+	badCases := []struct {
+		name     string
+		sentence string
+		json     string
+	}{
+		{
+			name:     "object_span beyond sentence end",
+			sentence: sentence,
+			json:     `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 31}], "entity_interactions": [{"predicate": "call", "subject_span": {"start": 0, "end": 11}, "object_spans": [{"start": 18, "end": 9999}]}]}]}`,
+		},
+		{
+			name:     "subject_span beyond sentence end",
+			sentence: sentence,
+			json:     `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 31}], "entity_interactions": [{"predicate": "call", "subject_span": {"start": 0, "end": 32}, "object_spans": [{"start": 18, "end": 30}]}]}]}`,
+		},
+		{
+			name:     "recipient_span beyond unicode rune length",
+			sentence: unicodeSentence,
+			json:     `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 33}], "entity_interactions": [{"predicate": "call", "subject_span": {"start": 0, "end": 11}, "recipient_spans": [{"start": 20, "end": 34}]}]}]}`,
+		},
+		{
+			name:     "negative predicate_group",
+			sentence: sentence,
+			json:     `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 31}], "entity_interactions": [{"predicate": "call", "predicate_group": -1, "subject_span": {"start": 0, "end": 11}, "object_spans": [{"start": 18, "end": 30}]}]}]}`,
+		},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := decodeReplyForSentences([]byte(tc.json), 1, []string{tc.sentence}); err == nil || !strings.Contains(err.Error(), "bad entity interaction") {
+				t.Fatalf("decodeReplyForSentences(%s) error = %v, want bad entity interaction error", tc.name, err)
+			}
+		})
+	}
+}
+
 func TestReasonTextKeepsLastLineCollapsedAndClipped(t *testing.T) {
 	traceback := "Traceback (most recent call last):\n  File \"x.py\", line 1\n\nValueError:   bad \t thing\n\n"
 	if got, want := reasonText(traceback), "ValueError: bad thing"; got != want {

@@ -102,6 +102,7 @@ func (w *walker) measureEntityLayerChurn() {
 		for j := range block.Sentences {
 			sentence := &block.Sentences[j]
 			mentions := sentenceEntityMentions(sentence, w.entityVocabulary)
+			sentence.entityMentions = mentions
 			sentence.Entities = make([]string, 0, len(mentions))
 			for _, mention := range mentions {
 				sentence.Entities = append(sentence.Entities, mention.name)
@@ -129,6 +130,7 @@ func (w *walker) markEntityLayerChurnUnavailable(reason string) {
 		w.result.Blocks[i].EntityLayerChurn = unavailableBlockEntityLayerChurn(reason)
 		for j := range w.result.Blocks[i].Sentences {
 			w.result.Blocks[i].Sentences[j].Entities = nil
+			w.result.Blocks[i].Sentences[j].entityMentions = nil
 			w.result.Blocks[i].Sentences[j].PrimaryEntity = ""
 		}
 	}
@@ -137,6 +139,7 @@ func (w *walker) markEntityLayerChurnUnavailable(reason string) {
 type entityMention struct {
 	start, end int
 	name       string
+	label      string
 }
 
 func sentenceEntityMentions(sentence *Sentence, vocab *vocabulary.Vocabulary) []entityMention {
@@ -200,6 +203,7 @@ func sentenceEntityMentions(sentence *Sentence, vocab *vocabulary.Vocabulary) []
 			start: pos,
 			end:   bestEnd,
 			name:  bestPattern.canonical,
+			label: overlappingGlinerLabel(pos, bestEnd, sentence.syntaxEntities, len(text), masked),
 		})
 		pos = bestEnd
 	}
@@ -221,7 +225,12 @@ func sentenceEntityMentions(sentence *Sentence, vocab *vocabulary.Vocabulary) []
 		if ignoredEntity(entityText, name, ignores) || ignoredEntity(entityText, canonical, ignores) {
 			continue
 		}
-		mentions = append(mentions, entityMention{start: start, end: end, name: canonical})
+		mentions = append(mentions, entityMention{
+			start: start,
+			end:   end,
+			name:  canonical,
+			label: strings.ToLower(strings.TrimSpace(entity.Label)),
+		})
 	}
 	slices.SortStableFunc(mentions, func(a, b entityMention) int {
 		if a.start != b.start {
@@ -237,6 +246,33 @@ func sentenceEntityMentions(sentence *Sentence, vocab *vocabulary.Vocabulary) []
 		unique = append(unique, mention)
 	}
 	return unique
+}
+
+func overlappingGlinerLabel(start, end int, entities []EntitySpan, textLen int, masked []bool) string {
+	bestLabel := ""
+	bestOverlap := 0
+	bestScore := -1.0
+	for _, entity := range entities {
+		if entity.Start < 0 || entity.End <= entity.Start || entity.End > textLen || overlapsMasked(entity.Start, entity.End, masked) {
+			continue
+		}
+		label := strings.ToLower(strings.TrimSpace(entity.Label))
+		if label == "" {
+			continue
+		}
+		ovStart := max(start, entity.Start)
+		ovEnd := min(end, entity.End)
+		overlap := ovEnd - ovStart
+		if overlap <= 0 {
+			continue
+		}
+		if overlap > bestOverlap || (overlap == bestOverlap && entity.Score > bestScore) {
+			bestOverlap = overlap
+			bestScore = entity.Score
+			bestLabel = label
+		}
+	}
+	return bestLabel
 }
 
 type entityPattern struct {

@@ -50,3 +50,11 @@ Chosen option: **Expand the existing Python Sidecar with spaCy syntax/lemmatizer
 - `docs/adr/0001-python-sidecar-for-syntax-metrics.md`
 - `docs/plans/cognitive-load-new-metrics.md`
 - `CONTEXT.md`
+
+## Amendment (2026-11-30): Diagrammable Prose Density
+
+The existing `en_core_web_trf` + offline-pinned `urchade/gliner_medium-v2.1` Sidecar now serves a **second** `spacy && gliner` metric: **Diagrammable Prose Density** (bringing Sidecar-served metrics to six: four `spacy`-only and two `spacy && gliner`, with zero new model weights or runtime dependencies).
+
+- **Additive protocol extensions**: `internal/sidecar/tunits.py` preserves the existing GLiNER entity `label` (`actor` vs. `software system` / `service` / `platform` / `architectural layer`) in `_format_gliner_entities` and emits thin per-Sentence control-flow, state-transition, and predicate-argument role primitives. Go (`internal/cogload/`) owns Vocabulary merging, entity-to-edge binding, `listGroup` aggregation, compounding gates, Section attenuation, and final scoring.
+- **Capability degradation**: *Diagrammable Prose Density* follows the exact same strict `capabilities.spacy && capabilities.gliner` contract as *Entity / Layer Churn* (reporting `unavailable` with the Sidecar reason if either model is absent, with no silent fallback).
+- **Reference**: `docs/plans/diagrammable-prose-density.md`

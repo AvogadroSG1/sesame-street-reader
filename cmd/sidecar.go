@@ -175,6 +175,16 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 		out[i].ActionUnits = result.ActionUnits
 		out[i].Fragment = result.Fragment
 		out[i].GlinerError = result.GlinerError
+		out[i].ControlFlow = cogload.ControlFlow{
+			CondClauses:  result.ControlFlow.CondClauses,
+			WhenClauses:  result.ControlFlow.WhenClauses,
+			MaxCondDepth: result.ControlFlow.MaxCondDepth,
+			ElseBranches: result.ControlFlow.ElseBranches,
+			RetryLoops:   result.ControlFlow.RetryLoops,
+			ParallelOps:  result.ControlFlow.ParallelOps,
+		}
+		out[i].StateTransitions = convertStateTransitions(result.StateTransitions)
+		out[i].EntityInteractions = convertEntityInteractions(result.EntityInteractions)
 		for _, enumeration := range result.InlineEnumerations {
 			out[i].InlineEnumerations = append(out[i].InlineEnumerations, cogload.InlineEnumeration{
 				Start: enumeration.Start,
@@ -199,6 +209,7 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 			out[i].Entities = append(out[i].Entities, cogload.EntitySpan{
 				Text:       entity.Text,
 				Normalized: entity.Normalized,
+				Label:      entity.Label,
 				Start:      entity.Start,
 				End:        entity.End,
 				Score:      entity.Score,
@@ -206,6 +217,78 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 		}
 	}
 	return out, nil
+}
+
+func convertStateTransitions(in sidecar.StateTransitions) cogload.StateTransitions {
+	var out cogload.StateTransitions
+	if len(in.FromTo) > 0 {
+		out.FromTo = make([]cogload.StateTransitionFromTo, len(in.FromTo))
+		for i, item := range in.FromTo {
+			out.FromTo[i] = cogload.StateTransitionFromTo{
+				From:         cogload.SyntaxSpan{Start: item.From.Start, End: item.From.End},
+				To:           cogload.SyntaxSpan{Start: item.To.Start, End: item.To.End},
+				HasStateNoun: item.HasStateNoun,
+			}
+		}
+	}
+	if len(in.ToState) > 0 {
+		out.ToState = make([]cogload.StateTransitionTo, len(in.ToState))
+		for i, item := range in.ToState {
+			out.ToState[i] = cogload.StateTransitionTo{
+				To:           cogload.SyntaxSpan{Start: item.To.Start, End: item.To.End},
+				HasStateNoun: item.HasStateNoun,
+			}
+		}
+	}
+	if len(in.EarsWhile) > 0 {
+		out.EarsWhile = make([]cogload.StateTransitionState, len(in.EarsWhile))
+		for i, item := range in.EarsWhile {
+			out.EarsWhile[i] = cogload.StateTransitionState{
+				State: cogload.SyntaxSpan{Start: item.State.Start, End: item.State.End},
+			}
+		}
+	}
+	if len(in.LifecycleOps) > 0 {
+		out.LifecycleOps = make([]cogload.StateTransitionState, len(in.LifecycleOps))
+		for i, item := range in.LifecycleOps {
+			out.LifecycleOps[i] = cogload.StateTransitionState{
+				State: cogload.SyntaxSpan{Start: item.State.Start, End: item.State.End},
+				Exit:  item.Exit,
+			}
+		}
+	}
+	return out
+}
+
+func convertEntityInteractions(in []sidecar.EntityInteraction) []cogload.EntityInteraction {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]cogload.EntityInteraction, len(in))
+	for i, item := range in {
+		converted := cogload.EntityInteraction{
+			Predicate:      item.Predicate,
+			SubjectPronoun: item.SubjectPronoun,
+			PredicateGroup: item.PredicateGroup,
+		}
+		if item.SubjectSpan != nil {
+			converted.SubjectSpan = &cogload.SyntaxSpan{Start: item.SubjectSpan.Start, End: item.SubjectSpan.End}
+		}
+		if len(item.ObjectSpans) > 0 {
+			converted.ObjectSpans = make([]cogload.SyntaxSpan, len(item.ObjectSpans))
+			for j, sp := range item.ObjectSpans {
+				converted.ObjectSpans[j] = cogload.SyntaxSpan{Start: sp.Start, End: sp.End}
+			}
+		}
+		if len(item.RecipientSpans) > 0 {
+			converted.RecipientSpans = make([]cogload.SyntaxSpan, len(item.RecipientSpans))
+			for j, sp := range item.RecipientSpans {
+				converted.RecipientSpans[j] = cogload.SyntaxSpan{Start: sp.Start, End: sp.End}
+			}
+		}
+		out[i] = converted
+	}
+	return out
 }
 
 // Capabilities reports the sidecar's model-backed capabilities after it starts.

@@ -449,6 +449,21 @@ def test_daemon_serves_sequential_clients_and_removes_socket_on_idle_exit(daemon
                 "action_units": 0,
                 "inline_enumerations": [],
                 "nsubj_span": None,
+                "control_flow": {
+                    "cond_clauses": 0,
+                    "when_clauses": 0,
+                    "max_cond_depth": 0,
+                    "else_branches": 0,
+                    "retry_loops": 0,
+                    "parallel_ops": 0,
+                },
+                "state_transitions": {
+                    "from_to": [],
+                    "to_state": [],
+                    "ears_while": [],
+                    "lifecycle_ops": [],
+                },
+                "entity_interactions": [],
             }]}
 
         assert proc.wait(timeout=5) == 0
@@ -1046,6 +1061,7 @@ def test_gliner_uses_explicit_code_spans_without_filtering_literal_code(tunits, 
         {
             "text": "CODE",
             "normalized": "code",
+            "label": "",
             "start": prose.index("CODE"),
             "end": prose.index("CODE") + 4,
             "score": 0.9,
@@ -1080,8 +1096,8 @@ def test_analyse_emits_normalized_gliner_entities_and_skips_code_and_empty_docs(
             if not text.strip():
                 raise AssertionError("predict_entities called for whitespace")
             return [
-                {"text": "The routers", "start": 0, "end": 11, "score": 0.9},
-                {"text": "CODE", "start": 16, "end": 20, "score": 0.8},
+                {"text": "The routers", "label": "service", "start": 0, "end": 11, "score": 0.9},
+                {"text": "CODE", "label": "service", "start": 16, "end": 20, "score": 0.8},
             ]
 
     model = FakeGLiNER()
@@ -1091,6 +1107,7 @@ def test_analyse_emits_normalized_gliner_entities_and_skips_code_and_empty_docs(
         {
             "text": "The routers",
             "normalized": "router",
+            "label": "service",
             "start": 0,
             "end": 11,
             "score": 0.9,
@@ -1291,6 +1308,21 @@ def test_action_units_are_returned_for_fragments(tunits, nlp):
         "action_units": 0,
         "inline_enumerations": [],
         "nsubj_span": None,
+        "control_flow": {
+            "cond_clauses": 0,
+            "when_clauses": 0,
+            "max_cond_depth": 0,
+            "else_branches": 0,
+            "retry_loops": 0,
+            "parallel_ops": 0,
+        },
+        "state_transitions": {
+            "from_to": [],
+            "to_state": [],
+            "ears_while": [],
+            "lifecycle_ops": [],
+        },
+        "entity_interactions": [],
     }
 
 @needs_model
@@ -1402,6 +1434,21 @@ def test_inline_enumerations_are_returned_for_fragments(tunits, nlp):
         "action_units": 0,
         "inline_enumerations": [],
         "nsubj_span": None,
+        "control_flow": {
+            "cond_clauses": 0,
+            "when_clauses": 0,
+            "max_cond_depth": 0,
+            "else_branches": 0,
+            "retry_loops": 0,
+            "parallel_ops": 0,
+        },
+        "state_transitions": {
+            "from_to": [],
+            "to_state": [],
+            "ears_while": [],
+            "lifecycle_ops": [],
+        },
+        "entity_interactions": [],
     }
 
 

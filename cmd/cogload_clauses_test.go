@@ -65,24 +65,27 @@ func TestCogloadTableShowsClausesPerTUnitColumnForSections(t *testing.T) {
 		t.Fatalf("writeCogloadTable() error = %v", err)
 	}
 	header := rowOf(t, out.String(), "LINE")
-	if !strings.HasSuffix(header, "ACTION DENSITY LIST-AS-PROSE ENTITY CHURN PROSE COMPARISON") {
-		t.Fatalf("header = %q, want PROSE COMPARISON after ENTITY CHURN", header)
+	if !strings.HasSuffix(header, "ACTION DENSITY LIST-AS-PROSE ENTITY CHURN PROSE COMPARISON DIAGRAMMABLE") {
+		t.Fatalf("header = %q, want DIAGRAMMABLE after PROSE COMPARISON", header)
 	}
 	fields := fieldsOfRow(t, out.String(), "Beta")
-	if got := fields[len(fields)-5]; got != "2.33" {
+	if got := fields[len(fields)-6]; got != "2.33" {
 		t.Fatalf("Beta clauses per T-unit = %s, want 2.33\n%s", got, out.String())
 	}
-	if got := fields[len(fields)-4]; got != "unavailable" {
+	if got := fields[len(fields)-5]; got != "unavailable" {
 		t.Fatalf("Beta action density = %s, want unavailable without a sidecar\n%s", got, out.String())
 	}
-	if got := fields[len(fields)-3]; got != "unavailable" {
+	if got := fields[len(fields)-4]; got != "unavailable" {
 		t.Fatalf("Beta list-as-prose = %s, want unavailable without a sidecar\n%s", got, out.String())
 	}
-	if got := fields[len(fields)-2]; got != "unavailable" {
+	if got := fields[len(fields)-3]; got != "unavailable" {
 		t.Fatalf("Beta entity churn = %s, want unavailable without a sidecar\n%s", got, out.String())
 	}
-	if got := fields[len(fields)-1]; got != "0.00" {
+	if got := fields[len(fields)-2]; got != "0.00" {
 		t.Fatalf("Beta prose comparison = %s, want 0.00\n%s", got, out.String())
+	}
+	if got := fields[len(fields)-1]; got != "unavailable" {
+		t.Fatalf("Beta diagrammable = %s, want unavailable without a sidecar\n%s", got, out.String())
 	}
 }
 

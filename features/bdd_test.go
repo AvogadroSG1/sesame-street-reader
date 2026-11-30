@@ -120,6 +120,8 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the JSON at "([^"]*)" is "([^"]*)"$`, w.jsonString)
 	sc.Step(`^the JSON at "([^"]*)" has (\d+) items?$`, w.jsonLen)
 	sc.Step(`^the JSON at "([^"]*)" does not exist$`, w.jsonAbsent)
+	sc.Step(`^the JSON at "([^"]*)" is half of "([^"]*)"$`, w.jsonHalfOf)
+	sc.Step(`^the JSON at "([^"]*)" equals the JSON at "([^"]*)"$`, w.jsonEquals)
 	sc.Step(`^the sidecar is installed$`, w.sidecarIsInstalled)
 	sc.Step(`^the mise task "([^"]*)" is defined$`, miseTaskIsDefined)
 	sc.Step(`^the user config file "([^"]*)" exists$`, w.userConfigFileExists)
@@ -270,6 +272,35 @@ func (w *world) jsonNumber(path, want string) error { return w.jsonClose(path, w
 // jsonAbout allows for a hand-rounded expectation such as 4.67 for 14/3.
 func (w *world) jsonAbout(path, want string) error { return w.jsonClose(path, want, 0.005) }
 
+func (w *world) jsonHalfOf(path, otherPath string) error {
+	got, err := w.jsonAt(path)
+	if err != nil {
+		return err
+	}
+	other, err := w.jsonAt(otherPath)
+	if err != nil {
+		return err
+	}
+	if got.Type != gjson.Number || other.Type != gjson.Number || math.Abs(got.Float()-other.Float()*0.5) > 1e-6 {
+		return fmt.Errorf("JSON at %q is %s, want 0.5 * %s (%s)", path, got.Raw, otherPath, other.Raw)
+	}
+	return nil
+}
+
+func (w *world) jsonEquals(path, otherPath string) error {
+	got, err := w.jsonAt(path)
+	if err != nil {
+		return err
+	}
+	other, err := w.jsonAt(otherPath)
+	if err != nil {
+		return err
+	}
+	if got.Type != gjson.Number || other.Type != gjson.Number || math.Abs(got.Float()-other.Float()) > 1e-6 {
+		return fmt.Errorf("JSON at %q is %s, want equal to %s (%s)", path, got.Raw, otherPath, other.Raw)
+	}
+	return nil
+}
 func (w *world) jsonString(path, want string) error {
 	got, err := w.jsonAt(path)
 	if err != nil {

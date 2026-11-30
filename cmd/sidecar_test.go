@@ -122,6 +122,7 @@ func TestCogloadEmptyDocumentReportsUnavailableSidecarMetrics(t *testing.T) {
 		"requirement_action_density",
 		"list_as_prose",
 		"entity_layer_churn",
+		"diagrammable_prose",
 	} {
 		t.Run(metric, func(t *testing.T) {
 			raw, ok := payload.Document[metric]

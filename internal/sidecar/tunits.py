@@ -769,6 +769,7 @@ def _format_gliner_entities(doc, raw_entities, code_spans=None):
             {
                 "text": text,
                 "normalized": normalized,
+                "label": str(entity.get("label", "")),
                 "start": start,
                 "end": end,
                 "score": float(entity["score"]),
@@ -777,10 +778,1429 @@ def _format_gliner_entities(doc, raw_entities, code_spans=None):
     return entities
 
 
+_COND_MARKS = {"if", "unless", "when", "whenever", "provided", "assuming"}
+_COND_ADVMOD_MARKS = {"when", "whenever"}
+_HEDGE_VERBS = {"want", "prefer", "like", "wish", "need"}
+_HEDGE_ELLIPTICAL = {
+    "needed",
+    "possible",
+    "applicable",
+    "any",
+    "helpful",
+    "desired",
+    "necessary",
+}
+_STATIVE_RULE_VERBS = {"be"}
+_ELSE_INDEFINITE_PREV = {
+    "something",
+    "anything",
+    "nothing",
+    "everything",
+    "someone",
+    "anyone",
+    "everyone",
+    "nobody",
+    "somebody",
+    "everybody",
+    "somewhere",
+    "anywhere",
+    "nowhere",
+    "everywhere",
+    "who",
+    "what",
+    "where",
+    "one",
+}
+_FALL_FORMS = {"fall", "falls", "falling", "fell"}
+_DEFAULT_FORMS = {"default", "defaults", "defaulting", "defaulted"}
+_REPEAT_FORMS = {"repeat", "repeats", "repeating", "repeated"}
+_POLL_FORMS = {"poll", "polls", "polling", "polled"}
+_BACK_FORMS = {"back", "backs", "backing", "backed"}
+_LOOP_FORMS = {"loop", "loops", "looping", "looped"}
+_RETRY_FORMS = {"retry", "retries", "retrying", "retried"}
+_ENQUEUE_FORMS = {"enqueue", "enqueues", "enqueuing", "enqueued"}
+_FAN_FORMS = {"fan", "fans", "fanning", "fanned"}
+_AWAIT_FORMS = {"await", "awaits", "awaiting", "awaited"}
+_ELLIPTICAL_IF_NOT_PUNCT = {",", ";", ":", "—", "–", "-"}
+_JOIN_PARALLEL_OBJECTS = {
+    "thread",
+    "worker",
+    "task",
+    "job",
+    "branch",
+    "result",
+    "stream",
+    "future",
+    "promise",
+    "goroutine",
+    "coroutine",
+    "pipeline",
+    "path",
+    "fork",
+    "response",
+    "output",
+    "stage",
+    "step",
+}
+_EXPLICIT_PARALLEL_WORDS = {
+    "fork",
+    "forks",
+    "forking",
+    "forked",
+    "fan-out",
+    "fan-in",
+    "parallel",
+    "concurrently",
+    "simultaneously",
+    "await",
+    "awaits",
+    "awaiting",
+    "awaited",
+}
+
+
+def _is_stateless_copula(token, ignore_child_i=None):
+    """Reports whether token heads a flat copular/stative attribute clause."""
+    if token.lemma_.lower() not in _STATIVE_RULE_VERBS:
+        return False
+    # Bare directive copulas (e.g. "be on standby", "everybody be on standby") are procedural.
+    if token.tag_ == "VB" and not any(child.dep_ in AUX_DEPS for child in token.children):
+        return False
+    if any(child.dep_ == "auxpass" for child in token.children):
+        return False
+    for child in token.children:
+        if child.i == ignore_child_i:
+            continue
+        if child.dep_ == "conj":
+            if not _is_stateless_copula(child):
+                return False
+        elif child.dep_ in ("advcl", "ccomp", "xcomp"):
+            if child.pos_ == "VERB":
+                return False
+            if child.pos_ == "AUX" and not _is_stateless_copula(child):
+                return False
+    return True
+
+
+_FLAG_OPTION_VERBS = {
+    "pass",
+    "set",
+    "specify",
+    "provide",
+    "supply",
+    "omit",
+    "use",
+    "include",
+    "enable",
+    "disable",
+}
+
+_STATELESS_DEFAULT_TARGETS = {
+    "text",
+    "json",
+    "yaml",
+    "toml",
+    "csv",
+    "xml",
+    "html",
+    "markdown",
+    "plain",
+    "true",
+    "false",
+    "null",
+    "none",
+    "on",
+    "off",
+    "empty",
+    "zero",
+    "one",
+    "auto",
+    "default",
+    "stdout",
+    "stderr",
+    "info",
+    "warn",
+    "debug",
+    "error",
+}
+
+
+def _is_second_person_option_clause(cond_head):
+    """Reports whether cond_head is a 2nd-person CLI flag/option condition (e.g. 'if you pass --json')."""
+    if cond_head.lemma_.lower() not in _FLAG_OPTION_VERBS:
+        return False
+    return any(
+        child.dep_ in ("nsubj", "nsubjpass") and child.lower_ == "you"
+        for child in cond_head.children
+    )
+
+
+def _is_stateless_attribute_rule(cond_head, main_head):
+    """Reports whether a conditional and its consequence form a flat stateless attribute or flag-default rule."""
+    if _is_stateless_copula(cond_head):
+        return _is_stateless_copula(main_head, ignore_child_i=cond_head.i) or _is_elided_stateless_value(
+            main_head, ignore_child_i=cond_head.i
+        )
+    if _is_second_person_option_clause(cond_head):
+        return _is_stateless_copula(main_head, ignore_child_i=cond_head.i)
+    return False
+
+
+def _is_stateless_default_to(doc, default_i, ignored_indices):
+    """Reports whether 'defaults to <value>' describes a stateless scalar/format/code default."""
+    default_tok = doc[default_i]
+    # Bare imperative ("Default to the local cache when offline.") is operational.
+    if default_tok.tag_ == "VB" and not any(
+        c.dep_ in ("nsubj", "nsubjpass") or c.dep_ in AUX_DEPS for c in default_tok.children
+    ):
+        return False
+    if default_i + 1 >= len(doc) or doc[default_i + 1].lower_ != "to":
+        return False
+    to_tok = doc[default_i + 1]
+    pobj = next((c for c in to_tok.children if c.dep_ == "pobj"), None)
+    if pobj is None:
+        return False
+    if (
+        pobj.like_num
+        or pobj.pos_ == "NUM"
+        or any(c.dep_ == "nummod" or c.like_num or c.pos_ == "NUM" for c in pobj.children)
+    ):
+        return True
+    if pobj.i in ignored_indices:
+        return True
+    return pobj.lower_ in _STATELESS_DEFAULT_TARGETS
+
+
+def _clause_verb_head(tok):
+    """Returns the governing verbal/auxiliary clause head for tok."""
+    cur = tok
+    steps = 0
+    while cur.head != cur and cur.pos_ not in ("VERB", "AUX") and steps < 16:
+        cur = cur.head
+        steps += 1
+    return cur
+
+
+_LOOP_HEAD_LEMMAS = {
+    "retry",
+    "repeat",
+    "poll",
+    "loop",
+    "back",
+    "enqueue",
+    "re-enqueue",
+}
+
+
+def _loop_clause_head(tok):
+    """Returns the canonical clause head for a retry/loop cue so co-occurring cues collapse to one unit."""
+    head = _clause_verb_head(tok)
+    if head.dep_ in ("advcl", "xcomp", "ccomp", "relcl", "acl") and head.head.lemma_.lower() in _LOOP_HEAD_LEMMAS:
+        return head.head
+    return head
+
+_JOIN_MEMBERSHIP_OBJECTS = {
+    "workspace",
+    "team",
+    "channel",
+    "mailing",
+    "list",
+    "group",
+    "org",
+    "organization",
+    "slack",
+    "meeting",
+    "call",
+    "support",
+    "forum",
+    "community",
+    "chat",
+    "room",
+}
+
+
+def _is_elided_stateless_value(head, ignore_child_i=None):
+    """Reports whether head is a verbless numeric value (e.g. '1000') whose clause children are stateless copulas."""
+    if head.pos_ != "NUM" and not head.like_num:
+        return False
+    clause_children = [
+        c for c in head.children if c.i != ignore_child_i and c.dep_ in ("advcl", "ccomp", "conj")
+    ]
+    if not clause_children:
+        return False
+    return all(_is_stateless_copula(c, ignore_child_i=ignore_child_i) for c in clause_children)
+
+
+def _is_stateless_fallback_target(token, doc=None, ignored_indices=()):
+    """Reports whether a fallback marker attaches to a stateless copular clause, elided numeric value, or scalar default."""
+    head = token.head
+    if _is_stateless_copula(head) or _is_elided_stateless_value(head):
+        return True
+    if doc is not None and head.lower_ in _DEFAULT_FORMS and _is_stateless_default_to(doc, head.i, ignored_indices):
+        return True
+    # Elided numeric quota value under a copular ancestor.
+    if head.pos_ == "NUM" or head.like_num:
+        cur = head.head
+        while cur != cur.head:
+            if _is_stateless_copula(cur):
+                return True
+            cur = cur.head
+        if _is_stateless_copula(cur):
+            return True
+    return False
+
+
+def _has_parallel_join_context(token, doc, ignored_indices):
+    """Reports whether verbal 'join' operates on concurrency/sync targets."""
+    for child in token.children:
+        if child.dep_ in ("dobj", "obj", "pobj", "prep", "nsubjpass", "attr"):
+            lemmas = [
+                sub.lemma_.lower()
+                for sub in child.subtree
+                if sub.i not in ignored_indices
+            ]
+            if any(lem in _JOIN_MEMBERSHIP_OBJECTS for lem in lemmas):
+                return False
+            if any(lem in _JOIN_PARALLEL_OBJECTS for lem in lemmas):
+                return True
+    n = len(doc)
+    for idx, other in enumerate(doc):
+        if idx in ignored_indices or idx == token.i:
+            continue
+        if other.lower_ in _EXPLICIT_PARALLEL_WORDS:
+            return True
+        if _tokens_match(doc, idx, ignored_indices, (_FAN_FORMS, {"out", "in"})):
+            return True
+        if _tokens_match(doc, idx, ignored_indices, ("fan", "-", {"out", "in"})):
+            return True
+        if idx + 1 < n and _tokens_match(doc, idx, ignored_indices, ("in", "parallel")):
+            return True
+    return False
+
+def _tokens_match(doc, start, ignored_indices, pattern):
+    """Reports whether doc[start:start+len(pattern)] matches pattern outside ignored tokens."""
+    end = start + len(pattern)
+    if end > len(doc):
+        return False
+    for offset, expected in enumerate(pattern):
+        idx = start + offset
+        if idx in ignored_indices:
+            return False
+        lower = doc[idx].lower_
+        if isinstance(expected, str):
+            if lower != expected:
+                return False
+        elif lower not in expected:
+            return False
+    return True
+
+
+def extract_control_flow(doc, immutable_spans=(), code_spans=None):
+    """Extracts per-Sentence control-flow primitives for Diagrammable Prose Density."""
+    ignored_indices = guarded_token_indices(doc, immutable_spans)
+    if code_spans is not None:
+        code_ranges = normalize_code_spans(doc, code_spans)
+        ignored_indices |= guarded_token_indices(doc, code_ranges)
+    else:
+        ignored_indices |= {tok.i for tok in doc if tok.text == "CODE"}
+
+    cond_heads = set()
+    when_heads = set()
+    cond_mark_indices = set()
+    for tok in doc:
+        if tok.i in ignored_indices:
+            continue
+        lower = tok.lower_
+        if lower in _COND_MARKS and (
+            tok.dep_ == "mark"
+            or (tok.dep_ == "advmod" and lower in _COND_ADVMOD_MARKS)
+        ):
+            head = tok.head
+            if head.dep_ != "advcl":
+                continue
+            subj_tokens = [
+                child.lower_
+                for child in head.children
+                if child.dep_ in ("nsubj", "nsubjpass")
+            ]
+            if head.lemma_.lower() in _HEDGE_VERBS and any(
+                subj in ("you", "we") for subj in subj_tokens
+            ):
+                continue
+            if not subj_tokens and head.lower_ in _HEDGE_ELLIPTICAL:
+                continue
+            if lower == "if" and not subj_tokens and head.lower_ == "not":
+                continue
+            if _is_stateless_attribute_rule(head, head.head):
+                continue
+            if lower == "when":
+                when_heads.add(head.i)
+            else:
+                cond_heads.add(head.i)
+            cond_mark_indices.add(tok.i)
+        elif lower in ("provided", "assuming") and tok.dep_ == "advcl" and tok.pos_ == "VERB":
+            if tok.i in cond_heads or _is_passive(tok):
+                continue
+            ccomp = next((child for child in tok.children if child.dep_ == "ccomp"), None)
+            if ccomp is None:
+                continue
+            if _is_stateless_attribute_rule(ccomp, tok.head):
+                continue
+            cond_heads.add(tok.i)
+            cond_mark_indices.add(tok.i)
+
+    all_cond_heads = cond_heads | when_heads
+    cond_clauses = len(cond_heads)
+    when_clauses = len(when_heads)
+    max_cond_depth = 0
+    for idx in all_cond_heads:
+        depth = 1
+        cur = doc[idx].head
+        steps = 0
+        while cur.i != cur.head.i and steps < len(doc):
+            if cur.i in all_cond_heads:
+                depth += 1
+            cur = cur.head
+            steps += 1
+        if cur.i in all_cond_heads and cur.i != idx:
+            depth += 1
+        guard_bools = 0
+        stack = [doc[idx]]
+        while stack:
+            node = stack.pop()
+            for child in node.children:
+                if child.i in all_cond_heads:
+                    continue
+                if (
+                    child.i not in ignored_indices
+                    and child.dep_ == "cc"
+                    and child.lower_ in ("and", "or")
+                    and node.pos_ in ("VERB", "AUX", "ADJ")
+                    and any(sibling.dep_ == "conj" for sibling in node.children)
+                ):
+                    guard_bools += 1
+                stack.append(child)
+        max_cond_depth = max(max_cond_depth, depth + guard_bools)
+
+    else_clause_heads = set()
+    i = 0
+    n = len(doc)
+    while i < n:
+        if i in ignored_indices:
+            i += 1
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("in", "all", "other", "cases")):
+            if not _is_stateless_copula(doc[i].head):
+                else_clause_heads.add(_clause_verb_head(doc[i]).i)
+            i += 4
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("in", "which", "case")):
+            if not _is_stateless_copula(doc[i].head):
+                else_clause_heads.add(_clause_verb_head(doc[i]).i)
+            i += 3
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_FALL_FORMS, "back", "to")):
+            else_clause_heads.add(_clause_verb_head(doc[i]).i)
+            i += 3
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_DEFAULT_FORMS, "to")):
+            if not _is_stateless_default_to(doc, i, ignored_indices):
+                else_clause_heads.add(_clause_verb_head(doc[i]).i)
+            i += 2
+            continue
+        if (
+            i not in cond_mark_indices
+            and _tokens_match(doc, i, ignored_indices, ("if", "not"))
+            and doc[i].head.dep_ not in ("ccomp", "xcomp")
+            and (i + 2 == n or doc[i + 2].text in _ELLIPTICAL_IF_NOT_PUNCT)
+        ):
+            if not _is_stateless_copula(doc[i].head.head, ignore_child_i=doc[i].head.i):
+                else_clause_heads.add(_clause_verb_head(doc[i].head.head).i)
+            i += 2
+            continue
+        lower = doc[i].lower_
+        if lower == "otherwise":
+            if not _is_stateless_fallback_target(doc[i], doc, ignored_indices):
+                else_clause_heads.add(_clause_verb_head(doc[i]).i)
+        elif lower == "else" and (i == 0 or doc[i - 1].lower_ not in _ELSE_INDEFINITE_PREV):
+            if not _is_stateless_fallback_target(doc[i], doc, ignored_indices):
+                else_clause_heads.add(_clause_verb_head(doc[i]).i)
+        i += 1
+    else_branches = len(else_clause_heads)
+
+    retry_clause_heads = set()
+    i = 0
+    while i < n:
+        if i in ignored_indices:
+            i += 1
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("re", "-", _ENQUEUE_FORMS)):
+            retry_clause_heads.add(_loop_clause_head(doc[i + 2]).i)
+            i += 3
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_REPEAT_FORMS, "until")):
+            retry_clause_heads.add(_loop_clause_head(doc[i]).i)
+            i += 2
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_POLL_FORMS, "until")):
+            retry_clause_heads.add(_loop_clause_head(doc[i]).i)
+            i += 2
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_BACK_FORMS, "off")):
+            retry_clause_heads.add(_loop_clause_head(doc[i]).i)
+            i += 2
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_LOOP_FORMS, "back")):
+            retry_clause_heads.add(_loop_clause_head(doc[i]).i)
+            i += 2
+            continue
+        tok = doc[i]
+        lower = tok.lower_
+        if lower in _RETRY_FORMS and tok.pos_ == "VERB":
+            retry_clause_heads.add(_loop_clause_head(tok).i)
+        elif lower.startswith("re-enqueu"):
+            retry_clause_heads.add(_loop_clause_head(tok).i)
+        elif lower in ("backoff", "back-off") and not (
+            i + 1 < n and doc[i + 1].text in (":", "=")
+        ):
+            retry_clause_heads.add(_loop_clause_head(tok).i)
+        elif lower in _LOOP_FORMS and tok.pos_ == "VERB":
+            retry_clause_heads.add(_loop_clause_head(tok).i)
+        i += 1
+    retry_loops = len(retry_clause_heads)
+    parallel_ops = 0
+    i = 0
+    while i < n:
+        if i in ignored_indices:
+            i += 1
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("fan", "-", {"out", "in"})):
+            parallel_ops += 1
+            i += 3
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("fork", {"/", "-"}, "join")):
+            parallel_ops += 1
+            i += 3
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("in", "parallel")):
+            parallel_ops += 1
+            i += 2
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_FAN_FORMS, {"out", "in"})):
+            parallel_ops += 1
+            i += 2
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_AWAIT_FORMS, "all")):
+            parallel_ops += 1
+            i += 2
+            continue
+        tok = doc[i]
+        lower = tok.lower_
+        if lower in ("concurrently", "simultaneously", "fan-out", "fan-in"):
+            parallel_ops += 1
+        elif tok.lemma_.lower() == "fork" and tok.pos_ == "VERB":
+            parallel_ops += 1
+        elif (
+            tok.lemma_.lower() == "join"
+            and tok.pos_ == "VERB"
+            and _has_parallel_join_context(tok, doc, ignored_indices)
+        ):
+            parallel_ops += 1
+        i += 1
+
+    return {
+        "cond_clauses": cond_clauses,
+        "when_clauses": when_clauses,
+        "max_cond_depth": max_cond_depth,
+        "else_branches": else_branches,
+        "retry_loops": retry_loops,
+        "parallel_ops": parallel_ops,
+    }
+
+
+_STATE_FROM_TO_VERBS = {
+    "transition",
+    "move",
+    "return",
+    "revert",
+    "promote",
+    "demote",
+    "advance",
+    "shift",
+    "switch",
+    "change",
+    "go",
+    "pass",
+    "fall",
+    "enter",
+    "escalate",
+    "degrade",
+    "recover",
+    "progress",
+    "trip",
+    "reset",
+    "rollback",
+}
+_STATE_TO_ONLY_VERBS = _STATE_FROM_TO_VERBS - {"pass"}
+_STATE_LIFECYCLE_VERBS = {
+    "transition",
+    "promote",
+    "demote",
+    "enter",
+    "exit",
+    "trip",
+    "reset",
+    "move",
+}
+_EARS_WHILE_STATE_VERBS = {
+    "be",
+    "remain",
+    "stay",
+    "run",
+    "operate",
+    "wait",
+    "sit",
+    "hold",
+    "stand",
+}
+_STATE_HEAD_NOUNS = {"state", "mode", "phase", "status"}
+_PREP_OBJ_DEPS = {"pobj", "pcomp", "amod", "acomp"}
+_LIFECYCLE_OBJ_DEPS = {"dobj", "obj", "attr", "oprd", "acomp"}
+_NUMERIC_PREFIXES = "$€£¥+-~<>"
+_REFLEXIVE_PRONOUNS = {"itself", "themselves", "himself", "herself", "myself", "yourself", "ourselves"}
+
+
+def _is_uppercase_state_token(text):
+    """Reports whether text is an uppercase state identifier like OPEN or HALF_OPEN."""
+    if len(text) < 2 or not ("A" <= text[0] <= "Z"):
+        return False
+    upper_count = 0
+    for ch in text:
+        if "A" <= ch <= "Z":
+            upper_count += 1
+        elif not ("0" <= ch <= "9" or ch in "_-"):
+            return False
+    return upper_count >= 2
+
+
+def _token_span_bounds(doc, tok, code_indices):
+    """Returns (start, end) character bounds, expanding contiguous hyphenated compounds."""
+    if tok.i in code_indices:
+        return tok.idx, tok.idx + len(tok.text)
+    left = tok.i
+    right = tok.i
+    while (
+        left >= 2
+        and doc[left - 1].text == "-"
+        and doc[left - 2].i not in code_indices
+        and doc[left - 2].idx + len(doc[left - 2].text) == doc[left - 1].idx
+        and doc[left - 1].idx + 1 == doc[left].idx
+        and not doc[left - 2].is_punct
+    ):
+        left -= 2
+    while (
+        right + 2 < len(doc)
+        and doc[right + 1].text == "-"
+        and doc[right + 2].i not in code_indices
+        and doc[right].idx + len(doc[right].text) == doc[right + 1].idx
+        and doc[right + 1].idx + 1 == doc[right + 2].idx
+        and not doc[right + 2].is_punct
+    ):
+        right += 2
+    return doc[left].idx, doc[right].idx + len(doc[right].text)
+
+
+def _text_looks_numeric(text):
+    if not text:
+        return False
+    if text[0].isdigit():
+        return True
+    if len(text) >= 2 and text[0] in _NUMERIC_PREFIXES and text[1].isdigit():
+        return True
+    if len(text) >= 2 and text[0] in ("v", "V") and text[1].isdigit():
+        return True
+    return False
+
+
+def _is_numeric_target(doc, tok, code_indices):
+    """Reports whether a transition target represents a numeric/time/size quantity."""
+    if tok.i in code_indices:
+        return False
+    if tok.like_num or tok.pos_ == "NUM":
+        return True
+    start, end = _token_span_bounds(doc, tok, code_indices)
+    if _text_looks_numeric(doc.text[start:end]):
+        return True
+    for child in tok.children:
+        if child.dep_ in ("nummod", "quantmod"):
+            return True
+        if child.dep_ == "compound" and (child.like_num or child.pos_ == "NUM" or _text_looks_numeric(child.text)):
+            return True
+    return False
+
+
+def _has_particle(verb, word):
+    return any(
+        child.lower_ == word and child.dep_ in ("prt", "advmod")
+        for child in verb.children
+    )
+
+
+def _is_state_transition_verb(verb, verbs):
+    if verb.pos_ != "VERB":
+        return False
+    lemma = verb.lemma_.lower()
+    if lemma in verbs:
+        return True
+    return lemma == "roll" and _has_particle(verb, "back")
+
+
+def _span_dict(doc, tok, code_indices):
+    start, end = _token_span_bounds(doc, tok, code_indices)
+    return {"start": start, "end": end}
+
+
+def _from_to_span_dict(doc, tok, code_indices):
+    """Returns span for a from/to target, expanding to include a leading code_span modifier."""
+    start, end = _token_span_bounds(doc, tok, code_indices)
+    if tok.i not in code_indices:
+        for child in tok.children:
+            if child.i < tok.i and child.i in code_indices:
+                c_start, _ = _token_span_bounds(doc, child, code_indices)
+                if c_start < start:
+                    start = c_start
+    return {"start": start, "end": end}
+
+
+def _is_state_token(doc, tok, code_indices):
+    if tok.i in code_indices:
+        return True
+    if _is_numeric_target(doc, tok, code_indices):
+        return False
+    start, end = _token_span_bounds(doc, tok, code_indices)
+    return _is_uppercase_state_token(doc.text[start:end])
+
+
+def _resolve_state_noun_modifier(doc, tok, code_indices):
+    """For 'the OPEN state' / 'DEGRADED mode', returns the state-token modifier."""
+    if tok.i in code_indices or tok.lower_ not in _STATE_HEAD_NOUNS:
+        return None
+    for child in tok.children:
+        if child.dep_ in ("amod", "compound", "appos", "nmod") and _is_state_token(doc, child, code_indices):
+            return child
+    return None
+
+
+def _state_candidate_from_np(doc, tok, code_indices):
+    if _is_state_token(doc, tok, code_indices):
+        return tok
+    return _resolve_state_noun_modifier(doc, tok, code_indices)
+
+
+def _prep_object(prep):
+    for child in prep.children:
+        if child.dep_ in _PREP_OBJ_DEPS:
+            return child
+    return None
+
+
+def _from_to_target(doc, tok, code_indices):
+    """Resolves a from/to PP object, preferring a state modifier on 'state'/'mode'."""
+    mod = _resolve_state_noun_modifier(doc, tok, code_indices)
+    return mod if mod is not None else tok
+
+
+def _collect_verb_preps(verb, immutable_indices):
+    """Collects (from_preps, to_preps) attached to verb, its direct object, or conj chains."""
+    from_preps = []
+    to_preps = []
+    containers = [verb]
+    for child in verb.children:
+        if child.dep_ in ("dobj", "obj"):
+            containers.append(child)
+    seen_prep = set()
+    worklist = []
+
+    def _add_prep(tok):
+        if tok.i in immutable_indices or tok.i in seen_prep:
+            return
+        lower = tok.lower_
+        if lower == "from":
+            seen_prep.add(tok.i)
+            from_preps.append(tok)
+            worklist.append(tok)
+        elif lower in ("to", "into"):
+            seen_prep.add(tok.i)
+            to_preps.append(tok)
+            worklist.append(tok)
+
+    for container in containers:
+        for child in container.children:
+            if child.dep_ in ("prep", "conj"):
+                _add_prep(child)
+            elif child.dep_ == "advmod" and child.lower_ == "back":
+                for sub in child.children:
+                    if sub.dep_ == "prep":
+                        _add_prep(sub)
+
+    # Expand coordinated prepositions (e.g. "from CLOSED to OPEN and from OPEN to CLOSED"),
+    # "back to" adverbial chains, and 'to'/'into' attached under 'from' or its pobj.
+    idx = 0
+    while idx < len(worklist):
+        prep = worklist[idx]
+        idx += 1
+        pobj = _prep_object(prep)
+        extra_parents = [prep] + ([pobj] if pobj is not None else [])
+        for parent in extra_parents:
+            for child in parent.children:
+                if child.dep_ in ("prep", "conj"):
+                    _add_prep(child)
+                elif child.dep_ == "advmod" and child.lower_ == "back":
+                    for sub in child.children:
+                        if sub.dep_ == "prep":
+                            _add_prep(sub)
+    from_preps.sort(key=lambda t: t.i)
+    to_preps.sort(key=lambda t: t.i)
+    return from_preps, to_preps
+
+
+def _collect_infinitive_state_targets(doc, verb, immutable_indices, code_indices):
+    """Catches 'to OPEN' misparsed as infinitive PART/aux + VERB/advcl|xcomp."""
+    targets = []
+    for child in verb.children:
+        if child.i in immutable_indices or child.dep_ not in ("advcl", "xcomp", "ccomp"):
+            continue
+        has_to_aux = any(
+            sub.lower_ == "to"
+            and sub.dep_ == "aux"
+            and sub.i == child.i - 1
+            and sub.i not in immutable_indices
+            for sub in child.children
+        )
+        if has_to_aux and _is_state_token(doc, child, code_indices):
+            targets.append(child)
+    targets.sort(key=lambda t: t.i)
+    return targets
+
+
+def _extract_ears_while_state(doc, while_tok, code_indices):
+    """Extracts a state token from an EARS 'while <state>' clause, or None."""
+    head = while_tok.head
+    # Elliptical "While in CODE, ..." / "While in the OPEN state, ..."
+    if head.lower_ == "in" and head.pos_ == "ADP":
+        pobj = _prep_object(head)
+        if pobj is not None:
+            return _state_candidate_from_np(doc, pobj, code_indices)
+        return None
+    # Bare EARS "While OPEN, ..." / "While CODE, ..." where while_tok.head is the state token.
+    direct = _state_candidate_from_np(doc, head, code_indices)
+    if direct is not None:
+        return direct
+    if head.pos_ not in ("AUX", "VERB") or head.lemma_.lower() not in _EARS_WHILE_STATE_VERBS:
+        return None
+    for child in head.children:
+        if child.dep_ == "prep" and child.lower_ == "in":
+            pobj = _prep_object(child)
+            if pobj is not None:
+                cand = _state_candidate_from_np(doc, pobj, code_indices)
+                if cand is not None:
+                    return cand
+    # "While the circuit is OPEN" / "While the breaker is HALF_OPEN"
+    for child in head.children:
+        if child.dep_ in ("acomp", "attr", "oprd", "dobj", "obj"):
+            cand = _state_candidate_from_np(doc, child, code_indices)
+            if cand is not None:
+                return cand
+    return None
+
+
+_SPATIAL_MOVE_VERBS = {"move", "go", "pass", "fall"}
+_STATE_CONTAINER_NOUNS = {"state", "status", "phase", "stage", "mode"}
+
+
+def _has_non_state_determiner(token):
+    if token.lemma_.lower() in _STATE_CONTAINER_NOUNS:
+        return False
+    return any(child.dep_ in ("det", "poss") for child in token.children)
+
+
+def _is_spatial_non_state_move(doc, verb, from_obj, to_obj, resolved_from, resolved_to, code_indices):
+    """Rejects spatial moves like 'move the key from the drawer to the vault'."""
+    if verb.lemma_.lower() not in _SPATIAL_MOVE_VERBS:
+        return False
+    if _is_state_token(doc, resolved_from, code_indices) or _is_state_token(doc, resolved_to, code_indices):
+        return False
+    return _has_non_state_determiner(from_obj) or _has_non_state_determiner(to_obj)
+
+def _has_state_noun_context(tok):
+    """Reports whether tok or its local NP head/children include a state container noun."""
+    if tok is None:
+        return False
+    if tok.lemma_.lower() in _STATE_CONTAINER_NOUNS:
+        return True
+    if tok.head != tok and tok.head.lemma_.lower() in _STATE_CONTAINER_NOUNS:
+        return True
+    return any(c.lemma_.lower() in _STATE_CONTAINER_NOUNS for c in tok.children)
+
+
+def extract_state_transitions(doc, immutable_spans=(), code_spans=None):
+    """Extracts per-Sentence state-transition span primitives in syntaxText coordinates."""
+    immutable_indices = guarded_token_indices(doc, immutable_spans)
+    if code_spans is not None:
+        code_ranges = normalize_code_spans(doc, code_spans)
+        code_indices = guarded_token_indices(doc, code_ranges)
+    else:
+        code_indices = {tok.i for tok in doc if tok.text == "CODE"}
+
+
+    from_to = []
+    to_state = []
+    ears_while = []
+    lifecycle_ops = []
+
+    consumed_verbs = set()
+    numeric_from_to_verbs = set()
+
+    # 1. Explicit from <X> to/into <Y> and to/into <STATE> on state-transition verbs.
+    for verb in doc:
+        if verb.i in immutable_indices or not _is_state_transition_verb(verb, _STATE_FROM_TO_VERBS):
+            continue
+        from_preps, to_preps = _collect_verb_preps(verb, immutable_indices)
+        inf_targets = _collect_infinitive_state_targets(doc, verb, immutable_indices, code_indices)
+
+        matched_from_to = False
+        if from_preps:
+            used_to_indices = set()
+            for fp_idx, fp in enumerate(from_preps):
+                next_from_i = from_preps[fp_idx + 1].i if fp_idx + 1 < len(from_preps) else len(doc)
+                from_obj = _prep_object(fp)
+                if from_obj is None:
+                    continue
+                to_obj = None
+                for tp in to_preps:
+                    if fp.i < tp.i < next_from_i and tp.i not in used_to_indices:
+                        cand_to = _prep_object(tp)
+                        if cand_to is not None:
+                            to_obj = cand_to
+                            used_to_indices.add(tp.i)
+                            break
+                if to_obj is None:
+                    for inf in inf_targets:
+                        if fp.i < inf.i < next_from_i and inf.i not in used_to_indices:
+                            to_obj = inf
+                            used_to_indices.add(inf.i)
+                            break
+                if to_obj is not None:
+                    if _is_numeric_target(doc, from_obj, code_indices) or _is_numeric_target(doc, to_obj, code_indices):
+                        numeric_from_to_verbs.add(verb.i)
+                    else:
+                        resolved_from = _from_to_target(doc, from_obj, code_indices)
+                        resolved_to = _from_to_target(doc, to_obj, code_indices)
+                        if not _is_spatial_non_state_move(doc, verb, from_obj, to_obj, resolved_from, resolved_to, code_indices):
+                            entry = {
+                                "from": _from_to_span_dict(doc, resolved_from, code_indices),
+                                "to": _from_to_span_dict(doc, resolved_to, code_indices),
+                            }
+                            if _has_state_noun_context(from_obj) or _has_state_noun_context(to_obj):
+                                entry["has_state_noun"] = True
+                            from_to.append(entry)
+                            consumed_verbs.add(verb.i)
+                    matched_from_to = True
+        if matched_from_to or verb.i in numeric_from_to_verbs:
+            continue
+        if not _is_state_transition_verb(verb, _STATE_TO_ONLY_VERBS):
+            continue
+        lemma = verb.lemma_.lower()
+        if lemma == "fall" and _has_particle(verb, "back"):
+            continue
+        if lemma == "return" and any(
+            child.dep_ in ("dobj", "obj") and child.lower_ not in _REFLEXIVE_PRONOUNS
+            for child in verb.children
+        ):
+            continue
+
+        to_candidate = None
+        to_has_state_noun = False
+        for tp in to_preps:
+            obj = _prep_object(tp)
+            if obj is None or _is_numeric_target(doc, obj, code_indices):
+                continue
+            cand = _state_candidate_from_np(doc, obj, code_indices)
+            if cand is not None:
+                to_candidate = cand
+                to_has_state_noun = _has_state_noun_context(obj) or _has_state_noun_context(cand)
+                break
+        if to_candidate is None and inf_targets:
+            to_candidate = inf_targets[0]
+            to_has_state_noun = _has_state_noun_context(to_candidate)
+        if to_candidate is not None:
+            entry = {"to": _span_dict(doc, to_candidate, code_indices)}
+            if to_has_state_noun:
+                entry["has_state_noun"] = True
+            to_state.append(entry)
+            consumed_verbs.add(verb.i)
+    # 2. EARS state-driven while guards.
+    for tok in doc:
+        if tok.i in immutable_indices or tok.lower_ != "while" or tok.dep_ != "mark":
+            continue
+        state_tok = _extract_ears_while_state(doc, tok, code_indices)
+        if state_tok is not None:
+            ears_while.append({"state": _span_dict(doc, state_tok, code_indices)})
+
+    # 3. Standalone lifecycle predicates anchored to a code_span or uppercase state token.
+    for verb in doc:
+        if (
+            verb.i in immutable_indices
+            or verb.i in consumed_verbs
+            or verb.i in numeric_from_to_verbs
+            or verb.pos_ != "VERB"
+            or verb.lemma_.lower() not in _STATE_LIFECYCLE_VERBS
+        ):
+            continue
+        for child in verb.children:
+            if child.i in immutable_indices:
+                continue
+            if child.dep_ not in _LIFECYCLE_OBJ_DEPS and not (
+                child.dep_ in ("advmod", "acomp", "oprd", "advcl") and child.i > verb.i
+            ):
+                continue
+            if any(sub.dep_ == "poss" for sub in child.children):
+                continue
+            if _is_numeric_target(doc, child, code_indices):
+                continue
+            cand = _state_candidate_from_np(doc, child, code_indices)
+            if cand is not None:
+                if any(sub.dep_ == "poss" for sub in cand.children):
+                    continue
+                entry = {"state": _span_dict(doc, cand, code_indices)}
+                if verb.lemma_.lower() == "exit":
+                    entry["exit"] = True
+                lifecycle_ops.append(entry)
+                break
+
+    return {
+        "from_to": from_to,
+        "to_state": to_state,
+        "ears_while": ears_while,
+        "lifecycle_ops": lifecycle_ops,
+    }
+
+
+_INTERACTION_VERBS = {
+    "send",
+    "route",
+    "forward",
+    "publish",
+    "emit",
+    "call",
+    "invoke",
+    "query",
+    "read",
+    "write",
+    "store",
+    "persist",
+    "enqueue",
+    "consume",
+    "return",
+    "respond",
+    "notify",
+    "trigger",
+    "authenticate",
+    "delegate",
+    "contain",
+    "host",
+    "deploy",
+    "dispatch",
+    "redirect",
+    "deliver",
+    "exchange",
+    "subscribe",
+    "submit",
+    "click",
+    "approve",
+    "render",
+    "exhaust",
+    "update",
+}
+
+_INTERACTION_LEMMA_ALIASES = {
+    "rout": "route",
+}
+
+_INTERACTION_PREPS = {
+    "to",
+    "into",
+    "via",
+    "from",
+    "in",
+    "on",
+    "through",
+    "with",
+    "for",
+    "across",
+    "inside",
+}
+
+_OBJ_ATTACHED_PREPS = {
+    "to",
+    "into",
+    "from",
+    "via",
+    "through",
+}
+
+_EXTRAPOSITION_PASSIVE_VERBS = {
+    "decide",
+    "recommend",
+    "plan",
+    "agree",
+    "propose",
+    "suggest",
+    "determine",
+    "prefer",
+    "require",
+    "intend",
+    "advise",
+    "expect",
+    "assume",
+    "believe",
+    "consider",
+    "report",
+    "confirm",
+    "note",
+    "state",
+    "conclude",
+    "choose",
+    "elect",
+    "resolve",
+}
+
+_EXTRAPOSITION_ACTIVE_VERBS = {
+    "help",
+    "suffice",
+    "matter",
+    "take",
+    "cost",
+    "hurt",
+    "pay",
+}
+_INTERACTION_NP_LOCAL_DEPS = {
+    "compound",
+    "amod",
+    "det",
+    "poss",
+    "nummod",
+    "nmod",
+    "flat",
+    "fixed",
+    "case",
+    "predet",
+    "npadvmod",
+}
+
+_RELATIVE_PRONOUN_TAGS = {"WDT", "WP", "WP$"}
+_RELATIVE_PRONOUN_WORDS = {"which", "that", "who", "whom", "whose"}
+_ANAPHORIC_SUBJECT_PRONOUNS = {"it", "they"}
+_PCOMP_CONTROL_PREPS = {"before", "after", "while", "by", "without", "upon"}
+_NON_PREDICATE_VERB_DEPS = {"amod", "compound", "nmod", "aux", "auxpass"}
+
+
+def _np_span(head):
+    """Returns character span for a head noun and its local nominal modifiers."""
+    tokens = [head]
+    stack = [head]
+    seen = {head.i}
+    while stack:
+        cur = stack.pop()
+        for child in cur.children:
+            if child.i in seen:
+                continue
+            if child.dep_ in _INTERACTION_NP_LOCAL_DEPS:
+                seen.add(child.i)
+                tokens.append(child)
+                stack.append(child)
+    start = min(tok.idx for tok in tokens)
+    end = max(tok.idx + len(tok.text) for tok in tokens)
+    return {"start": start, "end": end}
+
+
+def _expand_conjuncts(token):
+    """Returns token and all coordinated conj siblings in document order."""
+    result = [token]
+    seen = {token.i}
+    queue = [token]
+    while queue:
+        cur = queue.pop(0)
+        for child in cur.children:
+            if child.dep_ == "conj" and child.i not in seen:
+                seen.add(child.i)
+                result.append(child)
+                queue.append(child)
+    result.sort(key=lambda tok: tok.i)
+    return result
+
+
+def _direct_interaction_subject(verb):
+    """Returns (subject_tokens, is_pronoun) for a verb's direct subject, or None."""
+    subj = next(
+        (c for c in verb.children if c.dep_ in ("nsubj", "nsubjpass")),
+        None,
+    )
+    if subj is None:
+        return None
+    if verb.dep_ == "relcl" and (
+        subj.tag_ in _RELATIVE_PRONOUN_TAGS or subj.lower_ in _RELATIVE_PRONOUN_WORDS
+    ):
+        if verb.head.i != verb.i and verb.head.pos_ in ("NOUN", "PROPN"):
+            return (_expand_conjuncts(verb.head), False)
+        return ([], False)
+    if subj.lower_ in _ANAPHORIC_SUBJECT_PRONOUNS:
+        return ([], True)
+    return (_expand_conjuncts(subj), False)
+
+def _is_passive_verb(verb):
+    """Reports whether verb is passive directly or via a coordinated passive head."""
+    if any(c.dep_ in ("auxpass", "nsubjpass") for c in verb.children):
+        return True
+    if verb.tag_ != "VBN" or any(c.dep_ == "nsubj" for c in verb.children):
+        return False
+    cur = verb
+    visited = {cur.i}
+    while cur.dep_ == "conj" and cur.head.i != cur.i and cur.head.i not in visited:
+        cur = cur.head
+        visited.add(cur.i)
+        if any(c.dep_ in ("auxpass", "nsubjpass") for c in cur.children):
+            return True
+    return False
+
+
+def _direct_agent_of(verb):
+    """Returns the 'by'-agent tokens directly attached to a passive verb, or None."""
+    if not _is_passive_verb(verb):
+        return None
+    for child in verb.children:
+        if child.dep_ == "agent" or (child.dep_ == "prep" and child.lower_ == "by"):
+            pobj = next((c for c in child.children if c.dep_ == "pobj"), None)
+            if pobj is not None:
+                return _expand_conjuncts(pobj)
+    return None
+
+
+def _passive_agent_of(verb):
+    """Returns logical subject tokens from a passive verb's 'by' agent (or a shared trailing passive conjunct's agent)."""
+    direct = _direct_agent_of(verb)
+    if direct is not None:
+        return direct
+    if not _is_passive_verb(verb):
+        return None
+    for sibling in _expand_conjuncts(verb):
+        if sibling.i == verb.i:
+            continue
+        if any(c.dep_ in ("nsubj", "nsubjpass") or c.dep_ in AUX_DEPS for c in sibling.children):
+            continue
+        agent = _direct_agent_of(sibling)
+        if agent is not None:
+            return agent
+    return None
+
+
+def _passive_patient_tokens(verb):
+    """Returns nsubjpass tokens for a passive verb, inheriting from a governing passive conj head when omitted."""
+    patients = []
+    for child in verb.children:
+        if child.dep_ == "nsubjpass":
+            patients.extend(_expand_conjuncts(child))
+    if patients:
+        return patients
+    cur = verb
+    visited = {cur.i}
+    while cur.dep_ == "conj" and cur.head.i != cur.i and cur.head.i not in visited:
+        cur = cur.head
+        visited.add(cur.i)
+        for child in cur.children:
+            if child.dep_ == "nsubjpass":
+                patients.extend(_expand_conjuncts(child))
+        if patients:
+            return patients
+    return patients
+
+
+def _is_extraposed_it_head(head, xcomp_verb):
+    """Reports whether head has a dummy/extraposed 'it' subject for an xcomp infinitive."""
+    subj = next((c for c in head.children if c.dep_ in ("nsubj", "nsubjpass")), None)
+    if subj is None or subj.lower_ != "it":
+        return False
+    has_infinitive_to = any(c.dep_ == "aux" and c.lower_ == "to" for c in xcomp_verb.children)
+    if not has_infinitive_to:
+        return False
+    if any(
+        c.dep_ == "acomp" or (c.dep_ == "oprd" and c.pos_ == "ADJ")
+        for c in head.children
+    ):
+        return True
+    lemma = head.lemma_.lower()
+    if any(c.dep_ in ("auxpass", "nsubjpass") for c in head.children) and lemma in _EXTRAPOSITION_PASSIVE_VERBS:
+        return True
+    if lemma in _EXTRAPOSITION_ACTIVE_VERBS:
+        return True
+    return False
+
+
+def _resolve_interaction_subjects(verb):
+    """Resolves logical subject tokens for an interaction verb."""
+    agent = _passive_agent_of(verb)
+    if agent is not None:
+        return (agent, False, True)
+
+    direct = _direct_interaction_subject(verb)
+    if direct is not None:
+        return (direct[0], direct[1], False)
+
+    cur = verb
+    visited = {cur.i}
+    while cur.head.i != cur.i and cur.head.i not in visited:
+        if cur.dep_ == "conj":
+            cur = cur.head
+        elif (
+            cur.dep_ == "pcomp"
+            and cur.head.dep_ == "prep"
+            and cur.head.lower_ in _PCOMP_CONTROL_PREPS
+            and cur.head.head.i != cur.head.i
+        ):
+            cur = cur.head.head
+        elif cur.dep_ == "advcl" and cur.head.pos_ == "VERB":
+            cur = cur.head
+        elif cur.dep_ == "xcomp" and cur.head.pos_ == "VERB":
+            if _is_extraposed_it_head(cur.head, cur):
+                return ([], False, False)
+            patients = _passive_patient_tokens(cur.head)
+            if patients:
+                if len(patients) == 1 and patients[0].lower_ in _ANAPHORIC_SUBJECT_PRONOUNS:
+                    return ([], True, False)
+                return (patients, False, False)
+            obj_child = next(
+                (c for c in cur.head.children if c.dep_ in ("dobj", "obj") and c.i < cur.i),
+                None,
+            )
+            if obj_child is not None:
+                if obj_child.lower_ in _ANAPHORIC_SUBJECT_PRONOUNS:
+                    return ([], True, False)
+                return (_expand_conjuncts(obj_child), False, False)
+            cur = cur.head
+        elif cur.dep_ == "acl" and cur.head.pos_ in ("NOUN", "PROPN"):
+            return (_expand_conjuncts(cur.head), False, False)
+        else:
+            break
+        visited.add(cur.i)
+        agent = _passive_agent_of(cur)
+        if agent is not None:
+            return (agent, False, True)
+        direct = _direct_interaction_subject(cur)
+        if direct is not None:
+            return (direct[0], direct[1], False)
+    return ([], False, False)
+
+def _append_unique_span(spans, seen, span):
+    key = (span["start"], span["end"])
+    if key not in seen:
+        seen.add(key)
+        spans.append(span)
+
+
+def _collect_prep_recipients(token, recipient_spans, seen_recipients, allowed_preps=_INTERACTION_PREPS):
+    for child in token.children:
+        if (
+            child.dep_ == "prep"
+            or (child.dep_ == "dative" and child.pos_ == "ADP")
+        ) and child.lower_ in allowed_preps:
+            for pobj in child.children:
+                if pobj.dep_ == "pobj":
+                    for item in _expand_conjuncts(pobj):
+                        _append_unique_span(recipient_spans, seen_recipients, _np_span(item))
+
+def extract_entity_interactions(doc, immutable_spans=()):
+    """Extracts directed predicate-argument interaction frames in syntaxText coordinates."""
+    if not doc or not doc.text.strip():
+        return []
+    immutable_indices = guarded_token_indices(doc, immutable_spans)
+    interactions = []
+    pred_group = 0
+    for verb in doc:
+        if verb.i in immutable_indices:
+            continue
+        if verb.pos_ != "VERB" or verb.dep_ in _NON_PREDICATE_VERB_DEPS:
+            continue
+        lemma = verb.lemma_.lower()
+        lemma = _INTERACTION_LEMMA_ALIASES.get(lemma, lemma)
+        if lemma not in _INTERACTION_VERBS:
+            continue
+
+        subj_tokens, subj_pronoun, passive_agent_used = _resolve_interaction_subjects(verb)
+        if not subj_tokens and not subj_pronoun:
+            continue
+
+        object_spans = []
+        seen_objects = set()
+        recipient_spans = []
+        seen_recipients = set()
+
+        obj_tokens = []
+        if passive_agent_used:
+            for item in _passive_patient_tokens(verb):
+                obj_tokens.append(item)
+                _append_unique_span(object_spans, seen_objects, _np_span(item))
+        for child in verb.children:
+            if child.dep_ in ("dobj", "obj") or (child.dep_ == "dative" and child.pos_ != "ADP"):
+                for item in _expand_conjuncts(child):
+                    obj_tokens.append(item)
+                    _append_unique_span(object_spans, seen_objects, _np_span(item))
+
+        _collect_prep_recipients(verb, recipient_spans, seen_recipients, _INTERACTION_PREPS)
+        for obj_tok in obj_tokens:
+            _collect_prep_recipients(obj_tok, recipient_spans, seen_recipients, _OBJ_ATTACHED_PREPS)
+        for child in verb.children:
+            if child.dep_ in ("prt", "advmod"):
+                _collect_prep_recipients(child, recipient_spans, seen_recipients, _INTERACTION_PREPS)
+
+        if not object_spans and not recipient_spans:
+            continue
+
+        if subj_pronoun:
+            interactions.append(
+                {
+                    "predicate": lemma,
+                    "subject_span": None,
+                    "subject_pronoun": True,
+                    "object_spans": object_spans,
+                    "recipient_spans": recipient_spans,
+                }
+            )
+        else:
+            group_id = 0
+            if len(subj_tokens) > 1:
+                pred_group += 1
+                group_id = pred_group
+            for subj_tok in subj_tokens:
+                entry = {
+                    "predicate": lemma,
+                    "subject_span": _np_span(subj_tok),
+                    "subject_pronoun": False,
+                    "object_spans": list(object_spans),
+                    "recipient_spans": list(recipient_spans),
+                }
+                if group_id > 0:
+                    entry["predicate_group"] = group_id
+                interactions.append(entry)
+    return interactions
+
+
 def analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
     """Returns the Sentence's result as the protocol describes it."""
     inline_enumerations = find_inline_enumerations(doc, immutable_spans)
     action_units = count_action_units(doc, immutable_spans)
+    control_flow = extract_control_flow(doc, immutable_spans, code_spans=code_spans)
+    state_transitions = extract_state_transitions(doc, immutable_spans, code_spans=code_spans)
+    entity_interactions = extract_entity_interactions(doc, immutable_spans)
     heads = t_unit_heads(doc)
     result = {
         "fragment": not heads,
@@ -788,6 +2208,9 @@ def analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
         "action_units": action_units,
         "inline_enumerations": inline_enumerations,
         "nsubj_span": root_nsubj_span(doc),
+        "control_flow": control_flow,
+        "state_transitions": state_transitions,
+        "entity_interactions": entity_interactions,
     }
     if gliner_model is not None:
         try:

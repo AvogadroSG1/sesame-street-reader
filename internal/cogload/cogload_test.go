@@ -13,7 +13,7 @@ import (
 // A Block's Nominalization Density has its own tests too.
 var (
 	ignoreBlockSentences = cmp.Options{
-		cmpopts.IgnoreFields(Block{}, "Sentences", "Nominalization", "ActionDensity", "ListAsProse", "EntityLayerChurn"),
+		cmpopts.IgnoreFields(Block{}, "Sentences", "Nominalization", "ActionDensity", "ListAsProse", "EntityLayerChurn", "DiagrammableProse"),
 		cmpopts.IgnoreUnexported(Block{}),
 	}
 	// ignoreSectionSentencesAndMTLD leaves out each Section's Sentences, which have
@@ -29,6 +29,7 @@ var (
 		"RequirementActionDensity",
 		"ListAsProse",
 		"EntityLayerChurn",
+		"DiagrammableProse",
 	)
 	// ignoreSectionMTLD leaves out Section metric summaries, which have their own tests.
 	ignoreSectionMTLD = cmpopts.IgnoreFields(
@@ -41,6 +42,7 @@ var (
 		"RequirementActionDensity",
 		"ListAsProse",
 		"EntityLayerChurn",
+		"DiagrammableProse",
 	)
 	// ignoreWordLemma leaves out each Word's Lemma, which has its own tests.
 	ignoreWordLemma = cmpopts.IgnoreFields(Word{}, "Lemma")

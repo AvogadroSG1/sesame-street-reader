@@ -12,6 +12,7 @@ dependencies:
   mcp: []
 devDependencies:
   apm:
+    - /Users/poconnor/peter_code/sesame-street-reader
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/herdr
     - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
     - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
