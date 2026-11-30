@@ -613,6 +613,60 @@ func TestDecodeReplyDecodesAndValidatesControlFlow(t *testing.T) {
 	}
 }
 
+func TestDecodeReplyDecodesAndValidatesStateTransitions(t *testing.T) {
+	line := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"from_to": [{"from": {"start": 0, "end": 4}, "to": {"start": 8, "end": 14}}], "to_state": [{"to": {"start": 10, "end": 16}}], "ears_while": [{"state": {"start": 6, "end": 12}}], "lifecycle_ops": [{"state": {"start": 15, "end": 22}}]}}]}`)
+	results, err := decodeReply(line, 1, 1)
+	if err != nil {
+		t.Fatalf("decodeReply() error = %v", err)
+	}
+	st := results[0].StateTransitions
+	if len(st.FromTo) != 1 || st.FromTo[0] != (StateTransitionFromTo{From: Span{Start: 0, End: 4}, To: Span{Start: 8, End: 14}}) {
+		t.Fatalf("FromTo = %+v, want [{From:{0 4} To:{8 14}}]", st.FromTo)
+	}
+	if len(st.ToState) != 1 || st.ToState[0] != (StateTransitionTo{To: Span{Start: 10, End: 16}}) {
+		t.Fatalf("ToState = %+v, want [{To:{10 16}}]", st.ToState)
+	}
+	if len(st.EarsWhile) != 1 || st.EarsWhile[0] != (StateTransitionState{State: Span{Start: 6, End: 12}}) {
+		t.Fatalf("EarsWhile = %+v, want [{State:{6 12}}]", st.EarsWhile)
+	}
+	if len(st.LifecycleOps) != 1 || st.LifecycleOps[0] != (StateTransitionState{State: Span{Start: 15, End: 22}}) {
+		t.Fatalf("LifecycleOps = %+v, want [{State:{15 22}}]", st.LifecycleOps)
+	}
+
+	badCases := []struct {
+		name string
+		json string
+	}{
+		{
+			name: "from_to negative start",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"from_to": [{"from": {"start": -1, "end": 4}, "to": {"start": 8, "end": 14}}]}}]}`,
+		},
+		{
+			name: "from_to empty to span",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"from_to": [{"from": {"start": 0, "end": 4}, "to": {"start": 8, "end": 8}}]}}]}`,
+		},
+		{
+			name: "to_state inverted span",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"to_state": [{"to": {"start": 10, "end": 5}}]}}]}`,
+		},
+		{
+			name: "ears_while empty span",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"ears_while": [{"state": {"start": 3, "end": 3}}]}}]}`,
+		},
+		{
+			name: "lifecycle_ops negative start",
+			json: `{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "state_transitions": {"lifecycle_ops": [{"state": {"start": -2, "end": 4}}]}}]}`,
+		},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := decodeReply([]byte(tc.json), 1, 1); err == nil || !strings.Contains(err.Error(), "bad state transition") {
+				t.Fatalf("decodeReply(%s) error = %v, want bad state transition error", tc.name, err)
+			}
+		})
+	}
+}
+
 func TestReasonTextKeepsLastLineCollapsedAndClipped(t *testing.T) {
 	traceback := "Traceback (most recent call last):\n  File \"x.py\", line 1\n\nValueError:   bad \t thing\n\n"
 	if got, want := reasonText(traceback), "ValueError: bad thing"; got != want {

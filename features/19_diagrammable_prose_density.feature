@@ -157,3 +157,76 @@ Feature: Diagrammable Prose Density
     And the JSON at "document.words" is 13
     And the JSON at "document.diagrammable_prose.status" is "unavailable"
     And the JSON at "document.diagrammable_prose.value" does not exist
+
+  # Hand-derived expected values (spec §3.1):
+  #   - "transitions from `CLOSED` to `OPEN`"    -> 1 from-to (1.5)
+  #   - "moves from `OPEN` to `HALF_OPEN`"       -> 1 from-to (1.5)
+  #   - "returns from `HALF_OPEN` to `CLOSED`"   -> 1 from-to (1.5)
+  #   - cyclic state return (`CLOSED` re-entered) -> 1 cyclic bonus (+1.0)
+  #   Total: 4 ST units, 0 CF units, raw_score = 5.5, score = 5.5 (0 diagrams).
+  Scenario: Cyclic state machine scores from-to transitions and cyclic return bonus
+    Given the sidecar is installed
+    And a file "state_machine.md" containing:
+      """
+      # Circuit Breaker Lifecycle
+
+      The breaker transitions from `CLOSED` to `OPEN`. After cooldown, it moves from `OPEN` to `HALF_OPEN`. After probing, it returns from `HALF_OPEN` to `CLOSED`.
+      """
+    When I run "cogload --json state_machine.md"
+    Then the exit code is 0
+    And the JSON at "document.diagrammable_prose.status" is "ok"
+    And the JSON at "document.diagrammable_prose.state_transition_units" is 4
+    And the JSON at "document.diagrammable_prose.control_flow_units" is 0
+    And the JSON at "document.diagrammable_prose.raw_score" is 5.5
+    And the JSON at "document.diagrammable_prose.score" is 5.5
+
+  Scenario: Numeric ranges from X to Y are excluded from State Transitions
+    Given the sidecar is installed
+    And a file "numeric.md" containing:
+      """
+      # Scaling Limits
+
+      Latency dropped from 10ms to 200ms while replicas scaled from 3 to 5 instances.
+      """
+    When I run "cogload --json numeric.md"
+    Then the exit code is 0
+    And the JSON at "document.diagrammable_prose.status" is "ok"
+    And the JSON at "document.diagrammable_prose.state_transition_units" is 0
+    And the JSON at "document.diagrammable_prose.score" is 0
+
+  Scenario: Linear UI instructions with enter/reset/move/exit do not trigger State Transitions
+    Given the sidecar is installed
+    And a file "ui_steps.md" containing:
+      """
+      # Account Recovery
+
+      - Open the login page and enter your password.
+      - If you forgot it, reset your token from the settings menu.
+      - Move the backup key into your vault and exit the wizard.
+      """
+    When I run "cogload --json ui_steps.md"
+    Then the exit code is 0
+    And the JSON at "document.diagrammable_prose.status" is "ok"
+    And the JSON at "document.diagrammable_prose.state_transition_units" is 0
+    And the JSON at "document.diagrammable_prose.score" is 0
+
+  # Hand-derived expected values (spec §3.1):
+  #   - "While the release is in `CANARY`"   -> 1 EARS state guard (1.0)
+  #   - "promotes from `CANARY` to `ACTIVE`" -> 1 from-to (1.5)
+  #   - "If errors spike, abort."            -> 1 CF cond (1.0)
+  #   Total: CF = 1, ST = 2 (total 3, passes compounding gate), raw_score = 3.5.
+  Scenario: EARS state guard combines with from-to transition and control flow
+    Given the sidecar is installed
+    And a file "ears_state.md" containing:
+      """
+      # Rollout Guard
+
+      While the release is in `CANARY`, the controller promotes from `CANARY` to `ACTIVE`. If errors spike, abort.
+      """
+    When I run "cogload --json ears_state.md"
+    Then the exit code is 0
+    And the JSON at "document.diagrammable_prose.status" is "ok"
+    And the JSON at "document.diagrammable_prose.state_transition_units" is 2
+    And the JSON at "document.diagrammable_prose.control_flow_units" is 1
+    And the JSON at "document.diagrammable_prose.raw_score" is 3.5
+    And the JSON at "document.diagrammable_prose.score" is 3.5

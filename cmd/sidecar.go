@@ -182,6 +182,7 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 			RetryLoops:   result.ControlFlow.RetryLoops,
 			ParallelOps:  result.ControlFlow.ParallelOps,
 		}
+		out[i].StateTransitions = convertStateTransitions(result.StateTransitions)
 		for _, enumeration := range result.InlineEnumerations {
 			out[i].InlineEnumerations = append(out[i].InlineEnumerations, cogload.InlineEnumeration{
 				Start: enumeration.Start,
@@ -213,6 +214,45 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 		}
 	}
 	return out, nil
+}
+
+func convertStateTransitions(in sidecar.StateTransitions) cogload.StateTransitions {
+	var out cogload.StateTransitions
+	if len(in.FromTo) > 0 {
+		out.FromTo = make([]cogload.StateTransitionFromTo, len(in.FromTo))
+		for i, item := range in.FromTo {
+			out.FromTo[i] = cogload.StateTransitionFromTo{
+				From: cogload.SyntaxSpan{Start: item.From.Start, End: item.From.End},
+				To:   cogload.SyntaxSpan{Start: item.To.Start, End: item.To.End},
+			}
+		}
+	}
+	if len(in.ToState) > 0 {
+		out.ToState = make([]cogload.StateTransitionTo, len(in.ToState))
+		for i, item := range in.ToState {
+			out.ToState[i] = cogload.StateTransitionTo{
+				To: cogload.SyntaxSpan{Start: item.To.Start, End: item.To.End},
+			}
+		}
+	}
+	if len(in.EarsWhile) > 0 {
+		out.EarsWhile = make([]cogload.StateTransitionState, len(in.EarsWhile))
+		for i, item := range in.EarsWhile {
+			out.EarsWhile[i] = cogload.StateTransitionState{
+				State: cogload.SyntaxSpan{Start: item.State.Start, End: item.State.End},
+			}
+		}
+	}
+	if len(in.LifecycleOps) > 0 {
+		out.LifecycleOps = make([]cogload.StateTransitionState, len(in.LifecycleOps))
+		for i, item := range in.LifecycleOps {
+			out.LifecycleOps[i] = cogload.StateTransitionState{
+				State: cogload.SyntaxSpan{Start: item.State.Start, End: item.State.End},
+				Exit:  item.Exit,
+			}
+		}
+	}
+	return out
 }
 
 // Capabilities reports the sidecar's model-backed capabilities after it starts.

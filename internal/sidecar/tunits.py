@@ -1201,11 +1201,463 @@ def extract_control_flow(doc, immutable_spans=(), code_spans=None):
     }
 
 
+_STATE_FROM_TO_VERBS = {
+    "transition",
+    "move",
+    "return",
+    "revert",
+    "promote",
+    "demote",
+    "advance",
+    "shift",
+    "switch",
+    "change",
+    "go",
+    "pass",
+    "fall",
+    "enter",
+    "escalate",
+    "degrade",
+    "recover",
+    "progress",
+    "trip",
+    "reset",
+    "rollback",
+}
+_STATE_TO_ONLY_VERBS = _STATE_FROM_TO_VERBS - {"pass"}
+_STATE_LIFECYCLE_VERBS = {
+    "transition",
+    "promote",
+    "demote",
+    "enter",
+    "exit",
+    "trip",
+    "reset",
+    "move",
+}
+_EARS_WHILE_STATE_VERBS = {
+    "be",
+    "remain",
+    "stay",
+    "run",
+    "operate",
+    "wait",
+    "sit",
+    "hold",
+    "stand",
+}
+_STATE_HEAD_NOUNS = {"state", "mode", "phase", "status"}
+_PREP_OBJ_DEPS = {"pobj", "pcomp", "amod", "acomp"}
+_LIFECYCLE_OBJ_DEPS = {"dobj", "obj", "attr", "oprd", "acomp"}
+_NUMERIC_PREFIXES = "$€£¥+-~<>"
+_REFLEXIVE_PRONOUNS = {"itself", "themselves", "himself", "herself", "myself", "yourself", "ourselves"}
+
+
+def _is_uppercase_state_token(text):
+    """Reports whether text is an uppercase state identifier like OPEN or HALF_OPEN."""
+    if len(text) < 2 or not ("A" <= text[0] <= "Z"):
+        return False
+    upper_count = 0
+    for ch in text:
+        if "A" <= ch <= "Z":
+            upper_count += 1
+        elif not ("0" <= ch <= "9" or ch in "_-"):
+            return False
+    return upper_count >= 2
+
+
+def _token_span_bounds(doc, tok, code_indices):
+    """Returns (start, end) character bounds, expanding contiguous hyphenated compounds."""
+    if tok.i in code_indices:
+        return tok.idx, tok.idx + len(tok.text)
+    left = tok.i
+    right = tok.i
+    while (
+        left >= 2
+        and doc[left - 1].text == "-"
+        and doc[left - 2].i not in code_indices
+        and doc[left - 2].idx + len(doc[left - 2].text) == doc[left - 1].idx
+        and doc[left - 1].idx + 1 == doc[left].idx
+        and not doc[left - 2].is_punct
+    ):
+        left -= 2
+    while (
+        right + 2 < len(doc)
+        and doc[right + 1].text == "-"
+        and doc[right + 2].i not in code_indices
+        and doc[right].idx + len(doc[right].text) == doc[right + 1].idx
+        and doc[right + 1].idx + 1 == doc[right + 2].idx
+        and not doc[right + 2].is_punct
+    ):
+        right += 2
+    return doc[left].idx, doc[right].idx + len(doc[right].text)
+
+
+def _text_looks_numeric(text):
+    if not text:
+        return False
+    if text[0].isdigit():
+        return True
+    if len(text) >= 2 and text[0] in _NUMERIC_PREFIXES and text[1].isdigit():
+        return True
+    if len(text) >= 2 and text[0] in ("v", "V") and text[1].isdigit():
+        return True
+    return False
+
+
+def _is_numeric_target(doc, tok, code_indices):
+    """Reports whether a transition target represents a numeric/time/size quantity."""
+    if tok.i in code_indices:
+        return False
+    if tok.like_num or tok.pos_ == "NUM":
+        return True
+    start, end = _token_span_bounds(doc, tok, code_indices)
+    if _text_looks_numeric(doc.text[start:end]):
+        return True
+    for child in tok.children:
+        if child.dep_ in ("nummod", "quantmod"):
+            return True
+        if child.dep_ == "compound" and (child.like_num or child.pos_ == "NUM" or _text_looks_numeric(child.text)):
+            return True
+    return False
+
+
+def _has_particle(verb, word):
+    return any(
+        child.lower_ == word and child.dep_ in ("prt", "advmod")
+        for child in verb.children
+    )
+
+
+def _is_state_transition_verb(verb, verbs):
+    if verb.pos_ != "VERB":
+        return False
+    lemma = verb.lemma_.lower()
+    if lemma in verbs:
+        return True
+    return lemma == "roll" and _has_particle(verb, "back")
+
+
+def _span_dict(doc, tok, code_indices):
+    start, end = _token_span_bounds(doc, tok, code_indices)
+    return {"start": start, "end": end}
+
+
+def _from_to_span_dict(doc, tok, code_indices):
+    """Returns span for a from/to target, expanding to include a leading code_span modifier."""
+    start, end = _token_span_bounds(doc, tok, code_indices)
+    if tok.i not in code_indices:
+        for child in tok.children:
+            if child.i < tok.i and child.i in code_indices:
+                c_start, _ = _token_span_bounds(doc, child, code_indices)
+                if c_start < start:
+                    start = c_start
+    return {"start": start, "end": end}
+
+
+def _is_state_token(doc, tok, code_indices):
+    if tok.i in code_indices:
+        return True
+    if _is_numeric_target(doc, tok, code_indices):
+        return False
+    start, end = _token_span_bounds(doc, tok, code_indices)
+    return _is_uppercase_state_token(doc.text[start:end])
+
+
+def _resolve_state_noun_modifier(doc, tok, code_indices):
+    """For 'the OPEN state' / 'DEGRADED mode', returns the state-token modifier."""
+    if tok.i in code_indices or tok.lower_ not in _STATE_HEAD_NOUNS:
+        return None
+    for child in tok.children:
+        if child.dep_ in ("amod", "compound", "appos", "nmod") and _is_state_token(doc, child, code_indices):
+            return child
+    return None
+
+
+def _state_candidate_from_np(doc, tok, code_indices):
+    if _is_state_token(doc, tok, code_indices):
+        return tok
+    return _resolve_state_noun_modifier(doc, tok, code_indices)
+
+
+def _prep_object(prep):
+    for child in prep.children:
+        if child.dep_ in _PREP_OBJ_DEPS:
+            return child
+    return None
+
+
+def _from_to_target(doc, tok, code_indices):
+    """Resolves a from/to PP object, preferring a state modifier on 'state'/'mode'."""
+    mod = _resolve_state_noun_modifier(doc, tok, code_indices)
+    return mod if mod is not None else tok
+
+
+def _collect_verb_preps(verb, immutable_indices):
+    """Collects (from_preps, to_preps) attached to verb, its direct object, or conj chains."""
+    from_preps = []
+    to_preps = []
+    containers = [verb]
+    for child in verb.children:
+        if child.dep_ in ("dobj", "obj"):
+            containers.append(child)
+    seen_prep = set()
+    worklist = []
+
+    def _add_prep(tok):
+        if tok.i in immutable_indices or tok.i in seen_prep:
+            return
+        lower = tok.lower_
+        if lower == "from":
+            seen_prep.add(tok.i)
+            from_preps.append(tok)
+            worklist.append(tok)
+        elif lower in ("to", "into"):
+            seen_prep.add(tok.i)
+            to_preps.append(tok)
+            worklist.append(tok)
+
+    for container in containers:
+        for child in container.children:
+            if child.dep_ in ("prep", "conj"):
+                _add_prep(child)
+            elif child.dep_ == "advmod" and child.lower_ == "back":
+                for sub in child.children:
+                    if sub.dep_ == "prep":
+                        _add_prep(sub)
+
+    # Expand coordinated prepositions (e.g. "from CLOSED to OPEN and from OPEN to CLOSED"),
+    # "back to" adverbial chains, and 'to'/'into' attached under 'from' or its pobj.
+    idx = 0
+    while idx < len(worklist):
+        prep = worklist[idx]
+        idx += 1
+        pobj = _prep_object(prep)
+        extra_parents = [prep] + ([pobj] if pobj is not None else [])
+        for parent in extra_parents:
+            for child in parent.children:
+                if child.dep_ in ("prep", "conj"):
+                    _add_prep(child)
+                elif child.dep_ == "advmod" and child.lower_ == "back":
+                    for sub in child.children:
+                        if sub.dep_ == "prep":
+                            _add_prep(sub)
+    from_preps.sort(key=lambda t: t.i)
+    to_preps.sort(key=lambda t: t.i)
+    return from_preps, to_preps
+
+
+def _collect_infinitive_state_targets(doc, verb, immutable_indices, code_indices):
+    """Catches 'to OPEN' misparsed as infinitive PART/aux + VERB/advcl|xcomp."""
+    targets = []
+    for child in verb.children:
+        if child.i in immutable_indices or child.dep_ not in ("advcl", "xcomp", "ccomp"):
+            continue
+        has_to_aux = any(
+            sub.lower_ == "to"
+            and sub.dep_ == "aux"
+            and sub.i == child.i - 1
+            and sub.i not in immutable_indices
+            for sub in child.children
+        )
+        if has_to_aux and _is_state_token(doc, child, code_indices):
+            targets.append(child)
+    targets.sort(key=lambda t: t.i)
+    return targets
+
+
+def _extract_ears_while_state(doc, while_tok, code_indices):
+    """Extracts a state token from an EARS 'while <state>' clause, or None."""
+    head = while_tok.head
+    # Elliptical "While in CODE, ..." / "While in the OPEN state, ..."
+    if head.lower_ == "in" and head.pos_ == "ADP":
+        pobj = _prep_object(head)
+        if pobj is not None:
+            return _state_candidate_from_np(doc, pobj, code_indices)
+        return None
+    # Bare EARS "While OPEN, ..." / "While CODE, ..." where while_tok.head is the state token.
+    direct = _state_candidate_from_np(doc, head, code_indices)
+    if direct is not None:
+        return direct
+    if head.pos_ not in ("AUX", "VERB") or head.lemma_.lower() not in _EARS_WHILE_STATE_VERBS:
+        return None
+    for child in head.children:
+        if child.dep_ == "prep" and child.lower_ == "in":
+            pobj = _prep_object(child)
+            if pobj is not None:
+                cand = _state_candidate_from_np(doc, pobj, code_indices)
+                if cand is not None:
+                    return cand
+    # "While the circuit is OPEN" / "While the breaker is HALF_OPEN"
+    for child in head.children:
+        if child.dep_ in ("acomp", "attr", "oprd", "dobj", "obj"):
+            cand = _state_candidate_from_np(doc, child, code_indices)
+            if cand is not None:
+                return cand
+    return None
+
+
+_SPATIAL_MOVE_VERBS = {"move", "go", "pass", "fall"}
+_STATE_CONTAINER_NOUNS = {"state", "status", "phase", "stage", "mode"}
+
+
+def _has_non_state_determiner(token):
+    if token.lemma_.lower() in _STATE_CONTAINER_NOUNS:
+        return False
+    return any(child.dep_ in ("det", "poss") for child in token.children)
+
+
+def _is_spatial_non_state_move(doc, verb, from_obj, to_obj, resolved_from, resolved_to, code_indices):
+    """Rejects spatial moves like 'move the key from the drawer to the vault'."""
+    if verb.lemma_.lower() not in _SPATIAL_MOVE_VERBS:
+        return False
+    if _is_state_token(doc, resolved_from, code_indices) or _is_state_token(doc, resolved_to, code_indices):
+        return False
+    return _has_non_state_determiner(from_obj) or _has_non_state_determiner(to_obj)
+
+def extract_state_transitions(doc, immutable_spans=(), code_spans=None):
+    """Extracts per-Sentence state-transition span primitives in syntaxText coordinates."""
+    immutable_indices = guarded_token_indices(doc, immutable_spans)
+    if code_spans is not None:
+        code_ranges = normalize_code_spans(doc, code_spans)
+        code_indices = guarded_token_indices(doc, code_ranges)
+    else:
+        code_indices = {tok.i for tok in doc if tok.text == "CODE"}
+
+
+    from_to = []
+    to_state = []
+    ears_while = []
+    lifecycle_ops = []
+
+    consumed_verbs = set()
+    numeric_from_to_verbs = set()
+
+    # 1. Explicit from <X> to/into <Y> and to/into <STATE> on state-transition verbs.
+    for verb in doc:
+        if verb.i in immutable_indices or not _is_state_transition_verb(verb, _STATE_FROM_TO_VERBS):
+            continue
+        from_preps, to_preps = _collect_verb_preps(verb, immutable_indices)
+        inf_targets = _collect_infinitive_state_targets(doc, verb, immutable_indices, code_indices)
+
+        matched_from_to = False
+        if from_preps:
+            used_to_indices = set()
+            for fp_idx, fp in enumerate(from_preps):
+                next_from_i = from_preps[fp_idx + 1].i if fp_idx + 1 < len(from_preps) else len(doc)
+                from_obj = _prep_object(fp)
+                if from_obj is None:
+                    continue
+                to_obj = None
+                for tp in to_preps:
+                    if fp.i < tp.i < next_from_i and tp.i not in used_to_indices:
+                        cand_to = _prep_object(tp)
+                        if cand_to is not None:
+                            to_obj = cand_to
+                            used_to_indices.add(tp.i)
+                            break
+                if to_obj is None:
+                    for inf in inf_targets:
+                        if fp.i < inf.i < next_from_i and inf.i not in used_to_indices:
+                            to_obj = inf
+                            used_to_indices.add(inf.i)
+                            break
+                if to_obj is not None:
+                    if _is_numeric_target(doc, from_obj, code_indices) or _is_numeric_target(doc, to_obj, code_indices):
+                        numeric_from_to_verbs.add(verb.i)
+                    else:
+                        resolved_from = _from_to_target(doc, from_obj, code_indices)
+                        resolved_to = _from_to_target(doc, to_obj, code_indices)
+                        if not _is_spatial_non_state_move(doc, verb, from_obj, to_obj, resolved_from, resolved_to, code_indices):
+                            from_to.append(
+                                {
+                                    "from": _from_to_span_dict(doc, resolved_from, code_indices),
+                                    "to": _from_to_span_dict(doc, resolved_to, code_indices),
+                                }
+                            )
+                            consumed_verbs.add(verb.i)
+                    matched_from_to = True
+        if matched_from_to or verb.i in numeric_from_to_verbs:
+            continue
+        if not _is_state_transition_verb(verb, _STATE_TO_ONLY_VERBS):
+            continue
+        lemma = verb.lemma_.lower()
+        if lemma == "fall" and _has_particle(verb, "back"):
+            continue
+        if lemma == "return" and any(
+            child.dep_ in ("dobj", "obj") and child.lower_ not in _REFLEXIVE_PRONOUNS
+            for child in verb.children
+        ):
+            continue
+
+        to_candidate = None
+        for tp in to_preps:
+            obj = _prep_object(tp)
+            if obj is None or _is_numeric_target(doc, obj, code_indices):
+                continue
+            cand = _state_candidate_from_np(doc, obj, code_indices)
+            if cand is not None:
+                to_candidate = cand
+                break
+        if to_candidate is None and inf_targets:
+            to_candidate = inf_targets[0]
+        if to_candidate is not None:
+            to_state.append({"to": _span_dict(doc, to_candidate, code_indices)})
+            consumed_verbs.add(verb.i)
+
+    # 2. EARS state-driven while guards.
+    for tok in doc:
+        if tok.i in immutable_indices or tok.lower_ != "while" or tok.dep_ != "mark":
+            continue
+        state_tok = _extract_ears_while_state(doc, tok, code_indices)
+        if state_tok is not None:
+            ears_while.append({"state": _span_dict(doc, state_tok, code_indices)})
+
+    # 3. Standalone lifecycle predicates anchored to a code_span or uppercase state token.
+    for verb in doc:
+        if (
+            verb.i in immutable_indices
+            or verb.i in consumed_verbs
+            or verb.i in numeric_from_to_verbs
+            or verb.pos_ != "VERB"
+            or verb.lemma_.lower() not in _STATE_LIFECYCLE_VERBS
+        ):
+            continue
+        for child in verb.children:
+            if child.i in immutable_indices:
+                continue
+            if child.dep_ not in _LIFECYCLE_OBJ_DEPS and not (
+                child.dep_ in ("advmod", "acomp", "oprd", "advcl") and child.i > verb.i
+            ):
+                continue
+            if any(sub.dep_ == "poss" for sub in child.children):
+                continue
+            if _is_numeric_target(doc, child, code_indices):
+                continue
+            cand = _state_candidate_from_np(doc, child, code_indices)
+            if cand is not None:
+                if any(sub.dep_ == "poss" for sub in cand.children):
+                    continue
+                entry = {"state": _span_dict(doc, cand, code_indices)}
+                if verb.lemma_.lower() == "exit":
+                    entry["exit"] = True
+                lifecycle_ops.append(entry)
+                break
+
+    return {
+        "from_to": from_to,
+        "to_state": to_state,
+        "ears_while": ears_while,
+        "lifecycle_ops": lifecycle_ops,
+    }
+
+
 def analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
     """Returns the Sentence's result as the protocol describes it."""
     inline_enumerations = find_inline_enumerations(doc, immutable_spans)
     action_units = count_action_units(doc, immutable_spans)
     control_flow = extract_control_flow(doc, immutable_spans, code_spans=code_spans)
+    state_transitions = extract_state_transitions(doc, immutable_spans, code_spans=code_spans)
     heads = t_unit_heads(doc)
     result = {
         "fragment": not heads,
@@ -1214,6 +1666,7 @@ def analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
         "inline_enumerations": inline_enumerations,
         "nsubj_span": root_nsubj_span(doc),
         "control_flow": control_flow,
+        "state_transitions": state_transitions,
     }
     if gliner_model is not None:
         try:

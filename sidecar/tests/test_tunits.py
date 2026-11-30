@@ -456,6 +456,12 @@ def test_daemon_serves_sequential_clients_and_removes_socket_on_idle_exit(daemon
                     "retry_loops": 0,
                     "parallel_ops": 0,
                 },
+                "state_transitions": {
+                    "from_to": [],
+                    "to_state": [],
+                    "ears_while": [],
+                    "lifecycle_ops": [],
+                },
             }]}
 
         assert proc.wait(timeout=5) == 0
@@ -1305,6 +1311,12 @@ def test_action_units_are_returned_for_fragments(tunits, nlp):
             "retry_loops": 0,
             "parallel_ops": 0,
         },
+        "state_transitions": {
+            "from_to": [],
+            "to_state": [],
+            "ears_while": [],
+            "lifecycle_ops": [],
+        },
     }
 
 @needs_model
@@ -1422,6 +1434,12 @@ def test_inline_enumerations_are_returned_for_fragments(tunits, nlp):
             "else_branches": 0,
             "retry_loops": 0,
             "parallel_ops": 0,
+        },
+        "state_transitions": {
+            "from_to": [],
+            "to_state": [],
+            "ears_while": [],
+            "lifecycle_ops": [],
         },
     }
 

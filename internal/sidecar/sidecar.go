@@ -119,6 +119,33 @@ type ControlFlow struct {
 	ParallelOps  int `json:"parallel_ops"`
 }
 
+// StateTransitionFromTo is an explicit "from X to Y" transition span pair in a Sentence.
+type StateTransitionFromTo struct {
+	From Span `json:"from"`
+	To   Span `json:"to"`
+}
+
+// StateTransitionTo is an explicit "to/into STATE" target span in a Sentence.
+type StateTransitionTo struct {
+	To Span `json:"to"`
+}
+
+// StateTransitionState is a state-token span for an EARS while guard or
+// standalone lifecycle predicate in a Sentence.
+type StateTransitionState struct {
+	State Span `json:"state"`
+	Exit  bool `json:"exit,omitempty"`
+}
+
+// StateTransitions holds per-Sentence state-transition span primitives extracted
+// by the Python sidecar in syntaxText character coordinates.
+type StateTransitions struct {
+	FromTo       []StateTransitionFromTo `json:"from_to"`
+	ToState      []StateTransitionTo     `json:"to_state"`
+	EarsWhile    []StateTransitionState  `json:"ears_while"`
+	LifecycleOps []StateTransitionState  `json:"lifecycle_ops"`
+}
+
 // Result is the parse of one Sentence.
 type Result struct {
 	// Fragment reports whether the Sentence has no T-unit.
@@ -137,6 +164,8 @@ type Result struct {
 	NsubjSpan *Span `json:"nsubj_span"`
 	// ControlFlow holds control-flow branching, loop, and parallelism counts.
 	ControlFlow ControlFlow `json:"control_flow"`
+	// StateTransitions holds state-transition span primitives in syntaxText coordinates.
+	StateTransitions StateTransitions `json:"state_transitions"`
 }
 
 // TUnit is one T-unit of a Sentence.
@@ -595,8 +624,39 @@ func decodeReply(line []byte, id, sentences int) ([]Result, error) {
 		if cf.CondClauses < 0 || cf.MaxCondDepth < 0 || cf.ElseBranches < 0 || cf.RetryLoops < 0 || cf.ParallelOps < 0 {
 			return nil, fmt.Errorf("the sidecar returned a bad control flow %+v", cf)
 		}
+		if err := validateStateTransitions(result.StateTransitions); err != nil {
+			return nil, err
+		}
 	}
 	return r.Results, nil
+}
+
+func validStateSpan(s Span) bool {
+	return s.Start >= 0 && s.End > s.Start
+}
+
+func validateStateTransitions(st StateTransitions) error {
+	for _, item := range st.FromTo {
+		if !validStateSpan(item.From) || !validStateSpan(item.To) {
+			return fmt.Errorf("the sidecar returned a bad state transition %+v", item)
+		}
+	}
+	for _, item := range st.ToState {
+		if !validStateSpan(item.To) {
+			return fmt.Errorf("the sidecar returned a bad state transition %+v", item)
+		}
+	}
+	for _, item := range st.EarsWhile {
+		if !validStateSpan(item.State) {
+			return fmt.Errorf("the sidecar returned a bad state transition %+v", item)
+		}
+	}
+	for _, item := range st.LifecycleOps {
+		if !validStateSpan(item.State) {
+			return fmt.Errorf("the sidecar returned a bad state transition %+v", item)
+		}
+	}
+	return nil
 }
 
 func idText(id *int) string {

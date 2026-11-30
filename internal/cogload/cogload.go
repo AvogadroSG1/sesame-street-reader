@@ -172,8 +172,9 @@ type Sentence struct {
 	NsubjSpan *SyntaxSpan
 	// ControlFlow holds control-flow branching, loop, and parallelism counts.
 	ControlFlow ControlFlow
-	// opening is the Sentence's opening Words, as Block.opening is for a block.
-	opening string
+	// StateTransitions holds state-transition span primitives in syntaxText coordinates.
+	StateTransitions StateTransitions
+	opening          string
 	// syntaxText is the Sentence's text as the syntax parser reads it.
 	syntaxText string
 	// visible is the Sentence's text as written, before whitespace is collapsed.

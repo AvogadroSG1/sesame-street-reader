@@ -335,3 +335,398 @@ func TestDiagrammableProseSingleListItemMultiParagraphDoesNotCrossActivate(t *te
 		t.Fatalf("two paragraphs in one listItem should not cross-activate via listGroup: %+v", report.DiagrammableProse)
 	}
 }
+
+func TestDiagrammableProseStateTransitionScoringAndCyclicReturn(t *testing.T) {
+	t.Parallel()
+	s1 := "The job moves from PENDING to RUNNING while ACTIVE."
+	s2 := "The worker resets DRAINING and returns to PENDING."
+	src := "# Lifecycle\n\n" + s1 + " " + s2 + "\n"
+
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		if idx < 0 {
+			t.Fatalf("%q not found in %q", sub, sentence)
+		}
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				StateTransitions: StateTransitions{
+					FromTo: []StateTransitionFromTo{{
+						From: spanOf(s1, "PENDING"),
+						To:   spanOf(s1, "RUNNING"),
+					}},
+					EarsWhile: []StateTransitionState{{
+						State: spanOf(s1, "ACTIVE"),
+					}},
+				},
+			},
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				StateTransitions: StateTransitions{
+					LifecycleOps: []StateTransitionState{{
+						State: spanOf(s2, "DRAINING"),
+					}},
+					ToState: []StateTransitionTo{{
+						To: spanOf(s2, "PENDING"),
+					}},
+				},
+			},
+		},
+	}
+
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	// from_to (1.5) + ears_while (1.0) + lifecycle_ops (1.0) + to_state (1.5) + cyclic return to PENDING (+1.0) = 6.0, 5 units.
+	if report.DiagrammableProse.StateTransitionUnits != 5 {
+		t.Fatalf("StateTransitionUnits = %d, want 5", report.DiagrammableProse.StateTransitionUnits)
+	}
+	if !almostEqual(report.DiagrammableProse.RawScore, 6.0) || !almostEqual(report.DiagrammableProse.Score, 6.0) {
+		t.Fatalf("scores = (raw:%.6f score:%.6f), want (6.0, 6.0)", report.DiagrammableProse.RawScore, report.DiagrammableProse.Score)
+	}
+}
+
+func TestDiagrammableProseNonStateCodeSpanRejection(t *testing.T) {
+	t.Parallel()
+	src := "The job moves to `--json`, enters `https://example.com`, and runs while `status` is set.\n"
+	// In syntaxText, each backtick code span is masked as "CODE":
+	// "The job moves to CODE, enters CODE, and runs while CODE is set."
+	masked := "The job moves to CODE, enters CODE, and runs while CODE is set."
+	code1 := strings.Index(masked, "CODE")
+	code2 := code1 + 4 + strings.Index(masked[code1+4:], "CODE")
+	code3 := code2 + 4 + strings.Index(masked[code2+4:], "CODE")
+
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{{
+			TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(masked)}},
+			StateTransitions: StateTransitions{
+				FromTo: []StateTransitionFromTo{{
+					From: SyntaxSpan{Start: code1, End: code1 + 4},
+					To:   SyntaxSpan{Start: code2, End: code2 + 4},
+				}},
+				ToState:      []StateTransitionTo{{To: SyntaxSpan{Start: code1, End: code1 + 4}}},
+				LifecycleOps: []StateTransitionState{{State: SyntaxSpan{Start: code2, End: code2 + 4}}},
+				EarsWhile:    []StateTransitionState{{State: SyntaxSpan{Start: code3, End: code3 + 4}}},
+			},
+		}},
+	}
+
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.DiagrammableProse.StateTransitionUnits != 0 || report.DiagrammableProse.Score != 0 {
+		t.Fatalf("non-state code spans should be rejected, got %+v", report.DiagrammableProse)
+	}
+}
+
+func TestDiagrammableProseCrossAxisCompoundingGate(t *testing.T) {
+	t.Parallel()
+	if passesCompoundingGate(1, 1, 0) {
+		t.Fatalf("passesCompoundingGate(1, 1, 0) = true, want false (total 2 < 3)")
+	}
+	if !passesCompoundingGate(1, 1, 1) {
+		t.Fatalf("passesCompoundingGate(1, 1, 1) = false, want true (3 axes, total 3)")
+	}
+	if !passesCompoundingGate(1, 2, 0) {
+		t.Fatalf("passesCompoundingGate(1, 2, 0) = false, want true (ST=2, total 3)")
+	}
+
+	// End-to-end: CF=1, ST=1, EI=0 is gated out (0).
+	s := "If the check fails, move to FAILED."
+	failedIdx := strings.Index(s, "FAILED")
+	gatedOutParser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{{
+			TUnits:      []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s)}},
+			ControlFlow: ControlFlow{CondClauses: 1, MaxCondDepth: 1},
+			StateTransitions: StateTransitions{
+				ToState: []StateTransitionTo{{To: SyntaxSpan{Start: failedIdx, End: failedIdx + len("FAILED")}}},
+			},
+		}},
+	}
+	gatedReport, err := New(WithSyntaxParser(gatedOutParser)).Analyze(context.Background(), []byte(s+"\n"))
+	if err != nil {
+		t.Fatalf("Analyze(CF=1,ST=1) error = %v", err)
+	}
+	if gatedReport.DiagrammableProse.ControlFlowUnits != 0 || gatedReport.DiagrammableProse.StateTransitionUnits != 0 || gatedReport.DiagrammableProse.Score != 0 {
+		t.Fatalf("CF=1, ST=1, EI=0 should be gated out, got %+v", gatedReport.DiagrammableProse)
+	}
+
+	// End-to-end: CF=1, ST=2, EI=0 activates.
+	s2 := "If the check fails, move to FAILED while ACTIVE."
+	failedIdx2 := strings.Index(s2, "FAILED")
+	activeIdx2 := strings.Index(s2, "ACTIVE")
+	activeParser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{{
+			TUnits:      []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+			ControlFlow: ControlFlow{CondClauses: 1, MaxCondDepth: 1},
+			StateTransitions: StateTransitions{
+				ToState:   []StateTransitionTo{{To: SyntaxSpan{Start: failedIdx2, End: failedIdx2 + len("FAILED")}}},
+				EarsWhile: []StateTransitionState{{State: SyntaxSpan{Start: activeIdx2, End: activeIdx2 + len("ACTIVE")}}},
+			},
+		}},
+	}
+	activeReport, err := New(WithSyntaxParser(activeParser)).Analyze(context.Background(), []byte(s2+"\n"))
+	if err != nil {
+		t.Fatalf("Analyze(CF=1,ST=2) error = %v", err)
+	}
+	if activeReport.DiagrammableProse.ControlFlowUnits != 1 || activeReport.DiagrammableProse.StateTransitionUnits != 2 || activeReport.DiagrammableProse.Score <= 0 {
+		t.Fatalf("CF=1, ST=2, EI=0 should activate, got %+v", activeReport.DiagrammableProse)
+	}
+}
+
+func TestDiagrammableProseNoCycleBonusForRepeatedForwardEdge(t *testing.T) {
+	t.Parallel()
+	s1 := "The controller switches from CLOSED to OPEN on timeout."
+	s2 := "The controller also switches from CLOSED to OPEN on manual override."
+	src := s1 + " " + s2 + "\n"
+
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				StateTransitions: StateTransitions{
+					FromTo: []StateTransitionFromTo{{From: spanOf(s1, "CLOSED"), To: spanOf(s1, "OPEN")}},
+				},
+			},
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				StateTransitions: StateTransitions{
+					FromTo: []StateTransitionFromTo{{From: spanOf(s2, "CLOSED"), To: spanOf(s2, "OPEN")}},
+				},
+			},
+		},
+	}
+
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.DiagrammableProse.StateTransitionUnits != 2 || !almostEqual(report.DiagrammableProse.RawScore, 3.0) {
+		t.Fatalf("repeated forward edge should not earn cycle bonus: units=%d raw=%.2f, want units=2 raw=3.0",
+			report.DiagrammableProse.StateTransitionUnits, report.DiagrammableProse.RawScore)
+	}
+}
+
+func TestDiagrammableProseLifecycleReentryCycleBonus(t *testing.T) {
+	t.Parallel()
+	s1 := "The breaker enters CLOSED."
+	s2 := "It enters HALF_OPEN."
+	s3 := "It enters CLOSED again."
+	src := s1 + " " + s2 + " " + s3 + "\n"
+
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				StateTransitions: StateTransitions{LifecycleOps: []StateTransitionState{{State: spanOf(s1, "CLOSED")}}},
+			},
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				StateTransitions: StateTransitions{LifecycleOps: []StateTransitionState{{State: spanOf(s2, "HALF_OPEN")}}},
+			},
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s3)}},
+				StateTransitions: StateTransitions{LifecycleOps: []StateTransitionState{{State: spanOf(s3, "CLOSED")}}},
+			},
+		},
+	}
+
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.DiagrammableProse.StateTransitionUnits != 4 || !almostEqual(report.DiagrammableProse.RawScore, 4.0) {
+		t.Fatalf("lifecycle re-entry should earn cycle bonus: units=%d raw=%.2f, want units=4 raw=4.0",
+			report.DiagrammableProse.StateTransitionUnits, report.DiagrammableProse.RawScore)
+	}
+}
+
+func TestDiagrammableProseUnicodeDigitsAndCodeFormattedQuantitiesRejected(t *testing.T) {
+	t.Parallel()
+	if !looksNumericStateToken("１０ms") || !looksNumericStateToken("２００ms") {
+		t.Fatalf("fullwidth unicode digits should be detected as numeric")
+	}
+	if !looksNumericStateToken("`10` milliseconds") {
+		t.Fatalf("code-formatted numeric quantity should be detected as numeric")
+	}
+}
+
+func TestDiagrammableProseLowercaseCodeSpanToStateAccepted(t *testing.T) {
+	t.Parallel()
+	s1 := "The breaker switches to `idle`."
+	s2 := "Later, it switches to `running`."
+	src := s1 + " " + s2 + "\n"
+
+	m1 := "The breaker switches to CODE."
+	m2 := "Later, it switches to CODE."
+	c1 := strings.Index(m1, "CODE")
+	c2 := strings.Index(m2, "CODE")
+
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(m1)}},
+				StateTransitions: StateTransitions{ToState: []StateTransitionTo{{To: SyntaxSpan{Start: c1, End: c1 + 4}}}},
+			},
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(m2)}},
+				StateTransitions: StateTransitions{ToState: []StateTransitionTo{{To: SyntaxSpan{Start: c2, End: c2 + 4}}}},
+			},
+		},
+	}
+
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.DiagrammableProse.StateTransitionUnits != 2 || !almostEqual(report.DiagrammableProse.RawScore, 3.0) {
+		t.Fatalf("lowercase code-span to_state should be accepted: units=%d raw=%.2f, want units=2 raw=3.0",
+			report.DiagrammableProse.StateTransitionUnits, report.DiagrammableProse.RawScore)
+	}
+}
+
+func TestDiagrammableProseUnicodeNonDecimalNumbersRejected(t *testing.T) {
+	t.Parallel()
+	if !looksNumericStateToken("²ms") || !looksNumericStateToken("³x") {
+		t.Fatalf("non-decimal unicode numerals should be detected as numeric")
+	}
+}
+
+func TestDiagrammableProseEarsWhileDoesNotTriggerCycleBonus(t *testing.T) {
+	t.Parallel()
+	s1 := "While OPEN, reject new calls."
+	s2 := "The breaker enters OPEN."
+	src := s1 + " " + s2 + "\n"
+
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				StateTransitions: StateTransitions{EarsWhile: []StateTransitionState{{State: spanOf(s1, "OPEN")}}},
+			},
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				StateTransitions: StateTransitions{LifecycleOps: []StateTransitionState{{State: spanOf(s2, "OPEN")}}},
+			},
+		},
+	}
+
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.DiagrammableProse.StateTransitionUnits != 2 || !almostEqual(report.DiagrammableProse.RawScore, 2.0) {
+		t.Fatalf("EARS while guard should not trigger cycle bonus on first entry: units=%d raw=%.2f, want units=2 raw=2.0",
+			report.DiagrammableProse.StateTransitionUnits, report.DiagrammableProse.RawScore)
+	}
+}
+
+func TestDiagrammableProseLifecycleExitAndReentryCycleBonus(t *testing.T) {
+	t.Parallel()
+	s1 := "The breaker enters OPEN."
+	s2 := "It exits OPEN."
+	s3 := "It enters OPEN again."
+	src := s1 + " " + s2 + " " + s3 + "\n"
+
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				StateTransitions: StateTransitions{LifecycleOps: []StateTransitionState{{State: spanOf(s1, "OPEN")}}},
+			},
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				StateTransitions: StateTransitions{LifecycleOps: []StateTransitionState{{State: spanOf(s2, "OPEN"), Exit: true}}},
+			},
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s3)}},
+				StateTransitions: StateTransitions{LifecycleOps: []StateTransitionState{{State: spanOf(s3, "OPEN")}}},
+			},
+		},
+	}
+
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.DiagrammableProse.StateTransitionUnits != 4 || !almostEqual(report.DiagrammableProse.RawScore, 4.0) {
+		t.Fatalf("lifecycle exit + re-entry should award cycle bonus: units=%d raw=%.2f, want units=4 raw=4.0",
+			report.DiagrammableProse.StateTransitionUnits, report.DiagrammableProse.RawScore)
+	}
+}
+
+func TestDiagrammableProseToStateReentryAfterExitAndUnicodeMinus(t *testing.T) {
+	t.Parallel()
+	if !looksNumericStateToken("−½") {
+		t.Fatalf("looksNumericStateToken(−½) = false, want true")
+	}
+
+	s1 := "The breaker enters OPEN."
+	s2 := "It exits OPEN."
+	s3 := "It transitions back to OPEN."
+	src := s1 + " " + s2 + " " + s3 + "\n"
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				StateTransitions: StateTransitions{LifecycleOps: []StateTransitionState{{State: spanOf(s1, "OPEN")}}},
+			},
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				StateTransitions: StateTransitions{LifecycleOps: []StateTransitionState{{State: spanOf(s2, "OPEN"), Exit: true}}},
+			},
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s3)}},
+				StateTransitions: StateTransitions{ToState: []StateTransitionTo{{To: spanOf(s3, "OPEN")}}},
+			},
+		},
+	}
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.DiagrammableProse.StateTransitionUnits != 4 || !almostEqual(report.DiagrammableProse.RawScore, 4.5) {
+		t.Fatalf("to_state re-entry after exit: units=%d raw=%.2f, want units=4 raw=4.5",
+			report.DiagrammableProse.StateTransitionUnits, report.DiagrammableProse.RawScore)
+	}
+}
