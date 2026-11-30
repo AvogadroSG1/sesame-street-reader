@@ -68,6 +68,8 @@ type Report struct {
 	DiagramFreeSections int
 	// ProseComparison measures Prose Comparison & Pseudo-Table Density for the Document.
 	ProseComparison ProseComparisonDensity
+	// DiagrammableProse measures Diagrammable Prose Density for the Document.
+	DiagrammableProse DiagrammableProseDensity
 	// SyntaxCapabilities reports the sidecar models available during parsing.
 	SyntaxCapabilities SyntaxCapabilities
 }
@@ -106,6 +108,8 @@ type Section struct {
 	Diagrams int
 	// ProseComparison measures Prose Comparison & Pseudo-Table Density for the Section.
 	ProseComparison ProseComparisonDensity
+	// DiagrammableProse measures Diagrammable Prose Density for the Section.
+	DiagrammableProse DiagrammableProseDensity
 }
 
 // Block is one Prose Block.
@@ -130,6 +134,8 @@ type Block struct {
 	EntityLayerChurn BlockEntityLayerChurn
 	// ProseComparison measures Prose Comparison & Pseudo-Table Density for this Prose Block.
 	ProseComparison BlockProseComparison
+	// DiagrammableProse measures Diagrammable Prose Density for this Prose Block.
+	DiagrammableProse BlockDiagrammableProse
 	// listGroup and listItem identify sibling list items belonging to the same
 	// Markdown list (0 when the block is not a list item).
 	listGroup int
@@ -164,6 +170,8 @@ type Sentence struct {
 	PrimaryEntity string
 	// NsubjSpan is the first independent clause's grammatical subject span.
 	NsubjSpan *SyntaxSpan
+	// ControlFlow holds control-flow branching, loop, and parallelism counts.
+	ControlFlow ControlFlow
 	// opening is the Sentence's opening Words, as Block.opening is for a block.
 	opening string
 	// syntaxText is the Sentence's text as the syntax parser reads it.
@@ -611,6 +619,7 @@ func (w *walker) report() Report {
 	w.measureListAsProse()
 	w.measureEntityLayerChurn()
 	w.measureProseComparison()
+	w.measureDiagrammableProse()
 	return w.result
 }
 

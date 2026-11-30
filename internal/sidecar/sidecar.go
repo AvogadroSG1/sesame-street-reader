@@ -109,6 +109,16 @@ type EntitySpan struct {
 	Score      float64 `json:"score"`
 }
 
+// ControlFlow holds per-Sentence control-flow structural counts extracted by
+// the Python sidecar.
+type ControlFlow struct {
+	CondClauses  int `json:"cond_clauses"`
+	MaxCondDepth int `json:"max_cond_depth"`
+	ElseBranches int `json:"else_branches"`
+	RetryLoops   int `json:"retry_loops"`
+	ParallelOps  int `json:"parallel_ops"`
+}
+
 // Result is the parse of one Sentence.
 type Result struct {
 	// Fragment reports whether the Sentence has no T-unit.
@@ -125,6 +135,8 @@ type Result struct {
 	GlinerError string `json:"gliner_error,omitempty"`
 	// NsubjSpan is the root clause's grammatical subject span, when present.
 	NsubjSpan *Span `json:"nsubj_span"`
+	// ControlFlow holds control-flow branching, loop, and parallelism counts.
+	ControlFlow ControlFlow `json:"control_flow"`
 }
 
 // TUnit is one T-unit of a Sentence.
@@ -578,6 +590,10 @@ func decodeReply(line []byte, id, sentences int) ([]Result, error) {
 			if enumeration.Start < 0 || enumeration.End <= enumeration.Start || enumeration.Items < 3 {
 				return nil, fmt.Errorf("the sidecar returned a bad inline enumeration %+v", enumeration)
 			}
+		}
+		cf := result.ControlFlow
+		if cf.CondClauses < 0 || cf.MaxCondDepth < 0 || cf.ElseBranches < 0 || cf.RetryLoops < 0 || cf.ParallelOps < 0 {
+			return nil, fmt.Errorf("the sidecar returned a bad control flow %+v", cf)
 		}
 	}
 	return r.Results, nil

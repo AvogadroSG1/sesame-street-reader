@@ -596,6 +596,23 @@ func TestDecodeReplyRejectsNonFragmentWithoutTUnits(t *testing.T) {
 	}
 }
 
+func TestDecodeReplyDecodesAndValidatesControlFlow(t *testing.T) {
+	line := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "control_flow": {"cond_clauses": 2, "max_cond_depth": 2, "else_branches": 1, "retry_loops": 1, "parallel_ops": 1}}]}`)
+	results, err := decodeReply(line, 1, 1)
+	if err != nil {
+		t.Fatalf("decodeReply() error = %v", err)
+	}
+	want := ControlFlow{CondClauses: 2, MaxCondDepth: 2, ElseBranches: 1, RetryLoops: 1, ParallelOps: 1}
+	if results[0].ControlFlow != want {
+		t.Fatalf("ControlFlow = %+v, want %+v", results[0].ControlFlow, want)
+	}
+
+	bad := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "control_flow": {"cond_clauses": -1}}]}`)
+	if _, err := decodeReply(bad, 1, 1); err == nil || !strings.Contains(err.Error(), "bad control flow") {
+		t.Fatalf("decodeReply(negative control_flow) error = %v, want bad control flow error", err)
+	}
+}
+
 func TestReasonTextKeepsLastLineCollapsedAndClipped(t *testing.T) {
 	traceback := "Traceback (most recent call last):\n  File \"x.py\", line 1\n\nValueError:   bad \t thing\n\n"
 	if got, want := reasonText(traceback), "ValueError: bad thing"; got != want {

@@ -175,6 +175,13 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 		out[i].ActionUnits = result.ActionUnits
 		out[i].Fragment = result.Fragment
 		out[i].GlinerError = result.GlinerError
+		out[i].ControlFlow = cogload.ControlFlow{
+			CondClauses:  result.ControlFlow.CondClauses,
+			MaxCondDepth: result.ControlFlow.MaxCondDepth,
+			ElseBranches: result.ControlFlow.ElseBranches,
+			RetryLoops:   result.ControlFlow.RetryLoops,
+			ParallelOps:  result.ControlFlow.ParallelOps,
+		}
 		for _, enumeration := range result.InlineEnumerations {
 			out[i].InlineEnumerations = append(out[i].InlineEnumerations, cogload.InlineEnumeration{
 				Start: enumeration.Start,

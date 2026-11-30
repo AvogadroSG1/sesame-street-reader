@@ -1,0 +1,159 @@
+Feature: Diagrammable Prose Density
+  Diagrammable Prose Density measures how densely prose packs non-linear
+  Control-Flow Branching & Loops, State Transitions, and Directed Entity
+  Interactions into linear prose, with flat-Section diagram attenuation
+  (0.5x when a Section contains at least one diagram) and strict ADR 0002
+  spacy && gliner capability degradation.
+
+  # Hand-derived expected values (spec §3.1–§3.3):
+  # Sentence 1 (13 words): "If the request fails, retry up to three times; otherwise, redirect to login."
+  #   - "If ... fails" (advcl conditional): 1 unit, weight 1.0
+  #   - "retry" (retry/loop cue):           1 unit, weight 1.5
+  #   - "otherwise" (fallback branch):      1 unit, weight 1.0
+  #   Subtotal: 3 CF units, raw_score = 3.5
+  # Sentence 2 (7 words): "When orders arrive, dispatch jobs in parallel."
+  #   - "When ... arrive" (advcl cond):     1 unit, weight 1.0
+  #   - "in parallel" (parallel fork cue):  1 unit, weight 1.5
+  #   Subtotal: 2 CF units, raw_score = 2.5
+  # Block total: 20 words, 5 CF units (passes >= 2 gate), raw_score = 6.0,
+  #   score = 6.0 (0 diagrams), value = (6.0 / 20) * 100 = 30.0.
+  Scenario: Branching control flow scores exact weighted density and identifies worst offenders
+    Given the sidecar is installed
+    And a file "flow.md" containing:
+      """
+      # Retry & Failover Flow
+
+      If the request fails, retry up to three times; otherwise, redirect to login. When orders arrive, dispatch jobs in parallel.
+      """
+    When I run "cogload --json flow.md"
+    Then the exit code is 0
+    And the JSON at "document.diagrammable_prose.status" is "ok"
+    And the JSON at "document.diagrammable_prose.control_flow_units" is 5
+    And the JSON at "document.diagrammable_prose.state_transition_units" is 0
+    And the JSON at "document.diagrammable_prose.entity_interaction_units" is 0
+    And the JSON at "document.diagrammable_prose.raw_score" is 6
+    And the JSON at "document.diagrammable_prose.score" is 6
+    And the JSON at "document.diagrammable_prose.value" is 30
+    And the JSON at "document.diagrammable_prose.diagrams" is 0
+    And the JSON at "document.diagrammable_prose.diagram_free_sections" is 1
+    And the JSON at "document.diagrammable_prose.densest_section.title" is "Retry & Failover Flow"
+    And the JSON at "document.diagrammable_prose.densest_block.line" is 3
+    And the JSON at "sections.0.diagrammable_prose.status" is "ok"
+    And the JSON at "sections.0.diagrammable_prose.value" is 30
+    And the JSON at "blocks.0.diagrammable_prose.status" is "ok"
+    And the JSON at "blocks.0.diagrammable_prose.value" is 30
+
+  # Hand-derived per section (13 words each, 3 CF units, raw_score = 3.5):
+  #   Section 0 (Mermaid, 1 diagram):  score = 1.75, value = (1.75/13)*100 = 13.46
+  #   Section 1 (no diagram, 0):       score = 3.50, value = (3.50/13)*100 = 26.92
+  #   Section 2 (badge trap, 0):       score = 3.50, value = (3.50/13)*100 = 26.92
+  #   Document: raw_score = 10.5, score = 8.75, diagrams = 1, diagram_free_sections = 2
+  Scenario: Existing diagram attenuates only its own flat section by 0.5x while badge traps stay 1.0x
+    Given the sidecar is installed
+    And a file "attenuation.md" containing:
+      """
+      # With Mermaid
+
+      If the request fails, retry up to three times; otherwise, redirect to login.
+
+      ```mermaid
+      flowchart LR
+        A --> B
+      ```
+
+      # Without Diagram
+
+      If the request fails, retry up to three times; otherwise, redirect to login.
+
+      # With Badge Trap
+
+      ![CI](https://img.shields.io/badge/ci-passing-brightgreen)
+
+      If the request fails, retry up to three times; otherwise, redirect to login.
+      """
+    When I run "cogload --json attenuation.md"
+    Then the exit code is 0
+    And the JSON at "document.diagrammable_prose.status" is "ok"
+    And the JSON at "document.diagrammable_prose.raw_score" is 10.5
+    And the JSON at "document.diagrammable_prose.score" is 8.75
+    And the JSON at "document.diagrammable_prose.diagrams" is 1
+    And the JSON at "document.diagrammable_prose.diagram_free_sections" is 2
+    And the JSON at "sections.0.diagrammable_prose.diagrams" is 1
+    And the JSON at "sections.0.diagrammable_prose.raw_score" is 3.5
+    And the JSON at "sections.0.diagrammable_prose.score" is 1.75
+    And the JSON at "sections.0.diagrammable_prose.value" is about 13.46
+    And the JSON at "sections.1.diagrammable_prose.diagrams" is 0
+    And the JSON at "sections.1.diagrammable_prose.raw_score" is 3.5
+    And the JSON at "sections.1.diagrammable_prose.score" is 3.5
+    And the JSON at "sections.1.diagrammable_prose.value" is about 26.92
+    And the JSON at "sections.2.diagrammable_prose.diagrams" is 0
+    And the JSON at "sections.2.diagrammable_prose.raw_score" is 3.5
+    And the JSON at "sections.2.diagrammable_prose.score" is 3.5
+    And the JSON at "sections.2.diagrammable_prose.value" is about 26.92
+
+  Scenario: Flat stateless attribute rules and isolated single shallow if clauses score zero
+    Given the sidecar is installed
+    And a file "disjoint.md" containing:
+      """
+      # Plan Quotas
+
+      If tier is Free, limit is 100. If tier is Pro, limit is 1000. If tier is Enterprise, limit is 10000.
+
+      # JSON Flag
+
+      If you pass `--json`, the output is formatted as JSON.
+      """
+    When I run "cogload --json disjoint.md"
+    Then the exit code is 0
+    And the JSON at "document.diagrammable_prose.status" is "ok"
+    And the JSON at "document.diagrammable_prose.score" is 0
+    And the JSON at "document.diagrammable_prose.value" is 0
+    And the JSON at "document.diagrammable_prose.densest_block" does not exist
+    And the JSON at "document.diagrammable_prose.densest_section" does not exist
+
+  Scenario: CLI table output shows Diagrammable Prose Density row and section column
+    Given the sidecar is installed
+    And a file "table.md" containing:
+      """
+      # Retry Policy
+
+      If the request fails, retry up to three times; otherwise, redirect to login.
+      """
+    When I run "cogload table.md"
+    Then the exit code is 0
+    And stdout contains "Diagrammable Prose Density"
+    And stdout contains "CF: 3, ST: 0, EI: 0; 0 diagrams; 1 diagram-free section"
+    And stdout contains "DIAGRAMMABLE"
+
+  Scenario: Missing GLiNER marks Diagrammable Prose Density unavailable while spaCy metrics run
+    Given the sidecar is installed
+    And the environment variable "SESAME_MODEL_CACHE" is ""
+    And the environment variable "HF_HOME" is "/nonexistent/hf-cache"
+    And the environment variable "HF_HUB_CACHE" is "/nonexistent/hf-cache"
+    And the environment variable "HUGGINGFACE_HUB_CACHE" is "/nonexistent/hf-cache"
+    And a file "flow.md" containing:
+      """
+      # Retry Policy
+
+      If the request fails, retry up to three times; otherwise, redirect to login.
+      """
+    When I run "cogload --json flow.md"
+    Then the exit code is 0
+    And the JSON at "document.mean_t_unit_length.status" is "ok"
+    And the JSON at "document.diagrammable_prose.status" is "unavailable"
+    And the JSON at "document.diagrammable_prose.value" does not exist
+    And the JSON at "sections.0.diagrammable_prose.status" is "unavailable"
+    And the JSON at "blocks.0.diagrammable_prose.status" is "unavailable"
+
+  Scenario: Without the sidecar Diagrammable Prose Density is unavailable while pure-Go metrics run
+    Given a file "flow.md" containing:
+      """
+      # Retry Policy
+
+      If the request fails, retry up to three times; otherwise, redirect to login.
+      """
+    When I run "cogload --json flow.md"
+    Then the exit code is 0
+    And the JSON at "document.words" is 13
+    And the JSON at "document.diagrammable_prose.status" is "unavailable"
+    And the JSON at "document.diagrammable_prose.value" does not exist

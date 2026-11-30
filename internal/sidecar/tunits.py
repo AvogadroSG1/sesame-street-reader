@@ -777,10 +777,435 @@ def _format_gliner_entities(doc, raw_entities, code_spans=None):
     return entities
 
 
+_COND_MARKS = {"if", "unless", "when", "whenever", "provided", "assuming"}
+_COND_ADVMOD_MARKS = {"when", "whenever"}
+_HEDGE_VERBS = {"want", "prefer", "like", "wish", "need"}
+_HEDGE_ELLIPTICAL = {
+    "needed",
+    "possible",
+    "applicable",
+    "any",
+    "helpful",
+    "desired",
+    "necessary",
+}
+_STATIVE_RULE_VERBS = {"be"}
+_ELSE_INDEFINITE_PREV = {
+    "something",
+    "anything",
+    "nothing",
+    "everything",
+    "someone",
+    "anyone",
+    "everyone",
+    "nobody",
+    "somebody",
+    "everybody",
+    "somewhere",
+    "anywhere",
+    "nowhere",
+    "everywhere",
+    "who",
+    "what",
+    "where",
+    "one",
+}
+_FALL_FORMS = {"fall", "falls", "falling", "fell"}
+_DEFAULT_FORMS = {"default", "defaults", "defaulting", "defaulted"}
+_REPEAT_FORMS = {"repeat", "repeats", "repeating", "repeated"}
+_POLL_FORMS = {"poll", "polls", "polling", "polled"}
+_BACK_FORMS = {"back", "backs", "backing", "backed"}
+_LOOP_FORMS = {"loop", "loops", "looping", "looped"}
+_RETRY_FORMS = {"retry", "retries", "retrying", "retried"}
+_ENQUEUE_FORMS = {"enqueue", "enqueues", "enqueuing", "enqueued"}
+_FAN_FORMS = {"fan", "fans", "fanning", "fanned"}
+_AWAIT_FORMS = {"await", "awaits", "awaiting", "awaited"}
+_ELLIPTICAL_IF_NOT_PUNCT = {",", ";", ":", "—", "–", "-"}
+_JOIN_PARALLEL_OBJECTS = {
+    "thread",
+    "worker",
+    "task",
+    "job",
+    "branch",
+    "result",
+    "stream",
+    "future",
+    "promise",
+    "goroutine",
+    "coroutine",
+    "pipeline",
+    "path",
+    "fork",
+    "response",
+    "output",
+    "stage",
+    "step",
+}
+_EXPLICIT_PARALLEL_WORDS = {
+    "fork",
+    "forks",
+    "forking",
+    "forked",
+    "fan-out",
+    "fan-in",
+    "parallel",
+    "concurrently",
+    "simultaneously",
+    "await",
+    "awaits",
+    "awaiting",
+    "awaited",
+}
+
+
+def _is_stateless_copula(token, ignore_child_i=None):
+    """Reports whether token heads a flat copular/stative attribute clause."""
+    if token.lemma_.lower() not in _STATIVE_RULE_VERBS:
+        return False
+    # Bare directive copulas (e.g. "be on standby", "everybody be on standby") are procedural.
+    if token.tag_ == "VB" and not any(child.dep_ in AUX_DEPS for child in token.children):
+        return False
+    if any(child.dep_ == "auxpass" for child in token.children):
+        return False
+    for child in token.children:
+        if child.i == ignore_child_i:
+            continue
+        if child.dep_ == "conj":
+            if not _is_stateless_copula(child):
+                return False
+        elif child.dep_ in ("advcl", "ccomp", "xcomp"):
+            if child.pos_ == "VERB":
+                return False
+            if child.pos_ == "AUX" and not _is_stateless_copula(child):
+                return False
+    return True
+
+
+def _is_stateless_attribute_rule(cond_head, main_head):
+    """Reports whether a conditional and its consequence are both flat copular rules."""
+    if not _is_stateless_copula(cond_head):
+        return False
+    return _is_stateless_copula(main_head, ignore_child_i=cond_head.i) or _is_elided_stateless_value(
+        main_head, ignore_child_i=cond_head.i
+    )
+
+
+_JOIN_MEMBERSHIP_OBJECTS = {
+    "workspace",
+    "team",
+    "channel",
+    "mailing",
+    "list",
+    "group",
+    "org",
+    "organization",
+    "slack",
+    "meeting",
+    "call",
+    "support",
+    "forum",
+    "community",
+    "chat",
+    "room",
+}
+
+
+def _is_elided_stateless_value(head, ignore_child_i=None):
+    """Reports whether head is a verbless numeric value (e.g. '1000') whose clause children are stateless copulas."""
+    if head.pos_ != "NUM" and not head.like_num:
+        return False
+    clause_children = [
+        c for c in head.children if c.i != ignore_child_i and c.dep_ in ("advcl", "ccomp", "conj")
+    ]
+    if not clause_children:
+        return False
+    return all(_is_stateless_copula(c, ignore_child_i=ignore_child_i) for c in clause_children)
+
+
+def _is_stateless_fallback_target(token):
+    """Reports whether a fallback marker attaches to a stateless copular clause or elided numeric value."""
+    head = token.head
+    if _is_stateless_copula(head) or _is_elided_stateless_value(head):
+        return True
+    # Elided numeric quota value under a copular ancestor.
+    if head.pos_ == "NUM" or head.like_num:
+        cur = head.head
+        while cur != cur.head:
+            if _is_stateless_copula(cur):
+                return True
+            cur = cur.head
+        if _is_stateless_copula(cur):
+            return True
+    return False
+
+
+def _has_parallel_join_context(token, doc, ignored_indices):
+    """Reports whether verbal 'join' operates on concurrency/sync targets."""
+    for child in token.children:
+        if child.dep_ in ("dobj", "obj", "pobj", "prep", "nsubjpass", "attr"):
+            lemmas = [
+                sub.lemma_.lower()
+                for sub in child.subtree
+                if sub.i not in ignored_indices
+            ]
+            if any(lem in _JOIN_MEMBERSHIP_OBJECTS for lem in lemmas):
+                return False
+            if any(lem in _JOIN_PARALLEL_OBJECTS for lem in lemmas):
+                return True
+    n = len(doc)
+    for idx, other in enumerate(doc):
+        if idx in ignored_indices or idx == token.i:
+            continue
+        if other.lower_ in _EXPLICIT_PARALLEL_WORDS:
+            return True
+        if _tokens_match(doc, idx, ignored_indices, (_FAN_FORMS, {"out", "in"})):
+            return True
+        if _tokens_match(doc, idx, ignored_indices, ("fan", "-", {"out", "in"})):
+            return True
+        if idx + 1 < n and _tokens_match(doc, idx, ignored_indices, ("in", "parallel")):
+            return True
+    return False
+
+def _tokens_match(doc, start, ignored_indices, pattern):
+    """Reports whether doc[start:start+len(pattern)] matches pattern outside ignored tokens."""
+    end = start + len(pattern)
+    if end > len(doc):
+        return False
+    for offset, expected in enumerate(pattern):
+        idx = start + offset
+        if idx in ignored_indices:
+            return False
+        lower = doc[idx].lower_
+        if isinstance(expected, str):
+            if lower != expected:
+                return False
+        elif lower not in expected:
+            return False
+    return True
+
+
+def extract_control_flow(doc, immutable_spans=(), code_spans=None):
+    """Extracts per-Sentence control-flow primitives for Diagrammable Prose Density."""
+    ignored_indices = guarded_token_indices(doc, immutable_spans)
+    if code_spans is not None:
+        code_ranges = normalize_code_spans(doc, code_spans)
+        ignored_indices |= guarded_token_indices(doc, code_ranges)
+    else:
+        ignored_indices |= {tok.i for tok in doc if tok.text == "CODE"}
+
+    cond_heads = set()
+    cond_mark_indices = set()
+    for tok in doc:
+        if tok.i in ignored_indices:
+            continue
+        lower = tok.lower_
+        if lower in _COND_MARKS and (
+            tok.dep_ == "mark"
+            or (tok.dep_ == "advmod" and lower in _COND_ADVMOD_MARKS)
+        ):
+            head = tok.head
+            if head.dep_ != "advcl":
+                continue
+            subj_tokens = [
+                child.lower_
+                for child in head.children
+                if child.dep_ in ("nsubj", "nsubjpass")
+            ]
+            if head.lemma_.lower() in _HEDGE_VERBS and any(
+                subj in ("you", "we") for subj in subj_tokens
+            ):
+                continue
+            if not subj_tokens and head.lower_ in _HEDGE_ELLIPTICAL:
+                continue
+            if lower == "if" and not subj_tokens and head.lower_ == "not":
+                continue
+            if _is_stateless_attribute_rule(head, head.head):
+                continue
+            cond_heads.add(head.i)
+            cond_mark_indices.add(tok.i)
+        elif lower in ("provided", "assuming") and tok.dep_ == "advcl" and tok.pos_ == "VERB":
+            if tok.i in cond_heads or _is_passive(tok):
+                continue
+            ccomp = next((child for child in tok.children if child.dep_ == "ccomp"), None)
+            if ccomp is None:
+                continue
+            if _is_stateless_attribute_rule(ccomp, tok.head):
+                continue
+            cond_heads.add(tok.i)
+            cond_mark_indices.add(tok.i)
+
+    cond_clauses = len(cond_heads)
+    max_cond_depth = 0
+    for idx in cond_heads:
+        depth = 1
+        cur = doc[idx].head
+        steps = 0
+        while cur.i != cur.head.i and steps < len(doc):
+            if cur.i in cond_heads:
+                depth += 1
+            cur = cur.head
+            steps += 1
+        if cur.i in cond_heads and cur.i != idx:
+            depth += 1
+
+        guard_bools = 0
+        stack = [doc[idx]]
+        while stack:
+            node = stack.pop()
+            for child in node.children:
+                if child.i in cond_heads:
+                    continue
+                if (
+                    child.i not in ignored_indices
+                    and child.dep_ == "cc"
+                    and child.lower_ in ("and", "or")
+                    and node.pos_ in ("VERB", "AUX", "ADJ")
+                    and any(sibling.dep_ == "conj" for sibling in node.children)
+                ):
+                    guard_bools += 1
+                stack.append(child)
+        max_cond_depth = max(max_cond_depth, depth + guard_bools)
+
+    else_branches = 0
+    i = 0
+    n = len(doc)
+    while i < n:
+        if i in ignored_indices:
+            i += 1
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("in", "all", "other", "cases")):
+            if not _is_stateless_copula(doc[i].head):
+                else_branches += 1
+            i += 4
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("in", "which", "case")):
+            if not _is_stateless_copula(doc[i].head):
+                else_branches += 1
+            i += 3
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_FALL_FORMS, "back", "to")):
+            else_branches += 1
+            i += 3
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_DEFAULT_FORMS, "to")):
+            else_branches += 1
+            i += 2
+            continue
+        if (
+            i not in cond_mark_indices
+            and _tokens_match(doc, i, ignored_indices, ("if", "not"))
+            and doc[i].head.dep_ not in ("ccomp", "xcomp")
+            and (i + 2 == n or doc[i + 2].text in _ELLIPTICAL_IF_NOT_PUNCT)
+        ):
+            if not _is_stateless_copula(doc[i].head.head, ignore_child_i=doc[i].head.i):
+                else_branches += 1
+            i += 2
+            continue
+        lower = doc[i].lower_
+        if lower == "otherwise":
+            if not _is_stateless_fallback_target(doc[i]):
+                else_branches += 1
+        elif lower == "else" and (i == 0 or doc[i - 1].lower_ not in _ELSE_INDEFINITE_PREV):
+            if not _is_stateless_fallback_target(doc[i]):
+                else_branches += 1
+        i += 1
+
+    retry_loops = 0
+    i = 0
+    while i < n:
+        if i in ignored_indices:
+            i += 1
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("re", "-", _ENQUEUE_FORMS)):
+            retry_loops += 1
+            i += 3
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_REPEAT_FORMS, "until")):
+            retry_loops += 1
+            i += 2
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_POLL_FORMS, "until")):
+            retry_loops += 1
+            i += 2
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_BACK_FORMS, "off")):
+            retry_loops += 1
+            i += 2
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_LOOP_FORMS, "back")):
+            retry_loops += 1
+            i += 2
+            continue
+        tok = doc[i]
+        lower = tok.lower_
+        if lower in _RETRY_FORMS and tok.pos_ == "VERB":
+            retry_loops += 1
+        elif lower.startswith("re-enqueu"):
+            retry_loops += 1
+        elif lower in ("backoff", "back-off") and not (
+            i + 1 < n and doc[i + 1].text in (":", "=")
+        ):
+            retry_loops += 1
+        elif lower in _LOOP_FORMS and tok.pos_ == "VERB":
+            retry_loops += 1
+        elif lower == "until" and tok.dep_ == "mark" and tok.head.pos_ in ("VERB", "AUX"):
+            retry_loops += 1
+        i += 1
+
+    parallel_ops = 0
+    i = 0
+    while i < n:
+        if i in ignored_indices:
+            i += 1
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("fan", "-", {"out", "in"})):
+            parallel_ops += 1
+            i += 3
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("fork", {"/", "-"}, "join")):
+            parallel_ops += 1
+            i += 3
+            continue
+        if _tokens_match(doc, i, ignored_indices, ("in", "parallel")):
+            parallel_ops += 1
+            i += 2
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_FAN_FORMS, {"out", "in"})):
+            parallel_ops += 1
+            i += 2
+            continue
+        if _tokens_match(doc, i, ignored_indices, (_AWAIT_FORMS, "all")):
+            parallel_ops += 1
+            i += 2
+            continue
+        tok = doc[i]
+        lower = tok.lower_
+        if lower in ("concurrently", "simultaneously", "fan-out", "fan-in"):
+            parallel_ops += 1
+        elif tok.lemma_.lower() == "fork" and tok.pos_ == "VERB":
+            parallel_ops += 1
+        elif (
+            tok.lemma_.lower() == "join"
+            and tok.pos_ == "VERB"
+            and _has_parallel_join_context(tok, doc, ignored_indices)
+        ):
+            parallel_ops += 1
+        i += 1
+
+    return {
+        "cond_clauses": cond_clauses,
+        "max_cond_depth": max_cond_depth,
+        "else_branches": else_branches,
+        "retry_loops": retry_loops,
+        "parallel_ops": parallel_ops,
+    }
+
+
 def analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
     """Returns the Sentence's result as the protocol describes it."""
     inline_enumerations = find_inline_enumerations(doc, immutable_spans)
     action_units = count_action_units(doc, immutable_spans)
+    control_flow = extract_control_flow(doc, immutable_spans, code_spans=code_spans)
     heads = t_unit_heads(doc)
     result = {
         "fragment": not heads,
@@ -788,6 +1213,7 @@ def analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
         "action_units": action_units,
         "inline_enumerations": inline_enumerations,
         "nsubj_span": root_nsubj_span(doc),
+        "control_flow": control_flow,
     }
     if gliner_model is not None:
         try:

@@ -204,7 +204,7 @@ Section objects include `status`, `reason?`, `value`, `score`, `raw_score`, `con
 - **Summary table**: Adds row `Diagrammable Prose Density` with `Value` (per 100 Words) and basis string:
   - When available: `CF: <n>, ST: <n>, EI: <n>; <d> diagrams; <df> diagram-free sections` (mirroring `proseComparisonBasis`).
   - When unavailable: `unavailable (<reason>)`.
-- **Section breakdown (`--sections`)**: Adds `Diagrammable` column showing section density (or `unavailable`).
+- **Section breakdown table** (rendered by default in `cogload` table output): Adds `DIAGRAMMABLE` column showing section density (or `unavailable`).
 - **Offender inspection**: Surfaces `DensestBlock` and `DensestSection` in the same worst-offender inspection layout as *Prose Comparison & Pseudo-Table Density*.
 
 ---

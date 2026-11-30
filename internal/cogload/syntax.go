@@ -51,6 +51,16 @@ type EntitySpan struct {
 	Score      float64
 }
 
+// ControlFlow holds per-Sentence control-flow structural counts extracted by
+// the syntax parser.
+type ControlFlow struct {
+	CondClauses  int
+	MaxCondDepth int
+	ElseBranches int
+	RetryLoops   int
+	ParallelOps  int
+}
+
 // SyntaxResult is the parse of one Sentence.
 type SyntaxResult struct {
 	// Fragment reports whether the Sentence has no T-unit.
@@ -67,6 +77,8 @@ type SyntaxResult struct {
 	GlinerError string
 	// NsubjSpan is the root clause's grammatical subject span, when present.
 	NsubjSpan *SyntaxSpan
+	// ControlFlow holds control-flow branching, loop, and parallelism counts.
+	ControlFlow ControlFlow
 }
 
 // SyntaxTUnit is one T-unit as a parser found it. Start and End are character
@@ -261,6 +273,7 @@ func (s *Sentence) setSyntax(r SyntaxResult, text string) {
 	} else {
 		s.NsubjSpan = &SyntaxSpan{Start: r.NsubjSpan.Start, End: r.NsubjSpan.End}
 	}
+	s.ControlFlow = r.ControlFlow
 	runes := []rune(text)
 	for _, t := range r.TUnits {
 		start, end := clipSpan(t.Start, t.End, len(runes))

@@ -210,6 +210,11 @@ func documentTable(report cogload.Report, precision int) textTable {
 				formatValue(report.ProseComparison.Value, precision),
 				proseComparisonBasis(report.ProseComparison, precision),
 			},
+			{
+				"Diagrammable Prose Density",
+				diagrammableProseCell(report.DiagrammableProse, precision),
+				diagrammableProseBasis(report.DiagrammableProse, precision),
+			},
 		},
 	}
 }
@@ -372,6 +377,51 @@ func proseComparisonBasis(m cogload.ProseComparisonDensity, precision int) strin
 	)
 }
 
+// diagrammableProseCell renders a Diagrammable Prose Density value, or "unavailable".
+func diagrammableProseCell(m cogload.DiagrammableProseDensity, precision int) string {
+	if !m.Available {
+		return "unavailable"
+	}
+	return formatValue(m.Value, precision)
+}
+
+// diagrammableProseBasis summarizes the axis counts, diagram inventory, and
+// worst offenders, or reports why the metric is unavailable.
+func diagrammableProseBasis(m cogload.DiagrammableProseDensity, precision int) string {
+	if !m.Available {
+		if m.Reason == "" {
+			return "unavailable"
+		}
+		return fmt.Sprintf("unavailable (%s)", m.Reason)
+	}
+	base := fmt.Sprintf("CF: %d, ST: %d, EI: %d; %s; %s",
+		m.ControlFlowUnits,
+		m.StateTransitionUnits,
+		m.EntityInteractionUnits,
+		countOf(m.Diagrams, "diagram"),
+		countOf(m.DiagramFreeSections, "diagram-free section"),
+	)
+	if m.DensestBlock != nil {
+		base += fmt.Sprintf("; worst block %s, line %d: %s",
+			formatValue(m.DensestBlock.Score, precision),
+			m.DensestBlock.Line,
+			printable(m.DensestBlock.Text),
+		)
+	}
+	if m.DensestSection != nil {
+		title := printable(m.DensestSection.Title)
+		if title == "" {
+			title = "(untitled)"
+		}
+		base += fmt.Sprintf("; worst section %s, line %d: %s",
+			formatValue(m.DensestSection.Score, precision),
+			m.DensestSection.Line,
+			title,
+		)
+	}
+	return base
+}
+
 // clausesBasis shows the Clause and T-unit counts, then the densest T-unit's Clause
 // count, line and text when there is one, or the reason the metric is unavailable.
 func clausesBasis(m cogload.ClausesPerTUnit) string {
@@ -494,6 +544,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			{header: "LIST-AS-PROSE", right: true},
 			{header: "ENTITY CHURN", right: true},
 			{header: "PROSE COMPARISON", right: true},
+			{header: "DIAGRAMMABLE", right: true},
 		},
 	}
 	for _, section := range report.Sections {
@@ -515,6 +566,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			listAsProseCell(section.ListAsProse, precision),
 			entityChurnSectionCell(section.EntityLayerChurn, precision),
 			formatValue(section.ProseComparison.Value, precision),
+			diagrammableProseCell(section.DiagrammableProse, precision),
 		})
 	}
 	return table
@@ -612,25 +664,26 @@ type cogloadSetJSON struct {
 }
 
 type cogloadDocumentJSON struct {
-	Words                    int                         `json:"words"`
-	Sentences                int                         `json:"sentences"`
-	ProseWords               int                         `json:"prose_words"`
-	Syllables                int                         `json:"syllables"`
-	MeanSentenceLength       float64                     `json:"mean_sentence_length"`
-	FleschKincaidGrade       *float64                    `json:"flesch_kincaid_grade,omitempty"`
-	MaxSentenceLength        cogloadLongestJSON          `json:"max_sentence_length"`
-	ParagraphLength          cogloadParagraphJSON        `json:"paragraph_length"`
-	MTLD                     cogloadMTLDJSON             `json:"mtld"`
-	NominalizationDensity    cogloadNominalizationJSON   `json:"nominalization_density"`
-	MeanTUnitLength          cogloadMeanTUnitJSON        `json:"mean_t_unit_length"`
-	ClausesPerTUnit          cogloadClausesJSON          `json:"clauses_per_t_unit"`
-	RequirementActionDensity cogloadActionDensityJSON    `json:"requirement_action_density"`
-	ListAsProse              cogloadListAsProseJSON      `json:"list_as_prose"`
-	EntityLayerChurn         cogloadEntityLayerChurnJSON `json:"entity_layer_churn"`
-	Tables                   int                         `json:"tables"`
-	Diagrams                 int                         `json:"diagrams"`
-	DiagramFreeSections      int                         `json:"diagram_free_sections"`
-	ProseComparison          cogloadProseComparisonJSON  `json:"prose_comparison"`
+	Words                    int                          `json:"words"`
+	Sentences                int                          `json:"sentences"`
+	ProseWords               int                          `json:"prose_words"`
+	Syllables                int                          `json:"syllables"`
+	MeanSentenceLength       float64                      `json:"mean_sentence_length"`
+	FleschKincaidGrade       *float64                     `json:"flesch_kincaid_grade,omitempty"`
+	MaxSentenceLength        cogloadLongestJSON           `json:"max_sentence_length"`
+	ParagraphLength          cogloadParagraphJSON         `json:"paragraph_length"`
+	MTLD                     cogloadMTLDJSON              `json:"mtld"`
+	NominalizationDensity    cogloadNominalizationJSON    `json:"nominalization_density"`
+	MeanTUnitLength          cogloadMeanTUnitJSON         `json:"mean_t_unit_length"`
+	ClausesPerTUnit          cogloadClausesJSON           `json:"clauses_per_t_unit"`
+	RequirementActionDensity cogloadActionDensityJSON     `json:"requirement_action_density"`
+	ListAsProse              cogloadListAsProseJSON       `json:"list_as_prose"`
+	EntityLayerChurn         cogloadEntityLayerChurnJSON  `json:"entity_layer_churn"`
+	Tables                   int                          `json:"tables"`
+	Diagrams                 int                          `json:"diagrams"`
+	DiagramFreeSections      int                          `json:"diagram_free_sections"`
+	ProseComparison          cogloadProseComparisonJSON   `json:"prose_comparison"`
+	DiagrammableProse        cogloadDiagrammableProseJSON `json:"diagrammable_prose"`
 	// The T-unit counts are present only when MeanTUnitLength is ok.
 	TUnits            *int `json:"t_units,omitempty"`
 	Clauses           *int `json:"clauses,omitempty"`
@@ -976,6 +1029,141 @@ func newCogloadBlockProseComparisonJSON(m cogload.BlockProseComparison) cogloadB
 	}
 }
 
+type cogloadDiagrammableProseJSON struct {
+	Status                 string                                 `json:"status"`
+	Reason                 *string                                `json:"reason,omitempty"`
+	Value                  *float64                               `json:"value,omitempty"`
+	Score                  *float64                               `json:"score,omitempty"`
+	RawScore               *float64                               `json:"raw_score,omitempty"`
+	ControlFlowUnits       *int                                   `json:"control_flow_units,omitempty"`
+	StateTransitionUnits   *int                                   `json:"state_transition_units,omitempty"`
+	EntityInteractionUnits *int                                   `json:"entity_interaction_units,omitempty"`
+	Diagrams               *int                                   `json:"diagrams,omitempty"`
+	DiagramFreeSections    *int                                   `json:"diagram_free_sections,omitempty"`
+	DensestBlock           *cogloadDensestDiagrammableBlockJSON   `json:"densest_block,omitempty"`
+	DensestSection         *cogloadDensestDiagrammableSectionJSON `json:"densest_section,omitempty"`
+}
+
+type cogloadSectionDiagrammableProseJSON struct {
+	Status                 string   `json:"status"`
+	Reason                 *string  `json:"reason,omitempty"`
+	Value                  *float64 `json:"value,omitempty"`
+	Score                  *float64 `json:"score,omitempty"`
+	RawScore               *float64 `json:"raw_score,omitempty"`
+	ControlFlowUnits       *int     `json:"control_flow_units,omitempty"`
+	StateTransitionUnits   *int     `json:"state_transition_units,omitempty"`
+	EntityInteractionUnits *int     `json:"entity_interaction_units,omitempty"`
+	Diagrams               *int     `json:"diagrams,omitempty"`
+}
+
+type cogloadBlockDiagrammableProseJSON struct {
+	Status                 string   `json:"status"`
+	Reason                 *string  `json:"reason,omitempty"`
+	Value                  *float64 `json:"value,omitempty"`
+	Score                  *float64 `json:"score,omitempty"`
+	RawScore               *float64 `json:"raw_score,omitempty"`
+	ControlFlowUnits       *int     `json:"control_flow_units,omitempty"`
+	StateTransitionUnits   *int     `json:"state_transition_units,omitempty"`
+	EntityInteractionUnits *int     `json:"entity_interaction_units,omitempty"`
+}
+
+type cogloadDensestDiagrammableBlockJSON struct {
+	Score                  float64 `json:"score"`
+	Value                  float64 `json:"value"`
+	ControlFlowUnits       int     `json:"control_flow_units"`
+	StateTransitionUnits   int     `json:"state_transition_units"`
+	EntityInteractionUnits int     `json:"entity_interaction_units"`
+	Line                   int     `json:"line"`
+	Text                   string  `json:"text"`
+}
+
+type cogloadDensestDiagrammableSectionJSON struct {
+	Title    string  `json:"title"`
+	Line     int     `json:"line"`
+	Score    float64 `json:"score"`
+	Value    float64 `json:"value"`
+	Diagrams int     `json:"diagrams"`
+}
+
+func newCogloadDiagrammableProseJSON(m cogload.DiagrammableProseDensity) cogloadDiagrammableProseJSON {
+	if !m.Available {
+		reason := m.Reason
+		return cogloadDiagrammableProseJSON{Status: "unavailable", Reason: &reason}
+	}
+	value, score, rawScore := m.Value, m.Score, m.RawScore
+	cf, st, ei := m.ControlFlowUnits, m.StateTransitionUnits, m.EntityInteractionUnits
+	diagrams, diagramFree := m.Diagrams, m.DiagramFreeSections
+	out := cogloadDiagrammableProseJSON{
+		Status:                 "ok",
+		Value:                  &value,
+		Score:                  &score,
+		RawScore:               &rawScore,
+		ControlFlowUnits:       &cf,
+		StateTransitionUnits:   &st,
+		EntityInteractionUnits: &ei,
+		Diagrams:               &diagrams,
+		DiagramFreeSections:    &diagramFree,
+	}
+	if m.DensestBlock != nil {
+		out.DensestBlock = &cogloadDensestDiagrammableBlockJSON{
+			Score:                  m.DensestBlock.Score,
+			Value:                  m.DensestBlock.Value,
+			ControlFlowUnits:       m.DensestBlock.ControlFlowUnits,
+			StateTransitionUnits:   m.DensestBlock.StateTransitionUnits,
+			EntityInteractionUnits: m.DensestBlock.EntityInteractionUnits,
+			Line:                   m.DensestBlock.Line,
+			Text:                   m.DensestBlock.Text,
+		}
+	}
+	if m.DensestSection != nil {
+		out.DensestSection = &cogloadDensestDiagrammableSectionJSON{
+			Title:    m.DensestSection.Title,
+			Line:     m.DensestSection.Line,
+			Score:    m.DensestSection.Score,
+			Value:    m.DensestSection.Value,
+			Diagrams: m.DensestSection.Diagrams,
+		}
+	}
+	return out
+}
+
+func newCogloadSectionDiagrammableProseJSON(m cogload.DiagrammableProseDensity) cogloadSectionDiagrammableProseJSON {
+	if !m.Available {
+		reason := m.Reason
+		return cogloadSectionDiagrammableProseJSON{Status: "unavailable", Reason: &reason}
+	}
+	value, score, rawScore := m.Value, m.Score, m.RawScore
+	cf, st, ei, diagrams := m.ControlFlowUnits, m.StateTransitionUnits, m.EntityInteractionUnits, m.Diagrams
+	return cogloadSectionDiagrammableProseJSON{
+		Status:                 "ok",
+		Value:                  &value,
+		Score:                  &score,
+		RawScore:               &rawScore,
+		ControlFlowUnits:       &cf,
+		StateTransitionUnits:   &st,
+		EntityInteractionUnits: &ei,
+		Diagrams:               &diagrams,
+	}
+}
+
+func newCogloadBlockDiagrammableProseJSON(m cogload.BlockDiagrammableProse) cogloadBlockDiagrammableProseJSON {
+	if !m.Available {
+		reason := m.Reason
+		return cogloadBlockDiagrammableProseJSON{Status: "unavailable", Reason: &reason}
+	}
+	value, score, rawScore := m.Value, m.Score, m.RawScore
+	cf, st, ei := m.ControlFlowUnits, m.StateTransitionUnits, m.EntityInteractionUnits
+	return cogloadBlockDiagrammableProseJSON{
+		Status:                 "ok",
+		Value:                  &value,
+		Score:                  &score,
+		RawScore:               &rawScore,
+		ControlFlowUnits:       &cf,
+		StateTransitionUnits:   &st,
+		EntityInteractionUnits: &ei,
+	}
+}
+
 // cogloadNominalizationJSON is the Document's Nominalization Density. Top is an
 // empty list when there are no Nominalizations, and densest_block is left out
 // when no block has one. Untagged sentences are those the tagger could not align
@@ -1087,36 +1275,38 @@ type cogloadSentenceJSON struct {
 }
 
 type cogloadSectionJSON struct {
-	Title                    string                            `json:"title"`
-	Line                     int                               `json:"line"`
-	Sentences                int                               `json:"sentences"`
-	Words                    int                               `json:"words"`
-	ProseWords               int                               `json:"prose_words"`
-	Syllables                int                               `json:"syllables"`
-	MeanSentenceLength       float64                           `json:"mean_sentence_length"`
-	FleschKincaidGrade       *float64                          `json:"flesch_kincaid_grade,omitempty"`
-	MTLD                     cogloadMTLDJSON                   `json:"mtld"`
-	MeanTUnitLength          cogloadMeanTUnitJSON              `json:"mean_t_unit_length"`
-	ClausesPerTUnit          cogloadClausesJSON                `json:"clauses_per_t_unit"`
-	RequirementActionDensity cogloadActionDensityJSON          `json:"requirement_action_density"`
-	ListAsProse              cogloadListAsProseJSON            `json:"list_as_prose"`
-	EntityLayerChurn         cogloadEntityLayerChurnJSON       `json:"entity_layer_churn"`
-	Tables                   int                               `json:"tables"`
-	Diagrams                 int                               `json:"diagrams"`
-	ProseComparison          cogloadSectionProseComparisonJSON `json:"prose_comparison"`
+	Title                    string                              `json:"title"`
+	Line                     int                                 `json:"line"`
+	Sentences                int                                 `json:"sentences"`
+	Words                    int                                 `json:"words"`
+	ProseWords               int                                 `json:"prose_words"`
+	Syllables                int                                 `json:"syllables"`
+	MeanSentenceLength       float64                             `json:"mean_sentence_length"`
+	FleschKincaidGrade       *float64                            `json:"flesch_kincaid_grade,omitempty"`
+	MTLD                     cogloadMTLDJSON                     `json:"mtld"`
+	MeanTUnitLength          cogloadMeanTUnitJSON                `json:"mean_t_unit_length"`
+	ClausesPerTUnit          cogloadClausesJSON                  `json:"clauses_per_t_unit"`
+	RequirementActionDensity cogloadActionDensityJSON            `json:"requirement_action_density"`
+	ListAsProse              cogloadListAsProseJSON              `json:"list_as_prose"`
+	EntityLayerChurn         cogloadEntityLayerChurnJSON         `json:"entity_layer_churn"`
+	Tables                   int                                 `json:"tables"`
+	Diagrams                 int                                 `json:"diagrams"`
+	ProseComparison          cogloadSectionProseComparisonJSON   `json:"prose_comparison"`
+	DiagrammableProse        cogloadSectionDiagrammableProseJSON `json:"diagrammable_prose"`
 }
 
 type cogloadBlockJSON struct {
-	Line                     int                              `json:"line"`
-	Kind                     string                           `json:"kind"`
-	Section                  int                              `json:"section"`
-	Words                    int                              `json:"words"`
-	NominalizationDensity    cogloadBlockNominalizationJSON   `json:"nominalization_density"`
-	RequirementActionDensity cogloadBlockActionDensityJSON    `json:"requirement_action_density"`
-	ListAsProse              cogloadBlockListAsProseJSON      `json:"list_as_prose"`
-	EntityLayerChurn         cogloadBlockEntityLayerChurnJSON `json:"entity_layer_churn"`
-	ProseComparison          cogloadBlockProseComparisonJSON  `json:"prose_comparison"`
-	Sentences                []cogloadSentenceJSON            `json:"sentences"`
+	Line                     int                               `json:"line"`
+	Kind                     string                            `json:"kind"`
+	Section                  int                               `json:"section"`
+	Words                    int                               `json:"words"`
+	NominalizationDensity    cogloadBlockNominalizationJSON    `json:"nominalization_density"`
+	RequirementActionDensity cogloadBlockActionDensityJSON     `json:"requirement_action_density"`
+	ListAsProse              cogloadBlockListAsProseJSON       `json:"list_as_prose"`
+	EntityLayerChurn         cogloadBlockEntityLayerChurnJSON  `json:"entity_layer_churn"`
+	ProseComparison          cogloadBlockProseComparisonJSON   `json:"prose_comparison"`
+	DiagrammableProse        cogloadBlockDiagrammableProseJSON `json:"diagrammable_prose"`
+	Sentences                []cogloadSentenceJSON             `json:"sentences"`
 }
 
 // cogloadBlockNominalizationJSON is a block's Nominalization Density. Its value
@@ -1175,6 +1365,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			Diagrams:                 report.Diagrams,
 			DiagramFreeSections:      report.DiagramFreeSections,
 			ProseComparison:          newCogloadProseComparisonJSON(report.ProseComparison),
+			DiagrammableProse:        newCogloadDiagrammableProseJSON(report.DiagrammableProse),
 		},
 		Vocabulary: cogloadVocabularyJSON{Sets: make([]cogloadSetJSON, 0, len(sets))},
 		Sections:   make([]cogloadSectionJSON, 0, len(report.Sections)),
@@ -1213,6 +1404,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			Tables:                   section.Tables,
 			Diagrams:                 section.Diagrams,
 			ProseComparison:          newCogloadSectionProseComparisonJSON(section.ProseComparison),
+			DiagrammableProse:        newCogloadSectionDiagrammableProseJSON(section.DiagrammableProse),
 		})
 	}
 	for _, block := range report.Blocks {
@@ -1227,6 +1419,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			Sentences:                make([]cogloadSentenceJSON, 0, len(block.Sentences)),
 			EntityLayerChurn:         newCogloadBlockEntityLayerChurnJSON(block.EntityLayerChurn),
 			ProseComparison:          newCogloadBlockProseComparisonJSON(block.ProseComparison),
+			DiagrammableProse:        newCogloadBlockDiagrammableProseJSON(block.DiagrammableProse),
 		}
 		for _, sentence := range block.Sentences {
 			text := sentence.Text
