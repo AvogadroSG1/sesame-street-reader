@@ -111,6 +111,11 @@ A common noun lemma appearing in a slot-value shape (immediately followed by `:`
 
 An inline Code Span, prose CLI flag (`--flag`), `key=value` or colon-scoped permission/config token (`read:org`), or numeric limit, percentage, comparator threshold, or numeric-unit token (`200ms`, `99.9%`, `<= 50`) in prose. Plain-prose Immutable Terms, Vocabulary Identifiers, bare prose numbers, and bare uppercase acronyms are excluded.
 
+### Diagrammable Prose Density
+
+A Cognitive Load Reading and Writing Metric that measures how densely a Prose Block (or sibling list items in the same Markdown list) packs non-linear, high-element-interactivity relational structures—specifically Control-Flow Branching & Loops, State Transitions, and Directed Entity Interactions—into linear prose. It requires structural compounding rather than isolated cues and stays disjoint from flat enumerations, stateless attribute/value comparisons, and bare entity listings.
+_Avoid_: missing diagram score, visual score
+
 ### Reading Load Posture
 
 The level of working-memory demand a reader wants from a Document at a given moment (for example, low-bandwidth scannable prose versus denser technical prose). The tool and skill do not prescribe a single posture; they provide measurements and levers to steer a Document toward the posture the reader asks for.
