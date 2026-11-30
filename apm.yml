@@ -8,8 +8,7 @@ targets:
   - agent-skills
 includes: auto
 dependencies:
-  apm:
-    - /Users/poconnor/peter_code/sesame-street-reader
+  apm: []
   mcp: []
 devDependencies:
   apm:
@@ -21,3 +20,4 @@ devDependencies:
     - /Users/poconnor/peter_code/go-skills
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
     - /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
+    - /Users/poconnor/peter_code/sesame-street-reader
