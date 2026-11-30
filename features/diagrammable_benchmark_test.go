@@ -215,6 +215,10 @@ func TestDiagrammableBenchmarkHardGatesAndCalibration(t *testing.T) {
 					r.Row.ID, r.Row.Stratum, r.Value, r.CF, r.ST, r.EI)
 			}
 		}
+		if r.Row.Rating == 0 && r.Row.ID >= "dp-49" && r.Row.ID <= "dp-54" && r.Value != 0 {
+			t.Errorf("Adversarial everyday-prose negative %s (%s) must score 0.00, got %.2f (CF=%d ST=%d EI=%d)",
+				r.Row.ID, r.Row.Stratum, r.Value, r.CF, r.ST, r.EI)
+		}
 	}
 	reportSubset("overall", results)
 	reportSubset("real_repo", realSubset)

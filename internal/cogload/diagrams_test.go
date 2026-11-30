@@ -537,6 +537,20 @@ func TestDiagramDetectionASCIIHeuristicEdgeCases(t *testing.T) {
 			}, "\n"),
 			want: 0,
 		},
+		{
+			name: "ASCII diagram with parenthetical labels accepted",
+			src: strings.Join([]string{
+				"# Parenthetical Flow",
+				"",
+				"```",
+				"Client (browser) --> API (gateway)",
+				"API (gateway) --> Auth (OAuth2)",
+				"Auth (OAuth2) --> Postgres",
+				"```",
+				"",
+			}, "\n"),
+			want: 1,
+		},
 	}
 
 	for _, tt := range tests {

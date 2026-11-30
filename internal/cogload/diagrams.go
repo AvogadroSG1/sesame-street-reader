@@ -38,12 +38,13 @@ var (
 		"coveralls.io",
 	}
 
-	flowArrowRe        = regexp.MustCompile(`<-+>|<=+>|─+>|<─+|-+>|<-+|==+>|<==+|[▼▲▶◀]`)
-	symlinkModeArrowRe = regexp.MustCompile(`^\s*[dlcbps-][rwxstST-]{9}[@+.]?\s+.*\S+\s+->\s+\S.*$`)
-	treeSymlinkArrowRe = regexp.MustCompile(`^\s*[│├└─ ]+\S+\s+->\s+\S.*$`)
-	logPrefixArrowRe   = regexp.MustCompile(`^\s*(?:\[\s*)?(?:INFO|DEBUG|WARN|WARNING|ERROR|FATAL|TRACE)(?:\s*\])?(?:[\s:\]|-]+|$)`)
-	isoLogPrefixRe     = regexp.MustCompile(`^\s*\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}`)
-	codeKeywordArrowRe = regexp.MustCompile(`(?:^|[\s(])(?:fn|func|return|let|var|const|pub|def|class|struct|type|interface|enum|impl|import)\s`)
+	flowArrowRe          = regexp.MustCompile(`<-+>|<=+>|─+>|<─+|-+>|<-+|==+>|<==+|[▼▲▶◀]`)
+	symlinkModeArrowRe   = regexp.MustCompile(`^\s*[dlcbps-][rwxstST-]{9}[@+.]?\s+.*\S+\s+->\s+\S.*$`)
+	treeSymlinkArrowRe   = regexp.MustCompile(`^\s*[│├└─ ]+\S+\s+->\s+\S.*$`)
+	logPrefixArrowRe     = regexp.MustCompile(`^\s*(?:\[\s*)?(?:INFO|DEBUG|WARN|WARNING|ERROR|FATAL|TRACE)(?:\s*\])?(?:[\s:\]|-]+|$)`)
+	isoLogPrefixRe       = regexp.MustCompile(`^\s*\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}`)
+	codeKeywordArrowRe   = regexp.MustCompile(`(?:^|[\s(])(?:fn|func|return|let|var|const|pub|def|class|struct|type|interface|enum|impl|import)\s`)
+	codeCallParenArrowRe = regexp.MustCompile(`\w\([^)]*\)`)
 )
 
 // isBadgeURL reports whether rawURL matches a known status/shield badge host or
@@ -704,7 +705,7 @@ func looksLikeCodeOrLogArrowLine(ln string) bool {
 	if strings.Contains(ln, " = ") {
 		return true
 	}
-	if strings.ContainsRune(ln, '(') && strings.ContainsRune(ln, ')') {
+	if codeCallParenArrowRe.MatchString(ln) {
 		return true
 	}
 	return false
