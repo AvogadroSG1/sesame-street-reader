@@ -174,7 +174,9 @@ type Sentence struct {
 	ControlFlow ControlFlow
 	// StateTransitions holds state-transition span primitives in syntaxText coordinates.
 	StateTransitions StateTransitions
-	opening          string
+	// EntityInteractions holds directed predicate-argument interaction frames.
+	EntityInteractions []EntityInteraction
+	opening            string
 	// syntaxText is the Sentence's text as the syntax parser reads it.
 	syntaxText string
 	// visible is the Sentence's text as written, before whitespace is collapsed.
@@ -185,6 +187,8 @@ type Sentence struct {
 	syntaxAt []span
 	// syntaxEntities are raw GLiNER spans in syntaxText coordinates.
 	syntaxEntities []EntitySpan
+	// entityMentions are merged Vocabulary+GLiNER spans retained until releaseSyntaxScratch.
+	entityMentions []entityMention
 	// immutableSpans are matched Immutable Term ranges in syntaxText character coordinates.
 	immutableSpans []SyntaxSpan
 	// codeSpans are masked Code Span / URL ranges in syntaxText coordinates.

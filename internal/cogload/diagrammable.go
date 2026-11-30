@@ -20,6 +20,11 @@ const (
 	stLifecycleOpWeight  = 1.0
 	stCyclicReturnWeight = 1.0
 
+	eiDirectedEdgeWeight   = 1.5
+	eiRelayHandoffWeight   = 1.5
+	eiActorSystemAltWeight = 1.0
+	eiTopologyFanBonus     = 1.5
+
 	diagramPresentFactor = 0.5
 	diagramAbsentFactor  = 1.0
 )
@@ -92,8 +97,7 @@ type DensestDiagrammableSection struct {
 }
 
 // diagrammableAxisCounts tracks per-axis structural units and unattenuated
-// scores for a Prose Block or sibling listGroup. EntityInteraction fields are
-// populated by subsequent slice ssr-b8o.5.
+// scores for a Prose Block or sibling listGroup.
 type diagrammableAxisCounts struct {
 	ControlFlowUnits       int
 	StateTransitionUnits   int
@@ -435,6 +439,298 @@ func scoreStateTransitionEvents(events []resolvedSTEvent, tracker *stCycleTracke
 	return units, score
 }
 
+type entityRole uint8
+
+const (
+	entityRoleUnknown entityRole = iota
+	entityRoleActor
+	entityRoleSystem
+)
+
+func classifyEntityRole(label string) entityRole {
+	switch strings.ToLower(strings.TrimSpace(label)) {
+	case "actor":
+		return entityRoleActor
+	case "software system", "service", "platform", "architectural layer":
+		return entityRoleSystem
+	default:
+		return entityRoleUnknown
+	}
+}
+
+type eiEdge struct {
+	fromKey string
+	toKey   string
+}
+
+type eiPredicateTurn struct {
+	edges     []eiEdge
+	hasActor  bool
+	hasSystem bool
+}
+
+func (t eiPredicateTurn) role() entityRole {
+	if t.hasActor && !t.hasSystem {
+		return entityRoleActor
+	}
+	if t.hasSystem && !t.hasActor {
+		return entityRoleSystem
+	}
+	return entityRoleUnknown
+}
+
+type eiSentenceRecord struct {
+	turns []eiPredicateTurn
+}
+
+type eiEdgeKey struct {
+	from string
+	to   string
+}
+
+type eiTracker struct {
+	seenEdges           map[eiEdgeKey]struct{}
+	distinctEntities    map[string]struct{}
+	prevSentenceTargets map[string]struct{}
+	prevTurnRole        entityRole
+	roleTransitions     int
+	fanBonusAwarded     bool
+}
+
+func newEITracker() *eiTracker {
+	return &eiTracker{
+		seenEdges:        make(map[eiEdgeKey]struct{}),
+		distinctEntities: make(map[string]struct{}),
+	}
+}
+
+func collectEntityRoles(blocks []Block, indices []int) map[string]entityRole {
+	roles := make(map[string]entityRole)
+	for _, bi := range indices {
+		for si := range blocks[bi].Sentences {
+			for _, m := range blocks[bi].Sentences[si].entityMentions {
+				role := classifyEntityRole(m.label)
+				if role == entityRoleUnknown {
+					continue
+				}
+				key := entityFoldKey(m.name)
+				if existing, ok := roles[key]; !ok || (existing != entityRoleActor && role == entityRoleActor) {
+					roles[key] = role
+				}
+			}
+		}
+	}
+	return roles
+}
+
+func validSyntaxSpan(sp SyntaxSpan, textLen int) bool {
+	return sp.Start >= 0 && sp.End > sp.Start && sp.End <= textLen
+}
+
+func bindSpanEntity(sp SyntaxSpan, mentions []entityMention, textLen int) (entityMention, bool) {
+	if !validSyntaxSpan(sp, textLen) {
+		return entityMention{}, false
+	}
+	var best entityMention
+	bestOverlap := 0
+	for _, m := range mentions {
+		ovStart := max(m.start, sp.Start)
+		ovEnd := min(m.end, sp.End)
+		overlap := ovEnd - ovStart
+		if overlap > bestOverlap {
+			bestOverlap = overlap
+			best = m
+		}
+	}
+	return best, bestOverlap > 0
+}
+
+func bindSpanEntities(spans []SyntaxSpan, mentions []entityMention, textLen int) []entityMention {
+	var matched []entityMention
+	for _, sp := range spans {
+		if !validSyntaxSpan(sp, textLen) {
+			continue
+		}
+		for _, m := range mentions {
+			if m.start < sp.End && sp.Start < m.end {
+				matched = append(matched, m)
+			}
+		}
+	}
+	return matched
+}
+
+func subjectEntityMention(mentions []entityMention, subject *SyntaxSpan, textLen int) *entityMention {
+	if subject == nil {
+		return nil
+	}
+	if m, ok := bindSpanEntity(*subject, mentions, textLen); ok {
+		return &m
+	}
+	return nil
+}
+
+func resolveSentenceBlockEI(sentences []Sentence, roleMap map[string]entityRole, prevTarget, prevSubject *entityMention) ([]eiSentenceRecord, *entityMention, *entityMention) {
+	records := make([]eiSentenceRecord, len(sentences))
+	for si := range sentences {
+		s := &sentences[si]
+		textLen := utf8.RuneCountInString(s.syntaxText)
+		var turns []eiPredicateTurn
+		groupToTurn := make(map[int]int)
+		var curLastTarget, curLastSubject *entityMention
+
+		for _, inter := range s.EntityInteractions {
+			var subj entityMention
+			if inter.SubjectPronoun {
+				switch {
+				case prevTarget != nil:
+					subj = *prevTarget
+				case prevSubject != nil:
+					subj = *prevSubject
+				default:
+					continue
+				}
+			} else if inter.SubjectSpan != nil {
+				m, ok := bindSpanEntity(*inter.SubjectSpan, s.entityMentions, textLen)
+				if !ok {
+					continue
+				}
+				subj = m
+			} else {
+				continue
+			}
+
+			fromKey := entityFoldKey(subj.name)
+			seenTargets := make(map[string]struct{})
+			var targets []entityMention
+			for _, candidate := range bindSpanEntities(inter.ObjectSpans, s.entityMentions, textLen) {
+				toKey := entityFoldKey(candidate.name)
+				if toKey == fromKey {
+					continue
+				}
+				if _, dup := seenTargets[toKey]; dup {
+					continue
+				}
+				seenTargets[toKey] = struct{}{}
+				targets = append(targets, candidate)
+			}
+			for _, candidate := range bindSpanEntities(inter.RecipientSpans, s.entityMentions, textLen) {
+				toKey := entityFoldKey(candidate.name)
+				if toKey == fromKey {
+					continue
+				}
+				if _, dup := seenTargets[toKey]; dup {
+					continue
+				}
+				seenTargets[toKey] = struct{}{}
+				targets = append(targets, candidate)
+			}
+			if len(targets) == 0 {
+				continue
+			}
+
+			subjCopy := subj
+			curLastSubject = &subjCopy
+			fromRole := classifyEntityRole(subj.label)
+			if fromRole == entityRoleUnknown {
+				fromRole = roleMap[fromKey]
+			}
+
+			turnIdx := -1
+			if inter.PredicateGroup > 0 {
+				if existing, ok := groupToTurn[inter.PredicateGroup]; ok {
+					turnIdx = existing
+				}
+			}
+			if turnIdx < 0 {
+				turnIdx = len(turns)
+				turns = append(turns, eiPredicateTurn{})
+				if inter.PredicateGroup > 0 {
+					groupToTurn[inter.PredicateGroup] = turnIdx
+				}
+			}
+			switch fromRole {
+			case entityRoleActor:
+				turns[turnIdx].hasActor = true
+			case entityRoleSystem:
+				turns[turnIdx].hasSystem = true
+			}
+			for _, tgt := range targets {
+				turns[turnIdx].edges = append(turns[turnIdx].edges, eiEdge{
+					fromKey: fromKey,
+					toKey:   entityFoldKey(tgt.name),
+				})
+				tgtCopy := tgt
+				curLastTarget = &tgtCopy
+			}
+		}
+
+		records[si] = eiSentenceRecord{turns: turns}
+		prevTarget = curLastTarget
+		if curLastSubject != nil {
+			prevSubject = curLastSubject
+		} else {
+			prevSubject = subjectEntityMention(s.entityMentions, s.NsubjSpan, textLen)
+		}
+	}
+	return records, prevTarget, prevSubject
+}
+
+func scoreEISentences(records []eiSentenceRecord, tracker *eiTracker) (int, float64) {
+	if len(records) == 0 {
+		return 0, 0
+	}
+	units := 0
+	score := 0.0
+	for _, rec := range records {
+		if len(rec.turns) == 0 {
+			tracker.prevSentenceTargets = nil
+			continue
+		}
+		curTargets := make(map[string]struct{})
+		relayedSubjects := make(map[string]struct{})
+		for _, turn := range rec.turns {
+			for _, edge := range turn.edges {
+				key := eiEdgeKey{from: edge.fromKey, to: edge.toKey}
+				if _, exists := tracker.seenEdges[key]; !exists {
+					tracker.seenEdges[key] = struct{}{}
+					units++
+					score += eiDirectedEdgeWeight
+				}
+				tracker.distinctEntities[edge.fromKey] = struct{}{}
+				tracker.distinctEntities[edge.toKey] = struct{}{}
+				curTargets[edge.toKey] = struct{}{}
+
+				if _, inPrev := tracker.prevSentenceTargets[edge.fromKey]; inPrev {
+					if _, relayed := relayedSubjects[edge.fromKey]; !relayed {
+						relayedSubjects[edge.fromKey] = struct{}{}
+						units++
+						score += eiRelayHandoffWeight
+					}
+				}
+
+				if !tracker.fanBonusAwarded && len(tracker.distinctEntities) >= 3 && len(tracker.seenEdges) >= 2 {
+					tracker.fanBonusAwarded = true
+					units++
+					score += eiTopologyFanBonus
+				}
+			}
+
+			role := turn.role()
+			if role != entityRoleUnknown && tracker.prevTurnRole != entityRoleUnknown && role != tracker.prevTurnRole {
+				tracker.roleTransitions++
+				if tracker.roleTransitions >= 2 {
+					units++
+					score += eiActorSystemAltWeight
+				}
+			}
+			tracker.prevTurnRole = role
+		}
+		tracker.prevSentenceTargets = curTargets
+	}
+	return units, score
+}
+
 // passesCompoundingGate reports whether structural units across the three axes
 // satisfy the minimum structural mass gate (spec §3.2):
 //  1. Any single axis has >= 2 structural units, OR
@@ -467,6 +763,7 @@ func (w *walker) measureDiagrammableProse() {
 
 	type listGroupAggregate struct {
 		totals            diagrammableAxisCounts
+		distinctItems     map[int]struct{}
 		contributingItems map[int]struct{}
 		blockIndices      []int
 	}
@@ -491,41 +788,75 @@ func (w *walker) measureDiagrammableProse() {
 			bc.StateTransitionUnits = stUnits
 			bc.STScore = stScore
 		}
+		roleMap := collectEntityRoles(blocks, []int{bi})
+		eiRecords, _, _ := resolveSentenceBlockEI(block.Sentences, roleMap, nil, nil)
+		if len(eiRecords) > 0 {
+			eiUnits, eiScore := scoreEISentences(eiRecords, newEITracker())
+			bc.EntityInteractionUnits = eiUnits
+			bc.EIScore = eiScore
+		}
 		rawCounts[bi] = bc
 		if block.Kind == KindListItem && block.listGroup > 0 {
 			g := groups[block.listGroup]
 			if g == nil {
-				g = &listGroupAggregate{contributingItems: make(map[int]struct{})}
+				g = &listGroupAggregate{
+					distinctItems:     make(map[int]struct{}),
+					contributingItems: make(map[int]struct{}),
+				}
 				groups[block.listGroup] = g
 			}
 			g.blockIndices = append(g.blockIndices, bi)
 			g.totals.add(bc)
-			if bc.totalUnits() > 0 && block.listItem > 0 {
-				g.contributingItems[block.listItem] = struct{}{}
+			if block.listItem > 0 {
+				g.distinctItems[block.listItem] = struct{}{}
+				if bc.totalUnits() > 0 {
+					g.contributingItems[block.listItem] = struct{}{}
+				}
 			}
 		}
 	}
 
-	// Re-score state transitions with a shared visited-state set across sibling
-	// list_item Prose Blocks in a contributing listGroup so cyclic returns that
-	// span bullets are awarded to the returning bullet's Prose Block.
+	// Resolve and score state transitions and entity interactions in group
+	// context across sibling list_item Prose Blocks BEFORE deciding listGroup
+	// eligibility, so cross-bullet pronoun resolution (e.g. "- A calls B." /
+	// "- It calls C."), relays, cyclic returns, actor<->system alternations,
+	// and fan bonuses are captured cleanly.
 	for _, g := range groups {
-		if len(g.contributingItems) < 2 {
+		if len(g.distinctItems) < 2 {
 			continue
 		}
-		tracker := newSTCycleTracker()
+		stTracker := newSTCycleTracker()
+		eiTracker := newEITracker()
+		groupRoles := collectEntityRoles(blocks, g.blockIndices)
+		var prevTarget, prevSubject *entityMention
+		groupCounts := make([]diagrammableAxisCounts, len(g.blockIndices))
+		groupContributing := make(map[int]struct{})
 		var recomputed diagrammableAxisCounts
-		for _, bi := range g.blockIndices {
+		for idx, bi := range g.blockIndices {
 			bc := rawCounts[bi]
 			if len(blockSTEvents[bi]) > 0 {
-				stUnits, stScore := scoreStateTransitionEvents(blockSTEvents[bi], tracker)
+				stUnits, stScore := scoreStateTransitionEvents(blockSTEvents[bi], stTracker)
 				bc.StateTransitionUnits = stUnits
 				bc.STScore = stScore
-				rawCounts[bi] = bc
 			}
+			var records []eiSentenceRecord
+			records, prevTarget, prevSubject = resolveSentenceBlockEI(blocks[bi].Sentences, groupRoles, prevTarget, prevSubject)
+			eiUnits, eiScore := scoreEISentences(records, eiTracker)
+			bc.EntityInteractionUnits = eiUnits
+			bc.EIScore = eiScore
+			groupCounts[idx] = bc
 			recomputed.add(bc)
+			if bc.totalUnits() > 0 && blocks[bi].listItem > 0 {
+				groupContributing[blocks[bi].listItem] = struct{}{}
+			}
 		}
-		g.totals = recomputed
+		if len(groupContributing) >= 2 {
+			for idx, bi := range g.blockIndices {
+				rawCounts[bi] = groupCounts[idx]
+			}
+			g.contributingItems = groupContributing
+			g.totals = recomputed
+		}
 	}
 	// Evaluate the structural compounding gate per Prose Block, or collectively
 	// across sibling list_item Prose Blocks sharing a Markdown listGroup when at

@@ -46,6 +46,7 @@ type InlineEnumeration struct {
 type EntitySpan struct {
 	Text       string
 	Normalized string
+	Label      string
 	Start      int
 	End        int
 	Score      float64
@@ -88,6 +89,17 @@ type StateTransitions struct {
 	LifecycleOps []StateTransitionState
 }
 
+// EntityInteraction is a directed predicate-argument interaction frame in
+// syntaxText rune coordinates.
+type EntityInteraction struct {
+	Predicate      string
+	SubjectSpan    *SyntaxSpan
+	SubjectPronoun bool
+	ObjectSpans    []SyntaxSpan
+	RecipientSpans []SyntaxSpan
+	PredicateGroup int
+}
+
 // SyntaxResult is the parse of one Sentence.
 type SyntaxResult struct {
 	// Fragment reports whether the Sentence has no T-unit.
@@ -108,6 +120,8 @@ type SyntaxResult struct {
 	ControlFlow ControlFlow
 	// StateTransitions holds state-transition span primitives in syntaxText coordinates.
 	StateTransitions StateTransitions
+	// EntityInteractions holds directed predicate-argument interaction frames.
+	EntityInteractions []EntityInteraction
 }
 
 // SyntaxTUnit is one T-unit as a parser found it. Start and End are character
@@ -309,6 +323,24 @@ func (s *Sentence) setSyntax(r SyntaxResult, text string) {
 		EarsWhile:    append([]StateTransitionState(nil), r.StateTransitions.EarsWhile...),
 		LifecycleOps: append([]StateTransitionState(nil), r.StateTransitions.LifecycleOps...),
 	}
+	if len(r.EntityInteractions) > 0 {
+		s.EntityInteractions = make([]EntityInteraction, len(r.EntityInteractions))
+		for i, item := range r.EntityInteractions {
+			copied := EntityInteraction{
+				Predicate:      item.Predicate,
+				SubjectPronoun: item.SubjectPronoun,
+				ObjectSpans:    append([]SyntaxSpan(nil), item.ObjectSpans...),
+				RecipientSpans: append([]SyntaxSpan(nil), item.RecipientSpans...),
+				PredicateGroup: item.PredicateGroup,
+			}
+			if item.SubjectSpan != nil {
+				copied.SubjectSpan = &SyntaxSpan{Start: item.SubjectSpan.Start, End: item.SubjectSpan.End}
+			}
+			s.EntityInteractions[i] = copied
+		}
+	} else {
+		s.EntityInteractions = nil
+	}
 	runes := []rune(text)
 	for _, t := range r.TUnits {
 		start, end := clipSpan(t.Start, t.End, len(runes))
@@ -419,6 +451,7 @@ func (w *walker) releaseSyntaxScratch() {
 			sentences[j].wordEnds = nil
 			sentences[j].syntaxAt = nil
 			sentences[j].syntaxEntities = nil
+			sentences[j].entityMentions = nil
 			sentences[j].codeSpans = nil
 			sentences[j].tokenLines = nil
 		}

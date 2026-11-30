@@ -104,6 +104,7 @@ type InlineEnumeration struct {
 type EntitySpan struct {
 	Text       string  `json:"text"`
 	Normalized string  `json:"normalized"`
+	Label      string  `json:"label,omitempty"`
 	Start      int     `json:"start"`
 	End        int     `json:"end"`
 	Score      float64 `json:"score"`
@@ -146,6 +147,17 @@ type StateTransitions struct {
 	LifecycleOps []StateTransitionState  `json:"lifecycle_ops"`
 }
 
+// EntityInteraction is a directed predicate-argument interaction frame in a
+// Sentence in syntaxText character coordinates.
+type EntityInteraction struct {
+	Predicate      string `json:"predicate"`
+	SubjectSpan    *Span  `json:"subject_span"`
+	SubjectPronoun bool   `json:"subject_pronoun"`
+	ObjectSpans    []Span `json:"object_spans"`
+	RecipientSpans []Span `json:"recipient_spans"`
+	PredicateGroup int    `json:"predicate_group,omitempty"`
+}
+
 // Result is the parse of one Sentence.
 type Result struct {
 	// Fragment reports whether the Sentence has no T-unit.
@@ -166,6 +178,8 @@ type Result struct {
 	ControlFlow ControlFlow `json:"control_flow"`
 	// StateTransitions holds state-transition span primitives in syntaxText coordinates.
 	StateTransitions StateTransitions `json:"state_transitions"`
+	// EntityInteractions holds directed predicate-argument interaction frames.
+	EntityInteractions []EntityInteraction `json:"entity_interactions"`
 }
 
 // TUnit is one T-unit of a Sentence.
@@ -411,7 +425,7 @@ func (c *Client) parseBatch(ctx context.Context, sentences []string, immutableSp
 	if err != nil {
 		return nil, err
 	}
-	return decodeReply(line, id, len(sentences))
+	return decodeReplyForSentences(line, id, sentences)
 }
 
 // Close disconnects from a daemon without stopping it. For a subprocess it
@@ -593,6 +607,20 @@ type reply struct {
 // of results, the shape of each T-unit, and that a Sentence which is not a
 // fragment has at least one T-unit.
 func decodeReply(line []byte, id, sentences int) ([]Result, error) {
+	return decodeReplyWithRuneLens(line, id, sentences, nil)
+}
+
+// decodeReplyForSentences validates a reply using the exact rune length of each
+// request Sentence so out-of-range entity-interaction spans are rejected.
+func decodeReplyForSentences(line []byte, id int, sentences []string) ([]Result, error) {
+	lens := make([]int, len(sentences))
+	for i, s := range sentences {
+		lens[i] = utf8.RuneCountInString(s)
+	}
+	return decodeReplyWithRuneLens(line, id, len(sentences), lens)
+}
+
+func decodeReplyWithRuneLens(line []byte, id, sentences int, sentenceRuneLens []int) ([]Result, error) {
 	var r reply
 	if err := json.Unmarshal(line, &r); err != nil {
 		return nil, fmt.Errorf("the sidecar sent a bad reply %q: %w", reasonText(string(line)), err)
@@ -627,12 +655,26 @@ func decodeReply(line []byte, id, sentences int) ([]Result, error) {
 		if err := validateStateTransitions(result.StateTransitions); err != nil {
 			return nil, err
 		}
+		maxEnd := -1
+		if sentenceRuneLens != nil {
+			maxEnd = sentenceRuneLens[i]
+		}
+		if err := validateEntityInteractions(result.EntityInteractions, maxEnd); err != nil {
+			return nil, err
+		}
 	}
 	return r.Results, nil
 }
 
 func validStateSpan(s Span) bool {
 	return s.Start >= 0 && s.End > s.Start
+}
+
+func validBoundedSpan(s Span, maxEnd int) bool {
+	if !validStateSpan(s) {
+		return false
+	}
+	return maxEnd < 0 || s.End <= maxEnd
 }
 
 func validateStateTransitions(st StateTransitions) error {
@@ -659,6 +701,27 @@ func validateStateTransitions(st StateTransitions) error {
 	return nil
 }
 
+func validateEntityInteractions(interactions []EntityInteraction, maxEnd int) error {
+	for _, item := range interactions {
+		if item.PredicateGroup < 0 {
+			return fmt.Errorf("the sidecar returned a bad entity interaction %+v", item)
+		}
+		if item.SubjectSpan != nil && !validBoundedSpan(*item.SubjectSpan, maxEnd) {
+			return fmt.Errorf("the sidecar returned a bad entity interaction %+v", item)
+		}
+		for _, sp := range item.ObjectSpans {
+			if !validBoundedSpan(sp, maxEnd) {
+				return fmt.Errorf("the sidecar returned a bad entity interaction %+v", item)
+			}
+		}
+		for _, sp := range item.RecipientSpans {
+			if !validBoundedSpan(sp, maxEnd) {
+				return fmt.Errorf("the sidecar returned a bad entity interaction %+v", item)
+			}
+		}
+	}
+	return nil
+}
 func idText(id *int) string {
 	if id == nil {
 		return "null"

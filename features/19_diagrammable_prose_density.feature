@@ -230,3 +230,102 @@ Feature: Diagrammable Prose Density
     And the JSON at "document.diagrammable_prose.control_flow_units" is 1
     And the JSON at "document.diagrammable_prose.raw_score" is 3.5
     And the JSON at "document.diagrammable_prose.score" is 3.5
+
+  # Hand-derived expected values (spec §3.1):
+  #   - "Web Client sends the payload to API Gateway."     -> 1 edge (1.5)
+  #   - "API Gateway forwards the request to Auth Service." -> 1 edge (1.5)
+  #   - O->S relay handoff (API Gateway -> API Gateway)    -> 1 relay (+1.5)
+  #   - Topology bonus (3 distinct entities, 2 edges)      -> 1 fan bonus (+1.5)
+  #   Total: 4 EI units, 0 CF, 0 ST, raw_score = 6.0, score = 6.0.
+  Scenario: Multi-actor handoff scores directed edges, relay hop, and topology bonus while bare entity listing scores zero
+    Given the sidecar is installed
+    And a user config file "vocabulary/services.toml" containing:
+      """
+      [entities]
+      "Web Client" = []
+      "API Gateway" = []
+      "Auth Service" = []
+      """
+    And a file "handoff.md" containing:
+      """
+      # Request Handoff
+
+      Web Client sends the payload to API Gateway. API Gateway forwards the request to Auth Service.
+
+      # Technology Stack
+
+      Our stack uses Web Client, API Gateway, and Auth Service.
+      """
+    When I run "cogload --json handoff.md"
+    Then the exit code is 0
+    And the JSON at "document.diagrammable_prose.status" is "ok"
+    And the JSON at "sections.0.diagrammable_prose.entity_interaction_units" is 4
+    And the JSON at "sections.0.diagrammable_prose.control_flow_units" is 0
+    And the JSON at "sections.0.diagrammable_prose.state_transition_units" is 0
+    And the JSON at "sections.0.diagrammable_prose.raw_score" is 6
+    And the JSON at "sections.0.diagrammable_prose.score" is 6
+    And the JSON at "sections.1.diagrammable_prose.entity_interaction_units" is 0
+    And the JSON at "sections.1.diagrammable_prose.score" is 0
+
+  # Hand-derived expected values (spec §3.1–§3.2):
+  #   Section 0 (Hybrid past-tense postmortem):
+  #     - "When errors spiked"                            -> 1 CF cond (1.0)
+  #     - "API Gateway routed traffic to Auth Service"    -> 1 EI edge (1.5)
+  #     - "transitioned from `CLOSED` to `OPEN`"          -> 1 ST from-to (1.5)
+  #     Cross-axis gate: 3 distinct axes >= 2, total 3 >= 3 -> PASSES!
+  #     Total: CF=1, ST=1, EI=1, raw_score = 4.0, score = 4.0.
+  #   Section 1 (Isolated shallow pair: 1 CF + 1 EI = 2 < 3) -> GATED OUT (score = 0).
+  Scenario: Hybrid past-tense postmortem activates via 3-axis compounding while isolated shallow pair scores zero
+    Given the sidecar is installed
+    And a user config file "vocabulary/services.toml" containing:
+      """
+      [entities]
+      "API Gateway" = []
+      "Auth Service" = []
+      """
+    And a file "hybrid.md" containing:
+      """
+      # Incident Postmortem
+
+      When errors spiked, API Gateway routed traffic to Auth Service and transitioned from `CLOSED` to `OPEN`.
+
+      # Isolated Single Pair
+
+      If you pass `--json`, API Gateway calls Auth Service.
+      """
+    When I run "cogload --json hybrid.md"
+    Then the exit code is 0
+    And the JSON at "document.diagrammable_prose.status" is "ok"
+    And the JSON at "sections.0.diagrammable_prose.control_flow_units" is 1
+    And the JSON at "sections.0.diagrammable_prose.state_transition_units" is 1
+    And the JSON at "sections.0.diagrammable_prose.entity_interaction_units" is 1
+    And the JSON at "sections.0.diagrammable_prose.raw_score" is 4
+    And the JSON at "sections.0.diagrammable_prose.score" is 4
+    And the JSON at "sections.1.diagrammable_prose.raw_score" is 0
+    And the JSON at "sections.1.diagrammable_prose.score" is 0
+
+  # Hand-derived expected values (spec §3.1, using only spec-listed verbs):
+  #   - "The User sends credentials to Web App." -> edge User->Web App (1.5), role actor (from GLiNER label)
+  #   - "Web App notifies the User."             -> edge Web App->User (1.5), relay Web App (+1.5), role system (turn 1)
+  #   - "The User calls Web App again."          -> duplicate edge (0), relay User (+1.5), role actor (turn 2 -> +1.0 alternation bonus)
+  #   Total: 2 distinct edges (3.0) + 2 relay hops (3.0) + 1 actor<->system alternation beyond first (1.0) = 5 EI units, raw_score = 7.0.
+  Scenario: Human actor and system turn alternation awards alternation bonus
+    Given the sidecar is installed
+    And a user config file "vocabulary/services.toml" containing:
+      """
+      [entities]
+      "User" = []
+      "Web App" = []
+      """
+    And a file "actor_system.md" containing:
+      """
+      # Interactive Sign-In
+
+      The User sends credentials to Web App. Web App notifies the User. The User calls Web App again.
+      """
+    When I run "cogload --json actor_system.md"
+    Then the exit code is 0
+    And the JSON at "document.diagrammable_prose.status" is "ok"
+    And the JSON at "sections.0.diagrammable_prose.entity_interaction_units" is 5
+    And the JSON at "sections.0.diagrammable_prose.raw_score" is 7
+    And the JSON at "sections.0.diagrammable_prose.score" is 7

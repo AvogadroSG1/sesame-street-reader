@@ -730,3 +730,399 @@ func TestDiagrammableProseToStateReentryAfterExitAndUnicodeMinus(t *testing.T) {
 			report.DiagrammableProse.StateTransitionUnits, report.DiagrammableProse.RawScore)
 	}
 }
+
+func TestDiagrammableProseEntityInteractionsEdgesRelayAndFanBonus(t *testing.T) {
+	t.Parallel()
+	s1 := "Web Client sends the payload to API Gateway."
+	s2 := "API Gateway forwards the request to Auth Service."
+	src := "# Request Handoff\n\n" + s1 + " " + s2 + "\n"
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+	s1Subj := spanOf(s1, "Web Client")
+	s2Subj := spanOf(s2, "API Gateway")
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				Entities: []EntitySpan{
+					{Text: "Web Client", Normalized: "web client", Label: "software system", Start: s1Subj.Start, End: s1Subj.End, Score: 0.9},
+					{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: spanOf(s1, "API Gateway").Start, End: spanOf(s1, "API Gateway").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{
+					{
+						Predicate:      "send",
+						SubjectSpan:    &s1Subj,
+						ObjectSpans:    []SyntaxSpan{spanOf(s1, "the payload")},
+						RecipientSpans: []SyntaxSpan{spanOf(s1, "API Gateway")},
+					},
+				},
+			},
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				Entities: []EntitySpan{
+					{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s2Subj.Start, End: s2Subj.End, Score: 0.9},
+					{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: spanOf(s2, "Auth Service").Start, End: spanOf(s2, "Auth Service").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{
+					{
+						Predicate:      "forward",
+						SubjectSpan:    &s2Subj,
+						ObjectSpans:    []SyntaxSpan{spanOf(s2, "the request")},
+						RecipientSpans: []SyntaxSpan{spanOf(s2, "Auth Service")},
+					},
+				},
+			},
+		},
+	}
+
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	dp := report.DiagrammableProse
+	if dp.EntityInteractionUnits != 4 || !almostEqual(dp.RawScore, 6.0) || !almostEqual(dp.Score, 6.0) {
+		t.Fatalf("EI units=%d raw=%.2f score=%.2f, want units=4 raw=6.0 score=6.0", dp.EntityInteractionUnits, dp.RawScore, dp.Score)
+	}
+}
+
+func TestDiagrammableProsePronounResolutionAndActorSystemAlternation(t *testing.T) {
+	t.Parallel()
+	s1 := "The User sends credentials to Web App."
+	s2 := "It notifies the User."
+	s3 := "The User calls Web App again."
+	src := "# Interactive Sign-In\n\n" + s1 + " " + s2 + " " + s3 + "\n"
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+	s1Subj := spanOf(s1, "The User")
+	s3Subj := spanOf(s3, "The User")
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				Entities: []EntitySpan{
+					{Text: "User", Normalized: "user", Label: "actor", Start: spanOf(s1, "User").Start, End: spanOf(s1, "User").End, Score: 0.9},
+					{Text: "Web App", Normalized: "web app", Label: "software system", Start: spanOf(s1, "Web App").Start, End: spanOf(s1, "Web App").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{
+					{
+						Predicate:      "send",
+						SubjectSpan:    &s1Subj,
+						RecipientSpans: []SyntaxSpan{spanOf(s1, "Web App")},
+					},
+				},
+			},
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				Entities: []EntitySpan{
+					{Text: "User", Normalized: "user", Label: "actor", Start: spanOf(s2, "User").Start, End: spanOf(s2, "User").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{
+					{
+						Predicate:      "notify",
+						SubjectPronoun: true,
+						ObjectSpans:    []SyntaxSpan{spanOf(s2, "the User")},
+					},
+				},
+			},
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s3)}},
+				Entities: []EntitySpan{
+					{Text: "User", Normalized: "user", Label: "actor", Start: spanOf(s3, "User").Start, End: spanOf(s3, "User").End, Score: 0.9},
+					{Text: "Web App", Normalized: "web app", Label: "software system", Start: spanOf(s3, "Web App").Start, End: spanOf(s3, "Web App").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{
+					{
+						Predicate:   "call",
+						SubjectSpan: &s3Subj,
+						ObjectSpans: []SyntaxSpan{spanOf(s3, "Web App")},
+					},
+				},
+			},
+		},
+	}
+
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	dp := report.DiagrammableProse
+	// 2 distinct edges (3.0) + 2 relay hops (3.0) + 1 actor<->system alternation beyond first (1.0) = 5 units, raw_score 7.0.
+	if dp.EntityInteractionUnits != 5 || !almostEqual(dp.RawScore, 7.0) {
+		t.Fatalf("EI units=%d raw=%.2f, want units=5 raw=7.0", dp.EntityInteractionUnits, dp.RawScore)
+	}
+}
+
+func TestDiagrammableProseSelfEdgeAndIsolatedSingleEdgeGatedOut(t *testing.T) {
+	t.Parallel()
+	s1 := "API Gateway calls API Gateway."
+	s2 := "API Gateway calls Auth Service."
+	src := "# Isolated\n\n" + s1 + " " + s2 + "\n"
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+	s1Subj := SyntaxSpan{Start: 0, End: len("API Gateway")}
+	s1Obj := SyntaxSpan{Start: len("API Gateway calls "), End: len("API Gateway calls API Gateway")}
+	s2Subj := spanOf(s2, "API Gateway")
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				Entities: []EntitySpan{
+					{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s1Subj.Start, End: s1Subj.End, Score: 0.9},
+					{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s1Obj.Start, End: s1Obj.End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{
+					{Predicate: "call", SubjectSpan: &s1Subj, ObjectSpans: []SyntaxSpan{s1Obj}},
+				},
+			},
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				Entities: []EntitySpan{
+					{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s2Subj.Start, End: s2Subj.End, Score: 0.9},
+					{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: spanOf(s2, "Auth Service").Start, End: spanOf(s2, "Auth Service").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{
+					{Predicate: "call", SubjectSpan: &s2Subj, ObjectSpans: []SyntaxSpan{spanOf(s2, "Auth Service")}},
+				},
+			},
+		},
+	}
+
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	// Self-edge ignored, leaving only 1 EI unit -> gated out (score 0).
+	if report.DiagrammableProse.EntityInteractionUnits != 0 || report.DiagrammableProse.RawScore != 0 {
+		t.Fatalf("expected gated out, got units=%d raw=%.2f", report.DiagrammableProse.EntityInteractionUnits, report.DiagrammableProse.RawScore)
+	}
+}
+
+func TestDiagrammableProseRelayDoesNotCrossGapSentenceAndTracksAllPrevTargets(t *testing.T) {
+	t.Parallel()
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+
+	t.Run("gap sentence clears relay", func(t *testing.T) {
+		t.Parallel()
+		s1 := "API Gateway calls Auth Service."
+		s2 := "The sky is blue."
+		s3 := "Auth Service calls API Gateway."
+		src := "# Gap\n\n" + s1 + " " + s2 + " " + s3 + "\n"
+		s1Subj := spanOf(s1, "API Gateway")
+		s3Subj := spanOf(s3, "Auth Service")
+		parser := &diagrammableFakeParser{
+			caps: fullCaps(),
+			results: []SyntaxResult{
+				{
+					TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+					Entities: []EntitySpan{
+						{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s1Subj.Start, End: s1Subj.End, Score: 0.9},
+						{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: spanOf(s1, "Auth Service").Start, End: spanOf(s1, "Auth Service").End, Score: 0.9},
+					},
+					EntityInteractions: []EntityInteraction{
+						{Predicate: "call", SubjectSpan: &s1Subj, ObjectSpans: []SyntaxSpan{spanOf(s1, "Auth Service")}},
+					},
+				},
+				{
+					TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				},
+				{
+					TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s3)}},
+					Entities: []EntitySpan{
+						{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: s3Subj.Start, End: s3Subj.End, Score: 0.9},
+						{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: spanOf(s3, "API Gateway").Start, End: spanOf(s3, "API Gateway").End, Score: 0.9},
+					},
+					EntityInteractions: []EntityInteraction{
+						{Predicate: "call", SubjectSpan: &s3Subj, ObjectSpans: []SyntaxSpan{spanOf(s3, "API Gateway")}},
+					},
+				},
+			},
+		}
+		report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+		if err != nil {
+			t.Fatalf("Analyze() error = %v", err)
+		}
+		// Only 2 distinct edges (3.0), 0 relays across the gap sentence, 0 fan bonus (only 2 entities).
+		if report.DiagrammableProse.EntityInteractionUnits != 2 || !almostEqual(report.DiagrammableProse.RawScore, 3.0) {
+			t.Fatalf("got units=%d raw=%.2f, want units=2 raw=3.0", report.DiagrammableProse.EntityInteractionUnits, report.DiagrammableProse.RawScore)
+		}
+	})
+
+	t.Run("multi-target previous sentence triggers relay on first target", func(t *testing.T) {
+		t.Parallel()
+		s1 := "API Gateway calls Auth Service and Billing Service."
+		s2 := "Auth Service calls Search Service."
+		src := "# MultiTarget\n\n" + s1 + " " + s2 + "\n"
+		s1Subj := spanOf(s1, "API Gateway")
+		s2Subj := spanOf(s2, "Auth Service")
+		parser := &diagrammableFakeParser{
+			caps: fullCaps(),
+			results: []SyntaxResult{
+				{
+					TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+					Entities: []EntitySpan{
+						{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s1Subj.Start, End: s1Subj.End, Score: 0.9},
+						{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: spanOf(s1, "Auth Service").Start, End: spanOf(s1, "Auth Service").End, Score: 0.9},
+						{Text: "Billing Service", Normalized: "billing service", Label: "service", Start: spanOf(s1, "Billing Service").Start, End: spanOf(s1, "Billing Service").End, Score: 0.9},
+					},
+					EntityInteractions: []EntityInteraction{
+						{
+							Predicate:   "call",
+							SubjectSpan: &s1Subj,
+							ObjectSpans: []SyntaxSpan{spanOf(s1, "Auth Service"), spanOf(s1, "Billing Service")},
+						},
+					},
+				},
+				{
+					TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+					Entities: []EntitySpan{
+						{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: s2Subj.Start, End: s2Subj.End, Score: 0.9},
+						{Text: "Search Service", Normalized: "search service", Label: "service", Start: spanOf(s2, "Search Service").Start, End: spanOf(s2, "Search Service").End, Score: 0.9},
+					},
+					EntityInteractions: []EntityInteraction{
+						{Predicate: "call", SubjectSpan: &s2Subj, ObjectSpans: []SyntaxSpan{spanOf(s2, "Search Service")}},
+					},
+				},
+			},
+		}
+		report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+		if err != nil {
+			t.Fatalf("Analyze() error = %v", err)
+		}
+		// 3 distinct edges (4.5) + 1 relay on Auth Service (1.5) + 1 fan bonus (1.5) = 5 units, raw 7.5.
+		if report.DiagrammableProse.EntityInteractionUnits != 5 || !almostEqual(report.DiagrammableProse.RawScore, 7.5) {
+			t.Fatalf("got units=%d raw=%.2f, want units=5 raw=7.5", report.DiagrammableProse.EntityInteractionUnits, report.DiagrammableProse.RawScore)
+		}
+	})
+}
+
+func TestDiagrammableProseCrossBulletPronounListGroupEligibility(t *testing.T) {
+	t.Parallel()
+	s1 := "API Gateway calls Auth Service."
+	s2 := "It calls Billing Service."
+	src := "# Steps\n\n- " + s1 + "\n- " + s2 + "\n"
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+	s1Subj := spanOf(s1, "API Gateway")
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				Entities: []EntitySpan{
+					{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s1Subj.Start, End: s1Subj.End, Score: 0.9},
+					{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: spanOf(s1, "Auth Service").Start, End: spanOf(s1, "Auth Service").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{
+					{Predicate: "call", SubjectSpan: &s1Subj, ObjectSpans: []SyntaxSpan{spanOf(s1, "Auth Service")}},
+				},
+			},
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				Entities: []EntitySpan{
+					{Text: "Billing Service", Normalized: "billing service", Label: "service", Start: spanOf(s2, "Billing Service").Start, End: spanOf(s2, "Billing Service").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{
+					{Predicate: "call", SubjectPronoun: true, ObjectSpans: []SyntaxSpan{spanOf(s2, "Billing Service")}},
+				},
+			},
+		},
+	}
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	// Cross-bullet pronoun resolves It -> Auth Service: 2 edges + 1 relay + 1 fan bonus = 4 units, raw 6.0.
+	if report.DiagrammableProse.EntityInteractionUnits != 4 || !almostEqual(report.DiagrammableProse.RawScore, 6.0) {
+		t.Fatalf("got units=%d raw=%.2f, want units=4 raw=6.0", report.DiagrammableProse.EntityInteractionUnits, report.DiagrammableProse.RawScore)
+	}
+}
+
+func TestDiagrammableProsePronounDoesNotResolveIntraSentence(t *testing.T) {
+	t.Parallel()
+	s1 := "API Gateway calls Auth Service before it calls Billing Service."
+	src := "# Intra\n\n" + s1 + "\n"
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+	s1Subj := spanOf(s1, "API Gateway")
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 2, Start: 0, End: len(s1)}},
+				Entities: []EntitySpan{
+					{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s1Subj.Start, End: s1Subj.End, Score: 0.9},
+					{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: spanOf(s1, "Auth Service").Start, End: spanOf(s1, "Auth Service").End, Score: 0.9},
+					{Text: "Billing Service", Normalized: "billing service", Label: "service", Start: spanOf(s1, "Billing Service").Start, End: spanOf(s1, "Billing Service").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{
+					{Predicate: "call", SubjectSpan: &s1Subj, ObjectSpans: []SyntaxSpan{spanOf(s1, "Auth Service")}},
+					{Predicate: "call", SubjectPronoun: true, ObjectSpans: []SyntaxSpan{spanOf(s1, "Billing Service")}},
+				},
+			},
+		},
+	}
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	// Second clause's pronoun has no preceding sentence -> only 1 edge -> gated out at 0.
+	if report.DiagrammableProse.EntityInteractionUnits != 0 || report.DiagrammableProse.RawScore != 0 {
+		t.Fatalf("expected gated out, got units=%d raw=%.2f", report.DiagrammableProse.EntityInteractionUnits, report.DiagrammableProse.RawScore)
+	}
+}
+
+func TestDiagrammableProseCoordinatedSubjectsDoNotCountAsAlternatingTurns(t *testing.T) {
+	t.Parallel()
+	s1 := "Both the User and the Web App notified Auth Service."
+	src := "# Joint\n\n" + s1 + " " + s1 + "\n"
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+	userSpan := spanOf(s1, "User")
+	webSpan := spanOf(s1, "Web App")
+	authSpan := spanOf(s1, "Auth Service")
+	makeResult := func() SyntaxResult {
+		u, w := userSpan, webSpan
+		return SyntaxResult{
+			TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+			Entities: []EntitySpan{
+				{Text: "User", Normalized: "user", Label: "actor", Start: userSpan.Start, End: userSpan.End, Score: 0.9},
+				{Text: "Web App", Normalized: "web app", Label: "software system", Start: webSpan.Start, End: webSpan.End, Score: 0.9},
+				{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: authSpan.Start, End: authSpan.End, Score: 0.9},
+			},
+			EntityInteractions: []EntityInteraction{
+				{Predicate: "notify", PredicateGroup: 1, SubjectSpan: &u, ObjectSpans: []SyntaxSpan{authSpan}},
+				{Predicate: "notify", PredicateGroup: 1, SubjectSpan: &w, ObjectSpans: []SyntaxSpan{authSpan}},
+			},
+		}
+	}
+	parser := &diagrammableFakeParser{
+		caps:    fullCaps(),
+		results: []SyntaxResult{makeResult(), makeResult()},
+	}
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	// 2 distinct edges (3.0) + 1 fan bonus (1.5) = 3 units, raw 4.5 (zero actor<->system alternations).
+	if report.DiagrammableProse.EntityInteractionUnits != 3 || !almostEqual(report.DiagrammableProse.RawScore, 4.5) {
+		t.Fatalf("got units=%d raw=%.2f, want units=3 raw=4.5", report.DiagrammableProse.EntityInteractionUnits, report.DiagrammableProse.RawScore)
+	}
+}

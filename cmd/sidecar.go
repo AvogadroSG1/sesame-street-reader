@@ -183,6 +183,7 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 			ParallelOps:  result.ControlFlow.ParallelOps,
 		}
 		out[i].StateTransitions = convertStateTransitions(result.StateTransitions)
+		out[i].EntityInteractions = convertEntityInteractions(result.EntityInteractions)
 		for _, enumeration := range result.InlineEnumerations {
 			out[i].InlineEnumerations = append(out[i].InlineEnumerations, cogload.InlineEnumeration{
 				Start: enumeration.Start,
@@ -207,6 +208,7 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 			out[i].Entities = append(out[i].Entities, cogload.EntitySpan{
 				Text:       entity.Text,
 				Normalized: entity.Normalized,
+				Label:      entity.Label,
 				Start:      entity.Start,
 				End:        entity.End,
 				Score:      entity.Score,
@@ -251,6 +253,37 @@ func convertStateTransitions(in sidecar.StateTransitions) cogload.StateTransitio
 				Exit:  item.Exit,
 			}
 		}
+	}
+	return out
+}
+
+func convertEntityInteractions(in []sidecar.EntityInteraction) []cogload.EntityInteraction {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]cogload.EntityInteraction, len(in))
+	for i, item := range in {
+		converted := cogload.EntityInteraction{
+			Predicate:      item.Predicate,
+			SubjectPronoun: item.SubjectPronoun,
+			PredicateGroup: item.PredicateGroup,
+		}
+		if item.SubjectSpan != nil {
+			converted.SubjectSpan = &cogload.SyntaxSpan{Start: item.SubjectSpan.Start, End: item.SubjectSpan.End}
+		}
+		if len(item.ObjectSpans) > 0 {
+			converted.ObjectSpans = make([]cogload.SyntaxSpan, len(item.ObjectSpans))
+			for j, sp := range item.ObjectSpans {
+				converted.ObjectSpans[j] = cogload.SyntaxSpan{Start: sp.Start, End: sp.End}
+			}
+		}
+		if len(item.RecipientSpans) > 0 {
+			converted.RecipientSpans = make([]cogload.SyntaxSpan, len(item.RecipientSpans))
+			for j, sp := range item.RecipientSpans {
+				converted.RecipientSpans[j] = cogload.SyntaxSpan{Start: sp.Start, End: sp.End}
+			}
+		}
+		out[i] = converted
 	}
 	return out
 }

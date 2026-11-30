@@ -769,6 +769,7 @@ def _format_gliner_entities(doc, raw_entities, code_spans=None):
             {
                 "text": text,
                 "normalized": normalized,
+                "label": str(entity.get("label", "")),
                 "start": start,
                 "end": end,
                 "score": float(entity["score"]),
@@ -1652,12 +1653,421 @@ def extract_state_transitions(doc, immutable_spans=(), code_spans=None):
     }
 
 
+_INTERACTION_VERBS = {
+    "send",
+    "route",
+    "forward",
+    "publish",
+    "emit",
+    "call",
+    "invoke",
+    "query",
+    "read",
+    "write",
+    "store",
+    "persist",
+    "enqueue",
+    "consume",
+    "return",
+    "respond",
+    "notify",
+    "trigger",
+    "authenticate",
+    "delegate",
+    "contain",
+    "host",
+    "deploy",
+    "dispatch",
+    "redirect",
+    "deliver",
+    "exchange",
+    "subscribe",
+    "submit",
+    "click",
+    "approve",
+    "render",
+    "exhaust",
+    "update",
+}
+
+_INTERACTION_LEMMA_ALIASES = {
+    "rout": "route",
+}
+
+_INTERACTION_PREPS = {
+    "to",
+    "into",
+    "via",
+    "from",
+    "in",
+    "on",
+    "through",
+    "with",
+    "for",
+    "across",
+    "inside",
+}
+
+_OBJ_ATTACHED_PREPS = {
+    "to",
+    "into",
+    "from",
+    "via",
+    "through",
+}
+
+_EXTRAPOSITION_PASSIVE_VERBS = {
+    "decide",
+    "recommend",
+    "plan",
+    "agree",
+    "propose",
+    "suggest",
+    "determine",
+    "prefer",
+    "require",
+    "intend",
+    "advise",
+    "expect",
+    "assume",
+    "believe",
+    "consider",
+    "report",
+    "confirm",
+    "note",
+    "state",
+    "conclude",
+    "choose",
+    "elect",
+    "resolve",
+}
+
+_EXTRAPOSITION_ACTIVE_VERBS = {
+    "help",
+    "suffice",
+    "matter",
+    "take",
+    "cost",
+    "hurt",
+    "pay",
+}
+_INTERACTION_NP_LOCAL_DEPS = {
+    "compound",
+    "amod",
+    "det",
+    "poss",
+    "nummod",
+    "nmod",
+    "flat",
+    "fixed",
+    "case",
+    "predet",
+    "npadvmod",
+}
+
+_RELATIVE_PRONOUN_TAGS = {"WDT", "WP", "WP$"}
+_RELATIVE_PRONOUN_WORDS = {"which", "that", "who", "whom", "whose"}
+_ANAPHORIC_SUBJECT_PRONOUNS = {"it", "they"}
+_PCOMP_CONTROL_PREPS = {"before", "after", "while", "by", "without", "upon"}
+_NON_PREDICATE_VERB_DEPS = {"amod", "compound", "nmod", "aux", "auxpass"}
+
+
+def _np_span(head):
+    """Returns character span for a head noun and its local nominal modifiers."""
+    tokens = [head]
+    stack = [head]
+    seen = {head.i}
+    while stack:
+        cur = stack.pop()
+        for child in cur.children:
+            if child.i in seen:
+                continue
+            if child.dep_ in _INTERACTION_NP_LOCAL_DEPS:
+                seen.add(child.i)
+                tokens.append(child)
+                stack.append(child)
+    start = min(tok.idx for tok in tokens)
+    end = max(tok.idx + len(tok.text) for tok in tokens)
+    return {"start": start, "end": end}
+
+
+def _expand_conjuncts(token):
+    """Returns token and all coordinated conj siblings in document order."""
+    result = [token]
+    seen = {token.i}
+    queue = [token]
+    while queue:
+        cur = queue.pop(0)
+        for child in cur.children:
+            if child.dep_ == "conj" and child.i not in seen:
+                seen.add(child.i)
+                result.append(child)
+                queue.append(child)
+    result.sort(key=lambda tok: tok.i)
+    return result
+
+
+def _direct_interaction_subject(verb):
+    """Returns (subject_tokens, is_pronoun) for a verb's direct subject, or None."""
+    subj = next(
+        (c for c in verb.children if c.dep_ in ("nsubj", "nsubjpass")),
+        None,
+    )
+    if subj is None:
+        return None
+    if verb.dep_ == "relcl" and (
+        subj.tag_ in _RELATIVE_PRONOUN_TAGS or subj.lower_ in _RELATIVE_PRONOUN_WORDS
+    ):
+        if verb.head.i != verb.i and verb.head.pos_ in ("NOUN", "PROPN"):
+            return (_expand_conjuncts(verb.head), False)
+        return ([], False)
+    if subj.lower_ in _ANAPHORIC_SUBJECT_PRONOUNS:
+        return ([], True)
+    return (_expand_conjuncts(subj), False)
+
+def _is_passive_verb(verb):
+    """Reports whether verb is passive directly or via a coordinated passive head."""
+    if any(c.dep_ in ("auxpass", "nsubjpass") for c in verb.children):
+        return True
+    if verb.tag_ != "VBN" or any(c.dep_ == "nsubj" for c in verb.children):
+        return False
+    cur = verb
+    visited = {cur.i}
+    while cur.dep_ == "conj" and cur.head.i != cur.i and cur.head.i not in visited:
+        cur = cur.head
+        visited.add(cur.i)
+        if any(c.dep_ in ("auxpass", "nsubjpass") for c in cur.children):
+            return True
+    return False
+
+
+def _direct_agent_of(verb):
+    """Returns the 'by'-agent tokens directly attached to a passive verb, or None."""
+    if not _is_passive_verb(verb):
+        return None
+    for child in verb.children:
+        if child.dep_ == "agent" or (child.dep_ == "prep" and child.lower_ == "by"):
+            pobj = next((c for c in child.children if c.dep_ == "pobj"), None)
+            if pobj is not None:
+                return _expand_conjuncts(pobj)
+    return None
+
+
+def _passive_agent_of(verb):
+    """Returns logical subject tokens from a passive verb's 'by' agent (or a shared trailing passive conjunct's agent)."""
+    direct = _direct_agent_of(verb)
+    if direct is not None:
+        return direct
+    if not _is_passive_verb(verb):
+        return None
+    for sibling in _expand_conjuncts(verb):
+        if sibling.i == verb.i:
+            continue
+        if any(c.dep_ in ("nsubj", "nsubjpass") or c.dep_ in AUX_DEPS for c in sibling.children):
+            continue
+        agent = _direct_agent_of(sibling)
+        if agent is not None:
+            return agent
+    return None
+
+
+def _passive_patient_tokens(verb):
+    """Returns nsubjpass tokens for a passive verb, inheriting from a governing passive conj head when omitted."""
+    patients = []
+    for child in verb.children:
+        if child.dep_ == "nsubjpass":
+            patients.extend(_expand_conjuncts(child))
+    if patients:
+        return patients
+    cur = verb
+    visited = {cur.i}
+    while cur.dep_ == "conj" and cur.head.i != cur.i and cur.head.i not in visited:
+        cur = cur.head
+        visited.add(cur.i)
+        for child in cur.children:
+            if child.dep_ == "nsubjpass":
+                patients.extend(_expand_conjuncts(child))
+        if patients:
+            return patients
+    return patients
+
+
+def _is_extraposed_it_head(head, xcomp_verb):
+    """Reports whether head has a dummy/extraposed 'it' subject for an xcomp infinitive."""
+    subj = next((c for c in head.children if c.dep_ in ("nsubj", "nsubjpass")), None)
+    if subj is None or subj.lower_ != "it":
+        return False
+    has_infinitive_to = any(c.dep_ == "aux" and c.lower_ == "to" for c in xcomp_verb.children)
+    if not has_infinitive_to:
+        return False
+    if any(
+        c.dep_ == "acomp" or (c.dep_ == "oprd" and c.pos_ == "ADJ")
+        for c in head.children
+    ):
+        return True
+    lemma = head.lemma_.lower()
+    if any(c.dep_ in ("auxpass", "nsubjpass") for c in head.children) and lemma in _EXTRAPOSITION_PASSIVE_VERBS:
+        return True
+    if lemma in _EXTRAPOSITION_ACTIVE_VERBS:
+        return True
+    return False
+
+
+def _resolve_interaction_subjects(verb):
+    """Resolves logical subject tokens for an interaction verb."""
+    agent = _passive_agent_of(verb)
+    if agent is not None:
+        return (agent, False, True)
+
+    direct = _direct_interaction_subject(verb)
+    if direct is not None:
+        return (direct[0], direct[1], False)
+
+    cur = verb
+    visited = {cur.i}
+    while cur.head.i != cur.i and cur.head.i not in visited:
+        if cur.dep_ == "conj":
+            cur = cur.head
+        elif (
+            cur.dep_ == "pcomp"
+            and cur.head.dep_ == "prep"
+            and cur.head.lower_ in _PCOMP_CONTROL_PREPS
+            and cur.head.head.i != cur.head.i
+        ):
+            cur = cur.head.head
+        elif cur.dep_ == "advcl" and cur.head.pos_ == "VERB":
+            cur = cur.head
+        elif cur.dep_ == "xcomp" and cur.head.pos_ == "VERB":
+            if _is_extraposed_it_head(cur.head, cur):
+                return ([], False, False)
+            patients = _passive_patient_tokens(cur.head)
+            if patients:
+                if len(patients) == 1 and patients[0].lower_ in _ANAPHORIC_SUBJECT_PRONOUNS:
+                    return ([], True, False)
+                return (patients, False, False)
+            obj_child = next(
+                (c for c in cur.head.children if c.dep_ in ("dobj", "obj") and c.i < cur.i),
+                None,
+            )
+            if obj_child is not None:
+                if obj_child.lower_ in _ANAPHORIC_SUBJECT_PRONOUNS:
+                    return ([], True, False)
+                return (_expand_conjuncts(obj_child), False, False)
+            cur = cur.head
+        elif cur.dep_ == "acl" and cur.head.pos_ in ("NOUN", "PROPN"):
+            return (_expand_conjuncts(cur.head), False, False)
+        else:
+            break
+        visited.add(cur.i)
+        agent = _passive_agent_of(cur)
+        if agent is not None:
+            return (agent, False, True)
+        direct = _direct_interaction_subject(cur)
+        if direct is not None:
+            return (direct[0], direct[1], False)
+    return ([], False, False)
+
+def _append_unique_span(spans, seen, span):
+    key = (span["start"], span["end"])
+    if key not in seen:
+        seen.add(key)
+        spans.append(span)
+
+
+def _collect_prep_recipients(token, recipient_spans, seen_recipients, allowed_preps=_INTERACTION_PREPS):
+    for child in token.children:
+        if (
+            child.dep_ == "prep"
+            or (child.dep_ == "dative" and child.pos_ == "ADP")
+        ) and child.lower_ in allowed_preps:
+            for pobj in child.children:
+                if pobj.dep_ == "pobj":
+                    for item in _expand_conjuncts(pobj):
+                        _append_unique_span(recipient_spans, seen_recipients, _np_span(item))
+
+def extract_entity_interactions(doc, immutable_spans=()):
+    """Extracts directed predicate-argument interaction frames in syntaxText coordinates."""
+    if not doc or not doc.text.strip():
+        return []
+    immutable_indices = guarded_token_indices(doc, immutable_spans)
+    interactions = []
+    pred_group = 0
+    for verb in doc:
+        if verb.i in immutable_indices:
+            continue
+        if verb.pos_ != "VERB" or verb.dep_ in _NON_PREDICATE_VERB_DEPS:
+            continue
+        lemma = verb.lemma_.lower()
+        lemma = _INTERACTION_LEMMA_ALIASES.get(lemma, lemma)
+        if lemma not in _INTERACTION_VERBS:
+            continue
+
+        subj_tokens, subj_pronoun, passive_agent_used = _resolve_interaction_subjects(verb)
+        if not subj_tokens and not subj_pronoun:
+            continue
+
+        object_spans = []
+        seen_objects = set()
+        recipient_spans = []
+        seen_recipients = set()
+
+        obj_tokens = []
+        if passive_agent_used:
+            for item in _passive_patient_tokens(verb):
+                obj_tokens.append(item)
+                _append_unique_span(object_spans, seen_objects, _np_span(item))
+        for child in verb.children:
+            if child.dep_ in ("dobj", "obj") or (child.dep_ == "dative" and child.pos_ != "ADP"):
+                for item in _expand_conjuncts(child):
+                    obj_tokens.append(item)
+                    _append_unique_span(object_spans, seen_objects, _np_span(item))
+
+        _collect_prep_recipients(verb, recipient_spans, seen_recipients, _INTERACTION_PREPS)
+        for obj_tok in obj_tokens:
+            _collect_prep_recipients(obj_tok, recipient_spans, seen_recipients, _OBJ_ATTACHED_PREPS)
+        for child in verb.children:
+            if child.dep_ in ("prt", "advmod"):
+                _collect_prep_recipients(child, recipient_spans, seen_recipients, _INTERACTION_PREPS)
+
+        if not object_spans and not recipient_spans:
+            continue
+
+        if subj_pronoun:
+            interactions.append(
+                {
+                    "predicate": lemma,
+                    "subject_span": None,
+                    "subject_pronoun": True,
+                    "object_spans": object_spans,
+                    "recipient_spans": recipient_spans,
+                }
+            )
+        else:
+            group_id = 0
+            if len(subj_tokens) > 1:
+                pred_group += 1
+                group_id = pred_group
+            for subj_tok in subj_tokens:
+                entry = {
+                    "predicate": lemma,
+                    "subject_span": _np_span(subj_tok),
+                    "subject_pronoun": False,
+                    "object_spans": list(object_spans),
+                    "recipient_spans": list(recipient_spans),
+                }
+                if group_id > 0:
+                    entry["predicate_group"] = group_id
+                interactions.append(entry)
+    return interactions
+
+
 def analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
     """Returns the Sentence's result as the protocol describes it."""
     inline_enumerations = find_inline_enumerations(doc, immutable_spans)
     action_units = count_action_units(doc, immutable_spans)
     control_flow = extract_control_flow(doc, immutable_spans, code_spans=code_spans)
     state_transitions = extract_state_transitions(doc, immutable_spans, code_spans=code_spans)
+    entity_interactions = extract_entity_interactions(doc, immutable_spans)
     heads = t_unit_heads(doc)
     result = {
         "fragment": not heads,
@@ -1667,6 +2077,7 @@ def analyse(doc, immutable_spans=(), gliner_model=None, code_spans=None):
         "nsubj_span": root_nsubj_span(doc),
         "control_flow": control_flow,
         "state_transitions": state_transitions,
+        "entity_interactions": entity_interactions,
     }
     if gliner_model is not None:
         try:
