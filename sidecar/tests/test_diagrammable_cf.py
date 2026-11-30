@@ -213,3 +213,9 @@ def test_preserves_explicit_subject_directive_copula_and_real_fallback_branch(nl
     assert cf2["else_branches"] == 1
     cf3 = cf_of(nlp, "If Redis is down, status is degraded; otherwise page on-call.")
     assert cf3["else_branches"] == 1
+
+
+def test_excludes_numeric_config_defaults_from_default_to_fallback(nlp):
+    assert cf_of(nlp, "The timeout defaults to 30 seconds.")["else_branches"] == 0
+    assert cf_of(nlp, "The page size defaults to 100 rows.")["else_branches"] == 0
+    assert cf_of(nlp, "Default to the local cache when offline.")["else_branches"] == 1

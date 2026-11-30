@@ -1089,7 +1089,15 @@ def extract_control_flow(doc, immutable_spans=(), code_spans=None):
             i += 3
             continue
         if _tokens_match(doc, i, ignored_indices, (_DEFAULT_FORMS, "to")):
-            else_branches += 1
+            to_tok = doc[i + 1]
+            pobj = next((c for c in to_tok.children if c.dep_ == "pobj"), None)
+            is_numeric_default = pobj is not None and (
+                pobj.like_num
+                or pobj.pos_ == "NUM"
+                or any(c.dep_ == "nummod" or c.like_num or c.pos_ == "NUM" for c in pobj.children)
+            )
+            if not is_numeric_default:
+                else_branches += 1
             i += 2
             continue
         if (
