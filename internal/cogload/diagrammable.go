@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/vocabulary"
 )
 
 const (
@@ -49,6 +51,9 @@ type DiagrammableProseDensity struct {
 	StateTransitionUnits int
 	// EntityInteractionUnits is the gated count of Directed Entity-Interaction structural units.
 	EntityInteractionUnits int
+	// UnboundFrames is the count of interaction frames whose endpoints could not
+	// be bound to any recognized Entity (populated on Document).
+	UnboundFrames int
 	// Diagrams is the number of existing visual diagrams in this scope.
 	Diagrams int
 	// DiagramFreeSections is the count of prose-bearing Sections with zero diagrams.
@@ -102,6 +107,10 @@ type diagrammableAxisCounts struct {
 	ControlFlowUnits       int
 	StateTransitionUnits   int
 	EntityInteractionUnits int
+	PrimaryCFUnits         int
+	PrimarySTUnits         int
+	PrimaryEIUnits         int
+	WhenClauses            int
 	CFScore                float64
 	STScore                float64
 	EIScore                float64
@@ -111,6 +120,10 @@ func (c *diagrammableAxisCounts) add(other diagrammableAxisCounts) {
 	c.ControlFlowUnits += other.ControlFlowUnits
 	c.StateTransitionUnits += other.StateTransitionUnits
 	c.EntityInteractionUnits += other.EntityInteractionUnits
+	c.PrimaryCFUnits += other.PrimaryCFUnits
+	c.PrimarySTUnits += other.PrimarySTUnits
+	c.PrimaryEIUnits += other.PrimaryEIUnits
+	c.WhenClauses += other.WhenClauses
 	c.CFScore += other.CFScore
 	c.STScore += other.STScore
 	c.EIScore += other.EIScore
@@ -124,6 +137,19 @@ func (c diagrammableAxisCounts) totalUnits() int {
 	return c.ControlFlowUnits + c.StateTransitionUnits + c.EntityInteractionUnits
 }
 
+func (c diagrammableAxisCounts) hasNonWhenCue() bool {
+	return c.ControlFlowUnits > 0 || c.StateTransitionUnits > 0 || c.EntityInteractionUnits > 0
+}
+
+func (c *diagrammableAxisCounts) activateWhenClauses() {
+	if c.WhenClauses <= 0 {
+		return
+	}
+	c.ControlFlowUnits += c.WhenClauses
+	c.PrimaryCFUnits += c.WhenClauses
+	c.CFScore += cfCondBranchWeight * float64(c.WhenClauses)
+	c.WhenClauses = 0
+}
 func unavailableDiagrammableProse(reason string) DiagrammableProseDensity {
 	return DiagrammableProseDensity{Reason: reason}
 }
@@ -174,15 +200,17 @@ func (w *walker) spacyGlinerAvailability() (bool, string) {
 	return false, strings.Join(reasons, "; ")
 }
 
-func sentenceControlFlowCounts(cf ControlFlow) (int, float64) {
+func sentenceControlFlowCounts(cf ControlFlow) (units, primaryUnits, whenClauses int, score float64) {
 	nesting := max(0, cf.MaxCondDepth-1)
-	units := cf.CondClauses + nesting + cf.ElseBranches + cf.RetryLoops + cf.ParallelOps
-	score := cfCondBranchWeight*float64(cf.CondClauses) +
+	primaryUnits = cf.CondClauses + cf.ElseBranches + cf.RetryLoops + cf.ParallelOps
+	units = primaryUnits + nesting
+	whenClauses = cf.WhenClauses
+	score = cfCondBranchWeight*float64(cf.CondClauses) +
 		cfCondNestingWeight*float64(nesting) +
 		cfElseBranchWeight*float64(cf.ElseBranches) +
 		cfRetryLoopWeight*float64(cf.RetryLoops) +
 		cfParallelOpWeight*float64(cf.ParallelOps)
-	return units, score
+	return units, primaryUnits, whenClauses, score
 }
 
 type stEventKind uint8
@@ -195,11 +223,12 @@ const (
 )
 
 type resolvedSTEvent struct {
-	kind      stEventKind
-	offset    int
-	fromState string
-	toState   string
-	isExit    bool
+	kind               stEventKind
+	offset             int
+	fromState          string
+	toState            string
+	isExit             bool
+	needsCorroboration bool
 }
 
 func looksNumericStateToken(text string) bool {
@@ -298,26 +327,72 @@ func isToStateToken(text string, isCodeSpan bool) bool {
 	return true
 }
 
+var lowercaseStateWords = map[string]struct{}{
+	"active": {}, "archived": {}, "backoff": {}, "blocked": {}, "canary": {},
+	"canceled": {}, "cancelled": {}, "clean": {}, "closed": {}, "cold": {},
+	"completed": {}, "degraded": {}, "dirty": {}, "disabled": {}, "done": {},
+	"down": {}, "draft": {}, "draining": {}, "enabled": {}, "error": {},
+	"expired": {}, "failed": {}, "fresh": {}, "healthy": {}, "hot": {},
+	"idle": {}, "inactive": {}, "init": {}, "initializing": {}, "invalid": {},
+	"locked": {}, "new": {}, "offline": {}, "ok": {}, "online": {},
+	"open": {}, "paused": {}, "pending": {}, "primary": {}, "probing": {},
+	"published": {}, "quarantined": {}, "queued": {}, "ready": {}, "retrying": {},
+	"revoked": {}, "running": {}, "stale": {}, "standby": {}, "starting": {},
+	"stopped": {}, "stopping": {}, "suspended": {}, "terminated": {}, "unhealthy": {},
+	"unknown": {}, "unlocked": {}, "up": {}, "valid": {}, "waiting": {}, "warm": {},
+}
+
+func isLowercaseStateWord(text string) bool {
+	if text == "" {
+		return false
+	}
+	for i := range len(text) {
+		if text[i] >= 'A' && text[i] <= 'Z' {
+			return false
+		}
+	}
+	_, ok := lowercaseStateWords[text]
+	return ok
+}
+
+func spanOverlapsEntity(sp SyntaxSpan, mentions []entityMention, textLen int) bool {
+	_, ok := bindSpanEntity(sp, mentions, textLen)
+	return ok
+}
+
 func normalizeStateName(text string) string {
 	return strings.ToUpper(strings.TrimSpace(text))
 }
 
-func sentenceStateTransitionEvents(s *Sentence) []resolvedSTEvent {
+func sentenceStateTransitionEvents(s *Sentence, mentions []entityMention) []resolvedSTEvent {
 	st := s.StateTransitions
 	total := len(st.FromTo) + len(st.ToState) + len(st.EarsWhile) + len(st.LifecycleOps)
 	if total == 0 {
 		return nil
 	}
+	textLen := utf8.RuneCountInString(s.syntaxText)
 	events := make([]resolvedSTEvent, 0, total)
 	for _, item := range st.FromTo {
-		fromText, _, okFrom := s.resolveSyntaxSpan(item.From)
-		toText, _, okTo := s.resolveSyntaxSpan(item.To)
+		fromText, isCodeFrom, okFrom := s.resolveSyntaxSpan(item.From)
+		toText, isCodeTo, okTo := s.resolveSyntaxSpan(item.To)
 		if !okFrom || !okTo {
 			continue
 		}
 		if looksNumericStateToken(fromText) || looksNumericStateToken(toText) ||
 			isNonStateArtifact(fromText) || isNonStateArtifact(toText) {
 			continue
+		}
+		// Reject platform/service/database migrations (e.g. "from Heroku to AWS",
+		// "from MySQL to Postgres") unless explicitly anchored by a state noun.
+		if !item.HasStateNoun {
+			if spanOverlapsEntity(item.From, mentions, textLen) || spanOverlapsEntity(item.To, mentions, textLen) {
+				continue
+			}
+			fromStateLike := isStateLikeToken(fromText, isCodeFrom) || isLowercaseStateWord(fromText)
+			toStateLike := isStateLikeToken(toText, isCodeTo) || isLowercaseStateWord(toText)
+			if !fromStateLike && !toStateLike {
+				continue
+			}
 		}
 		fromNorm := normalizeStateName(fromText)
 		toNorm := normalizeStateName(toText)
@@ -336,10 +411,12 @@ func sentenceStateTransitionEvents(s *Sentence) []resolvedSTEvent {
 		if !ok || !isToStateToken(toText, isCode) {
 			continue
 		}
+		needsCorrob := !isStateLikeToken(toText, isCode) && !item.HasStateNoun
 		events = append(events, resolvedSTEvent{
-			kind:    stEventToState,
-			offset:  item.To.Start,
-			toState: normalizeStateName(toText),
+			kind:               stEventToState,
+			offset:             item.To.Start,
+			toState:            normalizeStateName(toText),
+			needsCorroboration: needsCorrob,
 		})
 	}
 	for _, item := range st.EarsWhile {
@@ -371,6 +448,32 @@ func sentenceStateTransitionEvents(s *Sentence) []resolvedSTEvent {
 	return events
 }
 
+// filterCorroboratedSTEvents drops lowercase single-word Code Span to_state
+// targets (e.g. "Switch to `main`") unless they have an explicit state head
+// noun or the same normalized token appears in another state event in scope.
+func filterCorroboratedSTEvents(events []resolvedSTEvent) []resolvedSTEvent {
+	if len(events) == 0 {
+		return nil
+	}
+	counts := make(map[string]int, len(events))
+	for _, ev := range events {
+		if ev.fromState != "" {
+			counts[ev.fromState]++
+		}
+		if ev.toState != "" {
+			counts[ev.toState]++
+		}
+	}
+	out := make([]resolvedSTEvent, 0, len(events))
+	for _, ev := range events {
+		if ev.needsCorroboration && counts[ev.toState] < 2 {
+			continue
+		}
+		out = append(out, ev)
+	}
+	return out
+}
+
 type stEdge struct {
 	from string
 	to   string
@@ -389,13 +492,12 @@ func newSTCycleTracker() *stCycleTracker {
 	}
 }
 
-func scoreStateTransitionEvents(events []resolvedSTEvent, tracker *stCycleTracker) (int, float64) {
-	var units int
-	var score float64
+func scoreStateTransitionEvents(events []resolvedSTEvent, tracker *stCycleTracker) (units, primaryUnits int, score float64) {
 	for _, ev := range events {
 		switch ev.kind {
 		case stEventFromTo:
 			units++
+			primaryUnits++
 			score += stFromToWeight
 			edge := stEdge{from: ev.fromState, to: ev.toState}
 			_, seenTarget := tracker.seenStates[ev.toState]
@@ -410,6 +512,7 @@ func scoreStateTransitionEvents(events []resolvedSTEvent, tracker *stCycleTracke
 			tracker.lastState = ev.toState
 		case stEventToState:
 			units++
+			primaryUnits++
 			score += stToStateWeight
 			if _, seen := tracker.seenStates[ev.toState]; seen && tracker.lastState != ev.toState {
 				units++
@@ -419,9 +522,13 @@ func scoreStateTransitionEvents(events []resolvedSTEvent, tracker *stCycleTracke
 			tracker.lastState = ev.toState
 		case stEventEarsWhile:
 			units++
+			primaryUnits++
 			score += stEarsWhileWeight
+			tracker.seenStates[ev.toState] = struct{}{}
+			tracker.lastState = ev.toState
 		case stEventLifecycleOp:
 			units++
+			primaryUnits++
 			score += stLifecycleOpWeight
 			if ev.isExit {
 				tracker.seenStates[ev.toState] = struct{}{}
@@ -436,7 +543,7 @@ func scoreStateTransitionEvents(events []resolvedSTEvent, tracker *stCycleTracke
 			}
 		}
 	}
-	return units, score
+	return units, primaryUnits, score
 }
 
 type entityRole uint8
@@ -491,6 +598,8 @@ type eiEdgeKey struct {
 type eiTracker struct {
 	seenEdges           map[eiEdgeKey]struct{}
 	distinctEntities    map[string]struct{}
+	inDegree            map[string]int
+	outDegree           map[string]int
 	prevSentenceTargets map[string]struct{}
 	prevTurnRole        entityRole
 	roleTransitions     int
@@ -501,9 +610,144 @@ func newEITracker() *eiTracker {
 	return &eiTracker{
 		seenEdges:        make(map[eiEdgeKey]struct{}),
 		distinctEntities: make(map[string]struct{}),
+		inDegree:         make(map[string]int),
+		outDegree:        make(map[string]int),
 	}
 }
 
+type propagatedEntity struct {
+	canonical string
+	folded    string
+	runes     []rune
+	label     string
+}
+
+// buildDocumentPropagatedEntities collects all unique Entities recognized
+// anywhere in the Document (from Vocabulary or GLiNER), sorted longest-first,
+// so Entities detected in one Sentence can be bound lexically in others.
+func buildDocumentPropagatedEntities(blocks []Block) []propagatedEntity {
+	byKey := make(map[string]propagatedEntity)
+	for bi := range blocks {
+		for si := range blocks[bi].Sentences {
+			for _, m := range blocks[bi].Sentences[si].entityMentions {
+				name := strings.TrimSpace(m.name)
+				if name == "" {
+					continue
+				}
+				key := entityFoldKey(name)
+				if existing, ok := byKey[key]; ok {
+					if existing.label == "" && m.label != "" {
+						existing.label = m.label
+						byKey[key] = existing
+					}
+					continue
+				}
+				folded := strings.ToLower(name)
+				byKey[key] = propagatedEntity{
+					canonical: name,
+					folded:    folded,
+					runes:     []rune(folded),
+					label:     m.label,
+				}
+			}
+		}
+	}
+	if len(byKey) == 0 {
+		return nil
+	}
+	out := make([]propagatedEntity, 0, len(byKey))
+	for _, e := range byKey {
+		out = append(out, e)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if len(out[i].runes) != len(out[j].runes) {
+			return len(out[i].runes) > len(out[j].runes)
+		}
+		return out[i].folded < out[j].folded
+	})
+	return out
+}
+
+func propagateSentenceEntities(s *Sentence, docEntities []propagatedEntity, ignores []vocabulary.Spelling) []entityMention {
+	base := s.entityMentions
+	if len(docEntities) == 0 || s.syntaxText == "" {
+		return base
+	}
+	text := []rune(s.syntaxText)
+	lower := make([]rune, len(text))
+	for i, r := range text {
+		lower[i] = unicode.ToLower(r)
+	}
+	masked := maskedSyntaxCharacters(s.syntaxAt, len(text))
+	mentions := make([]entityMention, len(base))
+	copy(mentions, base)
+
+	overlapsExisting := func(start, end int) bool {
+		for _, m := range mentions {
+			if m.start < end && start < m.end {
+				return true
+			}
+		}
+		return false
+	}
+
+	for pos := 0; pos < len(lower); {
+		if masked[pos] || (pos > 0 && !masked[pos-1] && entityWordRune(text[pos-1])) {
+			pos++
+			continue
+		}
+		matched := false
+		for _, pe := range docEntities {
+			n := len(pe.runes)
+			end := pos + n
+			if n == 0 || end > len(lower) {
+				continue
+			}
+			if end < len(lower) && !masked[end] && entityWordRune(text[end]) {
+				continue
+			}
+			if overlapsMasked(pos, end, masked) || overlapsExisting(pos, end) {
+				continue
+			}
+			eq := true
+			for k := range n {
+				if lower[pos+k] != pe.runes[k] {
+					eq = false
+					break
+				}
+			}
+			if !eq {
+				continue
+			}
+			spanText := string(text[pos:end])
+			if ignoredEntity(spanText, pe.canonical, ignores) {
+				continue
+			}
+			mentions = append(mentions, entityMention{
+				start: pos,
+				end:   end,
+				name:  pe.canonical,
+				label: pe.label,
+			})
+			pos = end
+			matched = true
+			break
+		}
+		if !matched {
+			pos++
+		}
+	}
+	if len(mentions) == len(base) {
+		return base
+	}
+	sort.SliceStable(mentions, func(i, j int) bool {
+		if mentions[i].start != mentions[j].start {
+			return mentions[i].start < mentions[j].start
+		}
+		return mentions[i].end < mentions[j].end
+	})
+	return mentions
+}
 func collectEntityRoles(blocks []Block, indices []int) map[string]entityRole {
 	roles := make(map[string]entityRole)
 	for _, bi := range indices {
@@ -570,10 +814,15 @@ func subjectEntityMention(mentions []entityMention, subject *SyntaxSpan, textLen
 	return nil
 }
 
-func resolveSentenceBlockEI(sentences []Sentence, roleMap map[string]entityRole, prevTarget, prevSubject *entityMention) ([]eiSentenceRecord, *entityMention, *entityMention) {
+func resolveSentenceBlockEI(sentences []Sentence, mentionsBySent [][]entityMention, roleMap map[string]entityRole, prevTarget, prevSubject *entityMention) ([]eiSentenceRecord, int, *entityMention, *entityMention) {
 	records := make([]eiSentenceRecord, len(sentences))
+	unboundFrames := 0
 	for si := range sentences {
 		s := &sentences[si]
+		mentions := s.entityMentions
+		if si < len(mentionsBySent) && mentionsBySent[si] != nil {
+			mentions = mentionsBySent[si]
+		}
 		textLen := utf8.RuneCountInString(s.syntaxText)
 		var turns []eiPredicateTurn
 		groupToTurn := make(map[int]int)
@@ -583,16 +832,18 @@ func resolveSentenceBlockEI(sentences []Sentence, roleMap map[string]entityRole,
 			var subj entityMention
 			if inter.SubjectPronoun {
 				switch {
-				case prevTarget != nil:
-					subj = *prevTarget
 				case prevSubject != nil:
 					subj = *prevSubject
+				case prevTarget != nil:
+					subj = *prevTarget
 				default:
+					unboundFrames++
 					continue
 				}
 			} else if inter.SubjectSpan != nil {
-				m, ok := bindSpanEntity(*inter.SubjectSpan, s.entityMentions, textLen)
+				m, ok := bindSpanEntity(*inter.SubjectSpan, mentions, textLen)
 				if !ok {
+					unboundFrames++
 					continue
 				}
 				subj = m
@@ -603,7 +854,7 @@ func resolveSentenceBlockEI(sentences []Sentence, roleMap map[string]entityRole,
 			fromKey := entityFoldKey(subj.name)
 			seenTargets := make(map[string]struct{})
 			var targets []entityMention
-			for _, candidate := range bindSpanEntities(inter.ObjectSpans, s.entityMentions, textLen) {
+			for _, candidate := range bindSpanEntities(inter.ObjectSpans, mentions, textLen) {
 				toKey := entityFoldKey(candidate.name)
 				if toKey == fromKey {
 					continue
@@ -614,7 +865,7 @@ func resolveSentenceBlockEI(sentences []Sentence, roleMap map[string]entityRole,
 				seenTargets[toKey] = struct{}{}
 				targets = append(targets, candidate)
 			}
-			for _, candidate := range bindSpanEntities(inter.RecipientSpans, s.entityMentions, textLen) {
+			for _, candidate := range bindSpanEntities(inter.RecipientSpans, mentions, textLen) {
 				toKey := entityFoldKey(candidate.name)
 				if toKey == fromKey {
 					continue
@@ -626,6 +877,9 @@ func resolveSentenceBlockEI(sentences []Sentence, roleMap map[string]entityRole,
 				targets = append(targets, candidate)
 			}
 			if len(targets) == 0 {
+				if len(inter.ObjectSpans) > 0 || len(inter.RecipientSpans) > 0 {
+					unboundFrames++
+				}
 				continue
 			}
 
@@ -670,18 +924,16 @@ func resolveSentenceBlockEI(sentences []Sentence, roleMap map[string]entityRole,
 		if curLastSubject != nil {
 			prevSubject = curLastSubject
 		} else {
-			prevSubject = subjectEntityMention(s.entityMentions, s.NsubjSpan, textLen)
+			prevSubject = subjectEntityMention(mentions, s.NsubjSpan, textLen)
 		}
 	}
-	return records, prevTarget, prevSubject
+	return records, unboundFrames, prevTarget, prevSubject
 }
 
-func scoreEISentences(records []eiSentenceRecord, tracker *eiTracker) (int, float64) {
+func scoreEISentences(records []eiSentenceRecord, tracker *eiTracker) (units, primaryUnits int, score float64) {
 	if len(records) == 0 {
-		return 0, 0
+		return 0, 0, 0
 	}
-	units := 0
-	score := 0.0
 	for _, rec := range records {
 		if len(rec.turns) == 0 {
 			tracker.prevSentenceTargets = nil
@@ -694,7 +946,10 @@ func scoreEISentences(records []eiSentenceRecord, tracker *eiTracker) (int, floa
 				key := eiEdgeKey{from: edge.fromKey, to: edge.toKey}
 				if _, exists := tracker.seenEdges[key]; !exists {
 					tracker.seenEdges[key] = struct{}{}
+					tracker.outDegree[edge.fromKey]++
+					tracker.inDegree[edge.toKey]++
 					units++
+					primaryUnits++
 					score += eiDirectedEdgeWeight
 				}
 				tracker.distinctEntities[edge.fromKey] = struct{}{}
@@ -709,7 +964,8 @@ func scoreEISentences(records []eiSentenceRecord, tracker *eiTracker) (int, floa
 					}
 				}
 
-				if !tracker.fanBonusAwarded && len(tracker.distinctEntities) >= 3 && len(tracker.seenEdges) >= 2 {
+				if !tracker.fanBonusAwarded && len(tracker.distinctEntities) >= 3 && len(tracker.seenEdges) >= 2 &&
+					(tracker.outDegree[edge.fromKey] >= 2 || tracker.inDegree[edge.toKey] >= 2) {
 					tracker.fanBonusAwarded = true
 					units++
 					score += eiTopologyFanBonus
@@ -728,7 +984,7 @@ func scoreEISentences(records []eiSentenceRecord, tracker *eiTracker) (int, floa
 		}
 		tracker.prevSentenceTargets = curTargets
 	}
-	return units, score
+	return units, primaryUnits, score
 }
 
 // passesCompoundingGate reports whether structural units across the three axes
@@ -768,7 +1024,25 @@ func (w *walker) measureDiagrammableProse() {
 		blockIndices      []int
 	}
 
+	docEntities := buildDocumentPropagatedEntities(blocks)
+	var ignores []vocabulary.Spelling
+	if w.entityVocabulary != nil {
+		ignores = w.entityVocabulary.EntityIgnores()
+	}
+	propagatedMentions := make([][][]entityMention, len(blocks))
+	for bi := range blocks {
+		sents := blocks[bi].Sentences
+		if len(sents) == 0 {
+			continue
+		}
+		propagatedMentions[bi] = make([][]entityMention, len(sents))
+		for si := range sents {
+			propagatedMentions[bi][si] = propagateSentenceEntities(&sents[si], docEntities, ignores)
+		}
+	}
+
 	rawCounts := make([]diagrammableAxisCounts, len(blocks))
+	blockUnbound := make([]int, len(blocks))
 	blockSTEvents := make([][]resolvedSTEvent, len(blocks))
 	groups := make(map[int]*listGroupAggregate)
 
@@ -777,22 +1051,27 @@ func (w *walker) measureDiagrammableProse() {
 		var bc diagrammableAxisCounts
 		var stEvents []resolvedSTEvent
 		for si := range block.Sentences {
-			units, score := sentenceControlFlowCounts(block.Sentences[si].ControlFlow)
-			bc.ControlFlowUnits += units
-			bc.CFScore += score
-			stEvents = append(stEvents, sentenceStateTransitionEvents(&block.Sentences[si])...)
+			cfUnits, cfPrimary, whenClauses, cfScore := sentenceControlFlowCounts(block.Sentences[si].ControlFlow)
+			bc.ControlFlowUnits += cfUnits
+			bc.PrimaryCFUnits += cfPrimary
+			bc.WhenClauses += whenClauses
+			bc.CFScore += cfScore
+			stEvents = append(stEvents, sentenceStateTransitionEvents(&block.Sentences[si], propagatedMentions[bi][si])...)
 		}
 		blockSTEvents[bi] = stEvents
-		if len(stEvents) > 0 {
-			stUnits, stScore := scoreStateTransitionEvents(stEvents, newSTCycleTracker())
+		if filtered := filterCorroboratedSTEvents(stEvents); len(filtered) > 0 {
+			stUnits, stPrimary, stScore := scoreStateTransitionEvents(filtered, newSTCycleTracker())
 			bc.StateTransitionUnits = stUnits
+			bc.PrimarySTUnits = stPrimary
 			bc.STScore = stScore
 		}
 		roleMap := collectEntityRoles(blocks, []int{bi})
-		eiRecords, _, _ := resolveSentenceBlockEI(block.Sentences, roleMap, nil, nil)
+		eiRecords, unbound, _, _ := resolveSentenceBlockEI(block.Sentences, propagatedMentions[bi], roleMap, nil, nil)
+		blockUnbound[bi] = unbound
 		if len(eiRecords) > 0 {
-			eiUnits, eiScore := scoreEISentences(eiRecords, newEITracker())
+			eiUnits, eiPrimary, eiScore := scoreEISentences(eiRecords, newEITracker())
 			bc.EntityInteractionUnits = eiUnits
+			bc.PrimaryEIUnits = eiPrimary
 			bc.EIScore = eiScore
 		}
 		rawCounts[bi] = bc
@@ -818,49 +1097,100 @@ func (w *walker) measureDiagrammableProse() {
 
 	// Resolve and score state transitions and entity interactions in group
 	// context across sibling list_item Prose Blocks BEFORE deciding listGroup
-	// eligibility, so cross-bullet pronoun resolution (e.g. "- A calls B." /
-	// "- It calls C."), relays, cyclic returns, actor<->system alternations,
-	// and fan bonuses are captured cleanly.
+	// eligibility, so cross-bullet pronoun resolution, relays, cyclic returns,
+	// actor<->system alternations, fan bonuses, and cross-bullet edge
+	// deduplication are captured cleanly.
 	for _, g := range groups {
 		if len(g.distinctItems) < 2 {
 			continue
 		}
+		// Corroborate lowercase Code Span state targets across the whole listGroup.
+		var allGroupST []resolvedSTEvent
+		for _, bi := range g.blockIndices {
+			allGroupST = append(allGroupST, blockSTEvents[bi]...)
+		}
+		groupStateCounts := make(map[string]int, len(allGroupST))
+		for _, ev := range allGroupST {
+			if ev.fromState != "" {
+				groupStateCounts[ev.fromState]++
+			}
+			if ev.toState != "" {
+				groupStateCounts[ev.toState]++
+			}
+		}
+
 		stTracker := newSTCycleTracker()
 		eiTracker := newEITracker()
 		groupRoles := collectEntityRoles(blocks, g.blockIndices)
 		var prevTarget, prevSubject *entityMention
 		groupCounts := make([]diagrammableAxisCounts, len(g.blockIndices))
+		groupUnbound := make([]int, len(g.blockIndices))
 		groupContributing := make(map[int]struct{})
 		var recomputed diagrammableAxisCounts
 		for idx, bi := range g.blockIndices {
 			bc := rawCounts[bi]
+			bc.StateTransitionUnits = 0
+			bc.PrimarySTUnits = 0
+			bc.STScore = 0
 			if len(blockSTEvents[bi]) > 0 {
-				stUnits, stScore := scoreStateTransitionEvents(blockSTEvents[bi], stTracker)
-				bc.StateTransitionUnits = stUnits
-				bc.STScore = stScore
+				filtered := make([]resolvedSTEvent, 0, len(blockSTEvents[bi]))
+				for _, ev := range blockSTEvents[bi] {
+					if ev.needsCorroboration && groupStateCounts[ev.toState] < 2 {
+						continue
+					}
+					filtered = append(filtered, ev)
+				}
+				if len(filtered) > 0 {
+					stUnits, stPrimary, stScore := scoreStateTransitionEvents(filtered, stTracker)
+					bc.StateTransitionUnits = stUnits
+					bc.PrimarySTUnits = stPrimary
+					bc.STScore = stScore
+				}
 			}
 			var records []eiSentenceRecord
-			records, prevTarget, prevSubject = resolveSentenceBlockEI(blocks[bi].Sentences, groupRoles, prevTarget, prevSubject)
-			eiUnits, eiScore := scoreEISentences(records, eiTracker)
+			var unbound int
+			records, unbound, prevTarget, prevSubject = resolveSentenceBlockEI(blocks[bi].Sentences, propagatedMentions[bi], groupRoles, prevTarget, prevSubject)
+			groupUnbound[idx] = unbound
+			eiUnits, eiPrimary, eiScore := scoreEISentences(records, eiTracker)
 			bc.EntityInteractionUnits = eiUnits
+			bc.PrimaryEIUnits = eiPrimary
 			bc.EIScore = eiScore
 			groupCounts[idx] = bc
 			recomputed.add(bc)
-			if bc.totalUnits() > 0 && blocks[bi].listItem > 0 {
+			if (bc.totalUnits() > 0 || bc.WhenClauses > 0) && blocks[bi].listItem > 0 {
 				groupContributing[blocks[bi].listItem] = struct{}{}
 			}
 		}
-		if len(groupContributing) >= 2 {
-			for idx, bi := range g.blockIndices {
-				rawCounts[bi] = groupCounts[idx]
+		// Always apply group-deduplicated counts so repeated edges across
+		// sibling bullets cannot double-count via per-block fallback.
+		for idx, bi := range g.blockIndices {
+			rawCounts[bi] = groupCounts[idx]
+			blockUnbound[bi] = groupUnbound[idx]
+		}
+		g.contributingItems = groupContributing
+		g.totals = recomputed
+	}
+
+	// Activate temporal "when" clauses only when their Prose Block (or eligible
+	// sibling listGroup) contains at least one non-"when" structural cue.
+	for _, g := range groups {
+		if len(g.distinctItems) >= 2 && len(g.contributingItems) >= 2 && g.totals.hasNonWhenCue() {
+			g.totals.activateWhenClauses()
+			for _, bi := range g.blockIndices {
+				rawCounts[bi].activateWhenClauses()
 			}
-			g.contributingItems = groupContributing
-			g.totals = recomputed
 		}
 	}
-	// Evaluate the structural compounding gate per Prose Block, or collectively
-	// across sibling list_item Prose Blocks sharing a Markdown listGroup when at
-	// least two distinct sibling listItems contribute structural units.
+	for bi := range blocks {
+		if rawCounts[bi].WhenClauses > 0 && rawCounts[bi].hasNonWhenCue() {
+			rawCounts[bi].activateWhenClauses()
+		}
+	}
+
+	// Evaluate the structural compounding gate on primary structural units
+	// (excluding structural bonuses) per Prose Block, or collectively across
+	// sibling list_item Prose Blocks sharing a Markdown listGroup when at least
+	// two distinct sibling listItems contribute structural units.
 	gatedCounts := make([]diagrammableAxisCounts, len(blocks))
 	for bi := range blocks {
 		block := &blocks[bi]
@@ -871,16 +1201,22 @@ func (w *walker) measureDiagrammableProse() {
 			}
 		}
 		if passesCompoundingGate(
-			gateTarget.ControlFlowUnits,
-			gateTarget.StateTransitionUnits,
-			gateTarget.EntityInteractionUnits,
+			gateTarget.PrimaryCFUnits,
+			gateTarget.PrimarySTUnits,
+			gateTarget.PrimaryEIUnits,
 		) {
 			gatedCounts[bi] = rawCounts[bi]
 		}
 	}
 
+	totalUnbound := 0
+	for _, u := range blockUnbound {
+		totalUnbound += u
+	}
+
 	doc := DiagrammableProseDensity{
 		Available:           true,
+		UnboundFrames:       totalUnbound,
 		Diagrams:            w.result.Diagrams,
 		DiagramFreeSections: w.result.DiagramFreeSections,
 	}

@@ -385,6 +385,15 @@ func diagrammableProseCell(m cogload.DiagrammableProseDensity, precision int) st
 	return formatValue(m.Value, precision)
 }
 
+// diagrammableProseSectionCell renders a Section's Diagrammable Prose Density
+// alongside its attenuated Score, or "unavailable".
+func diagrammableProseSectionCell(m cogload.DiagrammableProseDensity, precision int) string {
+	if !m.Available {
+		return "unavailable"
+	}
+	return fmt.Sprintf("%s (%s)", formatValue(m.Value, precision), formatValue(m.Score, precision))
+}
+
 // diagrammableProseBasis summarizes the axis counts, diagram inventory, and
 // worst offenders, or reports why the metric is unavailable.
 func diagrammableProseBasis(m cogload.DiagrammableProseDensity, precision int) string {
@@ -392,7 +401,7 @@ func diagrammableProseBasis(m cogload.DiagrammableProseDensity, precision int) s
 		if m.Reason == "" {
 			return "unavailable"
 		}
-		return fmt.Sprintf("unavailable (%s)", m.Reason)
+		return m.Reason
 	}
 	base := fmt.Sprintf("CF: %d, ST: %d, EI: %d; %s; %s",
 		m.ControlFlowUnits,
@@ -401,6 +410,9 @@ func diagrammableProseBasis(m cogload.DiagrammableProseDensity, precision int) s
 		countOf(m.Diagrams, "diagram"),
 		countOf(m.DiagramFreeSections, "diagram-free section"),
 	)
+	if m.UnboundFrames > 0 {
+		base += "; " + countOf(m.UnboundFrames, "unbound frame")
+	}
 	if m.DensestBlock != nil {
 		base += fmt.Sprintf("; worst block %s, line %d: %s",
 			formatValue(m.DensestBlock.Score, precision),
@@ -566,7 +578,7 @@ func sectionTable(report cogload.Report, precision int) textTable {
 			listAsProseCell(section.ListAsProse, precision),
 			entityChurnSectionCell(section.EntityLayerChurn, precision),
 			formatValue(section.ProseComparison.Value, precision),
-			diagrammableProseCell(section.DiagrammableProse, precision),
+			diagrammableProseSectionCell(section.DiagrammableProse, precision),
 		})
 	}
 	return table

@@ -1,5 +1,5 @@
 {
-  "description": "Permanent frozen 48-case stratified benchmark corpus for Diagrammable Prose Density (40 synthetic/adapted prototype cases + 8 verbatim unedited real-repo Sections).",
+  "description": "Permanent 54-case stratified benchmark corpus for Diagrammable Prose Density (46 synthetic/adapted cases including 6 adversarial everyday-prose negatives + 8 verbatim unedited real-repo Sections from docs/example_bad/ and docs/legacy_examples/).",
   "frozen_at": "2026-11-30",
   "frozen_by": "Peter O'Connor",
   "rating_scale": {
@@ -592,6 +592,78 @@
       "expected_diagrams": 0,
       "markdown": "### Completion Check: Knowledge Layer\n\n- Have at least two independent customer tenants configure Teams, ingest authorized channel roots and replies as attributed nodes, and apply edits without duplicates.\n    \n- Verify source ACLs and cross-tenant isolation.\n    \n- Ensure deletions remove or tombstone stale content.\n    \n- Ensure revoked access stops only the affected tenant's collection and shows a clear reason.",
       "note": "Verbatim real-repo short 4-bullet completion checklist; negative control that should remain a plain list."
+    },
+    {
+      "id": "dp-49",
+      "stratum": "E_negative_or_cli_trap",
+      "family": "single_loop_negative",
+      "source": "synthetic",
+      "source_kind": "synthetic",
+      "verbatim": false,
+      "rating": 0,
+      "expected_diagrams": 0,
+      "markdown": "## Retry Policy\n\nThe client retries with exponential backoff until the server responds.",
+      "note": "PR #8 adversarial negative: single retry loop with co-occurring retries/backoff/until cues in one clause must collapse to 1 CF unit and gate out to 0."
+    },
+    {
+      "id": "dp-50",
+      "stratum": "E_negative_or_cli_trap",
+      "family": "flag_default_negative",
+      "source": "synthetic",
+      "source_kind": "synthetic",
+      "verbatim": false,
+      "rating": 0,
+      "expected_diagrams": 0,
+      "markdown": "## Output Format\n\nIf you pass `--json`, the output is JSON; otherwise it defaults to text.",
+      "note": "PR #8 adversarial negative (spec §3.2 noise example): 2nd-person CLI flag default rule must score 0."
+    },
+    {
+      "id": "dp-51",
+      "stratum": "E_negative_or_cli_trap",
+      "family": "bare_until_negative",
+      "source": "synthetic",
+      "source_kind": "synthetic",
+      "verbatim": false,
+      "rating": 0,
+      "expected_diagrams": 0,
+      "markdown": "## Merge Preconditions\n\nDo not merge until CI passes. Keep the branch open until the reviewer approves.",
+      "note": "PR #8 adversarial negative: bare blocking 'until' clauses without iterative/retry verbs must score 0."
+    },
+    {
+      "id": "dp-52",
+      "stratum": "E_negative_or_cli_trap",
+      "family": "branch_switch_negative",
+      "source": "synthetic",
+      "source_kind": "synthetic",
+      "verbatim": false,
+      "rating": 0,
+      "expected_diagrams": 0,
+      "markdown": "## Branch Switching\n\nSwitch to `main` and pull the latest changes. Then change to `docs` and run the build.",
+      "note": "PR #8 adversarial negative: uncorroborated lowercase Code Span targets (git branches/directories) must not trigger State Transitions."
+    },
+    {
+      "id": "dp-53",
+      "stratum": "E_negative_or_cli_trap",
+      "family": "infra_migration_negative",
+      "source": "synthetic",
+      "source_kind": "synthetic",
+      "verbatim": false,
+      "rating": 0,
+      "expected_diagrams": 0,
+      "markdown": "## Infrastructure Migration\n\nWe moved the service from Heroku to AWS. Then we changed the database from MySQL to Postgres.",
+      "note": "PR #8 adversarial negative: platform/database migration 'from X to Y' without state tokens must not trigger State Transitions."
+    },
+    {
+      "id": "dp-54",
+      "stratum": "E_negative_or_cli_trap",
+      "family": "sequential_when_negative",
+      "source": "synthetic",
+      "source_kind": "synthetic",
+      "verbatim": false,
+      "rating": 0,
+      "expected_diagrams": 0,
+      "markdown": "## Build Pipeline\n\nWhen the build finishes, the artifacts are uploaded. When the upload completes, a notification is sent.",
+      "note": "PR #8 adversarial negative: sequential temporal 'when' clauses without branching, loops, state transitions, or entity handoffs must score 0."
     }
   ]
 }

@@ -95,7 +95,7 @@ func TestDiagrammableProseHandDerivedControlFlowScoring(t *testing.T) {
 
 func TestDiagrammableProseNestingDepthWeight(t *testing.T) {
 	t.Parallel()
-	src := "If the token is expired and the session is active, refresh it.\n"
+	src := "# Nested\n\nIf the token is expired and the session is active, refresh it; otherwise return 401.\n"
 	parser := &diagrammableFakeParser{
 		caps: fullCaps(),
 		results: []SyntaxResult{
@@ -104,6 +104,7 @@ func TestDiagrammableProseNestingDepthWeight(t *testing.T) {
 				ControlFlow: ControlFlow{
 					CondClauses:  1,
 					MaxCondDepth: 2,
+					ElseBranches: 1,
 				},
 			},
 		},
@@ -113,8 +114,31 @@ func TestDiagrammableProseNestingDepthWeight(t *testing.T) {
 		t.Fatalf("Analyze() error = %v", err)
 	}
 	dp := report.DiagrammableProse
-	if dp.ControlFlowUnits != 2 || !almostEqual(dp.RawScore, 2.0) {
-		t.Fatalf("CFUnits=%d RawScore=%v, want 2 and 2.0", dp.ControlFlowUnits, dp.RawScore)
+	// 2 primary CF units (cond + else) + 1 nesting bonus = 3 units, raw_score = 3.0.
+	if dp.ControlFlowUnits != 3 || !almostEqual(dp.RawScore, 3.0) {
+		t.Fatalf("CFUnits=%d RawScore=%v, want 3 and 3.0", dp.ControlFlowUnits, dp.RawScore)
+	}
+}
+
+func TestDiagrammableProseSingleCuePlusBonusIsGatedOut(t *testing.T) {
+	t.Parallel()
+	src := "# Single\n\nIf A and B, do X.\n"
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits:      []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(src)}},
+				ControlFlow: ControlFlow{CondClauses: 1, MaxCondDepth: 2},
+			},
+		},
+	}
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.DiagrammableProse.ControlFlowUnits != 0 || report.DiagrammableProse.RawScore != 0 {
+		t.Fatalf("single primary CF + nesting bonus should be gated out: got units=%d raw=%.2f",
+			report.DiagrammableProse.ControlFlowUnits, report.DiagrammableProse.RawScore)
 	}
 }
 
@@ -589,11 +613,11 @@ func TestDiagrammableProseLowercaseCodeSpanToStateAccepted(t *testing.T) {
 		results: []SyntaxResult{
 			{
 				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(m1)}},
-				StateTransitions: StateTransitions{ToState: []StateTransitionTo{{To: SyntaxSpan{Start: c1, End: c1 + 4}}}},
+				StateTransitions: StateTransitions{ToState: []StateTransitionTo{{To: SyntaxSpan{Start: c1, End: c1 + 4}, HasStateNoun: true}}},
 			},
 			{
 				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(m2)}},
-				StateTransitions: StateTransitions{ToState: []StateTransitionTo{{To: SyntaxSpan{Start: c2, End: c2 + 4}}}},
+				StateTransitions: StateTransitions{ToState: []StateTransitionTo{{To: SyntaxSpan{Start: c2, End: c2 + 4}, HasStateNoun: true}}},
 			},
 		},
 	}
@@ -603,7 +627,39 @@ func TestDiagrammableProseLowercaseCodeSpanToStateAccepted(t *testing.T) {
 		t.Fatalf("Analyze() error = %v", err)
 	}
 	if report.DiagrammableProse.StateTransitionUnits != 2 || !almostEqual(report.DiagrammableProse.RawScore, 3.0) {
-		t.Fatalf("lowercase code-span to_state should be accepted: units=%d raw=%.2f, want units=2 raw=3.0",
+		t.Fatalf("corroborated lowercase code-span to_state should be accepted: units=%d raw=%.2f, want units=2 raw=3.0",
+			report.DiagrammableProse.StateTransitionUnits, report.DiagrammableProse.RawScore)
+	}
+}
+
+func TestDiagrammableProseUncorroboratedLowercaseCodeSpanRejected(t *testing.T) {
+	t.Parallel()
+	s1 := "Switch to `main` and pull."
+	s2 := "Then change to `docs` and run."
+	src := "# Git\n\n" + s1 + " " + s2 + "\n"
+	m1 := "Switch to CODE and pull."
+	m2 := "Then change to CODE and run."
+	c1 := strings.Index(m1, "CODE")
+	c2 := strings.Index(m2, "CODE")
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(m1)}},
+				StateTransitions: StateTransitions{ToState: []StateTransitionTo{{To: SyntaxSpan{Start: c1, End: c1 + 4}}}},
+			},
+			{
+				TUnits:           []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(m2)}},
+				StateTransitions: StateTransitions{ToState: []StateTransitionTo{{To: SyntaxSpan{Start: c2, End: c2 + 4}}}},
+			},
+		},
+	}
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.DiagrammableProse.StateTransitionUnits != 0 || report.DiagrammableProse.RawScore != 0 {
+		t.Fatalf("uncorroborated lowercase code-span targets should score 0: units=%d raw=%.2f",
 			report.DiagrammableProse.StateTransitionUnits, report.DiagrammableProse.RawScore)
 	}
 }
@@ -783,23 +839,67 @@ func TestDiagrammableProseEntityInteractionsEdgesRelayAndFanBonus(t *testing.T) 
 		t.Fatalf("Analyze() error = %v", err)
 	}
 	dp := report.DiagrammableProse
-	if dp.EntityInteractionUnits != 4 || !almostEqual(dp.RawScore, 6.0) || !almostEqual(dp.Score, 6.0) {
-		t.Fatalf("EI units=%d raw=%.2f score=%.2f, want units=4 raw=6.0 score=6.0", dp.EntityInteractionUnits, dp.RawScore, dp.Score)
+	// Linear chain A->B->C: 2 distinct edges (3.0) + 1 relay (1.5), no fan-in/fan-out bonus = 3 units, raw 4.5.
+	if dp.EntityInteractionUnits != 3 || !almostEqual(dp.RawScore, 4.5) || !almostEqual(dp.Score, 4.5) {
+		t.Fatalf("EI units=%d raw=%.2f score=%.2f, want units=3 raw=4.5 score=4.5", dp.EntityInteractionUnits, dp.RawScore, dp.Score)
+	}
+}
+
+func TestDiagrammableProseTopologyFanOutBonusRequiresDegreeTwo(t *testing.T) {
+	t.Parallel()
+	s1 := "API Gateway calls Auth Service."
+	s2 := "API Gateway calls Billing Service."
+	src := "# Fan-Out\n\n" + s1 + " " + s2 + "\n"
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+	s1Subj := spanOf(s1, "API Gateway")
+	s2Subj := spanOf(s2, "API Gateway")
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				Entities: []EntitySpan{
+					{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s1Subj.Start, End: s1Subj.End, Score: 0.9},
+					{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: spanOf(s1, "Auth Service").Start, End: spanOf(s1, "Auth Service").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{{Predicate: "call", SubjectSpan: &s1Subj, ObjectSpans: []SyntaxSpan{spanOf(s1, "Auth Service")}}},
+			},
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				Entities: []EntitySpan{
+					{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s2Subj.Start, End: s2Subj.End, Score: 0.9},
+					{Text: "Billing Service", Normalized: "billing service", Label: "service", Start: spanOf(s2, "Billing Service").Start, End: spanOf(s2, "Billing Service").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{{Predicate: "call", SubjectSpan: &s2Subj, ObjectSpans: []SyntaxSpan{spanOf(s2, "Billing Service")}}},
+			},
+		},
+	}
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	// Out-degree(API Gateway) == 2 across 3 distinct entities -> 2 edges (3.0) + 1 fan bonus (1.5) = 3 units, 4.5.
+	if report.DiagrammableProse.EntityInteractionUnits != 3 || !almostEqual(report.DiagrammableProse.RawScore, 4.5) {
+		t.Fatalf("fan-out got units=%d raw=%.2f, want units=3 raw=4.5",
+			report.DiagrammableProse.EntityInteractionUnits, report.DiagrammableProse.RawScore)
 	}
 }
 
 func TestDiagrammableProsePronounResolutionAndActorSystemAlternation(t *testing.T) {
 	t.Parallel()
 	s1 := "The User sends credentials to Web App."
-	s2 := "It notifies the User."
-	s3 := "The User calls Web App again."
+	s2 := "Web App notifies the User."
+	s3 := "It calls Auth Service."
 	src := "# Interactive Sign-In\n\n" + s1 + " " + s2 + " " + s3 + "\n"
 	spanOf := func(sentence, sub string) SyntaxSpan {
 		idx := strings.Index(sentence, sub)
 		return SyntaxSpan{Start: idx, End: idx + len(sub)}
 	}
 	s1Subj := spanOf(s1, "The User")
-	s3Subj := spanOf(s3, "The User")
+	s2Subj := spanOf(s2, "Web App")
 	parser := &diagrammableFakeParser{
 		caps: fullCaps(),
 		results: []SyntaxResult{
@@ -810,38 +910,27 @@ func TestDiagrammableProsePronounResolutionAndActorSystemAlternation(t *testing.
 					{Text: "Web App", Normalized: "web app", Label: "software system", Start: spanOf(s1, "Web App").Start, End: spanOf(s1, "Web App").End, Score: 0.9},
 				},
 				EntityInteractions: []EntityInteraction{
-					{
-						Predicate:      "send",
-						SubjectSpan:    &s1Subj,
-						RecipientSpans: []SyntaxSpan{spanOf(s1, "Web App")},
-					},
+					{Predicate: "send", SubjectSpan: &s1Subj, RecipientSpans: []SyntaxSpan{spanOf(s1, "Web App")}},
 				},
 			},
 			{
 				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
 				Entities: []EntitySpan{
+					{Text: "Web App", Normalized: "web app", Label: "software system", Start: s2Subj.Start, End: s2Subj.End, Score: 0.9},
 					{Text: "User", Normalized: "user", Label: "actor", Start: spanOf(s2, "User").Start, End: spanOf(s2, "User").End, Score: 0.9},
 				},
 				EntityInteractions: []EntityInteraction{
-					{
-						Predicate:      "notify",
-						SubjectPronoun: true,
-						ObjectSpans:    []SyntaxSpan{spanOf(s2, "the User")},
-					},
+					{Predicate: "notify", SubjectSpan: &s2Subj, ObjectSpans: []SyntaxSpan{spanOf(s2, "the User")}},
 				},
 			},
 			{
 				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s3)}},
 				Entities: []EntitySpan{
-					{Text: "User", Normalized: "user", Label: "actor", Start: spanOf(s3, "User").Start, End: spanOf(s3, "User").End, Score: 0.9},
-					{Text: "Web App", Normalized: "web app", Label: "software system", Start: spanOf(s3, "Web App").Start, End: spanOf(s3, "Web App").End, Score: 0.9},
+					{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: spanOf(s3, "Auth Service").Start, End: spanOf(s3, "Auth Service").End, Score: 0.9},
 				},
 				EntityInteractions: []EntityInteraction{
-					{
-						Predicate:   "call",
-						SubjectSpan: &s3Subj,
-						ObjectSpans: []SyntaxSpan{spanOf(s3, "Web App")},
-					},
+					// Pronoun "It" prefers prevSubject (Web App) over prevTarget (User) -> Web App -> Auth Service (out-degree 2 fan-out).
+					{Predicate: "call", SubjectPronoun: true, ObjectSpans: []SyntaxSpan{spanOf(s3, "Auth Service")}},
 				},
 			},
 		},
@@ -852,9 +941,9 @@ func TestDiagrammableProsePronounResolutionAndActorSystemAlternation(t *testing.
 		t.Fatalf("Analyze() error = %v", err)
 	}
 	dp := report.DiagrammableProse
-	// 2 distinct edges (3.0) + 2 relay hops (3.0) + 1 actor<->system alternation beyond first (1.0) = 5 units, raw_score 7.0.
-	if dp.EntityInteractionUnits != 5 || !almostEqual(dp.RawScore, 7.0) {
-		t.Fatalf("EI units=%d raw=%.2f, want units=5 raw=7.0", dp.EntityInteractionUnits, dp.RawScore)
+	// 3 distinct edges (4.5) + 1 relay Web App (1.5) + 1 fan-out Web App out-degree=2 (1.5) = 5 units, raw_score = 7.5.
+	if dp.EntityInteractionUnits != 5 || !almostEqual(dp.RawScore, 7.5) {
+		t.Fatalf("EI units=%d raw=%.2f, want units=5 raw=7.5", dp.EntityInteractionUnits, dp.RawScore)
 	}
 }
 
@@ -1045,9 +1134,80 @@ func TestDiagrammableProseCrossBulletPronounListGroupEligibility(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Analyze() error = %v", err)
 	}
-	// Cross-bullet pronoun resolves It -> Auth Service: 2 edges + 1 relay + 1 fan bonus = 4 units, raw 6.0.
-	if report.DiagrammableProse.EntityInteractionUnits != 4 || !almostEqual(report.DiagrammableProse.RawScore, 6.0) {
-		t.Fatalf("got units=%d raw=%.2f, want units=4 raw=6.0", report.DiagrammableProse.EntityInteractionUnits, report.DiagrammableProse.RawScore)
+	// Cross-bullet pronoun resolves It -> prevSubject (API Gateway): 2 edges + 1 fan-out bonus (out-degree 2) = 3 units, raw 4.5.
+	if report.DiagrammableProse.EntityInteractionUnits != 3 || !almostEqual(report.DiagrammableProse.RawScore, 4.5) {
+		t.Fatalf("got units=%d raw=%.2f, want units=3 raw=4.5", report.DiagrammableProse.EntityInteractionUnits, report.DiagrammableProse.RawScore)
+	}
+}
+
+func TestDiagrammableProseRepeatedBulletEdgeDoesNotDoubleCount(t *testing.T) {
+	t.Parallel()
+	s1 := "API Gateway calls Auth Service for tokens."
+	s2 := "API Gateway calls Auth Service on login."
+	src := "# Dup Bullets\n\n- " + s1 + "\n- " + s2 + "\n"
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+	s1Subj := spanOf(s1, "API Gateway")
+	s2Subj := spanOf(s2, "API Gateway")
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}},
+				Entities: []EntitySpan{
+					{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s1Subj.Start, End: s1Subj.End, Score: 0.9},
+					{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: spanOf(s1, "Auth Service").Start, End: spanOf(s1, "Auth Service").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{{Predicate: "call", SubjectSpan: &s1Subj, ObjectSpans: []SyntaxSpan{spanOf(s1, "Auth Service")}}},
+			},
+			{
+				TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}},
+				Entities: []EntitySpan{
+					{Text: "API Gateway", Normalized: "api gateway", Label: "service", Start: s2Subj.Start, End: s2Subj.End, Score: 0.9},
+					{Text: "Auth Service", Normalized: "auth service", Label: "service", Start: spanOf(s2, "Auth Service").Start, End: spanOf(s2, "Auth Service").End, Score: 0.9},
+				},
+				EntityInteractions: []EntityInteraction{{Predicate: "call", SubjectSpan: &s2Subj, ObjectSpans: []SyntaxSpan{spanOf(s2, "Auth Service")}}},
+			},
+		},
+	}
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if report.DiagrammableProse.EntityInteractionUnits != 0 || report.DiagrammableProse.RawScore != 0 {
+		t.Fatalf("repeated edge across sibling bullets should stay at 1 primary unit (gated out): got units=%d raw=%.2f",
+			report.DiagrammableProse.EntityInteractionUnits, report.DiagrammableProse.RawScore)
+	}
+}
+
+func TestDiagrammableProseEarsWhileTrackedForCyclicReturn(t *testing.T) {
+	t.Parallel()
+	s1 := "While OPEN, reject new calls."
+	s2 := "After probe, move to CLOSED."
+	s3 := "On failure, return to OPEN."
+	src := "# Breaker\n\n" + s1 + " " + s2 + " " + s3 + "\n"
+	spanOf := func(sentence, sub string) SyntaxSpan {
+		idx := strings.Index(sentence, sub)
+		return SyntaxSpan{Start: idx, End: idx + len(sub)}
+	}
+	parser := &diagrammableFakeParser{
+		caps: fullCaps(),
+		results: []SyntaxResult{
+			{TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s1)}}, StateTransitions: StateTransitions{EarsWhile: []StateTransitionState{{State: spanOf(s1, "OPEN")}}}},
+			{TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s2)}}, StateTransitions: StateTransitions{ToState: []StateTransitionTo{{To: spanOf(s2, "CLOSED")}}}},
+			{TUnits: []SyntaxTUnit{{Clauses: 1, Start: 0, End: len(s3)}}, StateTransitions: StateTransitions{ToState: []StateTransitionTo{{To: spanOf(s3, "OPEN")}}}},
+		},
+	}
+	report, err := New(WithSyntaxParser(parser)).Analyze(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	// while OPEN (1.0) + to CLOSED (1.5) + to OPEN (1.5) + cyclic return to OPEN (+1.0) = 4 units, 5.0.
+	if report.DiagrammableProse.StateTransitionUnits != 4 || !almostEqual(report.DiagrammableProse.RawScore, 5.0) {
+		t.Fatalf("while state cyclic return got units=%d raw=%.2f, want units=4 raw=5.0",
+			report.DiagrammableProse.StateTransitionUnits, report.DiagrammableProse.RawScore)
 	}
 }
 

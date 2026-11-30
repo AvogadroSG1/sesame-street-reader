@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/yuin/goldmark/ast"
 )
@@ -29,11 +30,20 @@ var (
 		"shields.io",
 		"badgen.net",
 		"badge.fury.io",
+		"goreportcard.com",
+		"circleci.com",
+		"travis-ci.org",
+		"travis-ci.com",
+		"codecov.io",
+		"coveralls.io",
 	}
 
 	flowArrowRe        = regexp.MustCompile(`<-+>|<=+>|─+>|<─+|-+>|<-+|==+>|<==+|[▼▲▶◀]`)
 	symlinkModeArrowRe = regexp.MustCompile(`^\s*[dlcbps-][rwxstST-]{9}[@+.]?\s+.*\S+\s+->\s+\S.*$`)
 	treeSymlinkArrowRe = regexp.MustCompile(`^\s*[│├└─ ]+\S+\s+->\s+\S.*$`)
+	logPrefixArrowRe   = regexp.MustCompile(`^\s*(?:\[\s*)?(?:INFO|DEBUG|WARN|WARNING|ERROR|FATAL|TRACE)(?:\s*\])?(?:[\s:\]|-]+|$)`)
+	isoLogPrefixRe     = regexp.MustCompile(`^\s*\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}`)
+	codeKeywordArrowRe = regexp.MustCompile(`(?:^|[\s(])(?:fn|func|return|let|var|const|pub|def|class|struct|type|interface|enum|impl|import)\s`)
 )
 
 // isBadgeURL reports whether rawURL matches a known status/shield badge host or
@@ -66,7 +76,11 @@ func isBadgePath(rawPath string) bool {
 	lower := strings.ToLower(rawPath)
 	return strings.Contains(lower, "badge.svg") ||
 		strings.Contains(lower, "/badges/") ||
-		strings.HasPrefix(lower, "badges/")
+		strings.HasPrefix(lower, "badges/") ||
+		strings.Contains(lower, "/badge/") ||
+		strings.HasPrefix(lower, "badge/") ||
+		strings.HasSuffix(lower, "/badge") ||
+		lower == "badge"
 }
 
 // fencedCodeDiagrams returns 1 when node is an explicit diagram code fence or
@@ -512,14 +526,17 @@ func findUniformTableSpans(runeLines [][]rune) []tableSpan {
 func spanHasExternalFlowArrow(rawLines []string, sp tableSpan) bool {
 	for r := sp.first; r <= sp.last; r++ {
 		ln := rawLines[r]
+		if looksLikeCodeOrLogArrowLine(ln) {
+			continue
+		}
 		if sp.leftCol > 0 {
 			leftByte := runeColByteOffset(ln, sp.leftCol)
-			if leftByte > 0 && flowArrowRe.MatchString(ln[:leftByte]) {
+			if leftByte > 0 && countLineFlowArrows(ln[:leftByte], 1) > 0 {
 				return true
 			}
 		}
 		rightByte := runeColByteOffset(ln, sp.rightCol+1)
-		if rightByte < len(ln) && flowArrowRe.MatchString(ln[rightByte:]) {
+		if rightByte < len(ln) && countLineFlowArrows(ln[rightByte:], 1) > 0 {
 			return true
 		}
 	}
@@ -653,13 +670,16 @@ func hasFlowArrows(lines []string, hasTree bool) bool {
 		if strings.TrimSpace(ln) == "" {
 			continue
 		}
-		matches := flowArrowRe.FindAllStringIndex(ln, 2)
-		if len(matches) == 0 {
+		if looksLikeCodeOrLogArrowLine(ln) {
 			continue
 		}
-		totalArrows += len(matches)
+		count := countLineFlowArrows(ln, 2)
+		if count == 0 {
+			continue
+		}
+		totalArrows += count
 		if allSymlink {
-			isSymlink := len(matches) == 1 && isSymlinkArrowLine(ln, hasTree)
+			isSymlink := count == 1 && isSymlinkArrowLine(ln, hasTree)
 			if !isSymlink {
 				allSymlink = false
 			}
@@ -669,6 +689,70 @@ func hasFlowArrows(lines []string, hasTree bool) bool {
 		}
 	}
 	return false
+}
+
+func looksLikeCodeOrLogArrowLine(ln string) bool {
+	if logPrefixArrowRe.MatchString(ln) || isoLogPrefixRe.MatchString(ln) {
+		return true
+	}
+	if strings.ContainsAny(ln, ";{}") || strings.Contains(ln, ":=") {
+		return true
+	}
+	if codeKeywordArrowRe.MatchString(ln) {
+		return true
+	}
+	if strings.Contains(ln, " = ") {
+		return true
+	}
+	if strings.ContainsRune(ln, '(') && strings.ContainsRune(ln, ')') {
+		return true
+	}
+	return false
+}
+
+func countLineFlowArrows(ln string, limit int) int {
+	matches := flowArrowRe.FindAllStringIndex(ln, -1)
+	if len(matches) == 0 {
+		return 0
+	}
+	count := 0
+	for _, m := range matches {
+		tok := ln[m[0]:m[1]]
+		if isUnicodeDiagramArrow(tok) || hasDiagramArrowBounds(ln, m[0], m[1]) {
+			count++
+			if count >= limit {
+				return count
+			}
+		}
+	}
+	return count
+}
+
+func isUnicodeDiagramArrow(tok string) bool {
+	return strings.ContainsAny(tok, "▼▲▶◀─")
+}
+
+func hasDiagramArrowBounds(ln string, start, end int) bool {
+	if start > 0 {
+		r, _ := utf8.DecodeLastRuneInString(ln[:start])
+		if !isArrowBoundaryRune(r) {
+			return false
+		}
+	}
+	if end < len(ln) {
+		r, _ := utf8.DecodeRuneInString(ln[end:])
+		if !isArrowBoundaryRune(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func isArrowBoundaryRune(r rune) bool {
+	if unicode.IsSpace(r) {
+		return true
+	}
+	return strings.ContainsRune("|│║+[]┌┐└┘├┤┬┴┼╭╮╰╯", r)
 }
 
 func isSymlinkArrowLine(ln string, hasTree bool) bool {

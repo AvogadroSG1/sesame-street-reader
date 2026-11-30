@@ -56,6 +56,7 @@ type EntitySpan struct {
 // the syntax parser.
 type ControlFlow struct {
 	CondClauses  int
+	WhenClauses  int
 	MaxCondDepth int
 	ElseBranches int
 	RetryLoops   int
@@ -64,13 +65,15 @@ type ControlFlow struct {
 
 // StateTransitionFromTo is an explicit "from X to Y" transition span pair in a Sentence.
 type StateTransitionFromTo struct {
-	From SyntaxSpan
-	To   SyntaxSpan
+	From         SyntaxSpan
+	To           SyntaxSpan
+	HasStateNoun bool
 }
 
 // StateTransitionTo is an explicit "to/into STATE" target span in a Sentence.
 type StateTransitionTo struct {
-	To SyntaxSpan
+	To           SyntaxSpan
+	HasStateNoun bool
 }
 
 // StateTransitionState is a state-token span for an EARS while guard or

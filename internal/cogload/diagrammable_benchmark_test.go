@@ -96,8 +96,8 @@ func validateDiagrammableBenchmarkCorpus(corpus diagrammableBenchmarkCorpus, rep
 			addErr("rating_scale missing key %q", k)
 		}
 	}
-	if len(corpus.Cases) < 48 {
-		addErr("len(cases) = %d, want at least 48 (40 prototype + 8 expanded real-repo)", len(corpus.Cases))
+	if len(corpus.Cases) < 54 {
+		addErr("len(cases) = %d, want at least 54 (40 prototype + 8 expanded real-repo + 6 adversarial negatives)", len(corpus.Cases))
 	}
 
 	validStrata := map[string]int{

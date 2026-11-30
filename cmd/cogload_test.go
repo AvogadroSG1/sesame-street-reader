@@ -47,7 +47,7 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 		"List-as-Prose / Enumeration Density      unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
 		"Entity / Layer Churn                     unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
 		"Prose Comparison & Pseudo-Table Density         0.00  score 0.00 (0 markers, 0 slots, 0 spec tokens); 0 tables\n" +
-		"Diagrammable Prose Density               unavailable  unavailable (the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup')\n\n" +
+		"Diagrammable Prose Density               unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n\n" +
 		"Sections: 2\n\n" +
 		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH  FK GRADE       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT  ACTION DENSITY  LIST-AS-PROSE  ENTITY CHURN  PROSE COMPARISON  DIAGRAMMABLE\n" +
 		"   1  (untitled)      2          1                  2.00      2.89  too short         unavailable         unavailable     unavailable    unavailable   unavailable              0.00   unavailable\n" +

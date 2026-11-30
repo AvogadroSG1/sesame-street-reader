@@ -132,7 +132,7 @@ func TestCogloadDiagrammableProseUnavailableOmitsMetricFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("writeCogloadTable() error = %v", err)
 	}
-	if !strings.Contains(out, "unavailable (GLiNER weights missing)") {
+	if !strings.Contains(out, "unavailable  GLiNER weights missing") {
 		t.Errorf("table missing unavailable basis:\n%s", out)
 	}
 

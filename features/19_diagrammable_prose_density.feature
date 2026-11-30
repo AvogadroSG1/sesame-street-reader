@@ -235,9 +235,9 @@ Feature: Diagrammable Prose Density
   #   - "Web Client sends the payload to API Gateway."     -> 1 edge (1.5)
   #   - "API Gateway forwards the request to Auth Service." -> 1 edge (1.5)
   #   - O->S relay handoff (API Gateway -> API Gateway)    -> 1 relay (+1.5)
-  #   - Topology bonus (3 distinct entities, 2 edges)      -> 1 fan bonus (+1.5)
-  #   Total: 4 EI units, 0 CF, 0 ST, raw_score = 6.0, score = 6.0.
-  Scenario: Multi-actor handoff scores directed edges, relay hop, and topology bonus while bare entity listing scores zero
+  #   - Linear chain A->B->C has no fan-in/fan-out node (degree < 2), so no fan bonus.
+  #   Total: 3 EI units, 0 CF, 0 ST, raw_score = 4.5, score = 4.5.
+  Scenario: Multi-actor handoff scores directed edges and relay hop while bare entity listing scores zero
     Given the sidecar is installed
     And a user config file "vocabulary/services.toml" containing:
       """
@@ -259,11 +259,11 @@ Feature: Diagrammable Prose Density
     When I run "cogload --json handoff.md"
     Then the exit code is 0
     And the JSON at "document.diagrammable_prose.status" is "ok"
-    And the JSON at "sections.0.diagrammable_prose.entity_interaction_units" is 4
+    And the JSON at "sections.0.diagrammable_prose.entity_interaction_units" is 3
     And the JSON at "sections.0.diagrammable_prose.control_flow_units" is 0
     And the JSON at "sections.0.diagrammable_prose.state_transition_units" is 0
-    And the JSON at "sections.0.diagrammable_prose.raw_score" is 6
-    And the JSON at "sections.0.diagrammable_prose.score" is 6
+    And the JSON at "sections.0.diagrammable_prose.raw_score" is 4.5
+    And the JSON at "sections.0.diagrammable_prose.score" is 4.5
     And the JSON at "sections.1.diagrammable_prose.entity_interaction_units" is 0
     And the JSON at "sections.1.diagrammable_prose.score" is 0
 
@@ -329,3 +329,46 @@ Feature: Diagrammable Prose Density
     And the JSON at "sections.0.diagrammable_prose.entity_interaction_units" is 5
     And the JSON at "sections.0.diagrammable_prose.raw_score" is 7
     And the JSON at "sections.0.diagrammable_prose.score" is 7
+
+  Scenario: Ordinary how-to prose stays zero while multi-actor handoff activates without a Vocabulary Set
+    Given the sidecar is installed
+    And a file "ordinary.md" containing:
+      """
+      # Retry Single Loop
+
+      The client retries with exponential backoff until the server responds.
+
+      # Flag Default
+
+      If you pass `--json`, the output is JSON; otherwise it defaults to text.
+
+      # Merge Policy
+
+      Do not merge until CI passes. Keep the branch open until the reviewer approves.
+
+      # Branch Switching
+
+      Switch to `main` and pull the latest changes. Then change to `docs` and run the build.
+
+      # Cloud Migration
+
+      We moved the service from Heroku to AWS. Then we changed the database from MySQL to Postgres.
+
+      # Linear Temporal Sequence
+
+      When the build finishes, the artifacts are uploaded. When the upload completes, a notification is sent.
+
+      # Checkout Flow
+
+      The Browser sends the request to the API Gateway. The API Gateway forwards it to the Order Service. The Order Service writes the order to Postgres.
+      """
+    When I run "cogload --json ordinary.md"
+    Then the exit code is 0
+    And the JSON at "sections.0.diagrammable_prose.score" is 0
+    And the JSON at "sections.1.diagrammable_prose.score" is 0
+    And the JSON at "sections.2.diagrammable_prose.score" is 0
+    And the JSON at "sections.3.diagrammable_prose.score" is 0
+    And the JSON at "sections.4.diagrammable_prose.score" is 0
+    And the JSON at "sections.5.diagrammable_prose.score" is 0
+    And the JSON at "sections.6.diagrammable_prose.entity_interaction_units" is 3
+    And the JSON at "sections.6.diagrammable_prose.raw_score" is 4.5

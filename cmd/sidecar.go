@@ -177,6 +177,7 @@ func (p *lazySidecar) ParseWithSpans(ctx context.Context, sentences []string, im
 		out[i].GlinerError = result.GlinerError
 		out[i].ControlFlow = cogload.ControlFlow{
 			CondClauses:  result.ControlFlow.CondClauses,
+			WhenClauses:  result.ControlFlow.WhenClauses,
 			MaxCondDepth: result.ControlFlow.MaxCondDepth,
 			ElseBranches: result.ControlFlow.ElseBranches,
 			RetryLoops:   result.ControlFlow.RetryLoops,
@@ -224,8 +225,9 @@ func convertStateTransitions(in sidecar.StateTransitions) cogload.StateTransitio
 		out.FromTo = make([]cogload.StateTransitionFromTo, len(in.FromTo))
 		for i, item := range in.FromTo {
 			out.FromTo[i] = cogload.StateTransitionFromTo{
-				From: cogload.SyntaxSpan{Start: item.From.Start, End: item.From.End},
-				To:   cogload.SyntaxSpan{Start: item.To.Start, End: item.To.End},
+				From:         cogload.SyntaxSpan{Start: item.From.Start, End: item.From.End},
+				To:           cogload.SyntaxSpan{Start: item.To.Start, End: item.To.End},
+				HasStateNoun: item.HasStateNoun,
 			}
 		}
 	}
@@ -233,7 +235,8 @@ func convertStateTransitions(in sidecar.StateTransitions) cogload.StateTransitio
 		out.ToState = make([]cogload.StateTransitionTo, len(in.ToState))
 		for i, item := range in.ToState {
 			out.ToState[i] = cogload.StateTransitionTo{
-				To: cogload.SyntaxSpan{Start: item.To.Start, End: item.To.End},
+				To:           cogload.SyntaxSpan{Start: item.To.Start, End: item.To.End},
+				HasStateNoun: item.HasStateNoun,
 			}
 		}
 	}

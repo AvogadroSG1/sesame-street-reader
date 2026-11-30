@@ -30,6 +30,7 @@ def test_bdd_hand_derived_sentences(nlp):
         "If the request fails, retry up to three times; otherwise, redirect to login.",
     ) == {
         "cond_clauses": 1,
+        "when_clauses": 0,
         "max_cond_depth": 1,
         "else_branches": 1,
         "retry_loops": 1,
@@ -39,13 +40,13 @@ def test_bdd_hand_derived_sentences(nlp):
         nlp,
         "When orders arrive, dispatch jobs in parallel.",
     ) == {
-        "cond_clauses": 1,
+        "cond_clauses": 0,
+        "when_clauses": 1,
         "max_cond_depth": 1,
         "else_branches": 0,
         "retry_loops": 0,
         "parallel_ops": 1,
     }
-
 
 def test_nested_conditional_and_compound_boolean_guard(nlp):
     cf = cf_of(
@@ -67,9 +68,8 @@ def test_retry_backoff_until_and_otherwise(nlp):
     assert cf["cond_clauses"] == 1
     assert cf["max_cond_depth"] == 1
     assert cf["else_branches"] == 1
-    assert cf["retry_loops"] == 3
+    assert cf["retry_loops"] == 1
     assert cf["parallel_ops"] == 0
-
 
 def test_repeat_until_and_poll_until_do_not_double_count(nlp):
     cf_repeat = cf_of(nlp, "Repeat until the queue drains.")
@@ -83,10 +83,10 @@ def test_parallel_fork_join_and_fan_out(nlp):
         nlp,
         "When an order event arrives, the dispatcher fans out delivery jobs in parallel to both sinks.",
     )
-    assert cf["cond_clauses"] == 1
+    assert cf["cond_clauses"] == 0
+    assert cf["when_clauses"] == 1
     assert cf["parallel_ops"] == 2
     assert cf_of(nlp, "Run both validations concurrently and await all results.")["parallel_ops"] == 2
-
 
 def test_fallback_cues_and_else_indefinite_exclusion(nlp):
     assert cf_of(nlp, "If Redis times out, fall back to Postgres.")["else_branches"] == 1
@@ -126,12 +126,12 @@ def test_excludes_flat_stateless_attribute_rules(nlp):
         cf = cf_of(nlp, sentence)
         assert cf == {
             "cond_clauses": 0,
+            "when_clauses": 0,
             "max_cond_depth": 0,
             "else_branches": 0,
             "retry_loops": 0,
             "parallel_ops": 0,
         }, (sentence, cf)
-
 
 def test_excludes_config_nouns_and_temporal_until(nlp):
     assert cf_of(nlp, "Max retries: 3.")["retry_loops"] == 0
@@ -143,17 +143,18 @@ def test_excludes_config_nouns_and_temporal_until(nlp):
 def test_empty_sentence_returns_zero_control_flow(nlp):
     assert cf_of(nlp, "") == {
         "cond_clauses": 0,
+        "when_clauses": 0,
         "max_cond_depth": 0,
         "else_branches": 0,
         "retry_loops": 0,
         "parallel_ops": 0,
     }
 
-
 def test_excludes_negated_interrogatives_from_if_not_fallback(nlp):
     cf = cf_of(nlp, "Check if not all tests passed, then ask if not all reports arrived.")
     assert cf == {
         "cond_clauses": 0,
+        "when_clauses": 0,
         "max_cond_depth": 0,
         "else_branches": 0,
         "retry_loops": 0,
@@ -171,12 +172,12 @@ def test_excludes_fallback_markers_on_stateless_attribute_quota_rules(nlp):
     )
     assert cf == {
         "cond_clauses": 0,
+        "when_clauses": 0,
         "max_cond_depth": 0,
         "else_branches": 0,
         "retry_loops": 0,
         "parallel_ops": 0,
     }
-
 
 def test_join_requires_parallel_or_sync_context(nlp):
     assert cf_of(nlp, "Join the workspace, then join the mailing list.")["parallel_ops"] == 0
@@ -191,6 +192,25 @@ def test_preserves_imperative_copular_consequence(nlp):
     assert cf["max_cond_depth"] == 1
     assert cf["else_branches"] == 1
 
+
+def test_pr_review_loop_collapsing_bare_until_and_otherwise_defaults(nlp):
+    # Single loop with retry + backoff + until collapses to 1 retry_loops unit.
+    cf_loop = cf_of(nlp, "The client retries with exponential backoff until the server responds.")
+    assert cf_loop["retry_loops"] == 1
+    # Bare until without iterative verb does not count as a loop.
+    assert cf_of(nlp, "Do not merge until CI passes.")["retry_loops"] == 0
+    assert cf_of(nlp, "Keep the branch open until the reviewer approves.")["retry_loops"] == 0
+    # Spec §3.2 noise example: flag option rule + otherwise defaults to scalar -> 0.
+    cf_flag = cf_of(nlp, "If you pass CODE, the output is JSON; otherwise it defaults to text.", code_spans=[{"start": 12, "end": 16}])
+    assert cf_flag["cond_clauses"] == 0
+    assert cf_flag["else_branches"] == 0
+    # Operational otherwise + fall back to in one clause counts once, not twice.
+    cf_fb = cf_of(nlp, "If Redis times out, return stale data; otherwise fall back to Postgres.")
+    assert cf_fb["else_branches"] == 1
+    # Sequential temporal when emits when_clauses (not cond_clauses).
+    cf_when = cf_of(nlp, "When the build finishes, the artifacts are uploaded.")
+    assert cf_when["cond_clauses"] == 0
+    assert cf_when["when_clauses"] == 1
 
 def test_excludes_elided_quota_otherwise_value(nlp):
     cf = cf_of(nlp, "If tier is Free, limit is 100; otherwise 1000.")

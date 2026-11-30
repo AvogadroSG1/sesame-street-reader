@@ -451,6 +451,7 @@ def test_daemon_serves_sequential_clients_and_removes_socket_on_idle_exit(daemon
                 "nsubj_span": None,
                 "control_flow": {
                     "cond_clauses": 0,
+                    "when_clauses": 0,
                     "max_cond_depth": 0,
                     "else_branches": 0,
                     "retry_loops": 0,
@@ -1309,6 +1310,7 @@ def test_action_units_are_returned_for_fragments(tunits, nlp):
         "nsubj_span": None,
         "control_flow": {
             "cond_clauses": 0,
+            "when_clauses": 0,
             "max_cond_depth": 0,
             "else_branches": 0,
             "retry_loops": 0,
@@ -1434,6 +1436,7 @@ def test_inline_enumerations_are_returned_for_fragments(tunits, nlp):
         "nsubj_span": None,
         "control_flow": {
             "cond_clauses": 0,
+            "when_clauses": 0,
             "max_cond_depth": 0,
             "else_branches": 0,
             "retry_loops": 0,

@@ -74,35 +74,34 @@ Go owns:
 Each Prose Block (and each sibling `listGroup` of `list_item` Prose Blocks in the same Markdown list) measures three non-overlapping structural axes:
 
 1. **Control-Flow Branching & Loops (`CF`)**:
-   - Disambiguated conditional branch (`if`/`unless`/`when`/`whenever`/`provided`/`assuming` functioning as adverbial clause `advcl`, excluding interrogative complements, 2nd-person hedging meta-prose, and stateless attribute/value rules): `1.0` per branch.
-   - Conditional nesting depth $\ge 2$ (nested `advcl` inside `advcl` or compound `and`/`or` guard): `+1.0` per nesting level beyond 1.
-   - Explicit fallback/alternative branch (`otherwise`, `else`, `fall back to`, `default to`): `1.0` each.
-   - Retry / feedback loop (`retry`, `back off`, `backoff`, `loop`, `until`, `repeat until`, `poll until`): `1.5` each.
-   - Parallel fork / join (`in parallel`, `concurrently`, `simultaneously`, `fan out`, `fan-out`, `join`, `await all`, `fork`): `1.5` each.
+   - Disambiguated conditional branch (`if`/`unless`/`whenever`/`provided`/`assuming` functioning as adverbial clause `advcl`, excluding interrogative complements, 2nd-person hedging meta-prose, stateless copular attribute rules, and 2nd-person CLI flag-option rules whose consequence is a stateless copula): `1.0` per branch. Temporal `when` `advcl` clauses contribute `1.0` only when the block (or eligible `listGroup`) contains at least one other non-`when` structural cue across `CF`, `ST`, or `EI`, so linear sequential `When X finishes... When Y completes...` prose stays at `0`.
+   - Conditional nesting depth $\ge 2$ (nested `advcl` inside `advcl` or compound `and`/`or` guard): `+1.0` bonus per nesting level beyond 1 (does not count as a primary unit toward the compounding gate).
+   - Explicit fallback/alternative branch (`otherwise`, `else`, `in which case`, `in all other cases`, elliptical `if not`, `fall back to`, operational `default to`, excluding stateless scalar/code/format defaults and deduplicated per governing clause so `otherwise it defaults to ...` / `else fall back to ...` counts once): `1.0` each.
+   - Retry / feedback loop (`retry`, `back off`, `backoff`, `loop`, `loop back`, `re-enqueue`, `repeat until`, `poll until`; deduplicated per governing clause so co-occurring `retries ... backoff ... until` in one clause counts once, and bare blocking `until` without an iterative verb does not count): `1.5` each.
+   - Parallel fork / join (`in parallel`, `concurrently`, `simultaneously`, `fan out`, `fan-out`, `fan-in`, `join` in parallel/sync context, `await all`, `fork`, `fork/join`): `1.5` each.
 
 2. **State Transitions (`ST`)**:
-   - Explicit `from <X> to <Y>` state transition (excluding numeric/time/size ranges where `X` or `Y` is numeric): `1.5` each.
-   - Explicit `to/into <STATE>` transition targeting an uppercase/code-span state token (e.g., `OPEN`, `` `READY` ``, `HALF_OPEN`): `1.5` each.
-   - State-driven EARS guard (`while <state>`, `when <event> -> <transition>`) or explicit lifecycle predicate (`transition`, `promote`, `demote`, `enter`, `exit`, `trip`, `reset`, `move` with state target): `1.0` each.
-   - Cyclic state return (re-entering an earlier state in the same block/`listGroup`): `+1.0` bonus.
+   - Explicit `from <X> to <Y>` state transition (excluding numeric/time/size ranges, spatial object moves, and infrastructure/platform/service migrations whose endpoints overlap recognized entities or lack state tokens without a state head noun): `1.5` each.
+   - Explicit `to/into <STATE>` transition targeting an uppercase/snake_case state token (e.g., `OPEN`, `` `READY` ``, `HALF_OPEN`, `` `half_open` ``) or a corroborated lowercase single-word Code Span target (requiring either an explicit `state`/`mode`/`status`/`phase`/`stage` head noun or a repeat of the same token elsewhere in the block/`listGroup`): `1.5` each.
+   - State-driven EARS guard (`while <state>`, which also records `<state>` for cyclic-return tracking) or explicit lifecycle predicate (`transition`, `promote`, `demote`, `enter`, `exit`, `trip`, `reset`, `move` with state target): `1.0` each.
+   - Cyclic state return (re-entering an earlier state in the same block/`listGroup`): `+1.0` bonus (does not count as a primary unit toward the compounding gate).
 
 3. **Directed Entity Interactions (`EI`)**:
-   - Directed entity-to-entity interaction edge (`Entity_A` acts on/transfers to/contains `Entity_B` via the 34-verb interaction class — `send`, `route`, `forward`, `publish`, `emit`, `call`, `invoke`, `query`, `read`, `write`, `store`, `persist`, `enqueue`, `consume`, `return`, `respond`, `notify`, `trigger`, `authenticate`, `delegate`, `contain`, `host`, `deploy`, plus sequence/UI handoff verbs `dispatch`, `redirect`, `deliver`, `exchange`, `subscribe`, `submit`, `click`, `approve`, `render`, `exhaust`, `update` — where `Entity_A != Entity_B`): `1.5` per distinct directed edge.
-   - Multi-hop relay handoff (`O -> S` chain where the object/recipient of sentence $i$ is the subject/actor of sentence $i+1$): `+1.5` per relay hop.
-   - Human-actor $\leftrightarrow$ system turn alternation (using GLiNER `actor` vs. `software system`/`service`/`platform` labels): `+1.0` per alternation beyond the first.
-   - Topology fan-in/fan-out ($\ge 3$ distinct entities with $\ge 2$ directed edges in the block/`listGroup`): `+1.5` bonus.
+   - Directed entity-to-entity interaction edge (`Entity_A` acts on/transfers to/contains `Entity_B` via the 34-verb interaction class — `send`, `route`, `forward`, `publish`, `emit`, `call`, `invoke`, `query`, `read`, `write`, `store`, `persist`, `enqueue`, `consume`, `return`, `respond`, `notify`, `trigger`, `authenticate`, `delegate`, `contain`, `host`, `deploy`, plus sequence/UI handoff verbs `dispatch`, `redirect`, `deliver`, `exchange`, `subscribe`, `submit`, `click`, `approve`, `render`, `exhaust`, `update` — where `Entity_A != Entity_B`): `1.5` per distinct directed edge. Entities recognized anywhere in the Document (from Vocabulary or GLiNER) are propagated lexically across all Sentences for `EI` binding; subject pronouns prefer the previous sentence's subject before its target; sibling bullets in a `listGroup` share edge deduplication; unbound interaction frames are counted and surfaced in the CLI basis when `> 0`.
+   - Multi-hop relay handoff (`O -> S` chain where the object/recipient of sentence $i$ is the subject/actor of sentence $i+1$): `+1.5` bonus per relay hop.
+   - Human-actor $\leftrightarrow$ system turn alternation (using GLiNER `actor` vs. `software system`/`service`/`platform`/`architectural layer` labels): `+1.0` bonus per alternation beyond the first.
+   - Topology fan-in/fan-out ($\ge 3$ distinct entities with $\ge 2$ directed edges AND at least one entity with `inDegree >= 2` or `outDegree >= 2` in the block/`listGroup`): `+1.5` bonus.
 
 *Note on `listGroup` attribution*: When sibling `list_item` Prose Blocks in the same Markdown list collectively cross the compounding gate (e.g., a multi-branch decision tree or state machine written across sibling bullets), the `listGroup` structural units are attributed to the contributing sibling items' Prose Blocks so Block totals sum cleanly to Section and Document totals. Purely linear numbered/bulleted steps (no branching, state transitions, or directed entity edges) score `0`.
 
 ### 3.2 Structural Compounding Gate (Minimum Structural Mass)
 
-To prevent isolated single cues (e.g., *"If you pass `--json`, output is JSON"* or *"The CLI calls the Sidecar"*) from generating noise on ordinary engineering prose, a Prose Block (or sibling `listGroup`) activates **only** when it meets **at least one** of:
+To prevent isolated single cues (e.g., *"If you pass `--json`, output is JSON; otherwise it defaults to text."* or *"The CLI calls the Sidecar"*) from generating noise on ordinary engineering prose, a Prose Block (or sibling `listGroup`) activates **only** when its **primary structural units** (excluding structural bonuses — nesting beyond 1, cyclic state return, relay hop, fan-in/fan-out, and actor$\leftrightarrow$system alternation — and excluding standalone sequential `when` clauses) meet **at least one** of:
 
-1. **Same-axis compounding**: Any single axis (`CF`, `ST`, or `EI`) has $\ge 2$ structural units; **OR**
-2. **Cross-axis compounding**: At least **2 distinct axes** each have $\ge 1$ structural unit **AND** total structural units across all 3 axes $\ge 3$.
+1. **Same-axis compounding**: Any single axis (`CF`, `ST`, or `EI`) has $\ge 2$ primary structural units; **OR**
+2. **Cross-axis compounding**: At least **2 distinct axes** each have $\ge 1$ primary structural unit **AND** total primary structural units across all 3 axes $\ge 3$.
 
-If neither condition is met, the block's `RawScore` is `0` (and its gated axis counts contribute `0` to the score). This captures hybrid multi-axis blocks (such as past-tense postmortem timelines combining a condition, a state transition, and entity handoffs) while keeping isolated shallow pairs (`1` shallow `if` + `1` single-hop call = `2` total units) at `0`.
-
+If neither condition is met, the block's `RawScore` is `0` and its gated axis unit counts report `0`. This captures hybrid multi-axis blocks (such as past-tense postmortem timelines combining a condition, a state transition, and entity handoffs) while keeping isolated shallow pairs (`1` shallow `if` + `1` single-hop call = `2` total units) and single-cue + bonus pairs at `0`.
 ### 3.3 Raw Score, Attenuation & Normalization
 
 - **Per Prose Block**:
@@ -124,19 +123,20 @@ A `Section` counts every existing visual diagram from four sources:
 
 1. **Explicit diagram fenced code blocks** (case-insensitive language tag):
    `mermaid`, `plantuml`, `puml`, `dot`, `graphviz`, `d2`, `pikchr`, `ditaa`, `svgbob`, `nomnoml`, `erd`, `vega`, `vega-lite`, `blockdiag`, `seqdiag`, `actdiag`, `nwdiag`, `wavedrom`, `excalidraw`, `drawio`, `c4`, `structurizr`, `svg`.
-2. **Inline HTML `<svg>` and `<img>` elements** (both block-level HTML and inline HTML inside paragraphs).
-3. **Non-badge Markdown image embeds** (`![alt](url)`):
-   - Exclude status/shield badges matching known badge host/path patterns (`shields.io`, `badgen.net`, `badge.fury.io`, `badge.svg`, `/badges/`).
-   - **AST implementation requirement**: Because `walker.visit` (`internal/cogload/cogload.go`) returns early for non-block nodes, Markdown `*ast.Image` nodes and inline HTML `<svg>`/`<img>` tags inside paragraphs MUST be detected via an inline walk over block children (alongside `inline.go`'s existing `*ast.Image` handling).
-   - **Image-only paragraphs**: A Markdown paragraph containing **only** a non-badge image embed (e.g., `![Architecture](arch.png)`, `Words == 0`) MUST increment `Section.Diagrams` and MUST NOT be emitted as a 0-word Prose Block (preventing standalone diagrams from distorting `Prose Block` count or `Paragraph Length`). Paragraphs mixing prose and an inline image count both the prose and the diagram.
-4. **ASCII-art heuristic on unlabeled / `text` / `ascii` fenced code blocks**:
+2. **Inline HTML `<svg>` and `<img>` elements** (both block-level HTML and inline HTML inside paragraphs, headings, and GFM table cells).
+3. **Non-badge Markdown image embeds** (`![alt](url)` inside paragraphs, headings, and GFM table cells):
+   - Exclude status/shield badges matching known badge host/path patterns (`shields.io`, `badgen.net`, `badge.fury.io`, `goreportcard.com`, `circleci.com`, `travis-ci.org`, `travis-ci.com`, `codecov.io`, `coveralls.io`, `badge.svg`, `/badges/`, `/badge/`, trailing `/badge`).
+   - **AST implementation requirement**: Because `walker.visit` (`internal/cogload/cogload.go`) returns early for non-block nodes, Markdown `*ast.Image` nodes and inline HTML `<svg>`/`<img>` tags inside paragraphs, headings, and table cells MUST be detected via an inline walk over block children (alongside `inline.go`'s existing `*ast.Image` handling).
+   - **Image-only and badge-only paragraphs**: A Markdown paragraph containing **only** an image or badge embed (`Words == 0`) MUST NOT be emitted as a 0-word Prose Block (preventing standalone diagrams and README badge rows from distorting `Prose Block` count or `Paragraph Length`); non-badge images increment `Section.Diagrams`. Leading diagrams before the first heading open an `(untitled)` Section so `sum(Section.Diagrams) == Document.Diagrams`. Paragraphs mixing prose and an inline image count both the prose and the diagram.
+4. **ASCII-art heuristic on unlabeled / `text` / `txt` / `ascii` fenced code blocks**:
    - Eligible only when the fence has $\ge 3$ non-empty lines AND either:
-     - $\ge 2$ flow arrows (`-->`, `<--`, `==>`, `->`, `<-`, `▼`, `▲`), **OR**
+     - $\ge 2$ flow arrows (`-->`, `<--`, `==>`, `->`, `<-`, `▼`, `▲`, `▶`, `◀`) where ASCII arrows are bounded by whitespace or box/bracket characters and the line does not look like code or logs (rejecting `;`, `:=`, `{`, `}`, `= `, function signatures `(...) -> `, code keywords like `fn`/`func`/`return`/`let`/`var`/`const`, and log-level/timestamp prefixes), **OR**
      - a closed box geometry (`+---+` with `|` walls, or **both** Unicode top corners `┌┐╭╮` **and** bottom corners `└┘╰╯` with `─`/`│` walls).
    - **Mandatory false-positive rejections** (MUST NOT count as diagrams):
      - Directory trees (`├──`, `└──` with no closed box and no flow arrows).
      - Bordered CLI tables (`psql`, `MySQL`, `prettytable`, Unicode `┌─┬─┐` / `├─┼─┤` / `└─┴─┘` where box rows form a uniform column grid with repeated `+`/`┬`/`┼`/`┴` junctions across border rows and no external flow connectors).
      - `ls -l` symlink listings (blocks whose only arrows are trailing `\S+ -> \S+` pairs at the end of lines).
+     - Code and log snippets containing arrows (`node->next`, `fn parse(...) -> Result<...>`, `v := <-ch`, `INFO request -> handler`).
 - **Known out-of-scope heuristic limits**: (a) CJK/wide-character terminal display-width alignment in ASCII tables, (b) backslash-escaped badge hostnames (`shields\.io`), and (c) HTML comments spanning across Goldmark block boundaries.
 
 ### 4.2 Section Attenuation Rules
@@ -202,9 +202,9 @@ Section objects include `status`, `reason?`, `value`, `score`, `raw_score`, `con
 ### 5.2 CLI Table Output
 
 - **Summary table**: Adds row `Diagrammable Prose Density` with `Value` (per 100 Words) and basis string:
-  - When available: `CF: <n>, ST: <n>, EI: <n>; <d> diagrams; <df> diagram-free sections` (mirroring `proseComparisonBasis`).
-  - When unavailable: `unavailable (<reason>)`.
-- **Section breakdown table** (rendered by default in `cogload` table output): Adds `DIAGRAMMABLE` column showing section density (or `unavailable`).
+  - When available: `CF: <n>, ST: <n>, EI: <n>; <d> diagrams; <df> diagram-free sections` (plus `; <u> unbound frames` when `UnboundFrames > 0`, and worst block/section offenders when `Score > 0`).
+  - When unavailable: `<reason>` (matching *Entity / Layer Churn* and *Clauses per T-Unit* without duplicating the `unavailable` value cell).
+- **Section breakdown table** (rendered by default in `cogload` table output): Adds `DIAGRAMMABLE` column showing `<density> (<score>)` (or `unavailable`), so long high-score Sections are visible alongside normalized density.
 - **Offender inspection**: Surfaces `DensestBlock` and `DensestSection` in the same worst-offender inspection layout as *Prose Comparison & Pseudo-Table Density*.
 
 ---
@@ -244,20 +244,15 @@ The `ssr-dxe.7` / `ssr-dxe.8` prototype (`scripts/prototype_eval_diagrammable.py
   4. Human-actor $\leftrightarrow$ system turn-alternation bonus (`+1.0`) via preserved GLiNER `label`.
 - **Implementation requirement**: Re-measure and report the provisional calibration targets (§6.2: per-stratum rating-0 FP rate $\le 10\%$ at or above Stratum A median, Spearman $\rho \ge 0.75$, ROC-AUC $\ge 0.90$, separately for real-repo vs. synthetic — reported rather than hard-failing CI) once all four remaining sub-cues are wired in production, checking specifically whether the 17 prototype rating-0 negatives stay clean.
 
-### 6.4 Shipped Calibration & Measured Accuracy Limits (2026-11-30)
+### 6.4 Shipped Calibration & Measured Accuracy (2026-11-30)
 
-Running `features/diagrammable_benchmark_test.go` against the frozen 48-case corpus (`testdata/diagrammable_benchmark.json`: 40 synthetic/adapted + 8 strictly verbatim unedited real-repo Sections) with all four §6.3 sub-cues enabled yields:
-- **Hard CI Gate #1 (`expected_diagrams` exact match)**: `48/48` (`100%`) — PASS.
+Running `features/diagrammable_benchmark_test.go` against the 54-case corpus (`testdata/diagrammable_benchmark.json`: 46 synthetic/adapted cases including 6 adversarial everyday-prose negatives `dp-49`..`dp-54` + 8 strictly verbatim unedited real-repo Sections) with all four §6.3 sub-cues and PR #8 review hardening enabled yields:
+- **Hard CI Gate #1 (`expected_diagrams` exact match)**: `54/54` (`100%`) — PASS.
 - **Hard CI Gate #2 (paired perturbation invariants)**: `8/8` (`100%`; all 4 Stratum B pairs attenuate by exact `0.5x`, all 4 Stratum E CLI/badge traps remain `1.0x`) — PASS.
-- **Overall (`n=48`)**:
-  - 34-verb shipped: Spearman $\rho = 0.831$ (target $\ge 0.75$), ROC-AUC $= 0.947$ (target $\ge 0.90$), rating-0 FP $\ge \text{median}(A) = 0/21$ (`0.0%`: Stratum C `0/6`, Stratum D `0/7`, Stratum E `0/8`).
-  - 23-verb out-of-sample (original §3.1 list only): Spearman $\rho = 0.814$, ROC-AUC $= 0.921$, rating-0 FP $= 0/21$ (`0.0%`).
-- **Synthetic (`n=40`)**:
-  - 34-verb shipped: Spearman $\rho = 0.890$, ROC-AUC $= 0.967$, rating-0 FP $= 0/17$ (`0.0%`); all `17/17` prototype rating-0 negatives (`dp-20`..`dp-36`) stay at `0.00`.
-  - 23-verb out-of-sample: Spearman $\rho = 0.863$, ROC-AUC $= 0.933$, rating-0 FP $= 0/17$ (`0.0%`), `17/17` prototype negatives at `0.00`.
-- **Real-repo verbatim (`n=8`, measured accuracy limit)**: Spearman $\rho = 0.717$ (below provisional target $\ge 0.75$), ROC-AUC $= 0.875$ (below provisional target $\ge 0.90$), rating-0 FP $= 0/4$ (`0.0%`) under **both** the 23-verb and 34-verb sets. Unedited long-form engineering prose mixes architectural handoffs with prose lists/explanations where GLiNER recall and word-count dilution compress scores compared to focused synthetic passages.
-- **Verb-class deviation**: Eleven sequence/handoff verbs (`dispatch`, `redirect`, `deliver`, `exchange`, `subscribe`, `submit`, `click`, `approve`, `render`, `exhaust`, `update`) were added alongside the original 23 verbs in §3.1; both sets pass Hard CI Gates #1 & #2 at `100%` and keep rating-0 FP at `0/21`.
-
+- **Overall (`n=54`)**: Spearman $\rho = 0.890$ (target $\ge 0.75$), ROC-AUC $= 0.974$ (target $\ge 0.90$), rating-0 FP $\ge \text{median}(A) = 0/27$ (`0.0%`: Stratum C `0/6`, Stratum D `0/7`, Stratum E `0/14`).
+- **Real-repo verbatim (`n=8`)**: Spearman $\rho = 0.973$ (target $\ge 0.75$), ROC-AUC $= 1.000$ (target $\ge 0.90$), rating-0 FP $= 0/4$ (`0.0%`). Document-wide lexical propagation of GLiNER-recognized entities resolved `dp-43` without requiring a Vocabulary Set.
+- **Synthetic (`n=46`)**: Spearman $\rho = 0.907$ (target $\ge 0.75$), ROC-AUC $= 0.967$ (target $\ge 0.90$), rating-0 FP $= 0/23$ (`0.0%`); all `17/17` prototype rating-0 negatives (`dp-20`..`dp-36`) and all `6/6` adversarial everyday-prose negatives (`dp-49`..`dp-54`) stay at `0.00`.
+- **Verb-class deviation**: Eleven sequence/handoff verbs (`dispatch`, `redirect`, `deliver`, `exchange`, `subscribe`, `submit`, `click`, `approve`, `render`, `exhaust`, `update`) were added alongside the original 23 verbs in §3.1.
 ---
 
 ## 7. Delivery Plan (Vertical Implementation Tickets — Epic `ssr-b8o`)
@@ -266,7 +261,7 @@ Implementation is tracked in Beads epic **`ssr-b8o`** as six vertical tracer-bul
 
 1. **`ssr-b8o.1` — Expand & Freeze Gold-Standard Benchmark Corpus (Real Repo + Synthetic)** *(unblocked)*: Promote the 40-case prototype seed (`prototype/ssr-dxe-7`), expand with verbatim unedited repo Sections, obtain human 0–3 rating sign-off, and add a Go schema/completeness validation test.
 2. **`ssr-b8o.2` — Pure-Go Existing-Diagram Detection & Flat-Section Inventory** *(blocked by `ssr-b8o.1`)*: Inline AST pass for `*ast.Image` / inline `<svg>` / `<img>`, image-only paragraph rule, explicit diagram fences, strict ASCII-art guardrails, and flat-`Section` inventory; proves `100%` exact match on `expected_diagrams` (Hard CI Gate #1).
-3. **`ssr-b8o.3` — Tracer Bullet: End-to-End Diagrammable Prose Density Walking Skeleton** *(blocked by `ssr-b8o.2`)*: First complete vertical slice (Sidecar Control-Flow primitives $\rightarrow$ Go client & scorer $\rightarrow$ `listGroup` aggregation, `0.5` attenuation, strict ADR 0002 `spacy && gliner` degradation $\rightarrow$ CLI table, `--sections`, `--json`, worst-offender ranking $\rightarrow$ `features/18_diagrammable_prose_density.feature`).
+3. **`ssr-b8o.3` — Tracer Bullet: End-to-End Diagrammable Prose Density Walking Skeleton** *(blocked by `ssr-b8o.2`)*: First complete vertical slice (Sidecar Control-Flow primitives $\rightarrow$ Go client & scorer $\rightarrow$ `listGroup` aggregation, `0.5` attenuation, strict ADR 0002 `spacy && gliner` degradation $\rightarrow$ CLI summary/section tables, `--json`, worst-offender ranking $\rightarrow$ `features/18_diagram_inventory.feature` and `features/19_diagrammable_prose_density.feature`).
 4. **`ssr-b8o.4` — State Transitions Axis (`ST`) & Cross-Axis Compounding Gate** *(blocked by `ssr-b8o.3`)*: End-to-end `ST` axis (non-numeric `from X to Y`, `to <STATE>`, EARS `while <state>`, state-token-anchored lifecycle predicates, cyclic return bonus) + cross-axis compounding gate ($\ge 2$ axes with $\ge 3$ total units) + BDD scenarios.
 5. **`ssr-b8o.5` — Directed Entity Interactions Axis (`EI`), Actor$\leftrightarrow$System Alternation & Full Benchmark CI Gates** *(blocked by `ssr-b8o.4`)*: End-to-end `EI` axis (preserved GLiNER `label`, predicate-argument role spans, Vocabulary+GLiNER edge binding, `O->S` relays, actor$\leftrightarrow$system alternation, fan-out bonus) + full deterministic benchmark CI test suite (Hard CI Gates #1 & #2 + provisional calibration reporting per §6.2–§6.3, separately for real-repo vs. synthetic, without hard-failing CI on provisional targets).
 6. **`ssr-b8o.6` — Glossary & Metrics Reference Finalization** *(blocked by `ssr-b8o.5`)*: Update `CONTEXT.md` (twelve $\rightarrow$ thirteen metric count) and add the factual **Diagrammable Prose Density** reference section to `docs/cognitive-load-metrics-reference.md`.

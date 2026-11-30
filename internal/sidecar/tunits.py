@@ -882,14 +882,122 @@ def _is_stateless_copula(token, ignore_child_i=None):
     return True
 
 
-def _is_stateless_attribute_rule(cond_head, main_head):
-    """Reports whether a conditional and its consequence are both flat copular rules."""
-    if not _is_stateless_copula(cond_head):
+_FLAG_OPTION_VERBS = {
+    "pass",
+    "set",
+    "specify",
+    "provide",
+    "supply",
+    "omit",
+    "use",
+    "include",
+    "enable",
+    "disable",
+}
+
+_STATELESS_DEFAULT_TARGETS = {
+    "text",
+    "json",
+    "yaml",
+    "toml",
+    "csv",
+    "xml",
+    "html",
+    "markdown",
+    "plain",
+    "true",
+    "false",
+    "null",
+    "none",
+    "on",
+    "off",
+    "empty",
+    "zero",
+    "one",
+    "auto",
+    "default",
+    "stdout",
+    "stderr",
+    "info",
+    "warn",
+    "debug",
+    "error",
+}
+
+
+def _is_second_person_option_clause(cond_head):
+    """Reports whether cond_head is a 2nd-person CLI flag/option condition (e.g. 'if you pass --json')."""
+    if cond_head.lemma_.lower() not in _FLAG_OPTION_VERBS:
         return False
-    return _is_stateless_copula(main_head, ignore_child_i=cond_head.i) or _is_elided_stateless_value(
-        main_head, ignore_child_i=cond_head.i
+    return any(
+        child.dep_ in ("nsubj", "nsubjpass") and child.lower_ == "you"
+        for child in cond_head.children
     )
 
+
+def _is_stateless_attribute_rule(cond_head, main_head):
+    """Reports whether a conditional and its consequence form a flat stateless attribute or flag-default rule."""
+    if _is_stateless_copula(cond_head):
+        return _is_stateless_copula(main_head, ignore_child_i=cond_head.i) or _is_elided_stateless_value(
+            main_head, ignore_child_i=cond_head.i
+        )
+    if _is_second_person_option_clause(cond_head):
+        return _is_stateless_copula(main_head, ignore_child_i=cond_head.i)
+    return False
+
+
+def _is_stateless_default_to(doc, default_i, ignored_indices):
+    """Reports whether 'defaults to <value>' describes a stateless scalar/format/code default."""
+    default_tok = doc[default_i]
+    # Bare imperative ("Default to the local cache when offline.") is operational.
+    if default_tok.tag_ == "VB" and not any(
+        c.dep_ in ("nsubj", "nsubjpass") or c.dep_ in AUX_DEPS for c in default_tok.children
+    ):
+        return False
+    if default_i + 1 >= len(doc) or doc[default_i + 1].lower_ != "to":
+        return False
+    to_tok = doc[default_i + 1]
+    pobj = next((c for c in to_tok.children if c.dep_ == "pobj"), None)
+    if pobj is None:
+        return False
+    if (
+        pobj.like_num
+        or pobj.pos_ == "NUM"
+        or any(c.dep_ == "nummod" or c.like_num or c.pos_ == "NUM" for c in pobj.children)
+    ):
+        return True
+    if pobj.i in ignored_indices:
+        return True
+    return pobj.lower_ in _STATELESS_DEFAULT_TARGETS
+
+
+def _clause_verb_head(tok):
+    """Returns the governing verbal/auxiliary clause head for tok."""
+    cur = tok
+    steps = 0
+    while cur.head != cur and cur.pos_ not in ("VERB", "AUX") and steps < 16:
+        cur = cur.head
+        steps += 1
+    return cur
+
+
+_LOOP_HEAD_LEMMAS = {
+    "retry",
+    "repeat",
+    "poll",
+    "loop",
+    "back",
+    "enqueue",
+    "re-enqueue",
+}
+
+
+def _loop_clause_head(tok):
+    """Returns the canonical clause head for a retry/loop cue so co-occurring cues collapse to one unit."""
+    head = _clause_verb_head(tok)
+    if head.dep_ in ("advcl", "xcomp", "ccomp", "relcl", "acl") and head.head.lemma_.lower() in _LOOP_HEAD_LEMMAS:
+        return head.head
+    return head
 
 _JOIN_MEMBERSHIP_OBJECTS = {
     "workspace",
@@ -923,10 +1031,12 @@ def _is_elided_stateless_value(head, ignore_child_i=None):
     return all(_is_stateless_copula(c, ignore_child_i=ignore_child_i) for c in clause_children)
 
 
-def _is_stateless_fallback_target(token):
-    """Reports whether a fallback marker attaches to a stateless copular clause or elided numeric value."""
+def _is_stateless_fallback_target(token, doc=None, ignored_indices=()):
+    """Reports whether a fallback marker attaches to a stateless copular clause, elided numeric value, or scalar default."""
     head = token.head
     if _is_stateless_copula(head) or _is_elided_stateless_value(head):
+        return True
+    if doc is not None and head.lower_ in _DEFAULT_FORMS and _is_stateless_default_to(doc, head.i, ignored_indices):
         return True
     # Elided numeric quota value under a copular ancestor.
     if head.pos_ == "NUM" or head.like_num:
@@ -995,6 +1105,7 @@ def extract_control_flow(doc, immutable_spans=(), code_spans=None):
         ignored_indices |= {tok.i for tok in doc if tok.text == "CODE"}
 
     cond_heads = set()
+    when_heads = set()
     cond_mark_indices = set()
     for tok in doc:
         if tok.i in ignored_indices:
@@ -1022,7 +1133,10 @@ def extract_control_flow(doc, immutable_spans=(), code_spans=None):
                 continue
             if _is_stateless_attribute_rule(head, head.head):
                 continue
-            cond_heads.add(head.i)
+            if lower == "when":
+                when_heads.add(head.i)
+            else:
+                cond_heads.add(head.i)
             cond_mark_indices.add(tok.i)
         elif lower in ("provided", "assuming") and tok.dep_ == "advcl" and tok.pos_ == "VERB":
             if tok.i in cond_heads or _is_passive(tok):
@@ -1035,26 +1149,27 @@ def extract_control_flow(doc, immutable_spans=(), code_spans=None):
             cond_heads.add(tok.i)
             cond_mark_indices.add(tok.i)
 
+    all_cond_heads = cond_heads | when_heads
     cond_clauses = len(cond_heads)
+    when_clauses = len(when_heads)
     max_cond_depth = 0
-    for idx in cond_heads:
+    for idx in all_cond_heads:
         depth = 1
         cur = doc[idx].head
         steps = 0
         while cur.i != cur.head.i and steps < len(doc):
-            if cur.i in cond_heads:
+            if cur.i in all_cond_heads:
                 depth += 1
             cur = cur.head
             steps += 1
-        if cur.i in cond_heads and cur.i != idx:
+        if cur.i in all_cond_heads and cur.i != idx:
             depth += 1
-
         guard_bools = 0
         stack = [doc[idx]]
         while stack:
             node = stack.pop()
             for child in node.children:
-                if child.i in cond_heads:
+                if child.i in all_cond_heads:
                     continue
                 if (
                     child.i not in ignored_indices
@@ -1067,7 +1182,7 @@ def extract_control_flow(doc, immutable_spans=(), code_spans=None):
                 stack.append(child)
         max_cond_depth = max(max_cond_depth, depth + guard_bools)
 
-    else_branches = 0
+    else_clause_heads = set()
     i = 0
     n = len(doc)
     while i < n:
@@ -1076,28 +1191,21 @@ def extract_control_flow(doc, immutable_spans=(), code_spans=None):
             continue
         if _tokens_match(doc, i, ignored_indices, ("in", "all", "other", "cases")):
             if not _is_stateless_copula(doc[i].head):
-                else_branches += 1
+                else_clause_heads.add(_clause_verb_head(doc[i]).i)
             i += 4
             continue
         if _tokens_match(doc, i, ignored_indices, ("in", "which", "case")):
             if not _is_stateless_copula(doc[i].head):
-                else_branches += 1
+                else_clause_heads.add(_clause_verb_head(doc[i]).i)
             i += 3
             continue
         if _tokens_match(doc, i, ignored_indices, (_FALL_FORMS, "back", "to")):
-            else_branches += 1
+            else_clause_heads.add(_clause_verb_head(doc[i]).i)
             i += 3
             continue
         if _tokens_match(doc, i, ignored_indices, (_DEFAULT_FORMS, "to")):
-            to_tok = doc[i + 1]
-            pobj = next((c for c in to_tok.children if c.dep_ == "pobj"), None)
-            is_numeric_default = pobj is not None and (
-                pobj.like_num
-                or pobj.pos_ == "NUM"
-                or any(c.dep_ == "nummod" or c.like_num or c.pos_ == "NUM" for c in pobj.children)
-            )
-            if not is_numeric_default:
-                else_branches += 1
+            if not _is_stateless_default_to(doc, i, ignored_indices):
+                else_clause_heads.add(_clause_verb_head(doc[i]).i)
             i += 2
             continue
         if (
@@ -1107,60 +1215,59 @@ def extract_control_flow(doc, immutable_spans=(), code_spans=None):
             and (i + 2 == n or doc[i + 2].text in _ELLIPTICAL_IF_NOT_PUNCT)
         ):
             if not _is_stateless_copula(doc[i].head.head, ignore_child_i=doc[i].head.i):
-                else_branches += 1
+                else_clause_heads.add(_clause_verb_head(doc[i].head.head).i)
             i += 2
             continue
         lower = doc[i].lower_
         if lower == "otherwise":
-            if not _is_stateless_fallback_target(doc[i]):
-                else_branches += 1
+            if not _is_stateless_fallback_target(doc[i], doc, ignored_indices):
+                else_clause_heads.add(_clause_verb_head(doc[i]).i)
         elif lower == "else" and (i == 0 or doc[i - 1].lower_ not in _ELSE_INDEFINITE_PREV):
-            if not _is_stateless_fallback_target(doc[i]):
-                else_branches += 1
+            if not _is_stateless_fallback_target(doc[i], doc, ignored_indices):
+                else_clause_heads.add(_clause_verb_head(doc[i]).i)
         i += 1
+    else_branches = len(else_clause_heads)
 
-    retry_loops = 0
+    retry_clause_heads = set()
     i = 0
     while i < n:
         if i in ignored_indices:
             i += 1
             continue
         if _tokens_match(doc, i, ignored_indices, ("re", "-", _ENQUEUE_FORMS)):
-            retry_loops += 1
+            retry_clause_heads.add(_loop_clause_head(doc[i + 2]).i)
             i += 3
             continue
         if _tokens_match(doc, i, ignored_indices, (_REPEAT_FORMS, "until")):
-            retry_loops += 1
+            retry_clause_heads.add(_loop_clause_head(doc[i]).i)
             i += 2
             continue
         if _tokens_match(doc, i, ignored_indices, (_POLL_FORMS, "until")):
-            retry_loops += 1
+            retry_clause_heads.add(_loop_clause_head(doc[i]).i)
             i += 2
             continue
         if _tokens_match(doc, i, ignored_indices, (_BACK_FORMS, "off")):
-            retry_loops += 1
+            retry_clause_heads.add(_loop_clause_head(doc[i]).i)
             i += 2
             continue
         if _tokens_match(doc, i, ignored_indices, (_LOOP_FORMS, "back")):
-            retry_loops += 1
+            retry_clause_heads.add(_loop_clause_head(doc[i]).i)
             i += 2
             continue
         tok = doc[i]
         lower = tok.lower_
         if lower in _RETRY_FORMS and tok.pos_ == "VERB":
-            retry_loops += 1
+            retry_clause_heads.add(_loop_clause_head(tok).i)
         elif lower.startswith("re-enqueu"):
-            retry_loops += 1
+            retry_clause_heads.add(_loop_clause_head(tok).i)
         elif lower in ("backoff", "back-off") and not (
             i + 1 < n and doc[i + 1].text in (":", "=")
         ):
-            retry_loops += 1
+            retry_clause_heads.add(_loop_clause_head(tok).i)
         elif lower in _LOOP_FORMS and tok.pos_ == "VERB":
-            retry_loops += 1
-        elif lower == "until" and tok.dep_ == "mark" and tok.head.pos_ in ("VERB", "AUX"):
-            retry_loops += 1
+            retry_clause_heads.add(_loop_clause_head(tok).i)
         i += 1
-
+    retry_loops = len(retry_clause_heads)
     parallel_ops = 0
     i = 0
     while i < n:
@@ -1203,6 +1310,7 @@ def extract_control_flow(doc, immutable_spans=(), code_spans=None):
 
     return {
         "cond_clauses": cond_clauses,
+        "when_clauses": when_clauses,
         "max_cond_depth": max_cond_depth,
         "else_branches": else_branches,
         "retry_loops": retry_loops,
@@ -1524,6 +1632,17 @@ def _is_spatial_non_state_move(doc, verb, from_obj, to_obj, resolved_from, resol
         return False
     return _has_non_state_determiner(from_obj) or _has_non_state_determiner(to_obj)
 
+def _has_state_noun_context(tok):
+    """Reports whether tok or its local NP head/children include a state container noun."""
+    if tok is None:
+        return False
+    if tok.lemma_.lower() in _STATE_CONTAINER_NOUNS:
+        return True
+    if tok.head != tok and tok.head.lemma_.lower() in _STATE_CONTAINER_NOUNS:
+        return True
+    return any(c.lemma_.lower() in _STATE_CONTAINER_NOUNS for c in tok.children)
+
+
 def extract_state_transitions(doc, immutable_spans=(), code_spans=None):
     """Extracts per-Sentence state-transition span primitives in syntaxText coordinates."""
     immutable_indices = guarded_token_indices(doc, immutable_spans)
@@ -1578,12 +1697,13 @@ def extract_state_transitions(doc, immutable_spans=(), code_spans=None):
                         resolved_from = _from_to_target(doc, from_obj, code_indices)
                         resolved_to = _from_to_target(doc, to_obj, code_indices)
                         if not _is_spatial_non_state_move(doc, verb, from_obj, to_obj, resolved_from, resolved_to, code_indices):
-                            from_to.append(
-                                {
-                                    "from": _from_to_span_dict(doc, resolved_from, code_indices),
-                                    "to": _from_to_span_dict(doc, resolved_to, code_indices),
-                                }
-                            )
+                            entry = {
+                                "from": _from_to_span_dict(doc, resolved_from, code_indices),
+                                "to": _from_to_span_dict(doc, resolved_to, code_indices),
+                            }
+                            if _has_state_noun_context(from_obj) or _has_state_noun_context(to_obj):
+                                entry["has_state_noun"] = True
+                            from_to.append(entry)
                             consumed_verbs.add(verb.i)
                     matched_from_to = True
         if matched_from_to or verb.i in numeric_from_to_verbs:
@@ -1600,6 +1720,7 @@ def extract_state_transitions(doc, immutable_spans=(), code_spans=None):
             continue
 
         to_candidate = None
+        to_has_state_noun = False
         for tp in to_preps:
             obj = _prep_object(tp)
             if obj is None or _is_numeric_target(doc, obj, code_indices):
@@ -1607,13 +1728,17 @@ def extract_state_transitions(doc, immutable_spans=(), code_spans=None):
             cand = _state_candidate_from_np(doc, obj, code_indices)
             if cand is not None:
                 to_candidate = cand
+                to_has_state_noun = _has_state_noun_context(obj) or _has_state_noun_context(cand)
                 break
         if to_candidate is None and inf_targets:
             to_candidate = inf_targets[0]
+            to_has_state_noun = _has_state_noun_context(to_candidate)
         if to_candidate is not None:
-            to_state.append({"to": _span_dict(doc, to_candidate, code_indices)})
+            entry = {"to": _span_dict(doc, to_candidate, code_indices)}
+            if to_has_state_noun:
+                entry["has_state_noun"] = True
+            to_state.append(entry)
             consumed_verbs.add(verb.i)
-
     # 2. EARS state-driven while guards.
     for tok in doc:
         if tok.i in immutable_indices or tok.lower_ != "while" or tok.dep_ != "mark":

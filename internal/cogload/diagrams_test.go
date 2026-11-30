@@ -504,6 +504,39 @@ func TestDiagramDetectionASCIIHeuristicEdgeCases(t *testing.T) {
 			}, "\n"),
 			want: 1,
 		},
+		{
+			name: "C struct pointer arrows rejected",
+			src:  "# C\n\n```\nnode->next = head->next;\ncur->prev = head->prev;\nreturn head;\n```\n",
+			want: 0,
+		},
+		{
+			name: "Rust return arrows rejected",
+			src:  "# Rust\n\n```\nfn parse(input: &str) -> Result<Ast, Error>\nfn lex(input: &str) -> Result<Tok, Error>\nfn main() {}\n```\n",
+			want: 0,
+		},
+		{
+			name: "Go channel arrows rejected",
+			src:  "# Go\n\n```\nv := <-ch\ndone <- true\nreturn\n```\n",
+			want: 0,
+		},
+		{
+			name: "Log lines with arrows rejected",
+			src:  "# Logs\n\n```\nINFO request -> handler\nINFO handler -> db\nINFO done\n```\n",
+			want: 0,
+		},
+		{
+			name: "Common status badges excluded",
+			src: strings.Join([]string{
+				"# Badges",
+				"",
+				"![Go](https://pkg.go.dev/badge/github.com/x/y.svg)",
+				"![Report](https://goreportcard.com/badge/github.com/x/y)",
+				"![Circle](https://circleci.com/gh/x/y.svg?style=svg)",
+				"![Docs](https://readthedocs.org/projects/x/badge/?version=latest)",
+				"",
+			}, "\n"),
+			want: 0,
+		},
 	}
 
 	for _, tt := range tests {
