@@ -249,10 +249,14 @@ The `ssr-dxe.7` / `ssr-dxe.8` prototype (`scripts/prototype_eval_diagrammable.py
 Running `features/diagrammable_benchmark_test.go` against the frozen 48-case corpus (`testdata/diagrammable_benchmark.json`: 40 synthetic/adapted + 8 strictly verbatim unedited real-repo Sections) with all four §6.3 sub-cues enabled yields:
 - **Hard CI Gate #1 (`expected_diagrams` exact match)**: `48/48` (`100%`) — PASS.
 - **Hard CI Gate #2 (paired perturbation invariants)**: `8/8` (`100%`; all 4 Stratum B pairs attenuate by exact `0.5x`, all 4 Stratum E CLI/badge traps remain `1.0x`) — PASS.
-- **Overall (`n=48`)**: Spearman $\rho = 0.831$ (target $\ge 0.75$), ROC-AUC $= 0.947$ (target $\ge 0.90$), rating-0 FP $\ge \text{median}(A) = 0/21$ (`0.0%`: Stratum C `0/6`, Stratum D `0/7`, Stratum E `0/8`).
-- **Synthetic (`n=40`)**: Spearman $\rho = 0.890$, ROC-AUC $= 0.967$, rating-0 FP $= 0/17$ (`0.0%`); all `17/17` prototype rating-0 negatives (`dp-20`..`dp-36`) stay at `0.00`.
-- **Real-repo verbatim (`n=8`, measured accuracy limit)**: Spearman $\rho = 0.717$ (below provisional target $\ge 0.75$), ROC-AUC $= 0.875$ (below provisional target $\ge 0.90$), rating-0 FP $= 0/4$ (`0.0%`). Unedited long-form engineering prose mixes architectural handoffs with prose lists/explanations where GLiNER recall and word-count dilution compress scores compared to focused synthetic passages.
-- **Verb-class deviation**: Eleven sequence/handoff verbs (`dispatch`, `redirect`, `deliver`, `exchange`, `subscribe`, `submit`, `click`, `approve`, `render`, `exhaust`, `update`) were added alongside the original 23 verbs in §3.1 to cover the frozen benchmark's sequence/handoff passages (`dp-05`, `dp-06`, `dp-07`, `dp-14`, `dp-15`) without regressing any rating-0 negative (`0/21` FP).
+- **Overall (`n=48`)**:
+  - 34-verb shipped: Spearman $\rho = 0.831$ (target $\ge 0.75$), ROC-AUC $= 0.947$ (target $\ge 0.90$), rating-0 FP $\ge \text{median}(A) = 0/21$ (`0.0%`: Stratum C `0/6`, Stratum D `0/7`, Stratum E `0/8`).
+  - 23-verb out-of-sample (original §3.1 list only): Spearman $\rho = 0.814$, ROC-AUC $= 0.921$, rating-0 FP $= 0/21$ (`0.0%`).
+- **Synthetic (`n=40`)**:
+  - 34-verb shipped: Spearman $\rho = 0.890$, ROC-AUC $= 0.967$, rating-0 FP $= 0/17$ (`0.0%`); all `17/17` prototype rating-0 negatives (`dp-20`..`dp-36`) stay at `0.00`.
+  - 23-verb out-of-sample: Spearman $\rho = 0.863$, ROC-AUC $= 0.933$, rating-0 FP $= 0/17$ (`0.0%`), `17/17` prototype negatives at `0.00`.
+- **Real-repo verbatim (`n=8`, measured accuracy limit)**: Spearman $\rho = 0.717$ (below provisional target $\ge 0.75$), ROC-AUC $= 0.875$ (below provisional target $\ge 0.90$), rating-0 FP $= 0/4$ (`0.0%`) under **both** the 23-verb and 34-verb sets. Unedited long-form engineering prose mixes architectural handoffs with prose lists/explanations where GLiNER recall and word-count dilution compress scores compared to focused synthetic passages.
+- **Verb-class deviation**: Eleven sequence/handoff verbs (`dispatch`, `redirect`, `deliver`, `exchange`, `subscribe`, `submit`, `click`, `approve`, `render`, `exhaust`, `update`) were added alongside the original 23 verbs in §3.1; both sets pass Hard CI Gates #1 & #2 at `100%` and keep rating-0 FP at `0/21`.
 
 ---
 
