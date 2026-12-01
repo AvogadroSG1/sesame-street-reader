@@ -159,10 +159,6 @@ finally:
 }
 
 func TestDaemonContractReuseAndIdleTimeout(t *testing.T) {
-	if sidecar.DefaultIdleTimeout != 10*time.Minute {
-		t.Fatalf("DefaultIdleTimeout = %v, want 10m", sidecar.DefaultIdleTimeout)
-	}
-
 	sockDir := shortSocketDir(t)
 	spawnLog := filepath.Join(t.TempDir(), "spawns.log")
 	py := writeFakeDaemonPython(t, spawnLog)

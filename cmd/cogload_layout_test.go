@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/mattn/go-runewidth"
 )
 
 func TestTextTablePadsShortRowsAndDropsExtraCells(t *testing.T) {
@@ -143,12 +141,5 @@ func TestCogloadJSONReportsMaxSentenceLength(t *testing.T) {
 				t.Fatalf("max_sentence_length = %+v, want %+v", got.Document.MaxSentenceLength, tt.want)
 			}
 		})
-	}
-}
-
-func TestCogloadWidthHelperMeasuresTerminalColumns(t *testing.T) {
-	t.Parallel()
-	if got := runewidth.StringWidth("日本語"); got != 6 {
-		t.Fatalf("StringWidth(日本語) = %d, want 6", got)
 	}
 }

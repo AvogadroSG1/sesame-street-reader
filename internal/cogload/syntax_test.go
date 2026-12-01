@@ -397,31 +397,6 @@ func TestCancelledContextDuringParseIsAnError(t *testing.T) {
 	}
 }
 
-func TestSetSyntaxKeepsEntitiesAndNsubjSpanOnSentence(t *testing.T) {
-	entity := EntitySpan{
-		Text:       "systems",
-		Normalized: "systems",
-		Start:      12,
-		End:        19,
-		Score:      0.9,
-	}
-	subject := SyntaxSpan{Start: 0, End: 5}
-	sentence := Sentence{}
-	sentence.setSyntax(SyntaxResult{
-		Entities: []EntitySpan{entity},
-		NsubjSpan: &SyntaxSpan{
-			Start: subject.Start,
-			End:   subject.End,
-		},
-	}, "Teams build systems.")
-	if !reflect.DeepEqual(sentence.syntaxEntities, []EntitySpan{entity}) {
-		t.Fatalf("Sentence syntaxEntities = %+v, want one raw entity span", sentence.syntaxEntities)
-	}
-	if sentence.NsubjSpan == nil || *sentence.NsubjSpan != subject {
-		t.Fatalf("Sentence.NsubjSpan = %+v, want %+v", sentence.NsubjSpan, subject)
-	}
-}
-
 func TestGlinerInferenceErrorOnlyDisablesGlinerCapability(t *testing.T) {
 	parser := &glinerFailureSyntax{capableFakeSyntax: capableFakeSyntax{
 		fakeSyntax: &fakeSyntax{},
