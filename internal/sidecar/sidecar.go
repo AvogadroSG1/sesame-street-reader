@@ -652,7 +652,7 @@ func decodeReplyWithRuneLens(line []byte, id, sentences int, sentenceRuneLens []
 			}
 		}
 		cf := result.ControlFlow
-		if cf.CondClauses < 0 || cf.MaxCondDepth < 0 || cf.ElseBranches < 0 || cf.RetryLoops < 0 || cf.ParallelOps < 0 {
+		if cf.CondClauses < 0 || cf.WhenClauses < 0 || cf.MaxCondDepth < 0 || cf.ElseBranches < 0 || cf.RetryLoops < 0 || cf.ParallelOps < 0 {
 			return nil, fmt.Errorf("the sidecar returned a bad control flow %+v", cf)
 		}
 		if err := validateStateTransitions(result.StateTransitions); err != nil {

@@ -374,12 +374,12 @@ func (w *walker) visit(n ast.Node, entering bool) (ast.WalkStatus, error) {
 }
 
 // startSection opens a Section for a heading. Sections do not nest, so the
-// previous Section ends here. If diagrams appeared before the first heading
-// with no leading prose, an untitled Section is opened to hold them so
-// Section.Diagrams always sums to Report.Diagrams without attributing leading
-// diagrams to the first heading.
+// previous Section ends here. If diagrams or tables appeared before the first
+// heading with no leading prose, an untitled Section is opened to hold them so
+// Section.Diagrams and Section.Tables always sum to the Report's counts without
+// attributing leading diagrams or tables to the first heading.
 func (w *walker) startSection(heading *ast.Heading) {
-	if w.current < 0 && w.untitledDiagrams > 0 {
+	if w.current < 0 && (w.untitledDiagrams > 0 || w.untitledTables > 0) {
 		w.result.Sections = append(w.result.Sections, Section{
 			Title:    "",
 			Line:     1,
