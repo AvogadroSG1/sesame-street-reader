@@ -1,10 +1,12 @@
 package textstat
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -29,17 +31,23 @@ func loadGolden(t *testing.T) goldenFile {
 	if err != nil {
 		t.Fatalf("read golden: %v", err)
 	}
+	// Keep numbers as written, so 10 and 10.0 stay apart: the reference's own
+	// spelling says whether a metric is a count or a float.
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
 	var golden goldenFile
-	if err := json.Unmarshal(raw, &golden); err != nil {
+	if err := decoder.Decode(&golden); err != nil {
 		t.Fatalf("decode golden: %v", err)
 	}
 	return golden
 }
 
 // TestAnalyzeMatchesTextstatGolden checks every fixture against every metric
-// produced by the Python reference. Counts must be equal; floats agree to 1e-9.
+// produced by the Python reference. Counts and strings must be equal and of the
+// reference's type; floats agree to 1e-9.
 func TestAnalyzeMatchesTextstatGolden(t *testing.T) {
 	golden := loadGolden(t)
+	fractional := fractionalKeys(golden)
 	for fixture, want := range golden.Cases {
 		t.Run(fixture, func(t *testing.T) {
 			t.Parallel()
@@ -59,16 +67,7 @@ func TestAnalyzeMatchesTextstatGolden(t *testing.T) {
 				if !ok {
 					t.Fatalf("Value(%q) unknown", metric)
 				}
-				switch v := got.(type) {
-				case float64:
-					assertFloat(t, metric, v, want[key])
-				case int:
-					assertInt(t, metric, v, want[key])
-				case string:
-					assertString(t, metric, v, want[key])
-				default:
-					t.Fatalf("unexpected type %T for %s", got, metric)
-				}
+				assertMetric(t, metric, got, want[key], fractional[key])
 			}
 		})
 	}
@@ -110,29 +109,52 @@ func TestMetricNamesMatchGoldenKeys(t *testing.T) {
 	}
 }
 
-func assertFloat(t *testing.T, name string, got float64, wantAny any) {
-	t.Helper()
-	want, ok := wantAny.(float64)
-	if !ok {
-		t.Fatalf("%s: golden value %v is not a number", name, wantAny)
+// fractionalKeys reports which reference keys hold a float: those written with
+// a fraction in at least one fixture. One fixture is not enough to tell, because
+// the reference writes a clamped grade as 1 and any other grade as 5.0.
+func fractionalKeys(golden goldenFile) map[string]bool {
+	fractional := map[string]bool{}
+	for _, metrics := range golden.Cases {
+		for key, value := range metrics {
+			if number, ok := value.(json.Number); ok && strings.ContainsAny(number.String(), ".eE") {
+				fractional[key] = true
+			}
+		}
 	}
-	// Written as "not within tolerance" so a NaN result fails: every comparison with NaN is false.
-	if !(math.Abs(got-want) <= floatTolerance) {
-		t.Errorf("%s = %.17g, want %.17g", name, got, want)
-	}
+	return fractional
 }
 
-func assertInt(t *testing.T, name string, got int, wantAny any) {
+// assertMetric compares a metric with its reference value, and its Go type
+// with the reference's type: a string for a string, a float64 (to 1e-9) for a
+// key that holds floats, and an int for a key that only ever holds counts.
+func assertMetric(t *testing.T, name string, got, want any, fractional bool) {
 	t.Helper()
-	want, ok := wantAny.(float64)
-	if !ok || got != int(want) {
-		t.Errorf("%s = %d, want %v", name, got, wantAny)
-	}
-}
-
-func assertString(t *testing.T, name, got string, wantAny any) {
-	t.Helper()
-	if want, _ := wantAny.(string); got != want {
-		t.Errorf("%s = %q, want %q", name, got, want)
+	switch want := want.(type) {
+	case string:
+		if text, ok := got.(string); !ok || text != want {
+			t.Errorf("%s = %#v, want the string %q", name, got, want)
+		}
+	case json.Number:
+		if !fractional {
+			count, err := want.Int64()
+			if err != nil {
+				t.Fatalf("%s: golden count %s: %v", name, want, err)
+			}
+			if n, ok := got.(int); !ok || int64(n) != count {
+				t.Errorf("%s = %#v, want the int %d", name, got, count)
+			}
+			return
+		}
+		value, err := want.Float64()
+		if err != nil {
+			t.Fatalf("%s: golden value %s: %v", name, want, err)
+		}
+		f, ok := got.(float64)
+		// Written as "not within tolerance" so a NaN result fails: every comparison with NaN is false.
+		if !ok || !(math.Abs(f-value) <= floatTolerance) {
+			t.Errorf("%s = %#v, want the float64 %.17g", name, got, value)
+		}
+	default:
+		t.Fatalf("%s: golden value %#v is neither a string nor a number", name, want)
 	}
 }

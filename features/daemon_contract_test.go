@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,7 +50,33 @@ func TestCogloadDaemonParityAndWarmSpeedup(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(xdgDir) })
 
+	// Every run starts the interpreter through a wrapper that records the
+	// launch and then runs the real one. A run that the warm daemon serves
+	// launches no interpreter, so the log shows how each run was routed.
+	launchLog := filepath.Join(t.TempDir(), "launches.log")
+	wrapper := filepath.Join(t.TempDir(), "logging-python")
+	script := fmt.Sprintf(`#!/bin/sh
+mode=stdio
+for arg in "$@"; do
+  if [ "$arg" = "--serve-unix" ]; then mode=daemon; fi
+done
+echo "$mode" >> %q
+exec %q "$@"
+`, launchLog, os.Getenv("SESAME_SIDECAR_PYTHON"))
+	if err := os.WriteFile(wrapper, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	launches := func() string {
+		raw, err := os.ReadFile(launchLog)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(string(raw)), ",")
+	}
+
+	stdioEnv := []string{"SESAME_SIDECAR_PYTHON=" + wrapper, "SESAME_SIDECAR_NO_DAEMON=1"}
 	daemonEnv := []string{
+		"SESAME_SIDECAR_PYTHON=" + wrapper,
 		"XDG_RUNTIME_DIR=" + xdgDir,
 		"SESAME_SIDECAR_NO_DAEMON=",
 		"SESAME_SIDECAR_IDLE_TIMEOUT=5",
@@ -61,8 +86,8 @@ func TestCogloadDaemonParityAndWarmSpeedup(t *testing.T) {
 	largeDoc := filepath.Join("..", "docs", "cognitive-load-metrics-reference.md")
 
 	// Baseline direct stdio outputs (no daemon).
-	smallStdio, smallCold := runBuiltCogload(t, []string{"SESAME_SIDECAR_NO_DAEMON=1"}, "--json", smallDoc)
-	largeStdio, largeCold := runBuiltCogload(t, []string{"SESAME_SIDECAR_NO_DAEMON=1"}, "--json", largeDoc)
+	smallStdio, smallCold := runBuiltCogload(t, stdioEnv, "--json", smallDoc)
+	largeStdio, largeCold := runBuiltCogload(t, stdioEnv, "--json", largeDoc)
 
 	// The Sidecar must really have parsed. Without this, a Sidecar that cannot
 	// start gives the same degraded JSON on every run, quickly, and both the
@@ -81,7 +106,10 @@ func TestCogloadDaemonParityAndWarmSpeedup(t *testing.T) {
 	if smallDaemon1 != smallStdio {
 		t.Fatalf("daemon run 1 JSON differs from stdio JSON on %s", smallDoc)
 	}
-	spawned := isolatedDaemonSocket(t, xdgDir)
+	const launchesBeforeWarm = "stdio,stdio,daemon"
+	if got := launches(); got != launchesBeforeWarm {
+		t.Fatalf("interpreter launches = %q, want %q: two stdio baselines, then one daemon", got, launchesBeforeWarm)
+	}
 
 	smallDaemon2, firstWarm := runBuiltCogload(t, daemonEnv, "--json", smallDoc)
 	if smallDaemon2 != smallStdio {
@@ -113,9 +141,10 @@ func TestCogloadDaemonParityAndWarmSpeedup(t *testing.T) {
 	}
 
 	// Every warm run above must have been served by the daemon run 1 spawned.
-	// A run that fell back to stdio, or started a second daemon, is not a warm run.
-	if now := isolatedDaemonSocket(t, xdgDir); !os.SameFile(spawned, now) || !spawned.ModTime().Equal(now.ModTime()) {
-		t.Fatalf("the daemon socket was replaced during the warm runs: %v then %v", spawned.ModTime(), now.ModTime())
+	// A run that fell back to stdio, or started a second daemon, launches an
+	// interpreter and is not a warm run, however fast the others were.
+	if got := launches(); got != launchesBeforeWarm {
+		t.Fatalf("interpreter launches = %q, want still %q: a warm run did not use the running daemon", got, launchesBeforeWarm)
 	}
 
 	sorted := slices.Clone(samples)
@@ -127,35 +156,6 @@ func TestCogloadDaemonParityAndWarmSpeedup(t *testing.T) {
 		t.Fatalf("median warm daemon cogload took %v over %d samples %v, want <= %v (cold NO_DAEMON=%v, daemon-spawn=%v)",
 			median, warmSamples, samples, maxWarmDuration, smallCold, smallSpawn)
 	}
-	if smallSpawn <= median {
-		t.Fatalf("the run that spawned the daemon (%v) was not slower than the median warm run (%v), so the warm runs did not reuse a loaded model", smallSpawn, median)
-	}
-}
-
-// isolatedDaemonSocket returns the one daemon socket under the test's private
-// XDG_RUNTIME_DIR, after checking that a daemon is accepting connections on it.
-func isolatedDaemonSocket(t *testing.T, xdgDir string) os.FileInfo {
-	t.Helper()
-	matches, err := filepath.Glob(filepath.Join(xdgDir, "sesame-street-reader", "*.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(matches) != 1 {
-		t.Fatalf("daemon sockets under %s = %v, want exactly one: no isolated daemon is running", xdgDir, matches)
-	}
-	info, err := os.Lstat(matches[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode()&os.ModeSocket == 0 {
-		t.Fatalf("%s is not a socket", matches[0])
-	}
-	conn, err := net.DialTimeout("unix", matches[0], 5*time.Second)
-	if err != nil {
-		t.Fatalf("no daemon is listening on %s: %v", matches[0], err)
-	}
-	_ = conn.Close()
-	return info
 }
 
 func TestCogloadDaemonEnvControls(t *testing.T) {
