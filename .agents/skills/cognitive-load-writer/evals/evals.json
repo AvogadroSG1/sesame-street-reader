@@ -1,0 +1,71 @@
+{
+  "skill_name": "cognitive-load-writer",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I'm pretty fried from back-to-back meetings today and need to review testdata/l2sca/02-database-failover-incident.md before our postmortem. Can you rewrite it so it's much easier to scan and process without dropping any technical facts, timelines, or action items? Save the revised version to the output directory and show me how the cognitive load numbers moved.",
+      "expected_output": "A fact-preserving, low-bandwidth Markdown rewrite of 02-database-failover-incident.md with shorter Prose Blocks, crisp single-obligation sentences (avoiding the bullet-packing trap), and a real before/after cogload metric delta table.",
+      "files": [
+        "testdata/l2sca/02-database-failover-incident.md"
+      ],
+      "assertions": [
+        "revised.md lowers Paragraph Length mean (< 78.0 words/block) and max (< 102 words)",
+        "revised.md avoids the bullet-packing trap by lowering MSL (< 18.57), MLTU (< 15.60), and Clauses per T-Unit (< 2.00)",
+        "revised.md lowers Requirement / Action Density (< 1.90)",
+        "report.md includes a before/after table grounded in real sesame-street-reader cogload numbers",
+        "revised.md preserves all technical facts, timelines, and action items from the original document"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We need to brief our CPTO on testdata/l2sca/01-architecture-decision.md before Thursday's leadership sync. Turn it into an executive brief focused on ownership, open decisions, and key risks — keep it crisp and easy to scan, and save the brief to the output directory.",
+      "expected_output": "A concise, scannable Executive/CPTO brief adapted from 01-architecture-decision.md that intentionally trims low-level implementation detail, highlights ownership/decisions/risks, and reports cogload measurements.",
+      "files": [
+        "testdata/l2sca/01-architecture-decision.md"
+      ],
+      "assertions": [
+        "brief.md is concise (< 300 words) and structured around CPTO decision needs (ownership, open decisions, key risks)",
+        "brief.md lowers Paragraph Length mean (< 76.8) and Mean Sentence Length (< 19.20)",
+        "brief.md lowers Entity / Layer Churn (mean distinct entities < 3.40 or transitions < 6)",
+        "report.md reports real sesame-street-reader cogload measurements for the brief"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Don't rewrite testdata/l2sca/03-quarterly-planning-memo.md yet — just diagnose where the biggest cognitive-load bottlenecks are for an engineering reader and tell me which specific sections or sentences you'd tackle first and why. Save your diagnostic report to the output directory.",
+      "expected_output": "A structured diagnostic report grounded in real cogload --json output identifying specific sections, blocks, and sentences (with line numbers and metric values) and concrete editing levers without rewriting the file.",
+      "files": [
+        "testdata/l2sca/03-quarterly-planning-memo.md"
+      ],
+      "assertions": [
+        "diagnosis.md stays in Diagnose mode without rewriting the full document",
+        "diagnosis.md cites real sesame-street-reader cogload numbers matching the source baseline (MSL ~20.44, max SL 32, para mean ~73.6)",
+        "diagnosis.md pinpoints specific sections, blocks, or sentences with line numbers or direct quotes",
+        "diagnosis.md maps each hotspot to concrete directional editing levers"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "My team keeps getting tripped up by the branching and state transitions in this short spec — can you rewrite it for a low-bandwidth engineering reader without dropping any rules, and use Mermaid diagrams where they actually help? Save the revised doc to revised.md and the cogload delta report to report.md.\n\n## Token Refresh Policy\n\nIf the access token is expired and the session is still active, the API Gateway refreshes it with the Auth Service unless the revocation flag is set, in which case the API Gateway returns 401 and clears the session cookie. If the refresh request fails with a 5xx error, the API Gateway retries up to 3 times with exponential backoff until a response succeeds; otherwise, the API Gateway redirects the browser to login.\n\n## Circuit Breaker Lifecycle\n\nA circuit starts in `CLOSED`. When consecutive upstream failures exceed the threshold, the breaker transitions from `CLOSED` to `OPEN` and rejects calls immediately. After the cooldown timer expires, it moves from `OPEN` to `HALF_OPEN` to send a probe request; if the probe succeeds, it reverts from `HALF_OPEN` to `CLOSED`, otherwise it returns to `OPEN`.",
+      "expected_output": "A fact-preserving low-bandwidth rewrite using installed Mermaid skills (flowchart TD for Token Refresh Policy and stateDiagram-v2 for Circuit Breaker Lifecycle), paired with concise framing/invariant prose inside each flat Section, plus a real cogload before/after delta report distinguishing raw_score reduction from the 0.5 section attenuation and reporting Mermaid validation status honestly.",
+      "files": [],
+      "assertions": [
+        "revised.md includes a Mermaid flowchart inside the Token Refresh Policy section and a Mermaid stateDiagram-v2 inside the Circuit Breaker Lifecycle section (respecting flat Section boundaries)",
+        "revised.md preserves all technical constraints (revocation 401 + cookie clear, 5xx-only up to 3 retries with exponential backoff, redirect to login, CLOSED/OPEN/HALF_OPEN transitions and cooldown/probe rules) via dual-coding",
+        "revised.md lowers Diagrammable Prose Density raw_score and attenuated score (and increases diagrams from 0 to 2) in real sesame-street-reader cogload --json output",
+        "report.md reports both raw_score and attenuated score honestly, notes the 0.5 section attenuation factor, and explicitly states whether Mermaid syntax and visual rendering were verified"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Assume no Mermaid authoring skills (mermaid-diagram-builder, mermaid-base, etc.) are installed in your environment. I need to make this incident timeline easier for tired on-call engineers to scan without dropping any facts — what should we do?\n\n## Incident Timeline: 2026-11-18\n\nAt 14:02 API Gateway timed out calling Auth Service, which triggered a retry storm from Edge Proxy to Auth Service. Auth Service exhausted its connection pool to Postgres and returned 503 to API Gateway. When error rates crossed 50%, Circuit Breaker transitioned from `CLOSED` to `OPEN` and routed traffic to Static Fallback.",
+      "expected_output": "Measures the passage with sesame-street-reader cogload, detects that mermaid-diagram-builder is unavailable, and pauses to ask the user to choose among best-effort Mermaid (with unverified-render disclosure), cogload-valid ASCII art, or prose-only simplification rather than silently guessing.",
+      "files": [],
+      "assertions": [
+        "Response runs sesame-street-reader cogload (or reports unavailable status honestly) and identifies the Diagrammable Prose Density hotspot (entity interactions + state transition)",
+        "Response recognizes that mermaid-diagram-builder is not available and pauses to ask the user to choose among best-effort Mermaid, cogload-valid ASCII art, or prose-only simplification before rewriting",
+        "Response does not silently fabricate unvalidated Mermaid diagrams without asking first"
+      ]
+    }
+  ]
+}

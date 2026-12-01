@@ -1,9 +1,32 @@
 lockfile_version: '4'
-apm_version: 0.39.0
-manifest_targets:
-- agent-skills
-- codex
+apm_version: 0.39.2
+manifest_targets: []
 dependencies:
+- repo_url: _local/cognitive-load-writer
+  name: cognitive-load-writer
+  version: unknown
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/cognitive-load-writer
+  - .agents/skills/cognitive-load-writer/SKILL.md
+  - .agents/skills/cognitive-load-writer/evals/evals.json
+  - .agents/skills/cognitive-load-writer/references/diagram-rewrites.md
+  - .agents/skills/cognitive-load-writer/references/examples.md
+  - .agents/skills/cognitive-load-writer/references/glossary.md
+  - .agents/skills/cognitive-load-writer/references/metrics-reference.md
+  - .agents/skills/cognitive-load-writer/references/reader-profiles.md
+  deployed_file_hashes:
+    .agents/skills/cognitive-load-writer/SKILL.md: sha256:0302abee95486ddcad1b0e958cdc6482b197c44f24a3b036c4fc64ee43fcd582
+    .agents/skills/cognitive-load-writer/evals/evals.json: sha256:859283d2433642db0a0cf439540f2534f95f6a4321c94897b8585e6ecf30d1a1
+    .agents/skills/cognitive-load-writer/references/diagram-rewrites.md: sha256:4593f8957322cbedbe56fd845120f796d801025623a7c6bd9c2a6ab88cf0ce33
+    .agents/skills/cognitive-load-writer/references/examples.md: sha256:88a724bbc9002ec599cc061bff2755bef5970bef808c1873cb4452aa1976c1cd
+    .agents/skills/cognitive-load-writer/references/glossary.md: sha256:d4915d57b21d84f78cd193ee3d5cd02e1188803d310bdc2e05e2973bee8c6bf5
+    .agents/skills/cognitive-load-writer/references/metrics-reference.md: sha256:8c4d8bc0280e9671be6b9dcbb1d833bcf0b4d43ce9825c6b43c25b714193cd40
+    .agents/skills/cognitive-load-writer/references/reader-profiles.md: sha256:f2ef67d5626033fbdd727f196b3fc499fe3f638034a12ec02d13fb908c88dca6
+  source: local
+  local_path: ./skills/cognitive-load-writer
+  content_hash: sha256:8d1bb91d1c93f5035b9ceab2ca8579fa969c116a7130847be4bb2b9b2e7611db
+  is_dev: true
 - repo_url: _local/go-skills
   name: go-skills
   version: 0.1.0
@@ -2014,7 +2037,6 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/mermaid-base
-  - .agents/skills/mermaid-base/.DS_Store
   - .agents/skills/mermaid-base/SKILL.md
   - .agents/skills/mermaid-base/references/common-patterns.md
   - .agents/skills/mermaid-base/references/diagram-types.md
@@ -2022,16 +2044,15 @@ dependencies:
   - .agents/skills/mermaid-base/references/troubleshooting.md
   - .agents/skills/mermaid-base/scripts/mermaid_validate.py
   deployed_file_hashes:
-    .agents/skills/mermaid-base/.DS_Store: sha256:8fbf8d94ee7c4d4398917d30a50aa5689cbd0ef2819ad4271276fb4c333b7b1b
-    .agents/skills/mermaid-base/SKILL.md: sha256:1d4019f9f64bb35c05faef6dfc34d37eba485be4b8bdbc32c5b9db398ca2959d
+    .agents/skills/mermaid-base/SKILL.md: sha256:d4125148aa6c7625e375401a2b7b1dba94e0b4a0f01a48e8c3e93ec9cf9df8b5
     .agents/skills/mermaid-base/references/common-patterns.md: sha256:59e78a5a365e8ebf34c3ca283029d854d0b870e7d35a16cd93b1608a764d6dd7
     .agents/skills/mermaid-base/references/diagram-types.md: sha256:65f9d36f6d6d446cfd3771c79669869396ff418d578413fa27cba2abcf5d9c9e
     .agents/skills/mermaid-base/references/themes-and-styling.md: sha256:79db3f9309adae098c61e48168fb826315eb3d032f274ac3423264d8239c13fc
-    .agents/skills/mermaid-base/references/troubleshooting.md: sha256:801d6167f73ae0d59e0fdf40efccbac52998fc3e750fbf0b84b8e9882445dfc4
+    .agents/skills/mermaid-base/references/troubleshooting.md: sha256:bc465f2136a7f1b222f8528e00d279a54032a433b83a877eecbcbd3e4cccbd31
     .agents/skills/mermaid-base/scripts/mermaid_validate.py: sha256:cc5a8bf038fb9809ba0118c277d97fae54a252b1781961a6a5209f576f0a24dc
   source: local
-  local_path: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  content_hash: sha256:0cef613ecd4032a234d110ab9ebb80982deadaf762d4fb27284e15229e4caaba
+  local_path: ./skills/mermaid-base
+  content_hash: sha256:c245b8cd4d3acd98440371bec924636c7345df6b93f6d83a7a81b4e549ca178c
   is_dev: true
 - repo_url: _local/mermaid-diagram-builder
   name: mermaid-diagram-builder
@@ -2047,7 +2068,7 @@ dependencies:
     .agents/skills/mermaid-diagram-builder/agents/openai.yaml: sha256:a6fee5ea0e9f5d7ca37d1f9703043f67e0717a5feab03e94b7e6dba549ab6679
     .agents/skills/mermaid-diagram-builder/references/diagram-selection.md: sha256:780b335bf692e07ca76367edff9cd52ccf3a68d9e5cd169720aa3925898e24ee
   source: local
-  local_path: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
+  local_path: ./skills/mermaid-diagram-builder
   content_hash: sha256:14adfbe3df90fe56f77f46e63b93f6be52e4df9debe24ee14474e1754f2e1920
   is_dev: true
 - repo_url: _local/mermaid-preview-refinement
@@ -2062,7 +2083,7 @@ dependencies:
     .agents/skills/mermaid-preview-refinement/SKILL.md: sha256:ed9065aef86d7c6e885fa764fef8ed0426ac4cbb9fbfa1667d93741de161e939
     .agents/skills/mermaid-preview-refinement/agents/openai.yaml: sha256:5f9e219ca80660ac35ce96f7f00ac1b2039f7cba8f0550000c25c4cfa73984c9
   source: local
-  local_path: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-preview-refinement
+  local_path: ./skills/mermaid-preview-refinement
   content_hash: sha256:714972f11cbaba3fa8dc6e01a0c9b299bb02b81134b2afd6d66443a1d00de719
   is_dev: true
 - repo_url: _local/mermaid-publishing
@@ -2079,7 +2100,7 @@ dependencies:
     .agents/skills/mermaid-publishing/agents/openai.yaml: sha256:05b8fff2ec8240abfbc2e138958a3a441b875f8d13810fd1c253e4746a5f3559
     .agents/skills/mermaid-publishing/references/publishing-targets.md: sha256:634492c6d3a408fad3bba570c73c0dda1b7f7d0438686e25ba79cad97ba61340
   source: local
-  local_path: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
+  local_path: ./skills/mermaid-publishing
   content_hash: sha256:57b8ef8118e8ae46c5d74f7255422dce554e7ee65c0a325931282346024ef35a
   is_dev: true
 - repo_url: _local/skill-creator
@@ -2238,6 +2259,78 @@ deployments:
   - /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
   active_owner: /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
   content_hash: sha256:edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/cognitive-load-writer
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/cognitive-load-writer
+  active_owner: ./skills/cognitive-load-writer
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/cognitive-load-writer/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/cognitive-load-writer
+  active_owner: ./skills/cognitive-load-writer
+  content_hash: sha256:0302abee95486ddcad1b0e958cdc6482b197c44f24a3b036c4fc64ee43fcd582
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/cognitive-load-writer/evals/evals.json
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/cognitive-load-writer
+  active_owner: ./skills/cognitive-load-writer
+  content_hash: sha256:859283d2433642db0a0cf439540f2534f95f6a4321c94897b8585e6ecf30d1a1
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/cognitive-load-writer/references/diagram-rewrites.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/cognitive-load-writer
+  active_owner: ./skills/cognitive-load-writer
+  content_hash: sha256:4593f8957322cbedbe56fd845120f796d801025623a7c6bd9c2a6ab88cf0ce33
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/cognitive-load-writer/references/examples.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/cognitive-load-writer
+  active_owner: ./skills/cognitive-load-writer
+  content_hash: sha256:88a724bbc9002ec599cc061bff2755bef5970bef808c1873cb4452aa1976c1cd
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/cognitive-load-writer/references/glossary.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/cognitive-load-writer
+  active_owner: ./skills/cognitive-load-writer
+  content_hash: sha256:d4915d57b21d84f78cd193ee3d5cd02e1188803d310bdc2e05e2973bee8c6bf5
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/cognitive-load-writer/references/metrics-reference.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/cognitive-load-writer
+  active_owner: ./skills/cognitive-load-writer
+  content_hash: sha256:8c4d8bc0280e9671be6b9dcbb1d833bcf0b4d43ce9825c6b43c25b714193cd40
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/cognitive-load-writer/references/reader-profiles.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/cognitive-load-writer
+  active_owner: ./skills/cognitive-load-writer
+  content_hash: sha256:f2ef67d5626033fbdd727f196b3fc499fe3f638034a12ec02d13fb908c88dca6
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/diagnosing-bugs
@@ -10515,35 +10608,26 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
+  - ./skills/mermaid-base
+  active_owner: ./skills/mermaid-base
   content_hash: null
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/mermaid-base/.DS_Store
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  content_hash: sha256:8fbf8d94ee7c4d4398917d30a50aa5689cbd0ef2819ad4271276fb4c333b7b1b
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/mermaid-base/SKILL.md
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  content_hash: sha256:1d4019f9f64bb35c05faef6dfc34d37eba485be4b8bdbc32c5b9db398ca2959d
+  - ./skills/mermaid-base
+  active_owner: ./skills/mermaid-base
+  content_hash: sha256:d4125148aa6c7625e375401a2b7b1dba94e0b4a0f01a48e8c3e93ec9cf9df8b5
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/mermaid-base/references/common-patterns.md
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
+  - ./skills/mermaid-base
+  active_owner: ./skills/mermaid-base
   content_hash: sha256:59e78a5a365e8ebf34c3ca283029d854d0b870e7d35a16cd93b1608a764d6dd7
 - kind: project-relative
   target: agent-skills
@@ -10551,8 +10635,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
+  - ./skills/mermaid-base
+  active_owner: ./skills/mermaid-base
   content_hash: sha256:65f9d36f6d6d446cfd3771c79669869396ff418d578413fa27cba2abcf5d9c9e
 - kind: project-relative
   target: agent-skills
@@ -10560,8 +10644,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
+  - ./skills/mermaid-base
+  active_owner: ./skills/mermaid-base
   content_hash: sha256:79db3f9309adae098c61e48168fb826315eb3d032f274ac3423264d8239c13fc
 - kind: project-relative
   target: agent-skills
@@ -10569,17 +10653,17 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  content_hash: sha256:801d6167f73ae0d59e0fdf40efccbac52998fc3e750fbf0b84b8e9882445dfc4
+  - ./skills/mermaid-base
+  active_owner: ./skills/mermaid-base
+  content_hash: sha256:bc465f2136a7f1b222f8528e00d279a54032a433b83a877eecbcbd3e4cccbd31
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/mermaid-base/scripts/mermaid_validate.py
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
+  - ./skills/mermaid-base
+  active_owner: ./skills/mermaid-base
   content_hash: sha256:cc5a8bf038fb9809ba0118c277d97fae54a252b1781961a6a5209f576f0a24dc
 - kind: project-relative
   target: agent-skills
@@ -10587,8 +10671,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
+  - ./skills/mermaid-diagram-builder
+  active_owner: ./skills/mermaid-diagram-builder
   content_hash: null
 - kind: project-relative
   target: agent-skills
@@ -10596,8 +10680,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
+  - ./skills/mermaid-diagram-builder
+  active_owner: ./skills/mermaid-diagram-builder
   content_hash: sha256:559c7afafcf6bc7f1c6470e73eee706ce22f434372966148b8f369adea4cb3a0
 - kind: project-relative
   target: agent-skills
@@ -10605,8 +10689,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
+  - ./skills/mermaid-diagram-builder
+  active_owner: ./skills/mermaid-diagram-builder
   content_hash: sha256:a6fee5ea0e9f5d7ca37d1f9703043f67e0717a5feab03e94b7e6dba549ab6679
 - kind: project-relative
   target: agent-skills
@@ -10614,8 +10698,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
+  - ./skills/mermaid-diagram-builder
+  active_owner: ./skills/mermaid-diagram-builder
   content_hash: sha256:780b335bf692e07ca76367edff9cd52ccf3a68d9e5cd169720aa3925898e24ee
 - kind: project-relative
   target: agent-skills
@@ -10623,8 +10707,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-preview-refinement
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-preview-refinement
+  - ./skills/mermaid-preview-refinement
+  active_owner: ./skills/mermaid-preview-refinement
   content_hash: null
 - kind: project-relative
   target: agent-skills
@@ -10632,8 +10716,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-preview-refinement
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-preview-refinement
+  - ./skills/mermaid-preview-refinement
+  active_owner: ./skills/mermaid-preview-refinement
   content_hash: sha256:ed9065aef86d7c6e885fa764fef8ed0426ac4cbb9fbfa1667d93741de161e939
 - kind: project-relative
   target: agent-skills
@@ -10641,8 +10725,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-preview-refinement
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-preview-refinement
+  - ./skills/mermaid-preview-refinement
+  active_owner: ./skills/mermaid-preview-refinement
   content_hash: sha256:5f9e219ca80660ac35ce96f7f00ac1b2039f7cba8f0550000c25c4cfa73984c9
 - kind: project-relative
   target: agent-skills
@@ -10650,8 +10734,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
+  - ./skills/mermaid-publishing
+  active_owner: ./skills/mermaid-publishing
   content_hash: null
 - kind: project-relative
   target: agent-skills
@@ -10659,8 +10743,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
+  - ./skills/mermaid-publishing
+  active_owner: ./skills/mermaid-publishing
   content_hash: sha256:ca623589f95087be47aa5ac82c867e31c05299bf998c86d647df5942a8694333
 - kind: project-relative
   target: agent-skills
@@ -10668,8 +10752,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
+  - ./skills/mermaid-publishing
+  active_owner: ./skills/mermaid-publishing
   content_hash: sha256:05b8fff2ec8240abfbc2e138958a3a441b875f8d13810fd1c253e4746a5f3559
 - kind: project-relative
   target: agent-skills
@@ -10677,8 +10761,8 @@ deployments:
   runtime: null
   scope: project
   owners:
-  - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
+  - ./skills/mermaid-publishing
+  active_owner: ./skills/mermaid-publishing
   content_hash: sha256:634492c6d3a408fad3bba570c73c0dda1b7f7d0438686e25ba79cad97ba61340
 - kind: project-relative
   target: agent-skills

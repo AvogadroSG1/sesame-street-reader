@@ -1,10 +1,11 @@
 # Annotated Examples & Real `cogload` Deltas
 
-These examples come from iterating on a real multi-team technical delivery plan (Microsoft Teams integration for Stack Internal) and adapting it across personas. They illustrate two core patterns:
+These examples come from iterating on real technical plans, comparisons, and control-flow specifications. They illustrate four core patterns:
 
 1. **Fact-preserving cognitive-load reduction** (and how to avoid the *bullet-packing trap*).
 2. **Audience Persona adaptation** (how scope and framing shift for CPTO, PMM, and Support readers).
 3. **Converting prose comparisons into a Markdown table** (the *3×3 rule* and exposing missing side-by-side evaluations).
+4. **Converting diagrammable prose into a Mermaid diagram + framing prose** (dual-coding without losing constraints, and reading the `0.5` section attenuation honestly).
 
 ---
 
@@ -107,3 +108,54 @@ When a paragraph compares **3+ options across 3+ recurring criteria**, running p
 Without inventing any facts, the table makes asymmetric coverage obvious at a glance:
 - **Missing cells on recurring criteria:** **Datadog** has no stated evaluation for **UI**, **Slack**, or **Process**.
 - **One-off criteria (grouped in `Notable Extras / Notes`):** **Cost** and **APM / OTEL metrics** appear only for Datadog, and **on-call rotations** only for PagerDuty—flag these for the author in case any should be promoted to a full comparison column across all three tools.
+
+---
+
+## Part 4: Diagrammable Prose → Mermaid Diagram + Framing Prose
+
+When a diagram-free `Section` packs nested conditionals, retry loops, and explicit fallbacks into running prose, `cogload` flags **Diagrammable Prose Density** (here dominated by `control_flow_units`, which maps to `flowchart TD`).
+
+**Before (dense control-flow prose — 73 words in 2 sentences, 0 diagrams):**
+> ## Token Refresh Policy
+>
+> If the access token is expired and the session is still active, the API Gateway refreshes it with the Auth Service unless the revocation flag is set, in which case the API Gateway returns 401 and clears the session cookie. If the refresh request fails with a 5xx error, the API Gateway retries up to 3 times with exponential backoff until a response succeeds; otherwise, the API Gateway redirects the browser to login.
+
+**After (dual-coded Mermaid `flowchart TD` + framing sentence + crisp invariant bullets):**
+> ## Token Refresh Policy
+>
+> When an expired access token arrives on an active session, the API Gateway follows this refresh flow:
+>
+> ```mermaid
+> flowchart TD
+>     Expired["Expired access token\n(active session)"] --> Revoked{"Revocation flag set?"}
+>     Revoked -->|Yes| Clear["Return 401 and\nclear session cookie"]
+>     Revoked -->|No| Refresh["Request token refresh\nfrom Auth Service"]
+>     Refresh --> Result{"Refresh outcome"}
+>     Result -->|Success| Continue["Continue request"]
+>     Result -->|5xx error| Retry{"Retries < 3?"}
+>     Retry -->|Yes| Backoff["Wait (exponential backoff)"] --> Refresh
+>     Retry -->|No| Login["Redirect browser to login"]
+>     Result -->|Other error| Login
+> ```
+>
+> Key constraints preserved by this flow:
+>
+> - If the revocation flag is set, immediately return `401` and clear the session cookie without attempting a refresh.
+> - Only `5xx` refresh errors trigger retries (up to 3 attempts with exponential backoff).
+> - Any non-`5xx` refresh failure or exhausted retry budget redirects the browser to login.
+
+### Real `cogload` Delta
+
+| Metric | Before (Prose Only) | After (Mermaid + Framing Prose) | What Happened |
+| --- | ---: | ---: | --- |
+| Prose Words / Sentences | 73 / 2 | 67 / 5 | Nearly identical prose word count, split into one clear invariant per sentence. |
+| Mean Sentence Length (MSL) | 36.50 | **13.40** | Untangled 33–40 word conditional chains into scannable sentences. |
+| Flesch-Kincaid Grade | 17.69 | **10.24** | Dropped 7+ grade levels without dropping a single technical constraint. |
+| Max Sentence Length | 40 | **18** | Cut the longest runaway conditional sentence by more than half. |
+| Mean T-Unit Length (MLTU) | 24.33 | **15.25** | Removed nested `if ... unless ... in which case` clause stacking. |
+| Clauses per T-Unit | 3.00 | **1.50** | Halved finite clause embedding per T-unit. |
+| Paragraph Length (mean) | 73.00 | **13.40** | Replaced one dense block with a framing lead-in and three focused bullets. |
+| Req / Action Density | 4.00 | **1.40** | Dropped from 4 obligations per sentence to crisp single-obligation checks. |
+| Diagrammable Prose (`raw_score` / `score` / density) | 7.50 / 7.50 / **10.27** (`CF: 7`, `0` diagrams) | **2.50 / 1.25 / 1.87** (`CF: 2`, `1` diagram) | Both genuine prose simplification (`raw_score` `7.50 → 2.50`) and the Section's `0.5` diagram factor (`2.50 → 1.25`). |
+
+> **Reading this delta honestly:** Look at `raw_score` and `score` separately. Moving the nested decision tree into the Mermaid `flowchart TD` and keeping single-invariant bullets genuinely simplified the prose (`raw_score` `7.50 → 2.50`, `CF` units `7 → 2`) while keeping prose length nearly constant (`73 → 67` words, so the drop is not a Word-denominator artifact). Placing the Mermaid fence in the same flat `Section` (`diagrams: 0 → 1`) then applied the mechanical `0.5` attenuation factor (`2.50 → 1.25`, density `1.87`). Always disclose validation status alongside the delta — here `mermaid_validate.py` verified valid `flowchart` syntax, while visual layout rendering remains unverified unless `mmdc` or a live renderer inspects the output.

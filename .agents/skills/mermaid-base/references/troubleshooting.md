@@ -406,13 +406,13 @@ gantt
 
 ```bash
 # Ensure correct path
-python3 ~/.claude/skills/mermaid/scripts/mermaid_validate.py --help
+python3 scripts/mermaid_validate.py --help
 ```
 
 ### Permission Denied
 
 ```bash
-chmod +x ~/.claude/skills/mermaid/scripts/mermaid_validate.py
+chmod +x scripts/mermaid_validate.py
 ```
 
 ### Missing Dependencies

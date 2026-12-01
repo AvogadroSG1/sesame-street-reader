@@ -15,7 +15,7 @@ This repository was scaffolded by `forge`.
 ### Context & Specs
 
 - `CONTEXT.md`: canonical domain terms and `_Avoid_` list.
-- `docs/adr/0001-python-sidecar-for-syntax-metrics.md`, `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`, `docs/adr/0003-sidecar-unix-socket-daemon.md`: architectural decisions for the Python Sidecar, offline GLiNER, and the per-user Unix-socket Sidecar daemon.
+- `docs/adr/0001-python-sidecar-for-syntax-metrics.md`, `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`, `docs/adr/0003-sidecar-unix-socket-daemon.md`, `docs/adr/0004-bundle-mermaid-skills-in-package.md`: architectural decisions for the Python Sidecar, offline GLiNER, the per-user Unix-socket Sidecar daemon, and bundling the Core 4 Mermaid skills inside `skills/`.
 - `docs/plans/cognitive-load-metrics.md`: agreed scope, measurement rules, and implementation decisions for the core Cognitive Load Metrics (alongside `docs/plans/cognitive-load-new-metrics.md`, `docs/plans/prose-comparison-density.md`, and `docs/plans/diagrammable-prose-density.md` for the thirteen implemented metrics).
 - `docs/cognitive-load-metrics-reference.md`: factual and definitional reference for all thirteen implemented Cognitive Load Metrics (what each measures, why it matters, formulas, how values move higher/lower, and inspection granularity).
 

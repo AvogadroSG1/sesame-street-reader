@@ -94,18 +94,20 @@ To generate diagram variations:
 
 ### Using the Validation Script
 
+Run the bundled validator relative to this skill's directory:
+
 ```bash
-python3 ~/.claude/skills/mermaid/scripts/mermaid_validate.py <file.mmd>
+python3 scripts/mermaid_validate.py <file.mmd>
 ```
 
 Or validate inline content:
 ```bash
-echo "graph TD; A-->B" | python3 ~/.claude/skills/mermaid/scripts/mermaid_validate.py --stdin
+echo "graph TD; A-->B" | python3 scripts/mermaid_validate.py --stdin
 ```
 
 Full validation with mmdc (if installed):
 ```bash
-python3 ~/.claude/skills/mermaid/scripts/mermaid_validate.py file.mmd --full
+python3 scripts/mermaid_validate.py file.mmd --full
 ```
 
 ### Quick Validation Checklist

@@ -3,22 +3,18 @@ version: 0.1.0
 description: Cognitive load and readability writing skills backed by the sesame-street-reader CLI.
 author: Peter O'Connor
 license: MIT
-targets:
-  - codex
-  - agent-skills
 includes: auto
 dependencies:
   apm: []
   mcp: []
 devDependencies:
   apm:
-    - /Users/poconnor/peter_code/sesame-street-reader
+    - ./skills/cognitive-load-writer
+    - ./skills/mermaid-base
+    - ./skills/mermaid-diagram-builder
+    - ./skills/mermaid-preview-refinement
+    - ./skills/mermaid-publishing
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/herdr
-    - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-base
-    - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-diagram-builder
-    - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-preview-refinement
-    - /Users/poconnor/peter_code/ai_support/skills/productivity/mermaid/mermaid-publishing
     - /Users/poconnor/peter_code/go-skills
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
     - /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
-    - /Users/poconnor/peter_code/sesame-street-reader
