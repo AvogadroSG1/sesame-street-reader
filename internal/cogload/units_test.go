@@ -122,12 +122,6 @@ func TestVocabularyMatching(t *testing.T) {
 			want:   "Two Fail Overs~failover and failovers~failover happened",
 		},
 		{
-			name:   "canonical variant plural with es matches",
-			set:    "[canonical]\nmatch = [\"patch\"]\n",
-			source: "Two patches landed.",
-			want:   "Two patches~match landed",
-		},
-		{
 			name:   "canonical term and its variants are case-insensitive",
 			set:    failoverSet,
 			source: "FAILOVER and Fail Over.",

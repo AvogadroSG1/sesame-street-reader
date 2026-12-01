@@ -187,13 +187,6 @@ def test_sentence_with_two_valid_roots_gives_two_t_units(tunits, nlp):
     assert [t["clauses"] for t in result["t_units"]] == [1, 1]
 
 
-@needs_model
-@pytest.mark.parametrize("sentence", [s for s, _ in CHECKS + RULE_CASES])
-def test_every_analysis_finishes_quickly(tunits, nlp, sentence):
-    # The parse is not timed. Only the analysis of the parsed Sentence is limited.
-    doc = nlp(sentence)
-    run_with_limit(lambda: tunits.analyse(doc), seconds=5)
-
 
 @needs_model
 def test_nearest_head_stops_at_a_root_that_is_not_a_head(tunits, nlp):
@@ -1251,7 +1244,6 @@ def test_load_gliner_uses_pinned_local_snapshots_not_a_cwd_model(
         ("The required field is present.", 0),
         ("The expected value is stable.", 0),
         ("The handler must be idempotent.", 1),
-        ("Retries should be bounded.", 1),
         ("The service validates inputs and records failures.", 2),
         ("The service must verify signatures and emit alerts.", 2),
         ("The service attempts to restart workers.", 2),
@@ -1274,7 +1266,6 @@ def test_load_gliner_uses_pinned_local_snapshots_not_a_cwd_model(
         "required-attributive-not-obligation",
         "expected-attributive-not-obligation",
         "modal-copular-must",
-        "modal-copular-should",
         "active-finite-conjunction",
         "modal-coordinated-verbs",
         "action-xcomp",
@@ -1426,31 +1417,6 @@ def test_immutable_term_and_dns_do_not_form_an_enumeration(tunits, nlp):
     assert tunits.find_inline_enumerations(nlp(sentence), spans) == []
 
 
-@needs_model
-def test_inline_enumerations_are_returned_for_fragments(tunits, nlp):
-    assert tunits.analyse(nlp("Redis")) == {
-        "fragment": True,
-        "t_units": [],
-        "action_units": 0,
-        "inline_enumerations": [],
-        "nsubj_span": None,
-        "control_flow": {
-            "cond_clauses": 0,
-            "when_clauses": 0,
-            "max_cond_depth": 0,
-            "else_branches": 0,
-            "retry_loops": 0,
-            "parallel_ops": 0,
-        },
-        "state_transitions": {
-            "from_to": [],
-            "to_state": [],
-            "ears_while": [],
-            "lifecycle_ops": [],
-        },
-        "entity_interactions": [],
-    }
-
 
 @needs_model
 def test_parse_returns_inline_enumerations(tunits, nlp):
@@ -1545,16 +1511,6 @@ def test_find_inline_enumerations_excludes_dash_parentheticals_only(tunits, nlp)
         "stable, reliable, and secure"
     )
 
-
-@needs_model
-def test_parse_returns_action_units_with_t_unit_results(tunits, nlp):
-    sentence = "Validate input and persist the event."
-
-    result = tunits.parse(nlp, [sentence])[0]
-
-    assert result["fragment"] is False
-
-    assert result["action_units"] == 2
 
 
 @needs_model

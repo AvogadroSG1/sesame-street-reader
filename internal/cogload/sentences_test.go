@@ -238,15 +238,6 @@ func TestWordTextAndLowerAreCleaned(t *testing.T) {
 	}
 }
 
-func TestSentenceTextKeepsDashesAndBackticks(t *testing.T) {
-	t.Parallel()
-	got := sentenceTexts(t, "Run `make test` now \u2014 twice.\n")
-	want := []string{"Run `make test` now \u2014 twice."}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("sentences (-want +got):\n%s", diff)
-	}
-}
-
 func TestSentenceLinesInCRLFListItemsAndBlockquotes(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

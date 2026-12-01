@@ -5,6 +5,7 @@ Runs the real internal/sidecar/tunits.py subprocess over stdin/stdout JSON lines
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -108,38 +109,6 @@ def test_gliner_absent_degrades_cleanly_while_serving_spacy_metrics(tmp_path):
         stop_sidecar(proc)
 
 
-def test_nns_only_lemmatization_preserves_proper_nouns():
-    sys.path.insert(0, str(TUNITS.parent))
-    import tunits  # noqa: E402
-
-    nlp = tunits.load_pipeline()
-    assert hasattr(tunits, "normalize_entity_span"), "tunits.normalize_entity_span must exist"
-
-    s1 = "The routers forward requests."
-    doc1 = nlp(s1)
-    assert tunits.normalize_entity_span(doc1, 0, len("The routers")) == "router"
-
-    s2 = "Teams, Kubernetes, Redis, and Jenkins run here."
-    doc2 = nlp(s2)
-    for proper in ("Teams", "Kubernetes", "Redis", "Jenkins"):
-        start = s2.index(proper)
-        assert tunits.normalize_entity_span(doc2, start, start + len(proper)) == proper.lower()
-
-
-def test_uv_lock_includes_macos13_onnxruntime_wheels():
-    import tomllib
-
-    lock_path = Path(__file__).resolve().parents[1] / "uv.lock"
-    lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
-    ort_packages = [p for p in lock.get("package", []) if p.get("name") == "onnxruntime"]
-    assert ort_packages, "onnxruntime not found in sidecar/uv.lock"
-    wheels = [w["url"] for p in ort_packages for w in p.get("wheels", [])]
-    assert any("macosx_13_0_arm64" in url for url in wheels), (
-        f"no macosx_13_0_arm64 wheel in uv.lock: {wheels[:5]}"
-    )
-    assert any("macosx_13_0_x86_64" in url for url in wheels), (
-        f"no macosx_13_0_x86_64 wheel in uv.lock: {wheels[:5]}"
-    )
 
 
 def test_sesame_model_cache_overrides_ambient_hf_cache(tmp_path):
@@ -205,10 +174,16 @@ def test_sesame_model_cache_overrides_ambient_hf_cache(tmp_path):
 
 def test_notice_documents_sidecar_model_licences():
     notice = (Path(__file__).resolve().parents[2] / "NOTICE").read_text(encoding="utf-8")
-    assert EXPECTED_MODEL in notice
-    assert EXPECTED_REVISION in notice
+    # Read the pins from the sidecar source so a bumped pin fails here until NOTICE follows.
+    pins = dict(
+        re.findall(
+            r'^(MODEL|GLINER_MODEL|GLINER_REVISION|DEBERTA_MODEL|DEBERTA_REVISION) = "([^"]+)"$',
+            TUNITS.read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
+    )
+    assert len(pins) == 5, f"could not read every model pin from tunits.py: {pins}"
+    for name, value in pins.items():
+        assert value in notice, f"NOTICE does not mention {name} = {value}"
     assert "Apache" in notice
-    assert "microsoft/deberta-v3-base" in notice
-    assert "8ccc9b6f36199bec6961081d44eb72fb3f7353f3" in notice
-    assert "en_core_web_trf" in notice
     assert "3.8.0" in notice

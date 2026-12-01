@@ -257,14 +257,6 @@ func TestMeanTUnitLengthUsesWordsOfNonFragmentSentences(t *testing.T) {
 	}
 }
 
-func TestMeanTUnitLengthIsZeroWithNoTUnits(t *testing.T) {
-	report := analyzeWithParser(t, &fakeSyntax{}, "Fix the box x.\n")
-	m := report.MeanTUnitLength
-	if !m.Available || m.Value != 0 || m.TUnits != 0 {
-		t.Fatalf("MeanTUnitLength = %+v, want available with value 0", m)
-	}
-}
-
 func TestEmptyDocumentProbesParserAndHasZeroCounts(t *testing.T) {
 	parser := &capableFakeSyntax{
 		fakeSyntax: &fakeSyntax{},

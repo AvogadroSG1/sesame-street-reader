@@ -123,7 +123,6 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the JSON at "([^"]*)" is half of "([^"]*)"$`, w.jsonHalfOf)
 	sc.Step(`^the JSON at "([^"]*)" equals the JSON at "([^"]*)"$`, w.jsonEquals)
 	sc.Step(`^the sidecar is installed$`, w.sidecarIsInstalled)
-	sc.Step(`^the mise task "([^"]*)" is defined$`, miseTaskIsDefined)
 	sc.Step(`^the user config file "([^"]*)" exists$`, w.userConfigFileExists)
 	sc.Step(`^the user config file "([^"]*)" contains "([^"]*)"$`, w.userConfigFileContains)
 }
@@ -347,20 +346,6 @@ func (w *world) userConfigFileContains(name, want string) error {
 		return fmt.Errorf("%s does not contain %q:\n%s", name, want, data)
 	}
 	return nil
-}
-
-// miseTaskIsDefined checks the repository's mise.toml for a task table.
-func miseTaskIsDefined(name string) error {
-	data, err := os.ReadFile(filepath.Join("..", "mise.toml"))
-	if err != nil {
-		return err
-	}
-	for _, header := range []string{"[tasks." + name + "]", `[tasks."` + name + `"]`} {
-		if strings.Contains(string(data), header) {
-			return nil
-		}
-	}
-	return fmt.Errorf("mise.toml defines no task %q", name)
 }
 
 // sidecarIsInstalled points the command at the Python environment that

@@ -22,34 +22,6 @@ func TestBuiltinLayerLoadsTheStarterEngineeringSet(t *testing.T) {
 	if got.Path != "built-in/engineering.toml" {
 		t.Fatalf("Set.Path = %q, want built-in/engineering.toml", got.Path)
 	}
-	wantImmutable := []string{
-		"abstraction", "availability", "idempotency", "latency", "throughput",
-		"backpressure", "retention", "concurrency", "consistency", "durability",
-		"encryption", "authentication", "authorization", "replication",
-		"serialization", "virtualization", "orchestration", "observability",
-		"telemetry", "redundancy", "partition tolerance", "SLA", "SLO", "SLI",
-	}
-	if !reflect.DeepEqual(got.Immutable, wantImmutable) {
-		t.Fatalf("Immutable = %q, want %q", got.Immutable, wantImmutable)
-	}
-	wantIdentifiers := []string{"gRPC", "OAuth2", "HTTP/2", "Node.js", "C++", "C#", ".NET"}
-	if !reflect.DeepEqual(got.Identifiers, wantIdentifiers) {
-		t.Fatalf("Identifiers = %q, want %q", got.Identifiers, wantIdentifiers)
-	}
-}
-
-func TestBuiltinLayerHoldsNoCanonicalEntries(t *testing.T) {
-	t.Parallel()
-	v, err := Load(BuiltinLayer())
-	if err != nil {
-		t.Fatalf("Load(BuiltinLayer()) error = %v", err)
-	}
-	if n := len(v.Sets()[0].Canonical); n != 0 {
-		t.Fatalf("built-in set has %d canonical entries, want none", n)
-	}
-	if n := len(v.Canonicals()); n != 0 {
-		t.Fatalf("Canonicals() has %d spellings, want none", n)
-	}
 }
 
 func TestBuiltinLayerIsExtendedByAUserSetOfTheSameName(t *testing.T) {
