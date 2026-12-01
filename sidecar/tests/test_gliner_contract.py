@@ -4,8 +4,8 @@ Runs the real internal/sidecar/tunits.py subprocess over stdin/stdout JSON lines
 """
 
 import json
+import ast
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +13,21 @@ from pathlib import Path
 TUNITS = Path(__file__).resolve().parents[2] / "internal" / "sidecar" / "tunits.py"
 EXPECTED_MODEL = "urchade/gliner_medium-v2.1"
 EXPECTED_REVISION = "40ec419335d09393f298636f471328b722c6da9e"
+
+
+PIN_NAMES = {"MODEL", "GLINER_MODEL", "GLINER_REVISION", "DEBERTA_MODEL", "DEBERTA_REVISION"}
+
+
+def model_pins(source):
+    """Return the module-level string constants in PIN_NAMES, by value, without importing the module."""
+    pins = {}
+    for node in ast.parse(source).body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target = node.targets[0]
+        if isinstance(target, ast.Name) and target.id in PIN_NAMES:
+            pins[target.id] = ast.literal_eval(node.value)
+    return pins
 
 
 def start_sidecar(extra_env=None):
@@ -111,6 +126,22 @@ def test_gliner_absent_degrades_cleanly_while_serving_spacy_metrics(tmp_path):
 
 
 
+def test_uv_lock_includes_macos13_onnxruntime_wheels():
+    import tomllib
+
+    lock_path = Path(__file__).resolve().parents[1] / "uv.lock"
+    lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+    ort_packages = [p for p in lock.get("package", []) if p.get("name") == "onnxruntime"]
+    assert ort_packages, "onnxruntime not found in sidecar/uv.lock"
+    wheels = [w["url"] for p in ort_packages for w in p.get("wheels", [])]
+    assert any("macosx_13_0_arm64" in url for url in wheels), (
+        f"no macosx_13_0_arm64 wheel in uv.lock: {wheels[:5]}"
+    )
+    assert any("macosx_13_0_x86_64" in url for url in wheels), (
+        f"no macosx_13_0_x86_64 wheel in uv.lock: {wheels[:5]}"
+    )
+
+
 def test_sesame_model_cache_overrides_ambient_hf_cache(tmp_path):
     empty_cache = tmp_path / "empty_sesame_cache"
     empty_cache.mkdir()
@@ -175,14 +206,8 @@ def test_sesame_model_cache_overrides_ambient_hf_cache(tmp_path):
 def test_notice_documents_sidecar_model_licences():
     notice = (Path(__file__).resolve().parents[2] / "NOTICE").read_text(encoding="utf-8")
     # Read the pins from the sidecar source so a bumped pin fails here until NOTICE follows.
-    pins = dict(
-        re.findall(
-            r'^(MODEL|GLINER_MODEL|GLINER_REVISION|DEBERTA_MODEL|DEBERTA_REVISION) = "([^"]+)"$',
-            TUNITS.read_text(encoding="utf-8"),
-            re.MULTILINE,
-        )
-    )
-    assert len(pins) == 5, f"could not read every model pin from tunits.py: {pins}"
+    pins = model_pins(TUNITS.read_text(encoding="utf-8"))
+    assert set(pins) == PIN_NAMES, f"could not read every model pin from tunits.py: {pins}"
     for name, value in pins.items():
         assert value in notice, f"NOTICE does not mention {name} = {value}"
     assert "Apache" in notice

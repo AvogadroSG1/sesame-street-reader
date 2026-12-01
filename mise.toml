@@ -19,19 +19,11 @@ run = "golangci-lint run ./..."
 run = "go test -count=1 -cover ./..."
 
 [tasks.gremlins]
-description = "Mutation-test Go packages with gremlins (default: the fast packages; pass paths to choose, e.g. `mise run gremlins ./internal/cogload`, which takes over an hour)"
-run = """
-set -eu
-for pkg in "${@:-./cmd ./internal/textstat ./internal/vocabulary}"; do
-  for path in $pkg; do
-    echo "==> gremlins $path"
-    gremlins unleash --workers 2 --timeout-coefficient 10 --output-statuses l "$path"
-  done
-done
-"""
+description = "Mutation-test Go packages with gremlins and fail under 80% efficacy (default: the fast packages; pass paths to choose, e.g. `mise run gremlins ./internal/cogload`, which takes over an hour)"
+run = "sh scripts/gremlins.sh"
 
 [tasks.ci]
-run = "mise run fmt && mise run lint && mise run test && govulncheck ./..."
+run = "mise run fmt && mise run lint && mise run test && govulncheck ./... && mise run gremlins"
 
 [tasks.setup]
 description = "Install everything needed to run the tool and its tests"

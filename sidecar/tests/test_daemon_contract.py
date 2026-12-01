@@ -5,12 +5,14 @@ Runs the real internal/sidecar/tunits.py with --serve-unix and --idle-timeout.
 
 import json
 import os
+import select
 import signal
 import socket
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -23,6 +25,39 @@ def _short_sock_path(name: str) -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="ssr-d-", dir="/tmp"))
     return tmp / name
 
+
+
+def _reaches_eof(stream, seconds: float) -> bool:
+    """Report whether the pipe reaches EOF before the deadline, without ever blocking past it."""
+    fd = stream.fileno()
+    deadline = time.monotonic() + seconds
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        readable, _, _ = select.select([fd], [], [], remaining)
+        if not readable:
+            return False
+        if os.read(fd, 65536) == b"":
+            return True
+
+
+def test_reaches_eof_is_bounded_and_tells_attached_from_detached():
+    attached = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"], stderr=subprocess.PIPE
+    )
+    detached = subprocess.Popen(
+        [sys.executable, "-c", "import os, time; os.close(2); time.sleep(30)"], stderr=subprocess.PIPE
+    )
+    try:
+        started = time.monotonic()
+        assert not _reaches_eof(attached.stderr, seconds=0.5)
+        assert time.monotonic() - started < 2, "the attached-stderr check did not fail promptly"
+        assert _reaches_eof(detached.stderr, seconds=5)
+    finally:
+        for proc in (attached, detached):
+            proc.kill()
+            proc.wait(timeout=5)
 
 
 def _unix_roundtrip(sock_path: Path, req_id: int, sentences: list[str]) -> tuple[dict, dict]:
@@ -70,8 +105,9 @@ def test_serve_unix_end_to_end_clients_disconnect_permissions_and_idle_exit():
         assert ready.get("ready") is True
         assert ready["capabilities"]["spacy"]["available"] is True
 
-        # Stdio must be detached so stderr reaches EOF promptly.
-        proc.stderr.read()  # must return without hanging
+        # Stdio must be detached: stderr reaches EOF while the daemon is still serving.
+        assert _reaches_eof(proc.stderr, seconds=1.5), "the daemon kept its stderr attached after ready"
+        assert proc.poll() is None, "the daemon exited before the detachment check finished"
 
         # Socket must exist with 0600 permissions.
         mode = stat.S_IMODE(os.stat(sock_path).st_mode)
