@@ -6,6 +6,7 @@ go = "1.26.11"
 golangci-lint = "latest"
 "go:golang.org/x/vuln/cmd/govulncheck" = "latest"
 lefthook = "latest"
+"go:github.com/go-gremlins/gremlins/cmd/gremlins" = "latest"
 uv = "latest"
 
 [tasks.fmt]
@@ -16,6 +17,18 @@ run = "golangci-lint run ./..."
 
 [tasks.test]
 run = "go test -count=1 -cover ./..."
+
+[tasks.gremlins]
+description = "Mutation-test Go packages with gremlins (default: the fast packages; pass paths to choose, e.g. `mise run gremlins ./internal/cogload`, which takes over an hour)"
+run = """
+set -eu
+for pkg in "${@:-./cmd ./internal/textstat ./internal/vocabulary}"; do
+  for path in $pkg; do
+    echo "==> gremlins $path"
+    gremlins unleash --workers 2 --timeout-coefficient 10 --output-statuses l "$path"
+  done
+done
+"""
 
 [tasks.ci]
 run = "mise run fmt && mise run lint && mise run test && govulncheck ./..."
