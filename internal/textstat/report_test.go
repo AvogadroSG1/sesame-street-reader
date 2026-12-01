@@ -16,6 +16,13 @@ type goldenFile struct {
 
 const floatTolerance = 1e-9
 
+// goldenKeys maps a metric name to the reference's key for it where they differ:
+// the reference calls the grade number text_standard_float and the label text_standard.
+var goldenKeys = map[string]string{
+	"text_standard":       "text_standard_float",
+	"text_standard_label": "text_standard",
+}
+
 func loadGolden(t *testing.T) goldenFile {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", "golden.json"))
@@ -41,15 +48,12 @@ func TestAnalyzeMatchesTextstatGolden(t *testing.T) {
 				t.Fatalf("read fixture: %v", err)
 			}
 			report := Analyze(string(raw))
+			// Read every metric through Value, the lookup the CLI uses, under
+			// the reference's key for it.
 			for _, metric := range MetricNames {
-				if metric == "text_standard" {
-					// Golden stores the float under text_standard_float.
-					assertFloat(t, metric, report.TextStandard, want["text_standard_float"])
-					continue
-				}
-				if metric == "text_standard_label" {
-					assertString(t, metric, report.TextStandardLabel, want["text_standard"])
-					continue
+				key := metric
+				if alias, ok := goldenKeys[metric]; ok {
+					key = alias
 				}
 				got, ok := report.Value(metric)
 				if !ok {
@@ -57,9 +61,11 @@ func TestAnalyzeMatchesTextstatGolden(t *testing.T) {
 				}
 				switch v := got.(type) {
 				case float64:
-					assertFloat(t, metric, v, want[metric])
+					assertFloat(t, metric, v, want[key])
 				case int:
-					assertInt(t, metric, v, want[metric])
+					assertInt(t, metric, v, want[key])
+				case string:
+					assertString(t, metric, v, want[key])
 				default:
 					t.Fatalf("unexpected type %T for %s", got, metric)
 				}
@@ -70,44 +76,35 @@ func TestAnalyzeMatchesTextstatGolden(t *testing.T) {
 
 // TestMetricNamesMatchGoldenKeys checks the public metric list against the
 // reference's own keys, so a metric left out of MetricNames, or listed twice,
-// fails here and not only when someone asks the CLI for it. The reference calls
-// the grade number text_standard_float and the label text_standard.
+// fails here and not only when someone asks the CLI for it.
 func TestMetricNamesMatchGoldenKeys(t *testing.T) {
 	t.Parallel()
 	golden := loadGolden(t)
-	aliases := map[string]string{
-		"text_standard_float": "text_standard",
-		"text_standard":       "text_standard_label",
-	}
 	listed := map[string]bool{}
 	for _, name := range MetricNames {
 		if listed[name] {
 			t.Errorf("MetricNames lists %q twice", name)
 		}
 		listed[name] = true
-		if _, ok := (Report{}).Value(name); !ok {
-			t.Errorf("Value(%q) is unknown although MetricNames lists it", name)
-		}
 	}
 	if len(golden.Cases) == 0 {
 		t.Fatal("the golden file has no cases")
 	}
 	for fixture, metrics := range golden.Cases {
-		want := map[string]bool{}
-		for key := range metrics {
-			if alias, ok := aliases[key]; ok {
+		wanted := map[string]bool{}
+		for name := range listed {
+			key := name
+			if alias, ok := goldenKeys[name]; ok {
 				key = alias
 			}
-			want[key] = true
-		}
-		for name := range want {
-			if !listed[name] {
-				t.Errorf("%s: MetricNames is missing the reference metric %q", fixture, name)
+			wanted[key] = true
+			if _, ok := metrics[key]; !ok {
+				t.Errorf("%s: MetricNames lists %q, which the reference does not produce", fixture, name)
 			}
 		}
-		for name := range listed {
-			if !want[name] {
-				t.Errorf("%s: MetricNames lists %q, which the reference does not produce", fixture, name)
+		for key := range metrics {
+			if !wanted[key] {
+				t.Errorf("%s: MetricNames is missing the reference metric %q", fixture, key)
 			}
 		}
 	}

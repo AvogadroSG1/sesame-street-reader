@@ -119,7 +119,6 @@ def test_clause_and_t_unit_counts_and_spans(tunits, nlp, sentence, expected):
     assert [t["clauses"] for t in result["t_units"]] == expected
     # The same parse must give spans that lie inside the Sentence and do not overlap.
     spans = sorted((t["start"], t["end"]) for t in result["t_units"])
-    assert len(spans) == len(expected)
     for start, end in spans:
         assert 0 <= start < end <= len(sentence), f"span out of bounds in {spans}"
     for (_, end), (next_start, _) in zip(spans, spans[1:]):

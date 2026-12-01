@@ -6,9 +6,11 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -62,13 +64,26 @@ func TestCogloadDaemonParityAndWarmSpeedup(t *testing.T) {
 	smallStdio, smallCold := runBuiltCogload(t, []string{"SESAME_SIDECAR_NO_DAEMON=1"}, "--json", smallDoc)
 	largeStdio, largeCold := runBuiltCogload(t, []string{"SESAME_SIDECAR_NO_DAEMON=1"}, "--json", largeDoc)
 
+	// The Sidecar must really have parsed. Without this, a Sidecar that cannot
+	// start gives the same degraded JSON on every run, quickly, and both the
+	// parity and the speed checks below would pass on it.
+	for _, doc := range []struct{ name, json string }{{smallDoc, smallStdio}, {largeDoc, largeStdio}} {
+		for _, metric := range []string{"mean_t_unit_length", "entity_layer_churn"} {
+			path := "document." + metric + ".status"
+			if got := gjson.Get(doc.json, path).String(); got != "ok" {
+				t.Fatalf("%s: %s = %q, want \"ok\"; the Sidecar did not parse, so there is nothing to compare or time", doc.name, path, got)
+			}
+		}
+	}
+
 	// Run 1 spawns the isolated daemon; Run 2 reuses it warm.
 	smallDaemon1, smallSpawn := runBuiltCogload(t, daemonEnv, "--json", smallDoc)
 	if smallDaemon1 != smallStdio {
 		t.Fatalf("daemon run 1 JSON differs from stdio JSON on %s", smallDoc)
 	}
+	spawned := isolatedDaemonSocket(t, xdgDir)
 
-	smallDaemon2, smallWarm := runBuiltCogload(t, daemonEnv, "--json", smallDoc)
+	smallDaemon2, firstWarm := runBuiltCogload(t, daemonEnv, "--json", smallDoc)
 	if smallDaemon2 != smallStdio {
 		t.Fatalf("daemon run 2 JSON differs from stdio JSON on %s", smallDoc)
 	}
@@ -78,13 +93,69 @@ func TestCogloadDaemonParityAndWarmSpeedup(t *testing.T) {
 		t.Fatalf("daemon warm JSON differs from stdio JSON on %s", largeDoc)
 	}
 
-	// Target: >=75% reduction from 8.33s baseline (<= 2.08s) on 01-architecture-decision.md.
-	const maxWarmDuration = 2080 * time.Millisecond
-	if smallWarm > maxWarmDuration {
-		t.Fatalf("warm daemon cogload took %v, want <= %v (cold NO_DAEMON=%v, daemon-spawn=%v)", smallWarm, maxWarmDuration, smallCold, smallSpawn)
+	// Benchmark conditions for the ADR 0003 target (>=75% reduction from the
+	// 8.33s baseline, so <= 2.08s on 01-architecture-decision.md): the isolated
+	// daemon is already warm from the runs above, the samples run one after
+	// another with nothing else started by this test, and the median of
+	// warmSamples runs is compared, so one slow run on a busy machine does not
+	// decide the result.
+	const (
+		maxWarmDuration = 2080 * time.Millisecond
+		warmSamples     = 5
+	)
+	samples := []time.Duration{firstWarm}
+	for len(samples) < warmSamples {
+		out, elapsed := runBuiltCogload(t, daemonEnv, "--json", smallDoc)
+		if out != smallStdio {
+			t.Fatalf("warm sample %d JSON differs from stdio JSON on %s", len(samples)+1, smallDoc)
+		}
+		samples = append(samples, elapsed)
 	}
-	t.Logf("01-architecture-decision.md: NO_DAEMON=%v, daemon-spawn=%v, daemon-warm=%v", smallCold, smallSpawn, smallWarm)
+
+	// Every warm run above must have been served by the daemon run 1 spawned.
+	// A run that fell back to stdio, or started a second daemon, is not a warm run.
+	if now := isolatedDaemonSocket(t, xdgDir); !os.SameFile(spawned, now) || !spawned.ModTime().Equal(now.ModTime()) {
+		t.Fatalf("the daemon socket was replaced during the warm runs: %v then %v", spawned.ModTime(), now.ModTime())
+	}
+
+	sorted := slices.Clone(samples)
+	slices.Sort(sorted)
+	median := sorted[len(sorted)/2]
+	t.Logf("01-architecture-decision.md: NO_DAEMON=%v, daemon-spawn=%v, daemon-warm samples=%v, median=%v", smallCold, smallSpawn, samples, median)
 	t.Logf("cognitive-load-metrics-reference.md: NO_DAEMON=%v, daemon-warm=%v", largeCold, largeWarm)
+	if median > maxWarmDuration {
+		t.Fatalf("median warm daemon cogload took %v over %d samples %v, want <= %v (cold NO_DAEMON=%v, daemon-spawn=%v)",
+			median, warmSamples, samples, maxWarmDuration, smallCold, smallSpawn)
+	}
+	if smallSpawn <= median {
+		t.Fatalf("the run that spawned the daemon (%v) was not slower than the median warm run (%v), so the warm runs did not reuse a loaded model", smallSpawn, median)
+	}
+}
+
+// isolatedDaemonSocket returns the one daemon socket under the test's private
+// XDG_RUNTIME_DIR, after checking that a daemon is accepting connections on it.
+func isolatedDaemonSocket(t *testing.T, xdgDir string) os.FileInfo {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(xdgDir, "sesame-street-reader", "*.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) != 1 {
+		t.Fatalf("daemon sockets under %s = %v, want exactly one: no isolated daemon is running", xdgDir, matches)
+	}
+	info, err := os.Lstat(matches[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSocket == 0 {
+		t.Fatalf("%s is not a socket", matches[0])
+	}
+	conn, err := net.DialTimeout("unix", matches[0], 5*time.Second)
+	if err != nil {
+		t.Fatalf("no daemon is listening on %s: %v", matches[0], err)
+	}
+	_ = conn.Close()
+	return info
 }
 
 func TestCogloadDaemonEnvControls(t *testing.T) {
