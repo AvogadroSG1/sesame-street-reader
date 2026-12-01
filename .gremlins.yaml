@@ -1,0 +1,11 @@
+# Settings for `mise run gremlins` (scripts/gremlins.sh).
+# The efficacy floor must live here: gremlins ignores --threshold-efficacy on
+# the command line and exits 0 whatever the result.
+unleash:
+  # Two workers and a generous timeout keep fast test suites from timing out
+  # under load, which would hide mutants from the efficacy figure.
+  workers: 2
+  timeout-coefficient: 40
+  threshold:
+    # Percent of covered mutants that the tests must kill, per package.
+    efficacy: 80

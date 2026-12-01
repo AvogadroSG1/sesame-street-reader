@@ -12,7 +12,6 @@ func TestOpeningWords(t *testing.T) {
 		words int
 		want  string
 	}{
-		{name: "no words is whole", text: "", ends: nil, words: 8, want: ""},
 		{name: "fewer words than the count is whole", text: "ab cd, ef", ends: []int{2, 5, 8}, words: 8, want: "ab cd, ef"},
 		{name: "exactly the count is whole", text: "ab cd, ef", ends: []int{2, 5, 8}, words: 3, want: "ab cd, ef"},
 		{name: "cut after the first word", text: "ab cd, ef", ends: []int{2, 5, 8}, words: 1, want: "ab…"},

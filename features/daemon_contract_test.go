@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -49,7 +50,33 @@ func TestCogloadDaemonParityAndWarmSpeedup(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(xdgDir) })
 
+	// Every run starts the interpreter through a wrapper that records the
+	// launch and then runs the real one. A run that the warm daemon serves
+	// launches no interpreter, so the log shows how each run was routed.
+	launchLog := filepath.Join(t.TempDir(), "launches.log")
+	wrapper := filepath.Join(t.TempDir(), "logging-python")
+	script := fmt.Sprintf(`#!/bin/sh
+mode=stdio
+for arg in "$@"; do
+  if [ "$arg" = "--serve-unix" ]; then mode=daemon; fi
+done
+echo "$mode" >> %q
+exec %q "$@"
+`, launchLog, os.Getenv("SESAME_SIDECAR_PYTHON"))
+	if err := os.WriteFile(wrapper, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	launches := func() string {
+		raw, err := os.ReadFile(launchLog)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(string(raw)), ",")
+	}
+
+	stdioEnv := []string{"SESAME_SIDECAR_PYTHON=" + wrapper, "SESAME_SIDECAR_NO_DAEMON=1"}
 	daemonEnv := []string{
+		"SESAME_SIDECAR_PYTHON=" + wrapper,
 		"XDG_RUNTIME_DIR=" + xdgDir,
 		"SESAME_SIDECAR_NO_DAEMON=",
 		"SESAME_SIDECAR_IDLE_TIMEOUT=5",
@@ -59,16 +86,32 @@ func TestCogloadDaemonParityAndWarmSpeedup(t *testing.T) {
 	largeDoc := filepath.Join("..", "docs", "cognitive-load-metrics-reference.md")
 
 	// Baseline direct stdio outputs (no daemon).
-	smallStdio, smallCold := runBuiltCogload(t, []string{"SESAME_SIDECAR_NO_DAEMON=1"}, "--json", smallDoc)
-	largeStdio, largeCold := runBuiltCogload(t, []string{"SESAME_SIDECAR_NO_DAEMON=1"}, "--json", largeDoc)
+	smallStdio, smallCold := runBuiltCogload(t, stdioEnv, "--json", smallDoc)
+	largeStdio, largeCold := runBuiltCogload(t, stdioEnv, "--json", largeDoc)
+
+	// The Sidecar must really have parsed. Without this, a Sidecar that cannot
+	// start gives the same degraded JSON on every run, quickly, and both the
+	// parity and the speed checks below would pass on it.
+	for _, doc := range []struct{ name, json string }{{smallDoc, smallStdio}, {largeDoc, largeStdio}} {
+		for _, metric := range []string{"mean_t_unit_length", "entity_layer_churn"} {
+			path := "document." + metric + ".status"
+			if got := gjson.Get(doc.json, path).String(); got != "ok" {
+				t.Fatalf("%s: %s = %q, want \"ok\"; the Sidecar did not parse, so there is nothing to compare or time", doc.name, path, got)
+			}
+		}
+	}
 
 	// Run 1 spawns the isolated daemon; Run 2 reuses it warm.
 	smallDaemon1, smallSpawn := runBuiltCogload(t, daemonEnv, "--json", smallDoc)
 	if smallDaemon1 != smallStdio {
 		t.Fatalf("daemon run 1 JSON differs from stdio JSON on %s", smallDoc)
 	}
+	const launchesBeforeWarm = "stdio,stdio,daemon"
+	if got := launches(); got != launchesBeforeWarm {
+		t.Fatalf("interpreter launches = %q, want %q: two stdio baselines, then one daemon", got, launchesBeforeWarm)
+	}
 
-	smallDaemon2, smallWarm := runBuiltCogload(t, daemonEnv, "--json", smallDoc)
+	smallDaemon2, firstWarm := runBuiltCogload(t, daemonEnv, "--json", smallDoc)
 	if smallDaemon2 != smallStdio {
 		t.Fatalf("daemon run 2 JSON differs from stdio JSON on %s", smallDoc)
 	}
@@ -78,13 +121,41 @@ func TestCogloadDaemonParityAndWarmSpeedup(t *testing.T) {
 		t.Fatalf("daemon warm JSON differs from stdio JSON on %s", largeDoc)
 	}
 
-	// Target: >=75% reduction from 8.33s baseline (<= 2.08s) on 01-architecture-decision.md.
-	const maxWarmDuration = 2080 * time.Millisecond
-	if smallWarm > maxWarmDuration {
-		t.Fatalf("warm daemon cogload took %v, want <= %v (cold NO_DAEMON=%v, daemon-spawn=%v)", smallWarm, maxWarmDuration, smallCold, smallSpawn)
+	// Benchmark conditions for the ADR 0003 target (>=75% reduction from the
+	// 8.33s baseline, so <= 2.08s on 01-architecture-decision.md): the isolated
+	// daemon is already warm from the runs above, the samples run one after
+	// another with nothing else started by this test, and the median of
+	// warmSamples runs is compared, so one slow run on a busy machine does not
+	// decide the result.
+	const (
+		maxWarmDuration = 2080 * time.Millisecond
+		warmSamples     = 5
+	)
+	samples := []time.Duration{firstWarm}
+	for len(samples) < warmSamples {
+		out, elapsed := runBuiltCogload(t, daemonEnv, "--json", smallDoc)
+		if out != smallStdio {
+			t.Fatalf("warm sample %d JSON differs from stdio JSON on %s", len(samples)+1, smallDoc)
+		}
+		samples = append(samples, elapsed)
 	}
-	t.Logf("01-architecture-decision.md: NO_DAEMON=%v, daemon-spawn=%v, daemon-warm=%v", smallCold, smallSpawn, smallWarm)
+
+	// Every warm run above must have been served by the daemon run 1 spawned.
+	// A run that fell back to stdio, or started a second daemon, launches an
+	// interpreter and is not a warm run, however fast the others were.
+	if got := launches(); got != launchesBeforeWarm {
+		t.Fatalf("interpreter launches = %q, want still %q: a warm run did not use the running daemon", got, launchesBeforeWarm)
+	}
+
+	sorted := slices.Clone(samples)
+	slices.Sort(sorted)
+	median := sorted[len(sorted)/2]
+	t.Logf("01-architecture-decision.md: NO_DAEMON=%v, daemon-spawn=%v, daemon-warm samples=%v, median=%v", smallCold, smallSpawn, samples, median)
 	t.Logf("cognitive-load-metrics-reference.md: NO_DAEMON=%v, daemon-warm=%v", largeCold, largeWarm)
+	if median > maxWarmDuration {
+		t.Fatalf("median warm daemon cogload took %v over %d samples %v, want <= %v (cold NO_DAEMON=%v, daemon-spawn=%v)",
+			median, warmSamples, samples, maxWarmDuration, smallCold, smallSpawn)
+	}
 }
 
 func TestCogloadDaemonEnvControls(t *testing.T) {

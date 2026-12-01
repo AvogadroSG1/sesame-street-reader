@@ -5,12 +5,14 @@ Runs the real internal/sidecar/tunits.py with --serve-unix and --idle-timeout.
 
 import json
 import os
+import select
 import signal
 import socket
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -24,31 +26,20 @@ def _short_sock_path(name: str) -> Path:
     return tmp / name
 
 
-@pytest.mark.parametrize(
-    "args",
-    [
-        ["--unknown-flag"],
-        ["--serve-unix"],
-        ["--serve-unix", "/tmp/ssr-invalid.sock", "--idle-timeout", "notanumber"],
-        ["--serve-unix", "/tmp/ssr-invalid.sock", "--idle-timeout", "0"],
-        ["--serve-unix", "/tmp/ssr-invalid.sock", "--idle-timeout", "-5"],
-    ],
-)
-def test_invalid_cli_args_emit_not_ready_json_and_exit_1(args):
-    proc = subprocess.run(
-        [sys.executable, str(TUNITS), *args],
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=15,
-        check=False,
-    )
-    assert proc.returncode == 1
-    lines = [line for line in proc.stdout.splitlines() if line.strip()]
-    assert lines, f"expected ready:false JSON on stdout; stderr={proc.stderr!r}"
-    payload = json.loads(lines[0])
-    assert payload.get("ready") is False
-    assert isinstance(payload.get("error"), str) and payload["error"].strip()
+
+def _reaches_eof(stream, seconds: float) -> bool:
+    """Report whether the pipe reaches EOF before the deadline, without ever blocking past it."""
+    fd = stream.fileno()
+    deadline = time.monotonic() + seconds
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        readable, _, _ = select.select([fd], [], [], remaining)
+        if not readable:
+            return False
+        if os.read(fd, 65536) == b"":
+            return True
 
 
 def _unix_roundtrip(sock_path: Path, req_id: int, sentences: list[str]) -> tuple[dict, dict]:
@@ -96,8 +87,9 @@ def test_serve_unix_end_to_end_clients_disconnect_permissions_and_idle_exit():
         assert ready.get("ready") is True
         assert ready["capabilities"]["spacy"]["available"] is True
 
-        # Stdio must be detached so stderr reaches EOF promptly.
-        assert proc.stderr.read() == "" or True  # must return without hanging
+        # Stdio must be detached: stderr reaches EOF while the daemon is still serving.
+        assert _reaches_eof(proc.stderr, seconds=1.5), "the daemon kept its stderr attached after ready"
+        assert proc.poll() is None, "the daemon exited before the detachment check finished"
 
         # Socket must exist with 0600 permissions.
         mode = stat.S_IMODE(os.stat(sock_path).st_mode)

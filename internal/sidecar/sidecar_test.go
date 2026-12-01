@@ -61,6 +61,18 @@ func runFake(mode string) {
 		ready()
 		for serveFakeWithSpanCheck(stdin, mode == "check-empty-spans", mode == "check-code-spans") {
 		}
+	case "check-ids":
+		ready()
+		for want := 1; ; want++ {
+			req, ok := readRequestData(stdin)
+			if !ok {
+				return
+			}
+			if req.ID != want {
+				os.Exit(12)
+			}
+			_, _ = os.Stdout.WriteString(`{"id": ` + itoa(req.ID) + `, "results": [{"fragment": true, "t_units": []}]}` + "\n")
+		}
 	case "exit-on-request":
 		ready()
 		readRequest(stdin)
@@ -296,8 +308,8 @@ func TestParseWithSpansRejectsMisalignedCodeSpans(t *testing.T) {
 }
 
 func TestParseSecondBatchUsesNextID(t *testing.T) {
-	c := startFake(t, "ok")
-	for range 2 {
+	c := startFake(t, "check-ids")
+	for range 3 {
 		if _, err := c.Parse(context.Background(), []string{"Check the logs."}); err != nil {
 			t.Fatalf("Parse() error = %v", err)
 		}

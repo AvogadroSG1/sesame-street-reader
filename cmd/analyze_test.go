@@ -73,8 +73,10 @@ func TestAnalyzeTableUsesRequestedPrecision(t *testing.T) {
 			if err != nil {
 				t.Fatalf("analyze error = %v", err)
 			}
-			if !strings.Contains(out, tt.want) {
-				t.Errorf("output %q does not contain %q", out, tt.want)
+			lines := strings.Split(strings.TrimSpace(out), "\n")
+			row := strings.Fields(lines[len(lines)-1])
+			if len(lines) != 2 || len(row) != 2 || row[0] != "flesch_reading_ease" || row[1] != tt.want {
+				t.Errorf("output %q, want a header and the row flesch_reading_ease %s", out, tt.want)
 			}
 		})
 	}

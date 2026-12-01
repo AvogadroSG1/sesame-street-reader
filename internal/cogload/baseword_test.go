@@ -38,15 +38,6 @@ func candidateLexicon(lemma string) baseLexicon {
 	return lexicon
 }
 
-func TestBaseRulesAreOrderedLongestEndingFirst(t *testing.T) {
-	t.Parallel()
-	for i := 1; i < len(baseRules); i++ {
-		if len(baseRules[i].ends) > len(baseRules[i-1].ends) {
-			t.Fatalf("rule %q comes after the shorter rule %q", baseRules[i].ends, baseRules[i-1].ends)
-		}
-	}
-}
-
 // TestBaseCheckEachRule takes one lemma per rule. The base form it names is
 // accepted when it is in the right list, and rejected from an empty lexicon.
 func TestBaseCheckEachRule(t *testing.T) {

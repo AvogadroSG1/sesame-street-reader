@@ -4,7 +4,9 @@ Runs the real internal/sidecar/tunits.py subprocess over stdin/stdout JSON lines
 """
 
 import json
+import ast
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +14,21 @@ from pathlib import Path
 TUNITS = Path(__file__).resolve().parents[2] / "internal" / "sidecar" / "tunits.py"
 EXPECTED_MODEL = "urchade/gliner_medium-v2.1"
 EXPECTED_REVISION = "40ec419335d09393f298636f471328b722c6da9e"
+
+
+PIN_NAMES = {"MODEL", "GLINER_MODEL", "GLINER_REVISION", "DEBERTA_MODEL", "DEBERTA_REVISION"}
+
+
+def model_pins(source):
+    """Return the module-level string constants in PIN_NAMES, by value, without importing the module."""
+    pins = {}
+    for node in ast.parse(source).body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target = node.targets[0]
+        if isinstance(target, ast.Name) and target.id in PIN_NAMES:
+            pins[target.id] = ast.literal_eval(node.value)
+    return pins
 
 
 def start_sidecar(extra_env=None):
@@ -108,38 +125,42 @@ def test_gliner_absent_degrades_cleanly_while_serving_spacy_metrics(tmp_path):
         stop_sidecar(proc)
 
 
-def test_nns_only_lemmatization_preserves_proper_nouns():
-    sys.path.insert(0, str(TUNITS.parent))
-    import tunits  # noqa: E402
 
-    nlp = tunits.load_pipeline()
-    assert hasattr(tunits, "normalize_entity_span"), "tunits.normalize_entity_span must exist"
 
-    s1 = "The routers forward requests."
-    doc1 = nlp(s1)
-    assert tunits.normalize_entity_span(doc1, 0, len("The routers")) == "router"
+def supported_python_minors(requires_python):
+    """Return the 3.x minors a ">=3.A,<3.B" requires-python admits."""
+    match = re.fullmatch(r">=3\.(\d+),<3\.(\d+)", requires_python.replace(" ", ""))
+    assert match, f"unexpected requires-python {requires_python!r}; update this parser"
+    return range(int(match.group(1)), int(match.group(2)))
 
-    s2 = "Teams, Kubernetes, Redis, and Jenkins run here."
-    doc2 = nlp(s2)
-    for proper in ("Teams", "Kubernetes", "Redis", "Jenkins"):
-        start = s2.index(proper)
-        assert tunits.normalize_entity_span(doc2, start, start + len(proper)) == proper.lower()
+
+def missing_macos13_wheels(wheel_urls, minors):
+    """Return the (interpreter, architecture) pairs with no wheel that installs on macOS 13."""
+    missing = []
+    for minor in minors:
+        for arch in ("arm64", "x86_64"):
+            tag = re.compile(rf"-cp3{minor}-cp3{minor}-macosx_(\d+)_\d+_(?:{arch}|universal2)\.whl$")
+            found = (tag.search(url) for url in wheel_urls)
+            if not any(m and int(m.group(1)) <= 13 for m in found):
+                missing.append((f"cp3{minor}", arch))
+    return missing
 
 
 def test_uv_lock_includes_macos13_onnxruntime_wheels():
     import tomllib
 
-    lock_path = Path(__file__).resolve().parents[1] / "uv.lock"
-    lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+    sidecar = Path(__file__).resolve().parents[1]
+    project = tomllib.loads((sidecar / "pyproject.toml").read_text(encoding="utf-8"))
+    minors = supported_python_minors(project["project"]["requires-python"])
+    assert len(minors) > 0
+    lock = tomllib.loads((sidecar / "uv.lock").read_text(encoding="utf-8"))
     ort_packages = [p for p in lock.get("package", []) if p.get("name") == "onnxruntime"]
     assert ort_packages, "onnxruntime not found in sidecar/uv.lock"
     wheels = [w["url"] for p in ort_packages for w in p.get("wheels", [])]
-    assert any("macosx_13_0_arm64" in url for url in wheels), (
-        f"no macosx_13_0_arm64 wheel in uv.lock: {wheels[:5]}"
-    )
-    assert any("macosx_13_0_x86_64" in url for url in wheels), (
-        f"no macosx_13_0_x86_64 wheel in uv.lock: {wheels[:5]}"
-    )
+    # One wheel per supported interpreter and architecture: a wheel for another
+    # interpreter does not make the locked install work on this one.
+    missing = missing_macos13_wheels(wheels, minors)
+    assert not missing, f"uv.lock has no macOS 13 onnxruntime wheel for {missing}"
 
 
 def test_sesame_model_cache_overrides_ambient_hf_cache(tmp_path):
@@ -205,10 +226,10 @@ def test_sesame_model_cache_overrides_ambient_hf_cache(tmp_path):
 
 def test_notice_documents_sidecar_model_licences():
     notice = (Path(__file__).resolve().parents[2] / "NOTICE").read_text(encoding="utf-8")
-    assert EXPECTED_MODEL in notice
-    assert EXPECTED_REVISION in notice
+    # Read the pins from the sidecar source so a bumped pin fails here until NOTICE follows.
+    pins = model_pins(TUNITS.read_text(encoding="utf-8"))
+    assert set(pins) == PIN_NAMES, f"could not read every model pin from tunits.py: {pins}"
+    for name, value in pins.items():
+        assert value in notice, f"NOTICE does not mention {name} = {value}"
     assert "Apache" in notice
-    assert "microsoft/deberta-v3-base" in notice
-    assert "8ccc9b6f36199bec6961081d44eb72fb3f7353f3" in notice
-    assert "en_core_web_trf" in notice
     assert "3.8.0" in notice

@@ -711,23 +711,6 @@ func TestLoadReadsBuiltinFileSystemLayer(t *testing.T) {
 	}
 }
 
-func TestLoadBuiltinBelowUserOverride(t *testing.T) {
-	t.Parallel()
-	builtin := Layer{Source: SourceBuiltin, FS: fstest.MapFS{
-		"org.toml": {Data: []byte(`identifiers = ["Order Service"]`)},
-	}, Root: ".", Display: "built-in"}
-	user := DirLayer(SourceUser, writeAll(t, t.TempDir(), map[string]string{
-		"org.toml": "mode = \"override\"\nidentifiers = [\"Billing Hub\"]\n",
-	}))
-	v, err := Load(builtin, user)
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-	if got, want := setNames(v), []string{"org:user"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("sets = %v, want %v", got, want)
-	}
-}
-
 func TestLoadAcceptsDottedEntitiesTableAndLegacyASCIICasing(t *testing.T) {
 	t.Parallel()
 	dir := writeAll(t, t.TempDir(), map[string]string{

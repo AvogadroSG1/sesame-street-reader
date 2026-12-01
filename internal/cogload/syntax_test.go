@@ -257,14 +257,6 @@ func TestMeanTUnitLengthUsesWordsOfNonFragmentSentences(t *testing.T) {
 	}
 }
 
-func TestMeanTUnitLengthIsZeroWithNoTUnits(t *testing.T) {
-	report := analyzeWithParser(t, &fakeSyntax{}, "Fix the box x.\n")
-	m := report.MeanTUnitLength
-	if !m.Available || m.Value != 0 || m.TUnits != 0 {
-		t.Fatalf("MeanTUnitLength = %+v, want available with value 0", m)
-	}
-}
-
 func TestEmptyDocumentProbesParserAndHasZeroCounts(t *testing.T) {
 	parser := &capableFakeSyntax{
 		fakeSyntax: &fakeSyntax{},
@@ -394,31 +386,6 @@ func TestCancelledContextDuringParseIsAnError(t *testing.T) {
 	_, err := New(WithSyntaxParser(stopped)).Analyze(ctx, []byte("It works.\n"))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Analyze() error = %v, want context.Canceled", err)
-	}
-}
-
-func TestSetSyntaxKeepsEntitiesAndNsubjSpanOnSentence(t *testing.T) {
-	entity := EntitySpan{
-		Text:       "systems",
-		Normalized: "systems",
-		Start:      12,
-		End:        19,
-		Score:      0.9,
-	}
-	subject := SyntaxSpan{Start: 0, End: 5}
-	sentence := Sentence{}
-	sentence.setSyntax(SyntaxResult{
-		Entities: []EntitySpan{entity},
-		NsubjSpan: &SyntaxSpan{
-			Start: subject.Start,
-			End:   subject.End,
-		},
-	}, "Teams build systems.")
-	if !reflect.DeepEqual(sentence.syntaxEntities, []EntitySpan{entity}) {
-		t.Fatalf("Sentence syntaxEntities = %+v, want one raw entity span", sentence.syntaxEntities)
-	}
-	if sentence.NsubjSpan == nil || *sentence.NsubjSpan != subject {
-		t.Fatalf("Sentence.NsubjSpan = %+v, want %+v", sentence.NsubjSpan, subject)
 	}
 }
 

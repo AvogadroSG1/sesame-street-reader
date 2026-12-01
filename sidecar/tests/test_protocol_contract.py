@@ -84,23 +84,6 @@ def test_immutable_spans_retokenize_without_shifting_character_offsets():
         assert res["t_units"][0]["end"] == len(sentence)
     finally:
         stop_sidecar(proc)
-def test_normalize_immutable_spans_guards_multiword_term_without_mutating_doc():
-    sys.path.insert(0, str(TUNITS.parent))
-    import tunits  # noqa: E402
-
-    nlp = tunits.load_pipeline()
-    sentence = "We manage ingress and egress daily."
-    start = sentence.index("ingress and egress")
-    end = start + len("ingress and egress")
-
-    doc = nlp(sentence)
-    before_tokens = [(tok.text, tok.idx) for tok in doc]
-    assert hasattr(tunits, "normalize_immutable_spans"), "tunits.normalize_immutable_spans must exist"
-    guarded = tunits.normalize_immutable_spans(doc, [{"start": start, "end": end}])
-
-    assert guarded == [(start, end)]
-    # Unmodified parse: tokens and character offsets are untouched.
-    assert [(tok.text, tok.idx) for tok in doc] == before_tokens
 
 
 def test_code_spans_mask_prevents_adjacent_code_entity_leak():

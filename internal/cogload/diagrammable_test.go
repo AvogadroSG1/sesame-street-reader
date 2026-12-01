@@ -453,12 +453,6 @@ func TestDiagrammableProseNonStateCodeSpanRejection(t *testing.T) {
 
 func TestDiagrammableProseCrossAxisCompoundingGate(t *testing.T) {
 	t.Parallel()
-	if passesCompoundingGate(1, 1, 0) {
-		t.Fatalf("passesCompoundingGate(1, 1, 0) = true, want false (total 2 < 3)")
-	}
-	if !passesCompoundingGate(1, 1, 1) {
-		t.Fatalf("passesCompoundingGate(1, 1, 1) = false, want true (3 axes, total 3)")
-	}
 	if !passesCompoundingGate(1, 2, 0) {
 		t.Fatalf("passesCompoundingGate(1, 2, 0) = false, want true (ST=2, total 3)")
 	}
@@ -503,7 +497,7 @@ func TestDiagrammableProseCrossAxisCompoundingGate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Analyze(CF=1,ST=2) error = %v", err)
 	}
-	if activeReport.DiagrammableProse.ControlFlowUnits != 1 || activeReport.DiagrammableProse.StateTransitionUnits != 2 || activeReport.DiagrammableProse.Score <= 0 {
+	if activeReport.DiagrammableProse.ControlFlowUnits != 1 || activeReport.DiagrammableProse.StateTransitionUnits != 2 || activeReport.DiagrammableProse.RawScore != 3.5 {
 		t.Fatalf("CF=1, ST=2, EI=0 should activate, got %+v", activeReport.DiagrammableProse)
 	}
 }

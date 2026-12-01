@@ -6,6 +6,7 @@ go = "1.26.11"
 golangci-lint = "latest"
 "go:golang.org/x/vuln/cmd/govulncheck" = "latest"
 lefthook = "latest"
+"go:github.com/go-gremlins/gremlins/cmd/gremlins" = "latest"
 uv = "latest"
 
 [tasks.fmt]
@@ -17,8 +18,12 @@ run = "golangci-lint run ./..."
 [tasks.test]
 run = "go test -count=1 -cover ./..."
 
+[tasks.gremlins]
+description = "Mutation-test Go packages with gremlins and fail under 80% efficacy (default: the fast packages; pass paths to choose, e.g. `mise run gremlins ./internal/cogload`, which takes over an hour)"
+run = "sh scripts/gremlins.sh"
+
 [tasks.ci]
-run = "mise run fmt && mise run lint && mise run test && govulncheck ./..."
+run = "mise run fmt && mise run lint && mise run test && govulncheck ./... && mise run gremlins"
 
 [tasks.setup]
 description = "Install everything needed to run the tool and its tests"
