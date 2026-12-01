@@ -88,12 +88,11 @@ CHECKS = [
 
 
 # Cases for the joining and subordination rules. A clause before its head is a
-# T-unit of its own only when a conjunction or a semicolon joins them.
+# T-unit of its own only when a conjunction or a semicolon joins them. CHECKS
+# already holds the semicolon and the conjunction cases.
 RULE_CASES = [
     ('"It works," she said.', [2]),
     ("The cache is stale, we think.", [2]),
-    ("The cache was cold; latency doubled.", [1, 1]),
-    ("The deploy failed, but the rollback worked, so nobody noticed.", [1, 1, 1]),
     ("Because the disk was full.", None),
     # The subordinate clause is a root with a mark child, so it is not a head. Its
     # clause has no T-unit head above it and is not counted.
@@ -103,9 +102,14 @@ RULE_CASES = [
 ]
 
 
+def test_clause_tables_hold_each_sentence_once():
+    sentences = [s for s, _ in CHECKS + RULE_CASES]
+    assert len(sentences) == len(set(sentences))
+
+
 @needs_model
 @pytest.mark.parametrize("sentence,expected", CHECKS + RULE_CASES, ids=[s for s, _ in CHECKS + RULE_CASES])
-def test_clause_and_t_unit_counts(tunits, nlp, sentence, expected):
+def test_clause_and_t_unit_counts_and_spans(tunits, nlp, sentence, expected):
     result = tunits.parse(nlp, [sentence])[0]
     if expected is None:
         assert result["fragment"] is True
@@ -113,17 +117,13 @@ def test_clause_and_t_unit_counts(tunits, nlp, sentence, expected):
         return
     assert result["fragment"] is False
     assert [t["clauses"] for t in result["t_units"]] == expected
-
-
-@needs_model
-@pytest.mark.parametrize("sentence", [s for s, _ in CHECKS + RULE_CASES])
-def test_t_unit_spans_do_not_overlap(tunits, nlp, sentence):
-    result = tunits.parse(nlp, [sentence])[0]
+    # The same parse must give spans that lie inside the Sentence and do not overlap.
     spans = sorted((t["start"], t["end"]) for t in result["t_units"])
+    assert len(spans) == len(expected)
+    for start, end in spans:
+        assert 0 <= start < end <= len(sentence), f"span out of bounds in {spans}"
     for (_, end), (next_start, _) in zip(spans, spans[1:]):
         assert end <= next_start, f"overlapping spans {spans}"
-    for start, end in spans:
-        assert 0 <= start < end <= len(sentence)
 
 
 @needs_model

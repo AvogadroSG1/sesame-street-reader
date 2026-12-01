@@ -68,6 +68,51 @@ func TestAnalyzeMatchesTextstatGolden(t *testing.T) {
 	}
 }
 
+// TestMetricNamesMatchGoldenKeys checks the public metric list against the
+// reference's own keys, so a metric left out of MetricNames, or listed twice,
+// fails here and not only when someone asks the CLI for it. The reference calls
+// the grade number text_standard_float and the label text_standard.
+func TestMetricNamesMatchGoldenKeys(t *testing.T) {
+	t.Parallel()
+	golden := loadGolden(t)
+	aliases := map[string]string{
+		"text_standard_float": "text_standard",
+		"text_standard":       "text_standard_label",
+	}
+	listed := map[string]bool{}
+	for _, name := range MetricNames {
+		if listed[name] {
+			t.Errorf("MetricNames lists %q twice", name)
+		}
+		listed[name] = true
+		if _, ok := (Report{}).Value(name); !ok {
+			t.Errorf("Value(%q) is unknown although MetricNames lists it", name)
+		}
+	}
+	if len(golden.Cases) == 0 {
+		t.Fatal("the golden file has no cases")
+	}
+	for fixture, metrics := range golden.Cases {
+		want := map[string]bool{}
+		for key := range metrics {
+			if alias, ok := aliases[key]; ok {
+				key = alias
+			}
+			want[key] = true
+		}
+		for name := range want {
+			if !listed[name] {
+				t.Errorf("%s: MetricNames is missing the reference metric %q", fixture, name)
+			}
+		}
+		for name := range listed {
+			if !want[name] {
+				t.Errorf("%s: MetricNames lists %q, which the reference does not produce", fixture, name)
+			}
+		}
+	}
+}
+
 func assertFloat(t *testing.T, name string, got float64, wantAny any) {
 	t.Helper()
 	want, ok := wantAny.(float64)
