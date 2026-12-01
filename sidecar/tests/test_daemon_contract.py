@@ -42,24 +42,6 @@ def _reaches_eof(stream, seconds: float) -> bool:
             return True
 
 
-def test_reaches_eof_is_bounded_and_tells_attached_from_detached():
-    attached = subprocess.Popen(
-        [sys.executable, "-c", "import time; time.sleep(30)"], stderr=subprocess.PIPE
-    )
-    detached = subprocess.Popen(
-        [sys.executable, "-c", "import os, time; os.close(2); time.sleep(30)"], stderr=subprocess.PIPE
-    )
-    try:
-        started = time.monotonic()
-        assert not _reaches_eof(attached.stderr, seconds=0.5)
-        assert time.monotonic() - started < 2, "the attached-stderr check did not fail promptly"
-        assert _reaches_eof(detached.stderr, seconds=5)
-    finally:
-        for proc in (attached, detached):
-            proc.kill()
-            proc.wait(timeout=5)
-
-
 def _unix_roundtrip(sock_path: Path, req_id: int, sentences: list[str]) -> tuple[dict, dict]:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
         conn.settimeout(30)

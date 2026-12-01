@@ -74,7 +74,8 @@ func assertFloat(t *testing.T, name string, got float64, wantAny any) {
 	if !ok {
 		t.Fatalf("%s: golden value %v is not a number", name, wantAny)
 	}
-	if math.Abs(got-want) > floatTolerance {
+	// Written as "not within tolerance" so a NaN result fails: every comparison with NaN is false.
+	if !(math.Abs(got-want) <= floatTolerance) {
 		t.Errorf("%s = %.17g, want %.17g", name, got, want)
 	}
 }

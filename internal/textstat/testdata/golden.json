@@ -66,6 +66,28 @@
       "text_standard": "2nd and 3rd grade",
       "text_standard_float": 3.0
     },
+    "dale_chall_boundary.txt": {
+      "automated_readability_index": 4.8195000000000014,
+      "char_count": 69,
+      "coleman_liau_index": 2.4400000000000013,
+      "dale_chall_readability_score": 1.7815,
+      "difficult_words": 1,
+      "flesch_kincaid_grade": 5.780000000000001,
+      "flesch_reading_ease": 89.24500000000003,
+      "gunning_fog": 10.0,
+      "letter_count": 68,
+      "lexicon_count": 20,
+      "linsear_write_formula": 11.0,
+      "monosyllabcount": 19,
+      "polysyllabcount": 1,
+      "reading_time": 1.0136100000000001,
+      "sentence_count": 1,
+      "smog_index": 8.841846274778883,
+      "spache_readability": 4.089,
+      "syllable_count": 23,
+      "text_standard": "1st and 2nd grade",
+      "text_standard_float": 2.0
+    },
     "empty.txt": {
       "automated_readability_index": 0.0,
       "char_count": 0,
@@ -270,7 +292,7 @@
     "lang": "en_US",
     "nltk": "3.10.4",
     "pyphen": "0.18.1",
-    "python": "3.12.16",
+    "python": "3.12.3",
     "textstat": "0.7.13"
   }
 }

@@ -6,6 +6,7 @@ Runs the real internal/sidecar/tunits.py subprocess over stdin/stdout JSON lines
 import json
 import ast
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -126,20 +127,40 @@ def test_gliner_absent_degrades_cleanly_while_serving_spacy_metrics(tmp_path):
 
 
 
+def supported_python_minors(requires_python):
+    """Return the 3.x minors a ">=3.A,<3.B" requires-python admits."""
+    match = re.fullmatch(r">=3\.(\d+),<3\.(\d+)", requires_python.replace(" ", ""))
+    assert match, f"unexpected requires-python {requires_python!r}; update this parser"
+    return range(int(match.group(1)), int(match.group(2)))
+
+
+def missing_macos13_wheels(wheel_urls, minors):
+    """Return the (interpreter, architecture) pairs with no wheel that installs on macOS 13."""
+    missing = []
+    for minor in minors:
+        for arch in ("arm64", "x86_64"):
+            tag = re.compile(rf"-cp3{minor}-cp3{minor}-macosx_(\d+)_\d+_(?:{arch}|universal2)\.whl$")
+            found = (tag.search(url) for url in wheel_urls)
+            if not any(m and int(m.group(1)) <= 13 for m in found):
+                missing.append((f"cp3{minor}", arch))
+    return missing
+
+
 def test_uv_lock_includes_macos13_onnxruntime_wheels():
     import tomllib
 
-    lock_path = Path(__file__).resolve().parents[1] / "uv.lock"
-    lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+    sidecar = Path(__file__).resolve().parents[1]
+    project = tomllib.loads((sidecar / "pyproject.toml").read_text(encoding="utf-8"))
+    minors = supported_python_minors(project["project"]["requires-python"])
+    assert len(minors) > 0
+    lock = tomllib.loads((sidecar / "uv.lock").read_text(encoding="utf-8"))
     ort_packages = [p for p in lock.get("package", []) if p.get("name") == "onnxruntime"]
     assert ort_packages, "onnxruntime not found in sidecar/uv.lock"
     wheels = [w["url"] for p in ort_packages for w in p.get("wheels", [])]
-    assert any("macosx_13_0_arm64" in url for url in wheels), (
-        f"no macosx_13_0_arm64 wheel in uv.lock: {wheels[:5]}"
-    )
-    assert any("macosx_13_0_x86_64" in url for url in wheels), (
-        f"no macosx_13_0_x86_64 wheel in uv.lock: {wheels[:5]}"
-    )
+    # One wheel per supported interpreter and architecture: a wheel for another
+    # interpreter does not make the locked install work on this one.
+    missing = missing_macos13_wheels(wheels, minors)
+    assert not missing, f"uv.lock has no macOS 13 onnxruntime wheel for {missing}"
 
 
 def test_sesame_model_cache_overrides_ambient_hf_cache(tmp_path):
