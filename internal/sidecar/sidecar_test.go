@@ -619,9 +619,11 @@ func TestDecodeReplyDecodesAndValidatesControlFlow(t *testing.T) {
 		t.Fatalf("ControlFlow = %+v, want %+v", results[0].ControlFlow, want)
 	}
 
-	bad := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "control_flow": {"cond_clauses": -1}}]}`)
-	if _, err := decodeReply(bad, 1, 1); err == nil || !strings.Contains(err.Error(), "bad control flow") {
-		t.Fatalf("decodeReply(negative control_flow) error = %v, want bad control flow error", err)
+	for _, field := range []string{"cond_clauses", "when_clauses", "max_cond_depth", "else_branches", "retry_loops", "parallel_ops"} {
+		bad := []byte(`{"id": 1, "results": [{"fragment": false, "t_units": [{"clauses": 1, "start": 0, "end": 5}], "control_flow": {"` + field + `": -1}}]}`)
+		if _, err := decodeReply(bad, 1, 1); err == nil || !strings.Contains(err.Error(), "bad control flow") {
+			t.Fatalf("decodeReply(negative %s) error = %v, want bad control flow error", field, err)
+		}
 	}
 }
 

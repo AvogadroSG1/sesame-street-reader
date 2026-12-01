@@ -20,10 +20,14 @@ func TestUserLayerUsesXDGConfigHome(t *testing.T) {
 }
 
 func TestUserDirIgnoresARelativeXDGConfigHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", "relative/config")
+	// os.UserConfigDir rejects a relative $XDG_CONFIG_HOME where it reads it
+	// (Linux and other Unix systems), and the XDG default applies there.
 	base, err := os.UserConfigDir()
 	if err != nil {
-		t.Skipf("no user config directory on this system: %v", err)
+		base = filepath.Join(home, ".config")
 	}
 	dir, err := UserDir()
 	if err != nil {

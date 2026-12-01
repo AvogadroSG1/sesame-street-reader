@@ -37,6 +37,27 @@ func TestDiagramDetectionUntitledSectionsAndCursor(t *testing.T) {
 		}
 	})
 
+	t.Run("leading table before first heading flushes untitled section so section sums match", func(t *testing.T) {
+		t.Parallel()
+		src := "| a | b |\n|---|---|\n| 1 | 2 |\n\n# First\n\nBody prose.\n"
+		rep, err := cogload.Analyze([]byte(src))
+		if err != nil {
+			t.Fatalf("Analyze() error = %v", err)
+		}
+		if rep.Tables != 1 {
+			t.Fatalf("Report.Tables = %d, want 1", rep.Tables)
+		}
+		if len(rep.Sections) != 2 {
+			t.Fatalf("len(Sections) = %d, want 2: %+v", len(rep.Sections), rep.Sections)
+		}
+		if rep.Sections[0].Title != "" || rep.Sections[0].Tables != 1 || rep.Sections[0].Words != 0 {
+			t.Errorf("Sections[0] = %+v, want untitled Tables=1 Words=0", rep.Sections[0])
+		}
+		if rep.Sections[1].Title != "First" || rep.Sections[1].Tables != 0 {
+			t.Errorf("Sections[1] = %+v, want First Tables=0", rep.Sections[1])
+		}
+	})
+
 	t.Run("leading diagram before first heading flushes untitled section so section sums match", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
