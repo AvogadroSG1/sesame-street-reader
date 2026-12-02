@@ -1,8 +1,23 @@
 # Prior Art: Detecting Diagram-Worthy Prose (`ssr-dxe.3`)
 
-**Research Question:** What prior art exists in academic literature, technical writing rubrics, accessibility/UDL auditing tools, readability linters, or text-to-diagram pipelines for scoring whether prose should be converted into a diagram (occurrence count, structural depth, or visual-complexity thresholds)? What worked, what caused false positives, and what evaluation benchmarks exist?
+**Research Question:**
 
-**Bottom Line:** No existing readability linter, accessibility checker, or academic NLP benchmark directly scores whether arbitrary prose in a mixed technical document *should* be turned into a diagram. Existing tools split into two disconnected halves: (1) **prose linters** (Vale, write-good, proselint, Hemingway, Acrolinx, Grammarly, LanguageTool) operate on lexical, sentence, and shallow formatting features and avoid visual recommendations due to precision risk and lack of discourse/AST parsing; and (2) **text-to-process / text-to-diagram pipelines** (Friedrich et al., PET, MGTC, SciDoc2Diagrammer, MermaidSeqBench) assume the input passage is *already known* to describe a diagrammable process or explicitly comes with a user intent. However, combining findings from **cognitive/BPM comprehension research** (Larkin & Simon 1987; Ottensooser et al. 2012; Figl 2017; Sánchez-González et al. 2010; 7PMG), **process extraction from text** (PET, Neuberger et al. 2023, van der Aa et al. 2018), **technical-writing and accessibility standards** (WCAG 2.2 G103, W3C COGA, ISO 24495-1, PlainLanguage.gov, Google, GitHub Docs, Microsoft), and **diagram evaluation benchmarks** (PET, DiagramEval, MermaidSeqBench) yields concrete structural signals, documented false-positive traps, and a rigorous benchmark design for `sesame-street-reader cogload`.
+1. What prior art exists in academic literature, technical writing rubrics, accessibility/UDL auditing tools, readability linters, or text-to-diagram pipelines for scoring whether prose should become a diagram (using occurrence counts, structural depth, or visual-complexity thresholds)?
+2. What worked, what caused false positives, and what evaluation benchmarks exist?
+
+## Reader Takeaway
+
+No existing readability linter, accessibility checker, or academic NLP benchmark directly scores whether arbitrary prose in a mixed technical document *should* become a diagram. Existing tools split into two disconnected halves:
+
+- **Prose linters** (Vale, write-good, proselint, Hemingway, Acrolinx, Grammarly, LanguageTool) inspect lexical, sentence, and shallow formatting features. They avoid visual recommendations due to precision risk and a lack of discourse or AST parsing.
+- **Text-to-process and text-to-diagram pipelines** (Friedrich et al., PET, MGTC, SciDoc2Diagrammer, MermaidSeqBench) assume the input passage already describes a diagrammable process or arrives with an explicit user intent.
+
+**Bottom Line:** Four bodies of prior art still supply concrete structural signals, documented false-positive traps, and a rigorous benchmark design for `sesame-street-reader cogload`:
+
+- Cognitive and BPM comprehension research (Larkin & Simon 1987; Ottensooser et al. 2012; Figl 2017; Sánchez-González et al. 2010; 7PMG).
+- Process extraction from text (PET, Neuberger et al. 2023, van der Aa et al. 2018).
+- Technical-writing and accessibility standards (WCAG 2.2 G103, W3C COGA, ISO 24495-1, PlainLanguage.gov, Google, GitHub Docs, Microsoft).
+- Diagram evaluation benchmarks (PET, DiagramEval, MermaidSeqBench).
 
 ---
 
@@ -10,23 +25,33 @@
 
 ### 1.1 Cognitive & Empirical Foundations: When Diagrams Beat Prose (and When They Don't)
 
-The literature does **not** support a naive "more diagrams = lower cognitive load" rule. Instead, empirical studies establish specific structural conditions under which a diagram outperforms prose—and upper bounds where a single diagram becomes unreadable:
+The literature does **not** support a naive "more diagrams = lower cognitive load" rule. Empirical studies instead define specific structural conditions where diagrams outperform prose—and upper bounds where a single diagram becomes unreadable.
 
-* **Computational efficiency via locational indexing — Larkin & Simon (1987):** In *"Why a Diagram is (Sometimes) Worth Ten Thousand Words"* (*Cognitive Science*, 11(1), 65–100; [Wiley](https://onlinelibrary.wiley.com/doi/10.1111/j.1551-6708.1987.tb00863.x)), Larkin and Simon distinguish **informational equivalence** from **computational efficiency**. Two representations can encode the exact same facts while imposing radically different search, recognition, and inference costs. Diagrams beat sentential (sequential prose) representations specifically when they:
-  1. Group related elements spatially by location (eliminating linear search across non-adjacent sentences),
-  2. Avoid repeated symbolic label-matching across distant clauses, and
-  3. Support direct perceptual inference (e.g., tracing branching paths, loops, or containment).
-  When information is strictly linear or requires no cross-reference matching, diagrammatic indexing provides little computational advantage.
-* **Instructive vs. decorative visuals — Sung & Mayer (2012):** Cited directly in Google's Technical Writing Two (*Illustrating*; [Google Developers](https://developers.google.com/tech-writing/two/illustrations)), [Sung & Mayer (2012)](https://www.sciencedirect.com/science/article/pii/S0747563212000921) showed that while *any* graphic increases reader liking, **only instructive graphics** (those encoding structural/conceptual relationships needed for comprehension) improve learning.
-* **Graphical vs. textual process descriptions — Ottensooser et al. (2012) & Figl (2017):**
-  * Ottensooser, Fekete, Reijers, Mendling & Menictas (2012), *"Making sense of business process descriptions: An experimental comparison of graphical and textual notations"* (*Journal of Systems and Software*, 85(3), 596–606; [ScienceDirect](https://www.sciencedirect.com/science/article/abs/pii/S0164121211002408)), found that BPMN process diagrams improved comprehension accuracy over written use cases **for readers trained in the notation**, but produced **no significant accuracy gain over prose for untrained readers**.
-  * Kathrin Figl (2017), *"Comprehension of Procedural Visual Business Process Models: A Literature Review"* (*Business & Information Systems Engineering*, 59, 41–67; [Springer Open Access](https://link.springer.com/article/10.1007/s12599-016-0460-2)), synthesized 40 objective comprehension studies, 7 subjective/preference studies, and 32 theoretical/guideline articles. Key takeaways:
-    * Readers generally *prefer* diagrams over structured text (Figl & Recker 2016), and process models outperform natural language for **complex execution logic** (Mendling 2008, p. 23, cited in [van der Aa et al. 2018](https://aclanthology.org/C18-1236.pdf)).
-    * **Control-flow structure difficulty hierarchy:** Across empirical tasks, pure **order/sequence** is easiest to comprehend, **exclusiveness (XOR)** and **concurrency (AND)** are medium difficulty, and **repetition/loops** and **inclusive OR** are hardest (Figl & Laue 2015; Sarshar & Loos 2005). This means pure sequential prose is *least* in need of a diagram, while branching, concurrency, and looping prose benefit most.
-    * **Global/circumstantial reasoning** (*"which combination of conditions leads to outcome X?"*) is markedly harder than local step-following, making multi-condition/multi-branch passages strong candidates for visual representation (Figl 2017, §4.3.6).
-* **Empirical visual-complexity upper bounds — 7PMG (Mendling et al. 2010) & Sánchez-González et al. (2010):**
-  * Mendling, Reijers & van der Aalst (2010), *"Seven Process Modeling Guidelines (7PMG)"* (*Information and Software Technology*, 52(2), 127–136; [ScienceDirect](https://www.sciencedirect.com/science/article/abs/pii/S0950584909001268)), and Mendling, Sánchez-González, García & La Rosa (2012a), *"Thresholds for error probability measures of business process models"* (*J. Syst. Softw.*, 85(5), 1188–1197), established empirical size and complexity limits (e.g., G1: use as few elements as possible; decompose models exceeding ~31–50 nodes; minimize routing paths per element; avoid OR gateways).
-  * Sánchez-González, García, Mendling & Ruiz (2010), *"Quality Assessment of Business Process Models Based on Thresholds"* (OTM 2010, LNCS 6426, pp. 78–95; [PDF](http://congres.cran.univ-lorraine.fr/2010/OTM%202010/papers/6426/64260078.pdf)), ran 6 controlled experiments (127 participants, 15 BPMN models) and used Bender's logistic-regression VARL method to derive **empirical understandability efficiency thresholds**:
+**Computational efficiency via locational indexing — Larkin & Simon (1987):**
+
+- In *"Why a Diagram is (Sometimes) Worth Ten Thousand Words"* (*Cognitive Science*, 11(1), 65–100; [Wiley](https://onlinelibrary.wiley.com/doi/10.1111/j.1551-6708.1987.tb00863.x)), Larkin and Simon separate **informational equivalence** from **computational efficiency**. Two representations can encode the exact same facts while imposing radically different search, recognition, and inference costs.
+- Diagrams outperform sentential (sequential prose) representations when they:
+  1. Group related elements spatially by location, eliminating linear search across non-adjacent sentences.
+  2. Avoid repeated symbolic label-matching across distant clauses.
+  3. Support direct perceptual inference, such as tracing branching paths, loops, or containment.
+- *Caveat:* When information is strictly linear or requires no cross-reference matching, diagrammatic indexing adds little computational advantage.
+
+**Instructive vs. decorative visuals — Sung & Mayer (2012):**
+
+- Cited in Google's Technical Writing Two (*Illustrating*; [Google Developers](https://developers.google.com/tech-writing/two/illustrations)), [Sung & Mayer (2012)](https://www.sciencedirect.com/science/article/pii/S0747563212000921) showed that *any* graphic increases reader liking. However, **only instructive graphics**—those encoding structural or conceptual relationships needed for comprehension—improve learning.
+
+**Graphical vs. textual process descriptions — Ottensooser et al. (2012) & Figl (2017):**
+
+- *Notation training boundary:* Ottensooser, Fekete, Reijers, Mendling & Menictas (2012), *"Making sense of business process descriptions: An experimental comparison of graphical and textual notations"* (*Journal of Systems and Software*, 85(3), 596–606; [ScienceDirect](https://www.sciencedirect.com/science/article/abs/pii/S0164121211002408)), compared BPMN diagrams against written use cases. BPMN improved comprehension accuracy **for readers trained in the notation**, but yielded **no significant accuracy gain over prose for untrained readers**.
+- *Systematic review:* Kathrin Figl (2017), *"Comprehension of Procedural Visual Business Process Models: A Literature Review"* (*Business & Information Systems Engineering*, 59, 41–67; [Springer Open Access](https://link.springer.com/article/10.1007/s12599-016-0460-2)), synthesized 40 objective comprehension studies, 7 subjective/preference studies, and 32 theoretical/guideline articles:
+  - Readers generally *prefer* diagrams over structured text (Figl & Recker 2016). Process models outperform natural language for **complex execution logic** (Mendling 2008, p. 23, cited in [van der Aa et al. 2018](https://aclanthology.org/C18-1236.pdf)).
+  - *Control-flow difficulty hierarchy:* Pure **order/sequence** is easiest to comprehend, **exclusiveness (XOR)** and **concurrency (AND)** are medium difficulty, and **repetition/loops** and **inclusive OR** are hardest (Figl & Laue 2015; Sarshar & Loos 2005). Pure sequential prose therefore needs a diagram least, while branching, concurrency, and looping benefit most.
+  - *Global reasoning:* **Global/circumstantial reasoning** (*"which combination of conditions leads to outcome X?"*) is markedly harder than local step-following. Multi-condition, multi-branch passages are therefore strong visual candidates (Figl 2017, §4.3.6).
+
+**Empirical visual-complexity upper bounds — 7PMG (Mendling et al. 2010) & Sánchez-González et al. (2010):**
+
+- Mendling, Reijers & van der Aalst (2010), *"Seven Process Modeling Guidelines (7PMG)"* (*Information and Software Technology*, 52(2), 127–136; [ScienceDirect](https://www.sciencedirect.com/science/article/abs/pii/S0950584909001268)), and Mendling, Sánchez-González, García & La Rosa (2012a), *"Thresholds for error probability measures of business process models"* (*J. Syst. Softw.*, 85(5), 1188–1197), established empirical size and complexity limits. Key rules include using as few elements as possible (G1), decomposing models above ~31–50 nodes, minimizing routing paths per element, and avoiding OR gateways.
+- Sánchez-González, García, Mendling & Ruiz (2010), *"Quality Assessment of Business Process Models Based on Thresholds"* (OTM 2010, LNCS 6426, pp. 78–95; [PDF](http://congres.cran.univ-lorraine.fr/2010/OTM%202010/papers/6426/64260078.pdf)), ran 6 controlled experiments (127 participants, 15 BPMN models). Using Bender's logistic-regression VARL method, they derived **empirical understandability efficiency thresholds**:
 
 | Structural Metric (BPMN Graph) | Level 4: Very Efficient (70% prob.) | Level 3: Rather Efficient (50%) | Level 2: Rather Inefficient (30%) | Level 1: Very Inefficient (10%) | Correlation w/ Understandability Efficiency |
 | :--- | :---: | :---: | :---: | :---: | :--- |
@@ -37,47 +62,67 @@ The literature does **not** support a naive "more diagrams = lower cognitive loa
 | Sequentiality ratio | $\ge 0.70$ | $0.60$ | $0.35$ | $\le 0.10$ | Positive (higher pure sequence = easier) |
 | Control-Flow Complexity (`CFC_xor`) | $\le 1$ | $8$ | $17$ | $\ge 30$ | Negative |
 
-  * **Implication for diagram-worthiness:** Diagram utility is **non-monotonic** (a sweet-spot band, not a one-way ramp). Prose with *zero* branching/nesting (pure sequence, sequentiality $\approx 1.0$) is already easy as a numbered list; prose encoding multi-branching, nested conditions, loops, or multi-actor handoffs crosses into diagram-worthy territory; and prose encoding $>30$–$50$ elements or depth $\ge 4$ needs *decomposed* subsystem diagrams (confirming Moody 2009, *"The 'Physics' of Notations"*, IEEE TSE 35(6), 756–779, [IEEE](https://www.computer.org/csdl/journal/ts/2009/06/tts2009060756/13rRUwInvut), complexity management principle).
+**Implication for diagram-worthiness:** Diagram utility is **non-monotonic** (a sweet-spot band, not a one-way ramp):
+
+- Prose with *zero* branching or nesting (pure sequence, sequentiality $\approx 1.0$) is already clear as a numbered list.
+- Prose encoding multi-branching, nested conditions, loops, or multi-actor handoffs crosses into diagram-worthy territory.
+- Prose encoding $>30$–$50$ elements or depth $\ge 4$ requires *decomposed* subsystem diagrams, confirming the complexity management principle in Moody (2009), *"The 'Physics' of Notations"* (IEEE TSE 35(6), 756–779; [IEEE](https://www.computer.org/csdl/journal/ts/2009/06/tts2009060756/13rRUwInvut)).
 
 ### 1.2 Process Model Extraction from Natural Language Text (Text-to-BPMN / NLP4BPM)
 
-The largest body of automated NLP work closest to diagram-worthiness is **Process Extraction from Text (PET / NLP4BPM)**, which extracts actors, activities, data objects, gateways, conditions, and control-flow edges from prose:
+The largest body of automated NLP work closest to diagram-worthiness is **Process Extraction from Text (PET / NLP4BPM)**. These systems extract actors, activities, data objects, gateways, conditions, and control-flow edges from prose.
 
-* **Friedrich, Mendling & Puhlmann (2011):** *"Process Model Generation from Natural Language Text"* (CAiSE 2011, LNCS 6741, pp. 482–496; [Springer](https://link.springer.com/chapter/10.1007/978-3-642-21640-4_36)). Two-step rule-based pipeline using Stanford CoreNLP dependency parses, WordNet, and VerbNet. Extracts active/passive verbs as `Actions`, subjects as `Actors`, and checks conditional marker lexicons to instantiate XOR/AND gateways, generating BPMN models. Evaluated on **47 text–BPMN pairs** (academic, industry, textbook, public sector) achieving **0.77 average Graph Edit Distance similarity**.
-* **Bellan, van der Aa, Dragoni, Ghidini & Ponzetto (2022/2023) — PET Dataset & SOTA Benchmark:**
-  * *PET Dataset* ([arXiv:2203.04860v2](https://arxiv.org/html/2203.04860v2); [Hugging Face](https://huggingface.co/datasets/patriziobellan/PET)): Re-annotated 45 of Friedrich's 47 documents (2 discarded because 3 expert annotators could not reach a single unambiguous interpretation) with 7 entity types (`Activity`, `Activity Data`, `Actor`, `Further Specification`, `XOR Gateway`, `AND Gateway`, `Condition Specification`) and 6 relation types (`Flow`, `Uses`, `Actor Performer`, `Actor Recipient`, `Further Specification`, `Same Gateway`). Across 45 documents (413 sentences, mean 9.27 sentences/doc, 18.15 words/sentence), typical diagrammable process texts average **11.13 Activities, 9.76 Actors, 2.60 XOR Gateways, 1.78 Condition Specifications, 0.18 AND Gateways, and 15.31 Flow relations per document** (1.20 Activities, 1.05 Actors, 0.28 XOR Gateways per sentence).
-  * *Quantitative Benchmark of 10 Approaches / 6 Executable Tools* ([arXiv:2110.03754v2](https://arxiv.org/html/2110.03754v2)): Evaluated Friedrich et al. (2011), Honkisz et al. (2018), Gonçalves et al. (2011), Epure et al. (2015), van der Aa et al. (2019), and Qian et al. (2020) on PET with a relaxed $\pm 1$-token boundary window. Best scores were only moderate:
-    * `Activity` F1: Honkisz `0.70`, Friedrich `0.68` (recall `0.82`, precision `0.59`).
-    * `Actor` F1: Friedrich `0.65`, van der Aa `0.48`, Honkisz `0.44`.
-    * `XOR Gateway` F1: Honkisz `0.47`, Friedrich `0.32` (precision `0.50`, recall `0.26`).
-    * `AND Gateway` F1: Friedrich `0.12`; PET's own CRF baseline scored **`0.00`** due to extreme class rarity (8 instances in 413 sentences).
-    * `Flow` relation F1: Honkisz `0.44` (prec `0.97`, rec `0.31`), Friedrich `0.39` (prec `0.92`, rec `0.27`).
-* **Neuberger, Ackermann & Jablonski (2023):** *"Beyond Rule-based Named Entity Recognition and Relation Extraction for Process Model Generation from Natural Language Text"* ([arXiv:2305.03960v2](https://arxiv.org/html/2305.03960v2)). Extended PET with **Entity Resolution** (163 multi-mention clusters: 75 Activity Data, 88 Actors) and replaced rule-based relation extraction with gradient boosting (`BoostRelEx`, CatBoost) while benchmarking against an end-to-end neural joint extractor (`Jerex`). Three critical findings:
-  1. **Severe pipeline error propagation:** `BoostRelEx` achieved **0.82 F1** on ground-truth entities, dropped by `-0.20` when using predicted coreference clusters, and collapsed to **0.31 F1** end-to-end (still beating end-to-end neural `Jerex` at `0.22 F1`, which overfit PET's small corpus).
-  2. **Distance-decay limit:** Logistic regression over `(argument_distance, correctness)` showed `Flow` relations degrade markedly beyond **~33 tokens**, and `Same Gateway` relations (e.g., linking `if` to `otherwise` across sentences) degrade beyond **15 tokens** (ML) or **32 tokens** (rules).
-  3. **Long actor coreference spans:** Mean intra-entity mention distance was **54.84 tokens** for Actors vs. **31.93 tokens** for Activity Data; naive string overlap reached only `0.26` ER F1 vs. `0.52` for pretrained neural coreference.
-* **Qian et al. (2020) — Multi-Grained Procedural Classification (MGTC):** *"An Approach for Process Model Extraction by Multi-Grained Text Classification"* (CAiSE 2020; [arXiv:1906.02127v3](https://arxiv.org/html/1906.02127v3)). Formalized extraction into coarse-to-fine subtasks: **ST1** binary sentence classification (`Action` vs. `Statement`), **ST2** sentence control-flow semantics (`block begin`, `block end`, `sequence`, `optional`, `concurrent`), and **ST3** word-level SRL (`role`, `action`, `object`). Trained on 2,636 cooking-recipe sentences (COR) and 2,172 iFixit maintenance sentences (MAM), reaching 91–93% accuracy in-domain—**but collapsed to 0.03 Activity F1 when tested out-of-domain on PET** (Bellan et al. 2023, Table 10), because recipes and repair manuals are mostly flat imperatives lacking complex branching/actors.
-* **Van Woensel & Motie (2024) — NLP4PBM Systematic Review:** ([arXiv:2409.13738](https://arxiv.org/html/2409.13738), *Enterprise Information Systems*). PRISMA review of 20 peer-reviewed papers (2011–2023) covering imperative (BPMN, UML Activity), declarative (Declare, DCR), and decisional (DMN) extraction. Highlights that **nearly every method assumes pre-filtered, diagram-ready input**—some explicitly restrict input to templated user stories (`As <Role>, I want <Action>`) or assume *"no irrelevant information or redundancies, and only 1 main decision"* (Text2Dec / Etikala et al.).
-* **Van der Aa, Carmona, Leopold, Mendling & Padró (2018):** *"Challenges and Opportunities of Applying Natural Language Processing in Business Process Management"* (COLING 2018, pp. 2791–2801; [ACL Anthology](https://aclanthology.org/C18-1236.pdf)). Explicitly enumerates NLP failure modes on real-world process documents: separating contextual/background sentences from process steps, role-level coreference (*"the sales department"* vs. *"a member of the sales department"*), ambiguous discourse markers (*"in the meantime"*, *"this procedure"*), implicit/omitted common-sense steps, and modality distinctions (*"can"* vs. *"must"*).
+| Study | Approach & Scope | Key Quantitative Results | Primary Limitation / Failure Mode |
+| :--- | :--- | :--- | :--- |
+| **Friedrich, Mendling & Puhlmann (2011)** ([Springer](https://link.springer.com/chapter/10.1007/978-3-642-21640-4_36)) | Two-step rule-based pipeline using Stanford CoreNLP dependency parses, WordNet, and VerbNet. Maps active/passive verbs to `Actions`, subjects to `Actors`, and conditional lexicons to XOR/AND gateways (CAiSE 2011, LNCS 6741, pp. 482–496). | **0.77 average Graph Edit Distance similarity** across **47 text–BPMN pairs** (academic, industry, textbook, public sector). | Assumes input is a clean process description; lower precision on gateways when re-evaluated on PET. |
+| **Bellan, van der Aa, Dragoni, Ghidini & Ponzetto (2022/2023)** ([PET Dataset](https://arxiv.org/html/2203.04860v2); [Hugging Face](https://huggingface.co/datasets/patriziobellan/PET); [Benchmark](https://arxiv.org/html/2110.03754v2)) | Re-annotated **45 of Friedrich's 47 documents** (413 sentences) with 7 entity types and 6 relation types; benchmarked 10 approaches / 6 executable tools on PET ($\pm 1$-token relaxed boundary). | Best F1s were moderate: `Activity` `0.70`, `Actor` `0.65`, `XOR Gateway` `0.47`, `Flow` `0.44`, `AND Gateway` `0.12` (CRF baseline `0.00`). | Discarded 2 of 47 docs for irreducible annotator ambiguity; severe rarity of `AND Gateway` (8 instances in 413 sentences). |
+| **Neuberger, Ackermann & Jablonski (2023)** ([arXiv:2305.03960v2](https://arxiv.org/html/2305.03960v2)) | Extended PET with Entity Resolution (163 clusters: 75 Activity Data, 88 Actors); compared CatBoost relation extractor (`BoostRelEx`) against end-to-end neural `Jerex`. | `BoostRelEx`: **0.82 F1** on gold entities, `-0.20` with predicted coref, **0.31 F1** end-to-end (beating `Jerex` at `0.22 F1`). | Severe pipeline error propagation; distance decay past ~33 tokens (`Flow`) and 15–32 tokens (`Same Gateway`). |
+| **Qian et al. (2020) — MGTC** ([arXiv:1906.02127v3](https://arxiv.org/html/1906.02127v3)) | Coarse-to-fine classification (CAiSE 2020): **ST1** `Action` vs. `Statement`, **ST2** control-flow semantics (`block begin`, `block end`, `sequence`, `optional`, `concurrent`), **ST3** word-level SRL (`role`, `action`, `object`). Trained on 2,636 cooking-recipe sentences (COR) and 2,172 iFixit sentences (MAM). | **91–93% accuracy** in-domain; collapsed to **0.03 Activity F1** out-of-domain on PET (Bellan et al. 2023, Table 10). | Domain collapse: recipes and repair manuals are mostly flat imperatives lacking complex branching and actors. |
+| **Van Woensel & Motie (2024) — NLP4PBM** ([arXiv:2409.13738](https://arxiv.org/html/2409.13738)) | PRISMA systematic review (*Enterprise Information Systems*) of **20 peer-reviewed papers (2011–2023)** covering imperative (BPMN, UML Activity), declarative (Declare, DCR), and decisional (DMN) extraction. | Not stated (qualitative systematic synthesis across 20 papers). | Nearly every method assumes pre-filtered, diagram-ready input (e.g., templated `As <Role>, I want <Action>` or Text2Dec / Etikala et al.'s assumption of *"no irrelevant information or redundancies, and only 1 main decision"*). |
+| **Van der Aa, Carmona, Leopold, Mendling & Padró (2018)** ([ACL Anthology](https://aclanthology.org/C18-1236.pdf)) | Survey of NLP failure modes in Business Process Management (COLING 2018, pp. 2791–2801). | Not stated (taxonomy of real-world NLP failure modes). | Enumerates 5 core traps: contextual/background vs. process sentences, role-level coreference (*"the sales department"* vs. *"a member of the sales department"*), ambiguous discourse markers (*"in the meantime"*, *"this procedure"*), omitted common-sense steps, and modality (*"can"* vs. *"must"*). |
+
+**PET Corpus & Benchmark Details ([Bellan et al., 2022/2023](https://arxiv.org/html/2110.03754v2)):**
+
+- **Corpus schema (45 documents, 413 sentences; mean 9.27 sentences/doc, 18.15 words/sentence):**
+  - *7 entity types:* `Activity`, `Activity Data`, `Actor`, `Further Specification`, `XOR Gateway`, `AND Gateway`, `Condition Specification`.
+  - *6 relation types:* `Flow`, `Uses`, `Actor Performer`, `Actor Recipient`, `Further Specification`, `Same Gateway`.
+  - *Average per document:* **11.13 Activities, 9.76 Actors, 2.60 XOR Gateways, 1.78 Condition Specifications, 0.18 AND Gateways, and 15.31 Flow relations** (1.20 Activities, 1.05 Actors, and 0.28 XOR Gateways per sentence).
+- **Evaluated executable tools:** Bellan et al. (2023) tested Friedrich et al. (2011), Honkisz et al. (2018), Gonçalves et al. (2011), Epure et al. (2015), van der Aa et al. (2019), and Qian et al. (2020) using a relaxed $\pm 1$-token boundary window:
+
+| PET Element / Relation | Top Reported Scores ($\pm 1$-Token Window) | Caveat |
+| :--- | :--- | :--- |
+| `Activity` | Honkisz `0.70` F1; Friedrich `0.68` F1 (recall `0.82`, precision `0.59`) | Highest extraction reliability, but recall outpaces precision. |
+| `Actor` | Friedrich `0.65` F1; van der Aa `0.48`; Honkisz `0.44` | Sensitive to coreference and role aliases. |
+| `XOR Gateway` | Honkisz `0.47` F1; Friedrich `0.32` (precision `0.50`, recall `0.26`) | Low recall on implicit or varied branching phrases. |
+| `AND Gateway` | Friedrich `0.12` F1; PET CRF baseline `0.00` | Extreme class rarity (only 8 instances in 413 sentences). |
+| `Flow` relation | Honkisz `0.44` F1 (prec `0.97`, rec `0.31`); Friedrich `0.39` (prec `0.92`, rec `0.27`) | High precision when detected, but misses most implicit flows. |
+
+**Neuberger et al. (2023) Error Propagation & Distance-Decay Findings ([arXiv:2305.03960v2](https://arxiv.org/html/2305.03960v2)):**
+
+1. **Pipeline error cliff:** `BoostRelEx` dropped from **0.82 F1** on gold entities by `-0.20` with predicted coreference clusters, collapsing to **0.31 F1** end-to-end. End-to-end neural `Jerex` scored lower (`0.22 F1`) due to overfitting PET's small corpus.
+2. **Distance-decay limit:** Logistic regression over `(argument_distance, correctness)` showed `Flow` relations degrade markedly past **~33 tokens**. `Same Gateway` relations (linking `if` to `otherwise` across sentences) degrade past **15 tokens** (ML) or **32 tokens** (rules).
+3. **Long actor coreference spans:** Mean intra-entity mention distance was **54.84 tokens** for Actors versus **31.93 tokens** for Activity Data. Naive string overlap reached only `0.26` ER F1 compared to `0.52` for pretrained neural coreference.
 
 ### 1.3 Text-to-Diagram, Text-to-Sequence, and Scientific Diagram Generation
 
-Recent LLM/VLM benchmarks target *generating* diagrams from prose, revealing what structural properties characterize diagram-worthy technical prose—even though **none score diagram-worthiness as a pre-generation gate**:
+Recent LLM and VLM benchmarks target *generating* diagrams from prose. They quantify the structural properties of diagram-worthy technical prose, but **none score diagram-worthiness as a pre-generation gate**:
 
-* **MermaidSeqBench (Shbita, Ahmed & DeLuca, IBM Research, 2025/2026):** *"MermaidSeqBench: An Evaluation Benchmark for NL-to-Mermaid Sequence Diagram Generation"* ([arXiv:2511.14967v3](https://arxiv.org/html/2511.14967v3)). 132 NL-to-Mermaid sequence diagram pairs (10 SME seeds $\rightarrow$ 40 LLM-expanded + SME-verified $\rightarrow$ 132 via deterministic branch-reordering and identifier-normalization augmentation). Its feature profile quantifies what real software sequence-diagram prose looks like: **4–7 participants (mean 5.0)**, **89.4% conditional branching (`alt`)**, **87.9% multi-branch (`else`)**, **33.3% nested control flow**, and **95.5% bidirectional request/response arrows**.
-* **SciDoc2Diagrammer-MAF & SciDoc2DiagramBench (Mondal et al., EMNLP 2024 Findings):** *"Towards Generation of Scientific Diagrams from Documents guided by Multi-Aspect Feedback Refinement"* ([ACL Anthology](https://aclanthology.org/2024.findings-emnlp.780.pdf)). 1,080 "Extrapolated Diagrams" drawn from 89 ACL papers/slides (repurposing DOC2PPT, Fu et al. 2021, which found **39.2%** of figures in ACL talk slides are newly constructed visuals extrapolated from text/tables rather than copied from the paper). Human presenters overwhelmingly extrapolated **4 diagram archetypes** from prose: **Flowcharts / methodology (32%)**, **Results / plots (33%)**, **Summary / taxonomy of related work (25%)**, and **Architecture clarification (10%)**. Crucially, generation requires a human-supplied *intent* $I$—the system does not decide *which* paragraphs lack a diagram.
-* **DiagramEval (Liang & You, EMNLP 2025):** *"Evaluating LLM-Generated Diagrams via Graphs"* ([ACL Anthology](https://aclanthology.org/2025.emnlp-main.640.pdf)). Evaluates 361 CVPR 2025 paper diagrams by converting SVGs into Text-Attributed Graphs (TAGs) and computing **Node Alignment F1** and **Path Alignment F1** (reachability over induced matched subgraphs), demonstrating that vision similarity metrics like CLIPScore suffer from layout over-sensitivity and metric hacking.
-* **DiagramGenBenchmark / DiagramAgent (Wei et al., CVPR 2025):** ([CVF Open Access](https://openaccess.thecvf.com/content/CVPR2025/papers/Wei_From_Words_to_Structured_Visuals_A_Benchmark_and_Framework_for_CVPR_2025_paper.pdf); [arXiv:2411.11916](https://arxiv.org/html/2411.11916)). Benchmarks text-to-diagram code generation and editing across diagram types, again assuming the user already requested a diagram.
-* **Graphologue (Jiang et al., UIST 2023):** *"Exploring Large Language Model Responses with Interactive Diagrams"* ([ACM DL](https://dl.acm.org/doi/fullHtml/10.1145/3586183.3606737)). Instructs LLMs to emit inline entity-relationship annotations to render concept/node-link diagrams alongside prose—demonstrating user value of dual text+diagram views, without scoring when prose warrants diagramming.
-* **NLP-to-UML Requirements Pipelines:** E.g., Maatuk & Abdelnabi (2021), *"Generating UML Use Case and Activity Diagrams Using NLP Techniques and Heuristics Rules"* ([ACM DL](https://dl.acm.org/doi/fullHtml/10.1145/3460620.3460768)), and Nasiri et al. (cited in [NLP4PBM 2024](https://arxiv.org/html/2409.13738)), map actor–verb–object heuristics from pre-scoped software requirements into UML diagrams.
+| Benchmark / System | Primary Source | Corpus & Task | Structural / Evaluation Findings | Pre-Generation Gate? |
+| :--- | :--- | :--- | :--- | :--- |
+| **MermaidSeqBench** (Shbita, Ahmed & DeLuca, IBM Research, 2025/2026) | [arXiv:2511.14967v3](https://arxiv.org/html/2511.14967v3) | 132 NL-to-Mermaid sequence diagram pairs (10 SME seeds $\rightarrow$ 40 LLM-expanded + SME-verified $\rightarrow$ 132 via deterministic branch-reordering and identifier-normalization augmentation). | Real sequence-diagram prose shows **4–7 participants (mean 5.0)**, **89.4% conditional branching (`alt`)**, **87.9% multi-branch (`else`)**, **33.3% nested control flow**, and **95.5% bidirectional request/response arrows**. | No |
+| **SciDoc2Diagrammer-MAF & SciDoc2DiagramBench** (Mondal et al., EMNLP 2024 Findings) | [ACL Anthology](https://aclanthology.org/2024.findings-emnlp.780.pdf) | 1,080 "Extrapolated Diagrams" from 89 ACL papers/slides, repurposing DOC2PPT (Fu et al. 2021), which found **39.2%** of ACL slide figures are newly built visuals extrapolated from text/tables. | Presenters extrapolated 4 archetypes: **Flowcharts / methodology (32%)**, **Results / plots (33%)**, **Summary / taxonomy of related work (25%)**, and **Architecture clarification (10%)**. | No (requires human-supplied intent $I$) |
+| **DiagramEval** (Liang & You, EMNLP 2025) | [ACL Anthology](https://aclanthology.org/2025.emnlp-main.640.pdf) | Evaluates 361 CVPR 2025 paper diagrams by converting SVGs into Text-Attributed Graphs (TAGs). | Computes **Node Alignment F1** and **Path Alignment F1** (reachability over induced matched subgraphs); proves vision metrics like CLIPScore suffer from layout over-sensitivity and metric hacking. | No |
+| **DiagramGenBenchmark / DiagramAgent** (Wei et al., CVPR 2025) | [CVF Open Access](https://openaccess.thecvf.com/content/CVPR2025/papers/Wei_From_Words_to_Structured_Visuals_A_Benchmark_and_Framework_for_CVPR_2025_paper.pdf); [arXiv:2411.11916](https://arxiv.org/html/2411.11916) | Benchmarks text-to-diagram code generation and editing across diagram types. | Assumes the user already requested a diagram. | No |
+| **Graphologue** (Jiang et al., UIST 2023) | [ACM DL](https://dl.acm.org/doi/fullHtml/10.1145/3586183.3606737) | Instructs LLMs to emit inline entity-relationship annotations that render interactive concept/node-link diagrams alongside prose. | Demonstrates user value of dual text+diagram views. | No |
+| **NLP-to-UML Requirements Pipelines** (Maatuk & Abdelnabi 2021; Nasiri et al.) | [ACM DL](https://dl.acm.org/doi/fullHtml/10.1145/3460620.3460768); [NLP4PBM 2024](https://arxiv.org/html/2409.13738) | Maps actor–verb–object heuristics from pre-scoped software requirements into UML Use Case and Activity diagrams. | Relies on pre-filtered requirements text. | No |
 
-**Key Literature Gap:** Across all surveyed NLP, BPM, and SE work, **automated "diagrammability" or "diagram-readiness" scoring of mixed-genre prose is an open gap**. As Bellan et al. ([2023, §7](https://arxiv.org/html/2110.03754v2)) explicitly diagnose: *"filtering out uninformative information is rarely considered in state-of-the-art contributions ... because there are almost no uninformative textual fragments in the reference dataset of Friedrich et al. (2011)."*
+**Key Literature Gap:** Across all surveyed NLP, BPM, and SE work, **automated "diagrammability" or "diagram-readiness" scoring of mixed-genre prose remains an open gap**. As Bellan et al. ([2023, §7](https://arxiv.org/html/2110.03754v2)) diagnose: *"filtering out uninformative information is rarely considered in state-of-the-art contributions ... because there are almost no uninformative textual fragments in the reference dataset of Friedrich et al. (2011)."*
 
 ---
 
 ## 2. Technical Writing, Plain-Language, and Accessibility Standards
 
-Authoritative writing and accessibility standards uniformly **agree on the semantic archetypes** that merit diagrams, uniformly **insist diagrams supplement rather than replace text**, and provide only a **handful of concrete quantitative heuristics**—mostly upper bounds on complexity or length rather than lower-bound triggers:
+Authoritative writing and accessibility standards share three consistent positions. They agree on the semantic archetypes that merit diagrams, they insist that diagrams supplement rather than replace text, and they offer very few numeric heuristics—mostly upper complexity caps rather than lower-bound triggers:
 
 | Standard / Guide | Primary Source | Semantic Triggers ("Use a Diagram When...") | Concrete Quantitative Heuristics | Accessibility / Co-Presence Mandate |
 | :--- | :--- | :--- | :--- | :--- |
@@ -91,12 +136,14 @@ Authoritative writing and accessibility standards uniformly **agree on the seman
 
 ### Key Structural Distinction Across Standards
 
-Comparing PlainLanguage.gov, GitHub Docs, Microsoft Style Guide, and WCAG G103 exposes a clean **4-way representational taxonomy** that directly guards against overlap with existing `cogload` metrics:
+Comparing PlainLanguage.gov, GitHub Docs, Microsoft Style Guide, and WCAG G103 exposes a clean **4-way representational taxonomy**. This taxonomy prevents overlap with existing `cogload` metrics:
 
-1. **Flat sequential steps** $\rightarrow$ **Numbered list** (Microsoft Style Guide, PlainLanguage.gov III.d.2; already partially signaled by `cogload`'s *List-as-Prose / Enumeration Density* and *Requirement / Action Density*).
-2. **Flat multi-attribute comparisons or stateless condition$\rightarrow$outcome mappings** $\rightarrow$ **Markdown / if-then table** (PlainLanguage.gov III.d.3; already covered by `cogload`'s *Prose Comparison & Pseudo-Table Density*).
-3. **Non-linear structure—branching/looping control flow, multi-actor request/response handoffs, state transitions, concurrency, or multi-layer containment/topology** $\rightarrow$ **Diagram** (flowchart, sequence diagram, state diagram, architecture/block diagram; WCAG G103, GitHub Docs, Larkin & Simon 1987).
-4. **Explanatory / conceptual / rationale narrative** $\rightarrow$ **Plain prose** (GitHub Docs' explicit warning against diagramming confusing prose instead of rewriting it).
+| Content Structure | Recommended Representation | Standards & Empirical Basis | Existing `cogload` Coverage |
+| :--- | :--- | :--- | :--- |
+| **Flat sequential steps** | **Numbered list** | Microsoft Style Guide; PlainLanguage.gov III.d.2 | Partially signaled by *List-as-Prose / Enumeration Density* and *Requirement / Action Density*. |
+| **Flat multi-attribute comparisons or stateless condition$\rightarrow$outcome mappings** | **Markdown / if-then table** | PlainLanguage.gov III.d.3 | Covered by *Prose Comparison & Pseudo-Table Density*. |
+| **Non-linear structure** (branching/looping control flow, multi-actor request/response handoffs, state transitions, concurrency, or multi-layer containment/topology) | **Diagram** (flowchart, sequence, state, or architecture/block diagram) | WCAG G103; GitHub Docs; Larkin & Simon (1987) | Target gap for a diagram-worthiness metric. |
+| **Explanatory, conceptual, or rationale narrative** | **Plain prose** | GitHub Docs (explicitly warns against diagramming confusing prose instead of rewriting it) | Negative control (do not flag for diagramming). |
 
 ---
 
@@ -115,9 +162,9 @@ A direct audit of primary documentation and source repositories confirms that **
 
 ### Why Linters Avoid Diagram-Worthiness Detection
 
-1. **The Precision Asymmetry Trap (Proselint's Lintscore):** Binary pass/fail linters suffer severe user abandonment when false positives exceed ~10–15%. Because whether a passage benefits from a diagram depends on reader familiarity (Ottensooser et al. 2012), document purpose (ISO 24495-1 §5.1.3), and surrounding context, binary lint alerts ("add a diagram here!") feel nagging and arbitrary. By contrast, `sesame-street-reader cogload`'s **threshold-free quantitative density + worst-offender ranking** architecture (established in [`docs/plans/prose-comparison-density.md`](../plans/prose-comparison-density.md)) naturally avoids binary-alert fatigue.
-2. **Cross-Sentence Structural Blindness:** Diagram-worthiness is a *block- or section-level relational property* (branching/looping control flow, multi-actor handoffs, state transitions, containment hierarchies), invisible to token regexes and sentence-length/syllable formulas.
-3. **Document-AST Blindness:** A pure-text linter cannot see whether a Markdown section already contains an image (`![...]`), SVG, or diagram code fence (`mermaid`, `plantuml`, `dot`, `d2`, `ditaa`), guaranteeing false positives on accessible documentation.
+1. **The Precision Asymmetry Trap (Proselint's Lintscore):** Binary pass/fail linters suffer severe user abandonment when false positives exceed ~10–15%. Whether a passage benefits from a diagram depends on reader familiarity (Ottensooser et al. 2012), document purpose (ISO 24495-1 §5.1.3), and surrounding context. Binary lint alerts ("add a diagram here!") therefore feel nagging and arbitrary. By contrast, `sesame-street-reader cogload` uses **threshold-free quantitative density and worst-offender ranking** (established in [`docs/plans/prose-comparison-density.md`](../plans/prose-comparison-density.md)), avoiding binary-alert fatigue.
+2. **Cross-Sentence Structural Blindness:** Diagram-worthiness is a *block- or section-level relational property* (branching/looping control flow, multi-actor handoffs, state transitions, containment hierarchies). Token regexes and sentence-length or syllable formulas cannot observe these cross-sentence structures.
+3. **Document-AST Blindness:** A pure-text linter cannot detect whether a Markdown section already includes an image (`![...]`), an SVG, or a diagram code fence (`mermaid`, `plantuml`, `dot`, `d2`, `ditaa`). Without AST inspection, it guarantees false positives on accessible documentation.
 
 ---
 
@@ -125,14 +172,17 @@ A direct audit of primary documentation and source repositories confirms that **
 
 ### 4.1 What Worked in Prior Art
 
-1. **Decomposed two-step / feature-level signals beat end-to-end black boxes in low-data regimes:** Both Bellan et al. ([2023](https://arxiv.org/html/2110.03754v2)) and Neuberger et al. ([2023](https://arxiv.org/html/2305.03960v2)) proved that modular pipelines (entity/signal extraction $\rightarrow$ structured aggregation) outperform end-to-end neural extraction (`0.31` vs `0.22` F1 on PET). Crucially, for **scoring diagram-worthiness** (unlike full BPMN synthesis), `cogload` does *not* need exact span boundaries or complete graph reconstruction—meaning it can bypass the `0.82 -> 0.31` F1 error-propagation cliff documented by Neuberger et al. by aggregating robust block/section structural indicators!
-2. **Coarse-to-fine separation (sentence role before element density):** Qian et al. ([2020](https://arxiv.org/html/1906.02127v3)) showed that distinguishing *action/process sentences* from *control-flow/statement sentences* improves downstream precision, and Ferreira et al. ([2017](https://arxiv.org/html/2110.03754v2)) demonstrated that verb tense (present/imperative vs. past) helps separate active process rules from historical events.
-3. **High-signal structural indicators across PET, MermaidSeqBench, and 7PMG:**
-   * **Control-flow branching & looping** (`XOR Gateway` + `Condition Specification` + `Same Gateway` pairs like `if...otherwise`, `either...or`, `when...unless`, retry/backoff/loop markers)—highest empirical payoff over prose (Figl 2017; MermaidSeqBench: 89.4% `alt`, 33.3% nested).
-   * **Multi-actor / multi-component directional handoffs** (`Actor Performer` $\rightarrow$ `Activity` $\rightarrow$ `Actor Recipient` in PET; 4–7 interacting participants with request/response edges in MermaidSeqBench). Notably, `cogload` already tracks `Entity / Layer Churn`—extending or contrasting static entity churn with *directed interaction/handoff verbs* (`sends`, `forwards`, `routes`, `returns`, `triggers`, `notifies`, `calls`, `delegates`, `transitions`) isolates sequence/architecture-diagram prose from mere topic jumping.
-   * **State-transition chains & containment/topology cues** (GitHub Docs taxonomy: state-over-time transitions `pending -> running -> failed`, and spatial/architectural nesting `contains`, `wraps`, `upstream of`, `downstream of`, `routes through`).
-   * **Section-level cross-reference & non-linear jump density** (PlainLanguage.gov III.d.6 *"no more than one cross-reference per section"*; Larkin & Simon 1987 locational indexing benefit).
-4. **Existing-visual attenuation (mirroring `prose-comparison-density`):** Halving (or attenuating) block/section scores when a Markdown section already contains a diagram (image/SVG link or diagram code fence like `mermaid`, `plantuml`, `graphviz`/`dot`, `d2`) directly honors WCAG G103, Google Style Guide, and GitHub Docs' text-parity requirement.
+1. **Decomposed feature-level signals outperform end-to-end black boxes in low-data regimes:** Both Bellan et al. ([2023](https://arxiv.org/html/2110.03754v2)) and Neuberger et al. ([2023](https://arxiv.org/html/2305.03960v2)) showed that modular pipelines (entity/signal extraction $\rightarrow$ structured aggregation) beat end-to-end neural extraction on PET (`0.31` vs `0.22` F1). Unlike full BPMN synthesis, `cogload` does *not* require exact span boundaries or complete graph reconstruction. Aggregating robust block- and section-level indicators bypasses the `0.82 -> 0.31` F1 error-propagation cliff documented by Neuberger et al.
+2. **Coarse-to-fine separation (sentence role before element density):** Qian et al. ([2020](https://arxiv.org/html/1906.02127v3)) showed that separating *action/process sentences* from *control-flow/statement sentences* improves precision. Ferreira et al. ([2017](https://arxiv.org/html/2110.03754v2)) showed that verb tense (present/imperative vs. past) distinguishes active process rules from historical events.
+3. **Existing-visual attenuation (mirroring `prose-comparison-density`):** Attenuating block and section scores when a Markdown section already contains a diagram (image/SVG link or diagram code fence like `mermaid`, `plantuml`, `graphviz`/`dot`, `d2`) directly honors WCAG G103, Google Style Guide, and GitHub Docs' text-parity requirement.
+4. **High-signal structural indicators across PET, MermaidSeqBench, and 7PMG:**
+
+| Structural Indicator | Empirical / Standards Basis | Representative Cues & `cogload` Connection |
+| :--- | :--- | :--- |
+| **Control-flow branching & looping** | Highest empirical payoff over prose (Figl 2017; MermaidSeqBench: 89.4% `alt`, 33.3% nested). | `XOR Gateway` + `Condition Specification` + `Same Gateway` pairs (`if...otherwise`, `either...or`, `when...unless`), retry/backoff/loop markers. |
+| **Multi-actor / multi-component directional handoffs** | `Actor Performer` $\rightarrow$ `Activity` $\rightarrow$ `Actor Recipient` in PET; 4–7 interacting participants with request/response edges in MermaidSeqBench. | Extends or contrasts `cogload`'s existing `Entity / Layer Churn` with directed interaction/handoff verbs (`sends`, `forwards`, `routes`, `returns`, `triggers`, `notifies`, `calls`, `delegates`, `transitions`) to separate sequence/architecture prose from topic jumping. |
+| **State-transition chains & containment/topology cues** | GitHub Docs diagram taxonomy (state over time and arrangement/containment). | State transitions (`pending -> running -> failed`) and spatial/architectural nesting (`contains`, `wraps`, `upstream of`, `downstream of`, `routes through`). |
+| **Section-level cross-reference & non-linear jump density** | PlainLanguage.gov III.d.6 (*"no more than one cross-reference per section"*); Larkin & Simon (1987) locational indexing benefit. | Dense cross-clause or cross-section jumps forcing non-linear lookup. |
 
 ### 4.2 Documented False-Positive Traps to Design Against
 
@@ -151,43 +201,46 @@ A direct audit of primary documentation and source repositories confirms that **
 
 ### 5.1 How Prior Art Evaluates Detection and Extraction Quality
 
-Surveyed papers use four distinct evaluation families (synthesized from Bellan et al. [2022](https://arxiv.org/html/2203.04860v2)/[2023](https://arxiv.org/html/2110.03754v2), Neuberger et al. [2023](https://arxiv.org/html/2305.03960v2), Van Woensel & Motie [2024](https://arxiv.org/html/2409.13738), DiagramEval [2025](https://aclanthology.org/2025.emnlp-main.640.pdf), and MermaidSeqBench [2026](https://arxiv.org/html/2511.14967v3)):
+Surveyed papers use four evaluation families, synthesized from Bellan et al. ([2022](https://arxiv.org/html/2203.04860v2)/[2023](https://arxiv.org/html/2110.03754v2)), Neuberger et al. ([2023](https://arxiv.org/html/2305.03960v2)), Van Woensel & Motie ([2024](https://arxiv.org/html/2409.13738)), DiagramEval ([2025](https://aclanthology.org/2025.emnlp-main.640.pdf)), and MermaidSeqBench ([2026](https://arxiv.org/html/2511.14967v3)):
 
-1. **Element & Relation Extraction F1 (PET / Neuberger / NLP4PBM):**
-   * *Exact vs. Relaxed Span Matching:* Strict token-index match punishes harmless determiner differences (`"the office"` vs. `"office"`), amplifying downstream error propagation; Bellan et al. (2023) introduced a $\pm 1$-token boundary relaxation.
-   * *Micro vs. Macro F1:* Neuberger et al. (2023) advocate **micro F1** when rare classes (`AND Gateway`, $n=8$ vs. `Activity`, $n=501$) would distort macro averages, paired with per-class breakdowns so rare-class collapse (`0.00` F1) stays visible.
-   * *Isolated vs. End-to-End Scenarios (S1–S5):* Evaluating each component both on gold inputs and on upstream predictions pinpoints where errors originate.
-   * *Inter-Annotator Agreement (IAA):* PET used pairwise span F1 (citing Hripcsak & Rothschild 2005, since $\kappa \to F_1$ when true negatives dominate), achieving `0.85` entity F1 and `0.81` relation F1—but only `0.37` on loosely defined `Further Specification`, and had to drop 2 of 47 documents for irreducible ambiguity. **Lesson:** Vague annotation categories kill IAA; schema definitions must be sharp.
-2. **Graph & Behavioral Equivalence (Friedrich 2011; Qian 2020; DiagramEval 2025):**
-   * Graph Edit Distance (Friedrich 2011), Behavioral Profile similarity (Qian 2020), and **DiagramEval's Node Alignment + induced-subgraph Path Alignment F1** (Liang & You 2025) evaluate structural fidelity rather than surface layout. Path alignment (reachability) outperforms direct-edge matching because diagrams legitimately compress intermediate steps (`a -> c` vs. `a -> b -> c`).
-3. **Hybrid Synthetic Augmentation + Multi-Judge Relative Ranking (MermaidSeqBench 2026):**
-   * Seed with SME-authored examples $\rightarrow$ LLM expansion with SME verification $\rightarrow$ deterministic rule-based structural variations (reordering branches, normalizing names).
-   * Cross-judge analysis revealed up to **24 percentage-point absolute divergence** between DeepSeek-V3 and GPT-OSS judges even when relative rankings agreed—proving **LLM judges are useful only for relative ranking and must be anchored to human-annotated calibration sets**.
-4. **Human Comprehension & Precision-Weighted Linter Scoring:**
-   * Empirical comprehension tasks (accuracy, time, efficiency = accuracy/time; Sánchez-González 2010; Ottensooser 2012), expert Likert agreement with purposeful negative/incorrect distractors (Ferreira et al. 2017), and Proselint's precision-penalized Lintscore $T\left(\frac{T}{F+T}\right)^k$ (making false positives far costlier than missed borderline cases).
+| Evaluation Family | Representative Works | Core Metrics & Protocol | Key Methodological Lesson |
+| :--- | :--- | :--- | :--- |
+| **1. Element & Relation Extraction F1** | PET (Bellan et al. 2022/2023); Neuberger et al. (2023); NLP4PBM (2024) | $\pm 1$-token relaxed span match; micro F1 + per-class F1; isolated vs. end-to-end scenarios (S1–S5); pairwise span F1 IAA (Hripcsak & Rothschild 2005). | Strict token-index matching punishes determiner diffs (`"the office"` vs. `"office"`). Micro F1 prevents rare classes (`AND Gateway`, $n=8$ vs. `Activity`, $n=501$) from distorting macro averages, while per-class breakdown keeps `0.00` F1 collapse visible. Vague labels kill IAA: PET hit `0.85` entity / `0.81` relation IAA, dropped to `0.37` on `Further Specification`, and dropped 2 of 47 ambiguous docs. |
+| **2. Graph & Behavioral Equivalence** | Friedrich (2011); Qian (2020); DiagramEval (Liang & You 2025) | Graph Edit Distance; Behavioral Profile similarity; Node Alignment F1 + induced-subgraph Path Alignment F1. | Reachability-based Path Alignment beats direct-edge matching because valid diagrams compress intermediate steps (`a -> c` vs. `a -> b -> c`). |
+| **3. Hybrid Synthetic Augmentation & Multi-Judge Ranking** | MermaidSeqBench (2026) | SME seeds $\rightarrow$ LLM expansion + SME verification $\rightarrow$ deterministic branch-reordering / name-normalization variations; multi-LLM judge comparison. | DeepSeek-V3 and GPT-OSS judges diverged by up to **24 percentage points** in absolute scores despite agreeing on relative rankings. LLM judges are valid only for relative ranking anchored to human calibration sets. |
+| **4. Human Comprehension & Precision-Weighted Linting** | Sánchez-González (2010); Ottensooser (2012); Ferreira et al. (2017); proselint | Comprehension accuracy, time, efficiency (`accuracy / time`); expert Likert ratings with negative distractors; Proselint's Lintscore $T\left(\frac{T}{F+T}\right)^k$. | False positives destroy writer trust far faster than missed borderline cases. |
 
 ### 5.2 Recommended Benchmark Design for `sesame-street-reader cogload`
 
-Because `cogload` produces a **deterministic, local, threshold-free quantitative density score per Prose Block, Section, and Document** (not a generated diagram), span-level extraction F1 is only a *secondary diagnostic*. The primary evaluation should benchmark **passage/section-level ranking and hard-negative discrimination**:
+`cogload` outputs a **deterministic, local, threshold-free quantitative density score per Prose Block, Section, and Document** rather than a generated diagram. Span-level extraction F1 is therefore only a secondary diagnostic. The primary benchmark should measure **passage- and section-level ranking plus hard-negative discrimination**.
 
-1. **Stratified Evaluation Corpus (80–120 real + paired Markdown sections):**
-   * **Stratum A — True Diagram-Worthy (Positives, ~35–40%):** Balanced across 4 technical-doc archetypes from GitHub Docs / SciDoc2DiagramBench / PET: (1) branching/looping workflows & decision trees, (2) multi-actor request/response & protocol sequences, (3) state-machine lifecycles & error/recovery transitions, (4) multi-layer architecture/dataflow topologies—all *without* existing diagrams.
-   * **Stratum B — Hard Negative: Already-Diagrammed Accessible Prose (~15%):** Exact copies of Stratum A sections with an adjacent Mermaid block or SVG/PNG image added—tests visual-presence attenuation directly.
-   * **Stratum C — Hard Negative: Table-Worthy Prose (~15%):** Option comparisons and flat `if-then` config/policy matrices (e.g., from `prose_comparison_test.go` / PlainLanguage.gov)—tests orthogonality to `Prose Comparison & Pseudo-Table Density`.
-   * **Stratum D — Hard Negative: Linear Step-by-Step Procedures (~15%):** Multi-step install/setup/runbook sequences with zero branching or actor handoffs—tests list-vs-diagram separation.
-   * **Stratum E — Hard Negative: Conceptual / Narrative / API-Reference Prose (~15–20%):** Explanatory paragraphs containing lexical homonyms (`while`, `if`, `or`, `then`, `returns`), historical narratives, and parameter glossaries—tests lexical false-positive resistance.
-   * *(Leverage existing repo corpora—e.g., `docs/example_bad/`, `docs/legacy_examples/`, and `testdata/action_units_benchmark.json`—plus adapted PET/MermaidSeqBench NL descriptions as public anchors.)*
-2. **Annotation Protocol & IAA Gate:**
-   * 2–3 human annotators (technical writers / engineers) rate each section on a **4-point ordinal scale** (`0 = prose/list/table strictly better`, `1 = optional/borderline`, `2 = diagram clearly helpful`, `3 = strongly diagram-worthy`) plus primary diagram archetype (`sequence`, `flowchart`, `state`, `architecture`, `none`).
-   * Compute **Krippendorff's $\alpha$ (ordinal)** (target $\alpha \ge 0.70$ before locking the gold set; adjudicate or drop genuinely ambiguous passages as PET did for 2/47 docs).
-3. **Primary Quantitative Metrics:**
-   * **Ranking quality (primary, matches `cogload`'s worst-offender ranking):** Spearman's $\rho$ and Kendall's $\tau$ between metric score and consensus ordinal rating, plus **nDCG@10** / **Top-K worst-offender precision** within multi-section documents.
-   * **Hard-negative discrimination:** **PR-AUC / ROC-AUC** for separating `{2, 3}` vs. `{0, 1}`, PLUS **per-stratum false-positive rate** (e.g., fraction of Strata B/C/D/E scoring above the Stratum A median—directly implementing Proselint's precision discipline).
-   * **Paired perturbation monotonicity tests (deterministic BDD/unit contracts):**
-     * Adding a Mermaid fence or image to a section monotonically reduces its score (attenuation invariant).
-     * Converting linear steps to nested conditional/loop branches monotonically increases its score.
-     * Replacing flat attribute comparisons does *not* falsely spike diagram-worthiness.
-   * **Component-level ablation (Neuberger S1–S5 / Qian ablation pattern):** Report Spearman's $\rho$ and per-stratum FP rate for each sub-component individually (branching/control-flow, actor/component handoffs, state transitions, topology/containment, visual attenuation) to prove every weighted component adds signal rather than noise.
+**1. Stratified Evaluation Corpus (80–120 real + paired Markdown sections):**
+
+Leverage existing repository corpora (`docs/example_bad/`, `docs/legacy_examples/`, `testdata/action_units_benchmark.json`) plus adapted PET and MermaidSeqBench natural-language descriptions as public anchors:
+
+| Stratum | Target Share | Label Role | Content & Discrimination Test |
+| :--- | :---: | :--- | :--- |
+| **Stratum A — True Diagram-Worthy** | ~35–40% | Positive | Balanced across 4 technical-doc archetypes (GitHub Docs / SciDoc2DiagramBench / PET) *without* existing diagrams: (1) branching/looping workflows & decision trees, (2) multi-actor request/response & protocol sequences, (3) state-machine lifecycles & error/recovery transitions, (4) multi-layer architecture/dataflow topologies. |
+| **Stratum B — Already-Diagrammed Accessible Prose** | ~15% | Hard Negative | Exact copies of Stratum A with an adjacent Mermaid block or SVG/PNG image added. Directly tests visual-presence attenuation. |
+| **Stratum C — Table-Worthy Prose** | ~15% | Hard Negative | Option comparisons and flat `if-then` config/policy matrices (e.g., from `prose_comparison_test.go` / PlainLanguage.gov). Tests orthogonality to `Prose Comparison & Pseudo-Table Density`. |
+| **Stratum D — Linear Step-by-Step Procedures** | ~15% | Hard Negative | Multi-step install, setup, or runbook sequences with zero branching or actor handoffs. Tests list-vs-diagram separation. |
+| **Stratum E — Conceptual / Narrative / API-Reference Prose** | ~15–20% | Hard Negative | Explanatory paragraphs with lexical homonyms (`while`, `if`, `or`, `then`, `returns`), historical narratives, and parameter glossaries. Tests lexical false-positive resistance. |
+
+**2. Annotation Protocol & IAA Gate:**
+
+- Have 2–3 human annotators (technical writers or engineers) rate each section on a **4-point ordinal scale**: `0 = prose/list/table strictly better`, `1 = optional/borderline`, `2 = diagram clearly helpful`, `3 = strongly diagram-worthy`.
+- Annotators also record the primary diagram archetype (`sequence`, `flowchart`, `state`, `architecture`, `none`).
+- Compute **Krippendorff's $\alpha$ (ordinal)** with a target of $\alpha \ge 0.70$ before locking the gold set. Adjudicate or drop genuinely ambiguous passages, following PET's precedent (2 of 47 docs dropped).
+
+**3. Primary Quantitative Metrics:**
+
+- **Ranking quality:** Compute Spearman's $\rho$ and Kendall's $\tau$ against consensus ordinal ratings, plus **nDCG@10** and **Top-K worst-offender precision** within multi-section documents. This matches `cogload`'s worst-offender ranking design.
+- **Hard-negative discrimination:** Compute **PR-AUC / ROC-AUC** for separating `{2, 3}` from `{0, 1}`. Also report **per-stratum false-positive rate** (fraction of Strata B/C/D/E scoring above the Stratum A median), enforcing Proselint's precision discipline.
+- **Paired perturbation monotonicity tests (deterministic BDD/unit contracts):**
+  - Adding a Mermaid fence or image to a section monotonically reduces its score (attenuation invariant).
+  - Converting linear steps into nested conditional or loop branches monotonically increases its score.
+  - Replacing flat attribute comparisons does *not* falsely spike diagram-worthiness.
+- **Component-level ablation (Neuberger S1–S5 / Qian ablation pattern):** Report Spearman's $\rho$ and per-stratum FP rate for each sub-component individually—branching/control-flow, actor/component handoffs, state transitions, topology/containment, and visual attenuation. This verifies that every weighted component adds signal rather than noise.
 
 ---
 

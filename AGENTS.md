@@ -14,24 +14,37 @@ This repository was scaffolded by `forge`.
 
 ### Context & Specs
 
-- `CONTEXT.md`: canonical domain terms and `_Avoid_` list.
-- `docs/adr/0001-python-sidecar-for-syntax-metrics.md`, `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`, `docs/adr/0003-sidecar-unix-socket-daemon.md`, `docs/adr/0004-bundle-mermaid-skills-in-package.md`: architectural decisions for the Python Sidecar, offline GLiNER, the per-user Unix-socket Sidecar daemon, and bundling the Core 4 Mermaid skills inside `skills/`.
-- `docs/plans/cognitive-load-metrics.md`: agreed scope, measurement rules, and implementation decisions for the core Cognitive Load Metrics (alongside `docs/plans/cognitive-load-new-metrics.md`, `docs/plans/prose-comparison-density.md`, and `docs/plans/diagrammable-prose-density.md` for the thirteen implemented metrics).
-- `docs/cognitive-load-metrics-reference.md`: factual and definitional reference for all thirteen implemented Cognitive Load Metrics (what each measures, why it matters, formulas, how values move higher/lower, and inspection granularity).
+| Document | Purpose |
+| --- | --- |
+| `CONTEXT.md` | Canonical domain terms and `_Avoid_` list. |
+| `docs/cognitive-load-metrics-reference.md` | Factual and definitional reference for all thirteen Cognitive Load Metrics (what each measures, why it matters, formulas, levers, and inspection granularity). |
+| `docs/adr/0001-python-sidecar-for-syntax-metrics.md` | ADR for the Python Sidecar. |
+| `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md` | ADR for offline GLiNER expansion. |
+| `docs/adr/0003-sidecar-unix-socket-daemon.md` | ADR for the per-user Unix-socket Sidecar daemon. |
+| `docs/adr/0004-bundle-mermaid-skills-in-package.md` | ADR for bundling the Core 4 Mermaid skills inside `skills/`. |
+| `docs/plans/cognitive-load-metrics.md` | Scope, measurement rules, and implementation decisions for the core Cognitive Load Metrics. |
+| `docs/plans/cognitive-load-new-metrics.md`, `docs/plans/prose-comparison-density.md`, `docs/plans/diagrammable-prose-density.md` | Implementation plans covering the remaining implemented metrics (thirteen total). |
 
 ### Package Map
 
-- `cmd/`: Cobra CLI commands (`analyze`, `cogload`, `vocabulary`) and OpenTelemetry bootstrap.
-- `internal/textstat/`: pure-Go `textstat` 0.7.13 parity implementation and `testdata/golden.json`.
-- `internal/cogload/`: Markdown Prose Block parser, seven Go-computed Cognitive Load Metrics, and syntax-parser interface.
-- `internal/vocabulary/`: 3-layer TOML Vocabulary Set loader and cross-file conflict checks.
-- `internal/sidecar/`: embedded `tunits.py` JSON-lines client and auto-managed per-user Unix-socket daemon (with automatic stdio subprocess fallback) for spaCy `en_core_web_trf` and offline-pinned GLiNER.
+| Package | Responsibility |
+| --- | --- |
+| `cmd/` | Cobra CLI commands (`analyze`, `cogload`, `vocabulary`) and OpenTelemetry bootstrap. |
+| `internal/textstat/` | Pure-Go `textstat` 0.7.13 parity implementation and `testdata/golden.json`. |
+| `internal/cogload/` | Markdown Prose Block parser, seven Go-computed Cognitive Load Metrics, and syntax-parser interface. |
+| `internal/vocabulary/` | 3-layer TOML Vocabulary Set loader and cross-file conflict checks. |
+| `internal/sidecar/` | Embedded `tunits.py` JSON-lines client and auto-managed per-user Unix-socket daemon (with automatic stdio subprocess fallback) for spaCy `en_core_web_trf` and offline-pinned GLiNER. |
 
 ### Established Patterns
 
-- **Exit codes & errors**: `cmd/exit.go` maps `usageError` → exit `2` and all other errors → exit `1`; Cobra suppresses duplicate usage/error output and `main.go` owns final stderr printing.
-- **Sidecar degradation**: the Sidecar reports availability independently per model (`spacy` and `gliner`). A missing or failing model MUST mark only the metrics that depend on it `unavailable` with a reason (no silent heuristic fallback) and NEVER fail the seven pure-Go Cognitive Load Metrics.
-- **Verification**: run `mise run ci` (`gofmt`, `golangci-lint`, `go test -cover ./...`, `govulncheck`, `mise run gremlins`), `mise run bdd` (`go test ./features/`, supports `BDD_FEATURES` and `BDD_TAGS`; `TestMain` isolates the Sidecar daemon into a temporary `XDG_RUNTIME_DIR` with a `5s` idle TTL), and `mise run test:sidecar` (pytest against `en_core_web_trf`). `mise run gremlins` mutation-tests `cmd`, `internal/textstat`, and `internal/vocabulary` lists surviving mutants, and fails under 80% efficacy; pass a package path to choose another (`./internal/cogload` takes over an hour). `lefthook.yml` configures pre-commit/pre-push hooks.
+- **Exit codes & errors**: `cmd/exit.go` maps `usageError` → exit `2` and all other errors → exit `1`. Cobra suppresses duplicate usage/error output, and `main.go` owns final stderr printing.
+- **Sidecar degradation**: The Sidecar reports availability independently per model (`spacy` and `gliner`). A missing or failing model MUST mark only its dependent metrics `unavailable` with a reason (no silent heuristic fallback) and NEVER fail the seven pure-Go Cognitive Load Metrics.
+- **Verification**:
+  - `mise run ci`: runs `gofmt`, `golangci-lint`, `go test -cover ./...`, `govulncheck`, and `mise run gremlins`.
+  - `mise run bdd`: runs `go test ./features/` and supports `BDD_FEATURES` and `BDD_TAGS`. `TestMain` isolates the Sidecar daemon into a temporary `XDG_RUNTIME_DIR` with a `5s` idle TTL.
+  - `mise run test:sidecar`: runs pytest against `en_core_web_trf`.
+  - `mise run gremlins`: mutation-tests `cmd`, `internal/textstat`, and `internal/vocabulary`, lists surviving mutants, and fails under 80% efficacy. Pass a package path to target another package (`./internal/cogload` takes over an hour).
+  - `lefthook.yml`: configures pre-commit and pre-push hooks.
 - **Beads**: `.beads/` may not be initialized locally until `bd init` is run.
 
 <!-- BEGIN FORGE CONVENTIONS -->
@@ -45,13 +58,18 @@ This repository was scaffolded by `forge`.
 
 ## Observability
 
-- This repository ships an OpenTelemetry bootstrap: a telemetry module plus a real test that proves a span and a metric are exported.
-- Traces and metrics are the supported signals. Logs are not yet bridged in every stack; the Aspire Structured Logs page contains only logs an application exports over OTLP and does not imply that every stack has a log bridge. New work SHOULD keep application logging as-is until a logs bridge lands.
-- `OTEL_SERVICE_NAME` defaults to the repository slug. Outside `mise`, callers MAY override it via the environment; under `mise`, `.config/mise/conf.d/otel.toml` unsets an inherited value (along with inherited OTLP headers and per-signal protocols), so set it under `[env]` in `mise.local.toml`.
-- Run `mise run otel` to start the shared, system-wide OpenTelemetry Collector + Aspire Dashboard stack (Docker required). Open `http://127.0.0.1:18888` and use Aspire's Traces, Metrics, and Structured Logs pages; viewer data is memory-only and resets when the dashboard container restarts. `mise` sets the OTLP endpoint variables automatically. Use `mise run otel:status` to check Collector health and viewer reachability, `mise run otel:logs` to tail retained raw Collector output, and `mise run otel:down` to stop the stack. Raw data also lands in the `forge-otel-data` Docker volume as newline-delimited JSON (`traces.jsonl`, `metrics.jsonl`, `logs.jsonl`).
-- Outside `mise` (a bare `go run`, an IDE run configuration, a CI job that does not shell through `mise`), the app MUST stay silent — no collector, no noise — until `OTEL_EXPORTER_OTLP_ENDPOINT` is set explicitly.
-- To point at a different collector, set `OTEL_EXPORTER_OTLP_ENDPOINT` (and any per-signal variables you use) under `[env]` in `mise.local.toml`. Precedence under `mise` is `mise.local.toml` > `.config/mise/conf.d/otel.toml` > shell env, so a shell `export` is ignored for tasks `mise` runs.
-- New request handlers and commands SHOULD run inside a span from the shared tracer; new counters and histograms SHOULD come from the shared meter.
+- This repository ships an OpenTelemetry bootstrap: a telemetry module plus a real test proving a span and a metric are exported.
+- Traces and metrics are the supported signals. Logs are not bridged in every stack; Aspire's Structured Logs page shows only logs exported over OTLP. New work SHOULD keep application logging as-is until a logs bridge lands.
+- `OTEL_SERVICE_NAME` defaults to the repository slug. Outside `mise`, callers MAY override it via the environment. Under `mise`, `.config/mise/conf.d/otel.toml` unsets inherited `OTEL_SERVICE_NAME`, OTLP headers, and per-signal protocols; set overrides under `[env]` in `mise.local.toml`.
+- Local stack commands (Docker required; `mise` sets OTLP endpoint variables automatically):
+  - `mise run otel`: starts the shared, system-wide OpenTelemetry Collector + Aspire Dashboard stack. Open `http://127.0.0.1:18888` for Traces, Metrics, and Structured Logs (viewer data is memory-only and resets on dashboard restart).
+  - `mise run otel:status`: checks Collector health and viewer reachability.
+  - `mise run otel:logs`: tails retained raw Collector output.
+  - `mise run otel:down`: stops the stack.
+  - Raw data also lands in the `forge-otel-data` Docker volume as newline-delimited JSON (`traces.jsonl`, `metrics.jsonl`, `logs.jsonl`).
+- Outside `mise` (bare `go run`, IDE run configs, or CI jobs outside `mise`), the app MUST stay silent—no collector, no noise—until `OTEL_EXPORTER_OTLP_ENDPOINT` is set explicitly.
+- To target a different collector, set `OTEL_EXPORTER_OTLP_ENDPOINT` (and any per-signal variables) under `[env]` in `mise.local.toml`. Precedence under `mise` is `mise.local.toml` > `.config/mise/conf.d/otel.toml` > shell env, so shell `export` is ignored for `mise` tasks.
+- New request handlers and commands SHOULD run inside a span from the shared tracer. New counters and histograms SHOULD come from the shared meter.
 - Contributors MUST NOT remove or skip the telemetry test; it is part of the walking-skeleton guarantee.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:46cd31e7 -->

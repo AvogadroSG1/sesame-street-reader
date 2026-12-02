@@ -16,34 +16,50 @@ The smallest end-to-end slice that proves the project boots, its main workflow r
 
 ### Simple Readability Metrics
 
-The family of classic readability formulas (Flesch, Gunning Fog, SMOG and the rest) whose values match the Python textstat library exactly.
+The family of classic readability formulas (Flesch, Gunning Fog, SMOG, and the rest) whose values match the Python textstat library exactly.
 _Avoid_: textstat metrics, readability formulas
 
 ### Cognitive Load Reading and Writing Metrics
 
-The family of thirteen measures of how much a reader must hold in mind, all implemented in `cogload`: Mean Sentence Length, Flesch-Kincaid Grade Level, Max Sentence Length, Mean T-Unit Length, Clauses per T-Unit, Nominalization Density, Paragraph Length, MTLD, Requirement / Action Density per Sentence, List-as-Prose / Enumeration Density, Entity / Layer Churn, Prose Comparison & Pseudo-Table Density, and Diagrammable Prose Density. They use their own definitions of Sentence and Word, independent of the Simple Readability Metrics (so `cogload`'s Flesch-Kincaid Grade Level measures Markdown Prose Blocks rather than matching `textstat` on raw text). Short form: Cognitive Load Metrics. See `docs/cognitive-load-metrics-reference.md` for the factual definitions, formulas, directional mechanics, and inspection granularity of each metric.
+The family of thirteen measures of how much a reader must hold in mind, all implemented in `cogload`:
+
+- Mean Sentence Length
+- Flesch-Kincaid Grade Level
+- Max Sentence Length
+- Mean T-Unit Length
+- Clauses per T-Unit
+- Nominalization Density
+- Paragraph Length
+- MTLD
+- Requirement / Action Density per Sentence
+- List-as-Prose / Enumeration Density
+- Entity / Layer Churn
+- Prose Comparison & Pseudo-Table Density
+- Diagrammable Prose Density
+
+These metrics use their own definitions of Sentence and Word, independent of the Simple Readability Metrics. As a result, `cogload`'s Flesch-Kincaid Grade Level measures Markdown Prose Blocks rather than matching `textstat` on raw text. Short form: Cognitive Load Metrics. See `docs/cognitive-load-metrics-reference.md` for each metric's factual definitions, formulas, directional mechanics, and inspection granularity.
 _Avoid_: golden metrics, style metrics
 
 ### Sentence
 
-In the Cognitive Load Reading and Writing Metrics, a run of prose ending in a period, exclamation mark or question mark. A period inside an abbreviation, version string, decimal or Identifier does not end a Sentence, and a Sentence has no minimum length.
+In the Cognitive Load Reading and Writing Metrics, a run of prose ending in a period, exclamation mark, or question mark. A period inside an abbreviation, version string, decimal, or Identifier does not end a Sentence. A Sentence has no minimum length.
 
 ### Word
 
-In the Cognitive Load Reading and Writing Metrics, one countable unit of prose. A hyphenated compound is one Word, a number is one Word, and a Code Span or Identifier is one Word whatever it contains. Spellings listed as variants of one Canonical Preferred Term count as the same single Word.
+In the Cognitive Load Reading and Writing Metrics, one countable unit of prose. A hyphenated compound counts as one Word, and a number counts as one Word. A Code Span or Identifier also counts as one Word, whatever it contains. Spellings listed as variants of one Canonical Preferred Term count as the same single Word.
 _Avoid_: token
 
 ### Code Span
 
-Inline text marked as code, such as a backticked API path, schema field or metric name.
+Inline text marked as code, such as a backticked API path, schema field, or metric name.
 
 ### Prose Block
 
-A paragraph or list item. Headings, fenced code blocks, tables and front matter are not Prose Blocks and are not measured by the Cognitive Load Reading and Writing Metrics.
+A paragraph or list item. Headings, fenced code blocks, tables, and front matter are not Prose Blocks and are not measured by the Cognitive Load Reading and Writing Metrics.
 
 ### Identifier
 
-A name for a technical thing written outside a Code Span, such as a region (`us-east-1`), metric name, API path or version string. It counts as one Word and is left out of Nominalization Density and MTLD.
+A name for a technical thing written outside a Code Span, such as a region (`us-east-1`), metric name, API path, or version string. It counts as one Word and is left out of Nominalization Density and MTLD.
 
 ### Canonical Preferred Term
 
@@ -51,12 +67,19 @@ The one spelling or name chosen to stand for a group of variants, such as "failo
 
 ### Vocabulary Set
 
-One named collection of locked vocabulary from a single owner, such as engineering or one organization. It holds four lists: Immutable Terms, Canonical Preferred Terms, Identifiers, and Entities (plus an optional ignore list for suppressing false-positive Entity matches). Sets come from three places: the starter set shipped with the tool, the user's own configuration, and the docs repo being measured.
+One named collection of locked vocabulary from a single owner, such as engineering or one organization. Each set holds four lists—Immutable Terms, Canonical Preferred Terms, Identifiers, and Entities—plus an optional ignore list for suppressing false-positive Entity matches.
+
+Vocabulary Sets load from three places:
+
+- The starter set shipped with the tool
+- The user's own configuration
+- The docs repo being measured
+
 _Avoid_: dictionary, lexicon, word list
 
 ### Immutable Term
 
-A word or phrase whose exact meaning is fixed in engineering or in an organization, so it must not be reworded and is not counted as a nominalization.
+A word or phrase whose exact meaning is fixed in engineering or in an organization. It must not be reworded and is not counted as a nominalization.
 _Avoid_: protected term, locked term
 
 ### Document
@@ -69,7 +92,7 @@ The Prose Blocks directly under one heading, up to the next heading of any level
 
 ### Clause
 
-A subject together with a tensed verb, or an imperative (a subjectless bare-verb root whose only auxiliary, if any, is "do"). Infinitive, participle and gerund phrases are not Clauses. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`.
+A subject together with a tensed verb, or an imperative (a subjectless bare-verb root whose only auxiliary, if any, is "do"). Infinitive, participle, and gerund phrases are not Clauses. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`.
 
 ### T-Unit
 
@@ -77,7 +100,9 @@ One main Clause plus every Clause attached to or embedded in it. Parts of a Sent
 
 ### Sidecar
 
-The local Python process that parses Sentences for the syntax- and entity-based Cognitive Load Metrics over JSON lines. On Unix it runs by default as an auto-managed per-user background daemon over a local `AF_UNIX` socket (with a 10-minute idle timeout, `SESAME_SIDECAR_NO_DAEMON=1` opt-out, and transparent fallback to a direct stdio subprocess). When a required model is absent, the metrics that depend on it report as unavailable while the remaining metrics still run. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`, `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`, and `docs/adr/0003-sidecar-unix-socket-daemon.md`.
+The local Python process that parses Sentences for the syntax- and entity-based Cognitive Load Metrics over JSON lines. On Unix, it runs by default as an auto-managed per-user background daemon over a local `AF_UNIX` socket. It uses a 10-minute idle timeout, supports `SESAME_SIDECAR_NO_DAEMON=1` opt-out, and falls back transparently to a direct stdio subprocess.
+
+When a required model is absent, the metrics that depend on it report as unavailable while the remaining metrics still run. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`, `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`, and `docs/adr/0003-sidecar-unix-socket-daemon.md`.
 
 ### Nominalization
 
@@ -85,11 +110,18 @@ A noun formed from a verb or adjective, such as "decision" from "decide". An Imm
 
 ### Entity
 
-A named actor, system, architectural layer, or platform referenced in prose (such as "Knowledge Layer", "Slack", or "Platform"). An Entity may be declared with aliases in a Vocabulary Set and, unlike a Canonical Preferred Term, may also appear as an Immutable Term or an Identifier.
+A named actor, system, architectural layer, or platform referenced in prose (such as "Knowledge Layer", "Slack", or "Platform"). An Entity may be declared with aliases in a Vocabulary Set. Unlike a Canonical Preferred Term, an Entity may also appear as an Immutable Term or an Identifier.
 
 ### Action Unit
 
-One distinct obligation or action predicate in a Sentence: an imperative, a modal obligation, an active finite or coordinated verb, or an action complement. A bare copular or existential description is not an Action Unit unless governed by an obligation modal or obligation predicate.
+One distinct obligation or action predicate in a Sentence:
+
+- An imperative
+- A modal obligation
+- An active finite or coordinated verb
+- An action complement
+
+A bare copular or existential description is not an Action Unit unless governed by an obligation modal or obligation predicate.
 
 ### Inline Enumeration
 
@@ -101,27 +133,41 @@ A change in primary Entity between two consecutive Entity-bearing Sentences with
 
 ### Comparison Marker
 
-A contrastive or comparative prose cue from the closed lexicon (such as "whereas", "while", "instead of", "rather than", "vs.", "compared to", or "on the other hand"), matched longest-first as whole Words and excluding Code Spans, URLs, and Immutable Terms.
+A contrastive or comparative prose cue from the closed lexicon, such as "whereas", "while", "instead of", "rather than", "vs.", "compared to", or "on the other hand". Markers match longest-first as whole Words and exclude Code Spans, URLs, and Immutable Terms.
 
 ### Repeated Attribute Slot
 
-A common noun lemma appearing in a slot-value shape (immediately followed by `:`, `=`, a copula/assignment verb, a number, or a Spec Token, or as the key of an inline `key=value` token) across two or more distinct Sentences in a paragraph Prose Block or two or more sibling list-item Prose Blocks in the same Markdown list. Immutable Terms, Identifiers, declared Entities, and generic meta-nouns are excluded.
+A common noun lemma appearing in a slot-value shape:
+
+- Immediately followed by `:`, `=`, a copula/assignment verb, a number, or a Spec Token
+- Or as the key of an inline `key=value` token
+
+To count, the lemma must repeat across two or more distinct Sentences in a paragraph Prose Block, or across two or more sibling list-item Prose Blocks in the same Markdown list. Immutable Terms, Identifiers, declared Entities, and generic meta-nouns are excluded.
 
 ### Spec Token
 
-An inline Code Span, prose CLI flag (`--flag`), `key=value` or colon-scoped permission/config token (`read:org`), or numeric limit, percentage, comparator threshold, or numeric-unit token (`200ms`, `99.9%`, `<= 50`) in prose. Plain-prose Immutable Terms, Vocabulary Identifiers, bare prose numbers, and bare uppercase acronyms are excluded.
+A structured technical specification token in prose:
+
+- An inline Code Span
+- A prose CLI flag (`--flag`)
+- A `key=value` or colon-scoped permission/config token (`read:org`)
+- A numeric limit, percentage, comparator threshold, or numeric-unit token (`200ms`, `99.9%`, `<= 50`)
+
+Plain-prose Immutable Terms, Vocabulary Identifiers, bare prose numbers, and bare uppercase acronyms are excluded.
 
 ### Diagrammable Prose Density
 
-A Cognitive Load Reading and Writing Metric that measures how densely a Prose Block (or sibling list items in the same Markdown list) packs non-linear, high-element-interactivity relational structures—specifically Control-Flow Branching & Loops, State Transitions, and Directed Entity Interactions—into linear prose. It requires structural compounding rather than isolated cues and stays disjoint from flat enumerations, stateless attribute/value comparisons, and bare entity listings.
+A Cognitive Load Reading and Writing Metric that measures how densely a Prose Block (or sibling list items in the same Markdown list) packs non-linear, high-element-interactivity relational structures into linear prose. It tracks three axes: Control-Flow Branching & Loops, State Transitions, and Directed Entity Interactions.
+
+The metric requires structural compounding rather than isolated cues. It stays disjoint from flat enumerations, stateless attribute/value comparisons, and bare entity listings.
 _Avoid_: missing diagram score, visual score
 
 ### Reading Load Posture
 
-The level of working-memory demand a reader wants from a Document at a given moment (for example, low-bandwidth scannable prose versus denser technical prose). The tool and skill do not prescribe a single posture; they provide measurements and levers to steer a Document toward the posture the reader asks for.
+The level of working-memory demand a reader wants from a Document at a given moment (for example, low-bandwidth scannable prose versus denser technical prose). The tool and skill do not prescribe a single posture. Instead, they provide measurements and levers to steer a Document toward the posture the reader asks for.
 _Avoid_: difficulty level, reading level
 
 ### Audience Persona
 
-The role and decision context of the reader a Document is written for (such as engineering implementer, executive/CPTO, product marketing, or support/operations), governing what information is included, omitted, or reframed independently of Reading Load Posture.
+The role and decision context of the reader a Document is written for (such as engineering implementer, executive/CPTO, product marketing, or support/operations). It governs what information is included, omitted, or reframed, independently of Reading Load Posture.
 _Avoid_: target demographic, user type

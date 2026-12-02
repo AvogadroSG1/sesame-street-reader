@@ -1,0 +1,216 @@
+# Setup Guide
+
+[Back to README](README.md) · [Command & Vocabulary Reference](docs/usage.md)
+
+Use this guide to install `sesame-street-reader`, verify your local models, add the AI writing skill, or prepare a development checkout.
+
+## 1. Choose Your Setup
+
+Pick the option that matches how you plan to use the CLI. Ordinary use does not require Docker.
+
+| Setup path | Metrics available | Disk & downloads | Best for |
+| --- | --- | --- | --- |
+| **Per-user CLI + local models** | All 13 `cogload` metrics + all 20 `analyze` metrics | Several GB (Python dependencies plus ~2.3 GB estimated model footprint) | Full local document analysis from any directory |
+| **Go-only CLI** | 7 pure-Go `cogload` metrics + all 20 `analyze` metrics | Go toolchain only (no Python or model download) | Fast local install without Python or large models |
+| **Development checkout** | All 13 `cogload` metrics + tests and linters | Same model estimate plus dev tools | Contributing code, tests, or sidecar changes |
+
+The ~2.3 GB model figure is an approximate estimate from prior setup runs, not a fixed download size.
+
+## 2. Install the CLI and Local Models
+
+Run these commands from a source checkout of the repository. They install the CLI binary and a standalone Python Sidecar for your user account, not system-wide.
+
+1. Clone the repository and enter the checkout:
+
+```bash
+git clone https://github.com/AvogadroSG1/sesame-street-reader.git
+cd sesame-street-reader
+```
+
+2. Install [`mise`](https://mise.jdx.dev/) if you do not already have it. `mise` manages Go `1.26.11`, `uv`, and the repository's helper tools.
+
+3. Build and install the per-user binary, standalone Sidecar, and offline-pinned local models:
+
+```bash
+mise run install
+```
+
+By default, `mise run install` places the files in two per-user locations:
+
+- **Binary:** `$HOME/.local/bin/sesame-street-reader`
+- **Standalone Sidecar:** `${XDG_DATA_HOME:-$HOME/.local/share}/sesame-street-reader/sidecar/.venv`
+
+`XDG_DATA_HOME` applies only when set to an absolute path. You can override either destination with `INSTALL_DIR` or `SIDECAR_VENV` (see [Configure and Troubleshoot Local Analysis](#7-configure-and-troubleshoot-local-analysis)).
+
+If `$HOME/.local/bin` is not already on your `PATH`, add it in your shell session or profile:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+The installer prints a warning instead of editing your shell profile automatically.
+
+## 3. Use the Go-Only CLI
+
+If you already have Go `1.26.11` and do not want Python or local models, build or run the CLI directly from the checkout:
+
+```bash
+go build .                  # builds ./sesame-street-reader
+go install .                # installs sesame-street-reader into GOBIN
+go run . analyze doc.txt    # runs directly without installing
+```
+
+These Go commands do not install Python, spaCy, or GLiNER. With a Go-only install:
+
+- **7 `cogload` metrics** run purely in Go and always produce values.
+- **4 syntax metrics** require spaCy (`en_core_web_trf`) and report `unavailable`.
+- **2 entity and diagram metrics** require both spaCy and GLiNER (`urchade/gliner_medium-v2.1`) and report `unavailable`.
+
+All 20 `analyze` metrics run purely in Go.
+
+## 4. Confirm Your Installation
+
+Run these three commands from the repository root to verify your binary, vocabulary loader, and `cogload` output:
+
+```bash
+sesame-street-reader --help
+sesame-street-reader vocabulary list --json
+sesame-street-reader cogload README.md
+```
+
+Check the output carefully:
+
+- **`unavailable` metric rows are not a command failure.** When a model is absent, `cogload` exits `0`, runs every available metric, and prints the exact reason for each unavailable metric.
+- **Nonzero exit codes indicate an error.** Exit code `1` reports a runtime, I/O, TOML parse, or Vocabulary Set conflict error. Exit code `2` reports a usage, flag, or unknown-metric error.
+
+See the [Command & Vocabulary Reference](docs/usage.md) to interpret the Document summary, Section pacing, extreme tables, and JSON output.
+
+## 5. Add the Writing Skill (Optional)
+
+This repository ships as a portable Agent Plugins v1 package (`plugin.json` and `apm.yml`). It includes the `cognitive-load-writer` skill under `skills/cognitive-load-writer/`.
+
+Install the plugin or skill with [Microsoft APM](https://github.com/microsoft/apm):
+
+```bash
+# Full plugin from GitHub (discovers all skills under skills/)
+apm install AvogadroSG1/sesame-street-reader
+
+# Single skill from GitHub
+apm install AvogadroSG1/sesame-street-reader/skills/cognitive-load-writer
+
+# Single skill from a local checkout
+apm install /path/to/sesame-street-reader/skills/cognitive-load-writer
+```
+
+For local installs, always point APM at the `skills/cognitive-load-writer` subpath rather than the checkout root. When `sidecar/.venv` exists in the checkout, APM's local-directory copier rejects symlinks that escape the package root.
+
+The skill expects `sesame-street-reader` on your `PATH` (for example from `mise run install` or `go install .`) to run quantitative measurements. When the CLI is absent, the skill applies qualitative guidance and never invents metric scores.
+
+## 6. Prepare a Development Checkout
+
+Contributors working inside the repository use `mise run setup` instead of `mise run install`:
+
+```bash
+mise run setup
+```
+
+`mise run setup` prepares a local checkout without installing the `sesame-street-reader` binary into `$HOME/.local/bin`:
+
+- Installs `mise`-managed tools (`go` `1.26.11`, `golangci-lint`, `govulncheck`, `lefthook`, `gremlins`, and `uv`).
+- Downloads Go modules.
+- Creates the repo-local Python Sidecar at `sidecar/.venv`.
+- Pre-fetches the offline-pinned GLiNER model (~2.3 GB estimate).
+
+If you set up without `mise`, install Go `1.26.11`, `uv`, and Python `>=3.11,<3.14` for the optional Sidecar. To refresh only the pre-fetched GLiNER cache inside a checkout, run `mise run setup:gliner`.
+
+Contributor verification tasks:
+
+| Command | Purpose |
+| --- | --- |
+| `mise run ci` | Runs formatting, `golangci-lint`, unit and BDD tests with coverage, `govulncheck`, and `gremlins` |
+| `mise run bdd` | Runs the Gherkin acceptance contracts in `features/` |
+| `mise run test:sidecar` | Runs the Python Sidecar pytest suite against `en_core_web_trf` |
+
+Optional NeoSCA/L2SCA reference comparison (`mise run setup:l2sca` and `mise run compare:l2sca`) downloads NeoSCA, the Stanford Parser, and Tregex into `.tools/l2sca/`. It requires Java 11+ on `PATH`, or installs Temurin 21 via `mise` when no Java is found. See [`docs/plans/l2sca-comparison.md`](docs/plans/l2sca-comparison.md) for details.
+
+For repository layout, coding conventions, and contributor rules, see [`AGENTS.md`](AGENTS.md).
+
+## 7. Configure and Troubleshoot Local Analysis
+
+### Model Downloads vs. Offline Inference
+
+Setup commands (`mise run install`, `mise run setup`, and `mise run setup:gliner`) download Python packages and model weights from the network. At runtime, `cogload` loads the local spaCy pipeline (`en_core_web_trf`) and loads the pinned GLiNER model (`urchade/gliner_medium-v2.1`) strictly offline with `local_files_only=True`.
+
+For platform notes on Windows ARM64 sidecar wheels and CI runners, see the dated research in [`docs/research/windows-arm64-sidecar-and-ci-runners.md`](docs/research/windows-arm64-sidecar-and-ci-runners.md) rather than assuming full-model installs work identically on every architecture.
+
+### Sidecar Discovery and Model Cache
+
+Under `mise`, `SESAME_SIDECAR_PYTHON` points automatically to the repo-local `sidecar/.venv/bin/python`. Outside `mise`, the CLI checks `SESAME_SIDECAR_PYTHON` first and otherwise auto-discovers `<data dir>/sesame-street-reader/sidecar/.venv/bin/python`.
+
+| Variable | Purpose | Default / condition |
+| --- | --- | --- |
+| `SESAME_SIDECAR_PYTHON` | Overrides the Python interpreter for the Sidecar | Repo-local venv under `mise`; user-level venv outside `mise` |
+| `SESAME_MODEL_CACHE` | Sets the Sidecar model cache root (`<path>/hub`), overriding ambient Hugging Face cache variables | Unset (uses default Hugging Face cache); use an absolute shared path such as `$HOME/.cache/sesame-street-reader/models` because relative paths resolve against each command's working directory |
+| `INSTALL_DIR` | Overrides the binary install directory for `mise run install` | `$HOME/.local/bin` |
+| `SIDECAR_VENV` | Overrides the standalone Sidecar venv path for `mise run install` | `<data dir>/sesame-street-reader/sidecar/.venv` |
+
+### Background Sidecar Daemon
+
+On supported Unix platforms, `cogload` automatically launches and reuses a per-user background Sidecar daemon over a local `0600` Unix socket. Reuse avoids Python and model startup latency across repeated commands. If socket setup is unavailable, `cogload` falls back transparently to a direct stdio subprocess.
+
+While idle, the daemon keeps the loaded models resident (~2 GB RSS) until its idle timeout expires. Upgrading the CLI binary or embedded Sidecar script changes the socket key so any previous daemon ages out naturally.
+
+| Variable | Purpose | Default / condition |
+| --- | --- | --- |
+| `SESAME_SIDECAR_NO_DAEMON` | Forces direct stdio subprocess mode per invocation | Disabled; set to `1`, `true`, or `yes` (case-insensitive) to disable the daemon |
+| `SESAME_SIDECAR_IDLE_TIMEOUT` | Sets the daemon idle timeout at launch (integer seconds or Go duration such as `5m`) | `10m`; warm connections reuse an already-running daemon with its launch-time timeout |
+
+### XDG Directory Overrides
+
+Each XDG variable takes effect only when set to an absolute path.
+
+| Variable | Purpose | Default / condition |
+| --- | --- | --- |
+| `XDG_CONFIG_HOME` | Base directory for user Vocabulary Sets (`<dir>/sesame-street-reader/vocabulary/`) | OS user config directory |
+| `XDG_DATA_HOME` | Base directory for the installed standalone Sidecar (`<dir>/sesame-street-reader/sidecar/.venv`) | `$HOME/.local/share` |
+| `XDG_RUNTIME_DIR` | Base directory for the Sidecar daemon socket (`<dir>/sesame-street-reader/s-*.sock`) | `/tmp/ssr-<uid>/s-*.sock` unless `XDG_RUNTIME_DIR` is absolute and the resulting socket path fits within 95 bytes |
+
+### Stopping a Running Sidecar Daemon Early
+
+1. List open Unix sockets owned by your user:
+
+```bash
+lsof -nP -a -u "$(id -un)" -U
+```
+
+2. Find the row whose `NAME` matches the exact socket path you want to stop:
+   - Default path: `/tmp/ssr-$(id -u)/s-*.sock`
+   - Runtime-directory path: `$XDG_RUNTIME_DIR/sesame-street-reader/s-*.sock`
+
+3. Send `SIGTERM` to that row's `PID`:
+
+```bash
+kill -TERM PID
+```
+
+`SIGTERM` lets the daemon shut down cleanly and unlink its socket file.
+
+## 8. Observability (Optional, Contributors)
+
+The CLI includes OpenTelemetry traces and metrics instrumentation. Outside `mise` (such as a bare `go run`, installed CLI run, IDE run configuration, or CI job without `mise`), nothing is exported unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set explicitly. When an OTLP endpoint is configured in your environment, the CLI exports telemetry to that collector.
+
+| Variable | Purpose | Default / condition |
+| --- | --- | --- |
+| `OTEL_SERVICE_NAME` | Service name attached to exported telemetry | Repository slug; under `mise`, inherited shell values are ignored—set it under `[env]` in `mise.local.toml` |
+| `OTEL_EXPORTER_OTLP_*` | OTLP collector endpoint, headers, and per-signal protocol settings | Unset outside `mise`; under `mise`, precedence is `mise.local.toml` > `.config/mise/conf.d/otel.toml` > shell env |
+
+To run the optional shared OpenTelemetry Collector and Aspire Dashboard locally (Docker required):
+
+| Command | Action |
+| --- | --- |
+| `mise run otel` | Starts the shared Collector + Aspire Dashboard stack and configures `mise` OTLP endpoints |
+| `mise run otel:status` | Checks Collector health and viewer reachability separately |
+| `mise run otel:logs` | Tails raw Collector output |
+| `mise run otel:down` | Stops the Collector + Aspire Dashboard stack |
+
+Open `http://127.0.0.1:18888` to inspect Traces, Metrics, and Structured Logs. Aspire viewer data is memory-only and resets when the dashboard container restarts. Raw retained telemetry also writes as newline-delimited JSON to the `forge-otel-data` Docker volume (`/data/traces.jsonl`, `metrics.jsonl`, and `logs.jsonl`). The Structured Logs page shows only logs exported over OTLP; its presence does not mean this CLI bridges application logs.

@@ -5,7 +5,11 @@
 
 ## Context and Problem Statement
 
-`sesame-street-reader cogload` took ~8.7s wallclock on a 20-sentence document (`testdata/l2sca/01-architecture-decision.md`) and ~7.9–11.4s on a 111-sentence document (`docs/cognitive-load-metrics-reference.md`), with ~92% spent on cold Python startup (`torch`/`spacy`/`transformers`/`gliner` imports and redundant Gaussian weight initialization before loading saved checkpoints). Interactive re-scoring workflows require at least a 75% reduction in end-to-end wallclock time while keeping ADR 0001/0002's local offline models (`en_core_web_trf` and pinned `urchade/gliner_medium-v2.1`) and identical metric outputs.
+`sesame-street-reader cogload` took ~8.7s wallclock on a 20-sentence document (`testdata/l2sca/01-architecture-decision.md`) and ~7.9–11.4s on a 111-sentence document (`docs/cognitive-load-metrics-reference.md`).
+
+Cold Python startup accounted for ~92% of that time. Most of it went to `torch`/`spacy`/`transformers`/`gliner` imports and redundant Gaussian weight initialization before loading saved checkpoints.
+
+Interactive re-scoring workflows require at least a 75% reduction in end-to-end wallclock time. Outputs must stay identical while keeping ADR 0001/0002's local offline models (`en_core_web_trf` and pinned `urchade/gliner_medium-v2.1`).
 
 ## Decision Drivers
 
@@ -16,32 +20,62 @@
 
 ## Considered Options
 
-- **Cold-start optimizations only (`_skip_weight_init`, `torch.inference_mode`, length-sorted GLiNER batching):** Cuts cold start by ~48–50% (~8.7s → ~4.5s), which is valuable on first run and in `NO_DAEMON` mode, but falls short of the 75% target because Python/PyTorch/Transformers imports still take ~2.5s.
-- **Explicit `sidecar start/stop` CLI daemon:** Achieves >90% warm speedup but adds operational friction and breaks transparent single-command UX.
-- **Auto-managed per-user Unix-socket Sidecar daemon + cold-start optimizations + parallel pre-start:** Combines ~48–50% faster cold starts with an automatic `Setsid` background daemon listening on a per-user `0600` `AF_UNIX` socket (10-minute idle TTL), plus parallel pre-start overlapping sidecar dial/startup with Go prose analysis.
+Three approaches were compared against the 75% speedup target and single-command UX:
+
+| Option | Speedup | UX / Management | Trade-off |
+| --- | --- | --- | --- |
+| Cold-start optimizations only (`_skip_weight_init`, `torch.inference_mode`, length-sorted GLiNER batching) | ~48–50% (~8.7s → ~4.5s) | Transparent single command | Valuable on first run and in `NO_DAEMON` mode, but misses the 75% target because Python/PyTorch/Transformers imports still take ~2.5s. |
+| Explicit `sidecar start/stop` CLI daemon | >90% warm | Manual start/stop commands | Adds operational friction and breaks transparent single-command UX. |
+| Auto-managed per-user Unix-socket Sidecar daemon + cold-start optimizations + parallel pre-start | ~48–50% cold, >90% warm | Automatic `Setsid` background daemon (per-user `0600` `AF_UNIX` socket, 10-minute idle TTL) | Overlaps sidecar dial/startup with Go prose analysis while keeping single-command UX. |
 
 ## Decision Outcome
 
 Chosen option: **Auto-managed per-user Unix-socket Sidecar daemon combined with cold-start and inference optimizations.**
 
+The diagram below shows how `cmd/sidecar.go` and `sidecar.Connect()` connect to a warm daemon, spawn one under a lock, retry degraded GLiNER loads, or fall back to direct stdio `Start()`.
+
+```mermaid
+flowchart TD
+    A["cmd/sidecar.go pre-starts Sidecar"] --> B{"SESAME_SIDECAR_NO_DAEMON<br/>or unsupported OS?"}
+    B -->|Yes| F["Fallback: direct stdio Start()"]
+    B -->|No| S["Pick socket dir: XDG_RUNTIME_DIR if absolute and<br/>path <= 95 bytes, else /tmp/ssr-uid"]
+    S --> C{"Directory verified 0700,<br/>non-symlink, UID-owned?"}
+    C -->|No| F
+    C -->|Yes| D["Dial AF_UNIX socket<br/>(ready read <= min(StartupTimeout, 15s))"]
+    D -->|Warm socket ok| G{"gliner_model is None?"}
+    D -->|No daemon or dial fail| E["Acquire Flock and spawn<br/>--serve-unix --idle-timeout"]
+    E -->|socket_error or dial fail| F
+    E -->|ready JSON emitted| G
+    G -->|Yes| H["Retry offline load_gliner()<br/>under gliner_lock"]
+    G -->|No| I["Serve parse() under parse_lock<br/>(25s queue timeout)"]
+    H --> I
+```
+
 1. **Cold-start & inference optimizations (`internal/sidecar/tunits.py`):**
-   - `_skip_weight_init()` lazily imports `torch` and temporarily no-ops seven weight initializers (`torch.nn.init.{normal_,uniform_,kaiming_uniform_,xavier_uniform_,zeros_,ones_}` and `torch.Tensor.normal_`) around `spacy.load` and `GLiNER.from_pretrained`, restoring all seven in `finally`.
-   - `_inference_mode()` wraps `nlp.pipe` and GLiNER inference in `torch.inference_mode()` when `torch` is loaded (staying stdlib-only at import time).
-   - `_populate_gliner_results()` stably sorts non-empty sentences by length ascending before chunking when `len(nonempty) > step`, writing results back by original index.
+   - `_skip_weight_init()` lazily imports `torch` and temporarily no-ops seven weight initializers (`torch.nn.init.{normal_,uniform_,kaiming_uniform_,xavier_uniform_,zeros_,ones_}` and `torch.Tensor.normal_`) around `spacy.load` and `GLiNER.from_pretrained`. It restores all seven in `finally`.
+   - `_inference_mode()` wraps `nlp.pipe` and GLiNER inference in `torch.inference_mode()` when `torch` is loaded, staying stdlib-only at import time.
+   - `_populate_gliner_results()` stably sorts non-empty sentences by ascending length before chunking when `len(nonempty) > step`. It writes results back by original index.
 2. **Concurrent Unix-socket daemon (`--serve-unix`, `--idle-timeout`):**
-   - Binds directly at `<socket_path>` under `umask(0o177)` (mode `0600`), validates `len(os.fsencode(socket_path)) <= 103`, detaches stdio to `/dev/null` after emitting the `ready` JSON line, serves concurrent clients via thread-per-connection with a `threading.Lock` serializing `parse()`, arms the idle timer only when no connections are active, interrupts active clients on `SIGTERM`/`SIGINT`, and unlinks the socket on exit only when `os.lstat` still matches `(st_dev, st_ino)`.
-   - Bounds queue wait on `parse_lock` to `25s` (`DEFAULT_QUEUE_TIMEOUT`, returning `"request timed out waiting for parser"` if exceeded) and discards disconnected queued requests before invoking `parse()` via `kqueue` `EVFILT_WRITE` `KQ_EV_EOF` (macOS/BSD) or `select.poll()` `POLLHUP|POLLERR|POLLNVAL` (Linux).
-   - When a daemon starts degraded without GLiNER (`gliner_model is None`), subsequent connections retry offline `load_gliner()` under a dedicated `gliner_lock` (skipping retries on shutdown or client disconnect) and upgrade `capabilities.gliner` in place once the cache is repaired.
+   - The daemon binds directly at `<socket_path>` under `umask(0o177)` (mode `0600`) and validates `len(os.fsencode(socket_path)) <= 103`.
+   - After emitting the `ready` JSON line, it detaches stdio to `/dev/null` and serves concurrent clients via thread-per-connection with a `threading.Lock` serializing `parse()`.
+   - It arms the idle timer only when no connections are active, interrupts active clients on `SIGTERM`/`SIGINT`, and unlinks the socket on exit only when `os.lstat` still matches `(st_dev, st_ino)`.
+   - Queue wait on `parse_lock` is bounded to `25s` (`DEFAULT_QUEUE_TIMEOUT`), returning `"request timed out waiting for parser"` if exceeded.
+   - Disconnected queued requests are discarded before invoking `parse()` via `kqueue` `EVFILT_WRITE` `KQ_EV_EOF` (macOS/BSD) or `select.poll()` `POLLHUP|POLLERR|POLLNVAL` (Linux).
+   - When a daemon starts degraded without GLiNER (`gliner_model is None`), subsequent connections retry offline `load_gliner()` under a dedicated `gliner_lock` (skipping retries on shutdown or client disconnect). Once the cache is repaired, it upgrades `capabilities.gliner` in place.
 3. **Transparent Go client & launcher (`internal/sidecar/`):**
-   - `sidecar.Connect()` hashes the Python invocation path + symlink target, embedded `tunits.py`, and model-cache env vars (both raw and `filepath.Abs`-resolved) into a 12-hex socket key under `$XDG_RUNTIME_DIR/sesame-street-reader` (when absolute and resulting socket path `<= 95` bytes) or `/tmp/ssr-<uid>` (`0700`, verified non-symlink, UID-owned, no group/other bits).
-   - Startup is serialized via `syscall.Flock` (`unix && !aix && !solaris`; other targets fall back to `Start`). Warm dial ready-line reads are capped at `min(StartupTimeout, 15s)` (allowing offline GLiNER recovery without stalling for the full 180s cold timeout). Unsafe directories, socket-bind failures (`socket_error: true`), or post-launch dial failures fall back transparently to direct stdio `Start()`.
-   - `cmd/sidecar.go` pre-starts `sidecar.Connect()` in parallel with Go prose analysis, honoring `SESAME_SIDECAR_NO_DAEMON` (`1`/`true`/`yes`). `SESAME_SIDECAR_IDLE_TIMEOUT` (integer seconds or Go duration, default `10m`) applies only at daemon launch. Warm connections reuse the already-running daemon with its launch-time idle timeout.
+   - `sidecar.Connect()` hashes the Python invocation path, symlink target, embedded `tunits.py`, and model-cache env vars (both raw and `filepath.Abs`-resolved) into a 12-hex socket key.
+   - The socket lives under `$XDG_RUNTIME_DIR/sesame-street-reader` (when absolute and resulting socket path `<= 95` bytes) or `/tmp/ssr-<uid>` (`0700`, verified non-symlink, UID-owned, no group/other bits).
+   - Startup is serialized via `syscall.Flock` (`unix && !aix && !solaris`; other targets fall back to `Start`).
+   - Warm dial ready-line reads are capped at `min(StartupTimeout, 15s)`. This allows offline GLiNER recovery without stalling for the full 180s cold timeout.
+   - Unsafe directories, socket-bind failures (`socket_error: true`), or post-launch dial failures fall back transparently to direct stdio `Start()`.
+   - `cmd/sidecar.go` pre-starts `sidecar.Connect()` in parallel with Go prose analysis, honoring `SESAME_SIDECAR_NO_DAEMON` (`1`/`true`/`yes`).
+   - `SESAME_SIDECAR_IDLE_TIMEOUT` (integer seconds or Go duration, default `10m`) applies only at daemon launch. Warm connections reuse the already-running daemon with its launch-time idle timeout.
 
 ## Accepted Trade-offs
 
-- **Same-UID directory races & peer-UID syscalls:** The socket directory is `0700`, verified UID-owned, and on default `/tmp/ssr-<uid>` sits under sticky `/tmp`. Any actor able to swap entries inside that directory already owns the user's UID, so we decline staging-path schemes and OS-split `LOCAL_PEERCRED`/`SO_PEERCRED` syscalls.
-- **macOS full listen-queue `ECONNREFUSED`:** On macOS, a saturated Unix-socket backlog can return `ECONNREFUSED` indistinguishable from a dead socket without an extra lockfile. Raising `listen(64)` makes saturation negligible for a single-user CLI; we decline adding a third `.run` lockfile per daemon.
-- **GLiNER raw confidence score float jitter:** Skipping random weight initialization before checkpoint load can alter an internal raw GLiNER float confidence score in the 5th decimal place on rare spans; detected entity spans and all `cogload --json` metric outputs are verified byte-for-byte identical against pre-change `2f8c7d1`.
+- **Same-UID directory races & peer-UID syscalls:** The socket directory is `0700`, verified UID-owned, and sits under sticky `/tmp` on the default `/tmp/ssr-<uid>` path. Any actor able to swap entries inside that directory already owns the user's UID. We therefore decline staging-path schemes and OS-split `LOCAL_PEERCRED`/`SO_PEERCRED` syscalls.
+- **macOS full listen-queue `ECONNREFUSED`:** On macOS, a saturated Unix-socket backlog can return `ECONNREFUSED`, which looks identical to a dead socket without an extra lockfile. Raising `listen(64)` makes saturation negligible for a single-user CLI. We therefore decline adding a third `.run` lockfile per daemon.
+- **GLiNER raw confidence score float jitter:** Skipping random weight initialization before checkpoint load can alter an internal raw GLiNER float confidence score in the 5th decimal place on rare spans. Detected entity spans and all `cogload --json` metric outputs are verified byte-for-byte identical against pre-change `2f8c7d1`.
 
 ## Measured Results (vs `2f8c7d1` baseline)
 

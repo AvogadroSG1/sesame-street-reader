@@ -7,6 +7,8 @@ includes: auto
 dependencies:
   apm: []
   mcp: []
+target:
+  - agent-skills
 devDependencies:
   apm:
     - ./skills/cognitive-load-writer
