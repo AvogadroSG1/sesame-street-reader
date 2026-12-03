@@ -13,6 +13,8 @@ Consider adding a diagram when **either** signal holds in a diagram-free `Sectio
 - **Quantitative signal:** `diagrammable_prose.score > 0`. Start with `document.diagrammable_prose.densest_section` and `densest_block`, then scan `sections[]` where `diagrams == 0`.
 - **Qualitative signal (when `spacy` or `gliner` is unavailable):** A Prose Block or sibling list group packs non-linear structure into prose. Watch for nested conditionals with retries or fallbacks, multi-state lifecycles with guards or cycles, or 3+ actors handing work off across steps.
 
+Configured target diffs at `document.targets.diagrammable_prose`, `sections[].targets.diagrammable_prose`, and `blocks[].targets.diagrammable_prose` help locate hotspots. A recognized diagram mechanically applies a `0.5` section factor. Earn each diagram with compounding non-linear structure; never add a decorative diagram solely to improve a target diff.
+
 ### Axis-to-Grammar Map
 
 Check the dominant `diagrammable_prose` axis counts (`control_flow_units`, `state_transition_units`, `entity_interaction_units`). Pick the smallest Mermaid grammar that answers the primary question:

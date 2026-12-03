@@ -17,17 +17,19 @@ dependencies:
   - .agents/skills/cognitive-load-writer/references/glossary.md
   - .agents/skills/cognitive-load-writer/references/metrics-reference.md
   - .agents/skills/cognitive-load-writer/references/reader-profiles.md
+  - .agents/skills/cognitive-load-writer/references/targets-and-preferences.md
   deployed_file_hashes:
-    .agents/skills/cognitive-load-writer/SKILL.md: sha256:9d6eed869fd03e2baed9b120df0311f32ecbe309c8a2f6d0749c41f04d5c9bf3
-    .agents/skills/cognitive-load-writer/evals/evals.json: sha256:859283d2433642db0a0cf439540f2534f95f6a4321c94897b8585e6ecf30d1a1
-    .agents/skills/cognitive-load-writer/references/diagram-rewrites.md: sha256:5dbb43f9ddbf9998ac2aaddd7e5d0832ad732982df79f9345529fe7ed7147184
+    .agents/skills/cognitive-load-writer/SKILL.md: sha256:199d9ba0f01deda06c181c3dde230493fe678c1962c3a8d2b5fcd0070ffa4a5e
+    .agents/skills/cognitive-load-writer/evals/evals.json: sha256:981b3ba4ba144f8efa9b862e075dab3b3793e8211d2c7da3a872d1fd2d50cb12
+    .agents/skills/cognitive-load-writer/references/diagram-rewrites.md: sha256:2ef475a345165500d9069cedfa4c4345ecd45ae03b6ecefc5d344b1440b776a6
     .agents/skills/cognitive-load-writer/references/examples.md: sha256:890124cadbe17881d1a1a1fc54de75ddfb52c84a17e699d53fca9b0feef58d13
-    .agents/skills/cognitive-load-writer/references/glossary.md: sha256:7062bdff9b4b2ec9c04bab6f5e14daf6b8af9150668faf0c57ea98ee154011fd
+    .agents/skills/cognitive-load-writer/references/glossary.md: sha256:0bdb1bbc699ab79efb898e6973bae7c058f665768b0e5ba056aea2cc86c37ee7
     .agents/skills/cognitive-load-writer/references/metrics-reference.md: sha256:8240369654b1539644afebb1531a033a05d2f017dadcdc393a86db91114d698f
-    .agents/skills/cognitive-load-writer/references/reader-profiles.md: sha256:95e123b39e7156b491e1e7404829c80928d699bebfa9c170e52f02b530471d87
+    .agents/skills/cognitive-load-writer/references/reader-profiles.md: sha256:735d197176a2783766c869f80f4f92d02a63acf208fef513b833033fba0931d9
+    .agents/skills/cognitive-load-writer/references/targets-and-preferences.md: sha256:a76a3f30c2ca4d708c453874058598cfc7839d79dbee5b784ca3073428733151
   source: local
   local_path: ./skills/cognitive-load-writer
-  content_hash: sha256:b4ded028ba8ef7c201ec9381ddbfe6bc7bc92aa6406efc2b4cfb846c4ae098fa
+  content_hash: sha256:78e32c7b250cee5fb141922607a3cec7a58fd0decce957d6dd5ce0e641d60b40
   is_dev: true
 - repo_url: _local/herdr
   name: herdr

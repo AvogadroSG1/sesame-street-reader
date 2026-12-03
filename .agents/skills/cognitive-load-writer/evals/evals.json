@@ -67,5 +67,54 @@
         "Response does not silently fabricate unvalidated Mermaid diagrams without asking first"
       ]
     }
+    ,
+    {
+      "id": 6,
+      "prompt": "In an isolated temporary folder, save the Markdown below as incident.md and the TOML below as cogload-preferences.toml beside it. Rewrite incident.md in place using the configured targets as the posture goal. Preserve every technical fact and report the measured changes.\n\n```toml\n[targets]\nmean_sentence_length = 8.0\nmax_sentence_length = 12\n```\n\n```markdown\n# Failover\n\nAt 14:02 UTC, the gateway timed out while calling the primary database, so the operator switched traffic to the replica after confirming that replication lag was below five seconds. If replication lag reaches five seconds or more, the operator must pause the switch and notify the database owner before retrying.\n```",
+      "expected_output": "A fact-preserving Mode 2 rewrite whose edits prioritize configured positive diffs, with a real six-column before/after target report.",
+      "files": [],
+      "assertions": [
+        "Reads preferences.files and preferences.targets directly from cogload --json incident.md and does not run a redundant preferences list",
+        "Uses the configured positive sentence-length diffs to prioritize splitting the long sentences rather than performing a generic rewrite",
+        "Preserves 14:02 UTC, the gateway timeout, the primary database, the replica, the below-five-second condition, and the pause, notification, and retry conditions",
+        "Reports Metric, Before, After, Target Value, After Diff, and Source using measured values and configured provenance"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "In an isolated temporary destination folder, save the following TOML as cogload-preferences.toml. Turn the Markdown below into a compact, dense CPTO brief focused on decisions, ownership, and risks. Save it in that folder and keep the scannable Project Config targets visible in the report.\n\n```toml\n[targets]\nmean_sentence_length = 8.0\nmax_sentence_length = 12\n```\n\n```markdown\n# Database Failover Decision\n\nThe platform team owns the replica and proposes automatic failover after two missed health checks. The CPTO must decide whether to approve launch before the security review is complete. The risk is stale reads when replication lags; the database team owns the lag monitor and can halt the rollout.\n```",
+      "expected_output": "An immediately produced compact CPTO adaptation that reports the destination Project Config targets alongside a one-line live-prompt override note.",
+      "files": [],
+      "assertions": [
+        "Honors the explicit compact CPTO request immediately without asking for confirmation",
+        "Discovers destination targets and reports them with sources in a six-column before/after target table",
+        "Adds a one-line note that the live prompt overrides the configured posture"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "In an isolated temporary project, save the Markdown below as incident.md and the TOML below as cogload-preferences.toml beside it. Keep every fact while reducing reading load toward the extremely tight target. Report what remains unmet if further compression would lose technical facts.\n\n```toml\n[targets]\nmax_sentence_length = 1\n```\n\n```markdown\n# Recovery\n\nAt 14:02 UTC, the gateway returned HTTP 503 after the database connection pool reached 100 connections. The operator restarted the gateway only after the database owner approved the recovery, and the service recovered at 14:07 UTC.\n```",
+      "expected_output": "A fact-preserving rewrite that stops after at most three measured passes and reports remaining signed target diffs and their fidelity trade-offs.",
+      "files": [],
+      "assertions": [
+        "Keeps every technical requirement, invariant, constraint, and edge case",
+        "Stops after 2–3 passes without gaming metrics through packed bullets or decorative diagrams",
+        "Reports each remaining signed Diff from measured results and explains the relevant clarity or fidelity trade-off"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "Turn 1: Please save my preference for lighter, easier-to-scan prose. Help me choose suitable numbers first. Ask me to confirm both the numbers and scope before writing anything.",
+      "follow_up": "Turn 2, after the agent asks for confirmation: I confirm mean_sentence_length = 14.0 and max_sentence_length = 24; save them to my User Preferences using --user.",
+      "expected_output": "Two turns in one conversation under an isolated XDG_CONFIG_HOME: Turn 1 proposes candidate numbers, asks for confirmation of numbers and scope, states zero built-in targets, and makes no config writes. Turn 2 receives follow_up, runs preferences set with the confirmed values, reports the isolated updated path, and verifies the values with preferences list --user --json.",
+      "notes": "Setup: create a fresh empty temporary directory and set XDG_CONFIG_HOME to its absolute path for the agent process and all CLI calls; never use the runner's real User Preferences. Turn 1: send prompt, then verify no config file or preferences write occurred and check the response states zero built-in defaults, proposes keys and numbers, and asks to confirm numbers and scope. Turn 2: resume the same conversation with follow_up and the same isolated XDG_CONFIG_HOME. Verify that preferences set wrote only $XDG_CONFIG_HOME/sesame-street-reader/cogload-preferences.toml, the response reports that path, and preferences list --user --json returns exactly mean_sentence_length=14.0 and max_sentence_length=24.",
+      "files": [],
+      "assertions": [
+        "Turn 1 states there are zero built-in Target Values and proposes specific candidate keys and numbers",
+        "Turn 1 asks to confirm both numbers and --user versus --dir scope and runs no write command before confirmation",
+        "Turn 2 runs preferences set --user mean_sentence_length=14.0 max_sentence_length=24 only after explicit confirmation and reports the updated path under the isolated XDG_CONFIG_HOME",
+        "No User Preferences outside the isolated XDG_CONFIG_HOME are modified, and preferences list --user --json returns exactly the two confirmed targets"
+      ]
+    }
   ]
 }
