@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 
@@ -17,10 +18,105 @@ func init() {
 func newPreferencesCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "preferences",
-		Short: "Inspect cognitive load metric preferences",
+		Short: "Manage cognitive load metric preferences",
 	}
 	command.SetFlagErrorFunc(usageFlagError)
-	command.AddCommand(newPreferencesListCommand())
+	command.AddCommand(newPreferencesInitCommand(), newPreferencesSetCommand(), newPreferencesUnsetCommand(), newPreferencesListCommand())
+	return command
+}
+
+func preferencesScopeFlags(command *cobra.Command, scope *preferences.WriteScope, visible bool) {
+	command.Flags().BoolVar(&scope.User, "user", false, "write user preferences")
+	command.Flags().StringVar(&scope.Dir, "dir", "", "write project preferences in this directory")
+	if visible {
+		command.Flags().BoolVar(&scope.Visible, "visible", false, "create a visible project file")
+	}
+}
+
+func preferencesWriteError(err error) error {
+	var usage *preferences.UsageError
+	if errors.As(err, &usage) {
+		return newUsageError("%s", usage.Error())
+	}
+	return err
+}
+
+func newPreferencesInitCommand() *cobra.Command {
+	var scope preferences.WriteScope
+	command := &cobra.Command{
+		Use:   "init",
+		Short: "Create an empty preferences template",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, span := tracer().Start(commandContext(cmd), "preferences.init")
+			defer span.End()
+			if len(args) != 0 {
+				return newUsageError("preferences init takes no arguments")
+			}
+			scope.DirSet = cmd.Flags().Changed("dir")
+			path, created, err := preferences.Init(scope)
+			if err != nil {
+				return preferencesWriteError(err)
+			}
+			if created {
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "wrote %s\n", printable(path))
+			} else {
+				_, err = fmt.Fprintf(cmd.ErrOrStderr(), "kept %s: existing entry was not overwritten\n", printable(path))
+			}
+			return err
+		},
+	}
+	command.SetFlagErrorFunc(usageFlagError)
+	preferencesScopeFlags(command, &scope, true)
+	return command
+}
+
+func newPreferencesSetCommand() *cobra.Command {
+	var scope preferences.WriteScope
+	command := &cobra.Command{
+		Use:   "set <key=value>...",
+		Short: "Set metric targets",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, span := tracer().Start(commandContext(cmd), "preferences.set")
+			defer span.End()
+			scope.DirSet = cmd.Flags().Changed("dir")
+			path, err := preferences.Set(scope, args)
+			if err != nil {
+				return preferencesWriteError(err)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "updated %s\n", printable(path))
+			return err
+		},
+	}
+	command.SetFlagErrorFunc(usageFlagError)
+	preferencesScopeFlags(command, &scope, true)
+	return command
+}
+
+func newPreferencesUnsetCommand() *cobra.Command {
+	var scope preferences.WriteScope
+	var all bool
+	command := &cobra.Command{
+		Use:   "unset <key>... | --all",
+		Short: "Remove metric targets",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, span := tracer().Start(commandContext(cmd), "preferences.unset")
+			defer span.End()
+			scope.DirSet = cmd.Flags().Changed("dir")
+			path, changed, err := preferences.Unset(scope, args, all)
+			if err != nil {
+				return preferencesWriteError(err)
+			}
+			action := "unchanged"
+			if changed {
+				action = "updated"
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", action, printable(path))
+			return err
+		},
+	}
+	command.SetFlagErrorFunc(usageFlagError)
+	preferencesScopeFlags(command, &scope, false)
+	command.Flags().BoolVar(&all, "all", false, "remove all targets")
 	return command
 }
 

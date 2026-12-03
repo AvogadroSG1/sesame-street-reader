@@ -283,6 +283,8 @@ Write commands (`init`, `set`, `unset`) default to **User Preferences**. Explici
 | `preferences unset` | Accepts any of the 15 leaf keys, composite parents (`paragraph_length`, `entity_layer_churn`), or `--all` (mutually exclusive with keys). Reads only the target file (plus collision check). Removing the last target keeps the file as valid empty TOML to preserve hidden vs. visible placement. | Changed: `updated <path>` (stdout, exit `0`). Missing file or unset keys: idempotent no-op `unchanged ...` (stdout, exit `0`). |
 | `preferences list` | Defaults `[path]` to `.` (max 1 arg; `--user` + `[path]` exits `2`). `--user` inspects User Preferences only. Otherwise `os.Stat` checks `[path]` exists (exit `1` if missing) and walks upward from `filepath.Dir(path)` for files or from `path` for dirs identically to `cogload`. Validates the full cascade. | Table columns: `METRIC` (`snake_case` leaf), `TARGET VALUE` (unrounded TOML value), `SOURCE` (`user preferences` / `project config`), `PATH`. Empty: `No targets configured.` (listing empty discovered files if any). `--json` emits exact `cogload --json` `preferences` object (`{"files", "targets"}`). |
 
+**Concurrency and local threat model:** `preferences` is a single-user local CLI. Concurrent `set` or `unset` invocations follow last-writer-wins (no cross-process advisory locking). Adversarial local symlink or temp-file swaps in writable directories are out of scope.
+
 ### Exit-Code Contract
 
 | Exit Code | Meaning | Trigger Conditions |

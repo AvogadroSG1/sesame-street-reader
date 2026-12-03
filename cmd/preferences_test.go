@@ -184,3 +184,91 @@ func TestPreferencesListExportsSpanOnSuccessAndFailure(t *testing.T) {
 		t.Fatalf("exported %d preferences.list spans, want 2", count)
 	}
 }
+
+func TestPreferencesAuthoringCLI(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	dir := filepath.Join(home, "project")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args   []string
+		code   int
+		output string
+	}{
+		{[]string{"init"}, 0, "wrote "},
+		{[]string{"init"}, 0, "kept "},
+		{[]string{"set", "mtld=70", "paragraph_length.max=80"}, 0, "updated "},
+		{[]string{"unset", "paragraph_length"}, 0, "updated "},
+		{[]string{"unset", "paragraph_length"}, 0, "unchanged "},
+		{[]string{"unset", "--all"}, 0, "updated "},
+		{[]string{"init", "--dir", dir, "--visible"}, 0, "wrote "},
+		{[]string{"set", "--dir", dir, "mtld=2"}, 0, "updated "},
+		{[]string{"init", "--dir", dir}, 0, "kept "},
+		{[]string{"init", "extra"}, 2, ""},
+		{[]string{"set"}, 2, ""},
+		{[]string{"unset"}, 2, ""},
+		{[]string{"unset", "--all", "mtld"}, 2, ""},
+		{[]string{"set", "mtld=1", "max_sentence_length=28.0"}, 2, ""},
+		{[]string{"set", "--json", "mtld=1"}, 2, ""},
+		{[]string{"unset", "--visible", "mtld"}, 2, ""},
+		{[]string{"init", "--dir", ""}, 2, ""},
+		{[]string{"set", "--dir", "", "mtld=1"}, 2, ""},
+		{[]string{"unset", "--dir", "", "mtld"}, 2, ""},
+		{[]string{"init", "--user", "--dir", dir}, 2, ""},
+		{[]string{"init", "--visible"}, 2, ""},
+		{[]string{"init", "--dir", home}, 2, ""},
+		{[]string{"init", "--dir", filepath.Join(home, "missing")}, 1, ""},
+	} {
+		out, err := executePreferences(t, tc.args...)
+		if ExitCode(err) != tc.code || !strings.Contains(out, tc.output) {
+			t.Errorf("%v: output %q error %v (code %d), want %d and %q", tc.args, out, err, ExitCode(err), tc.code, tc.output)
+		}
+	}
+}
+
+func TestPreferencesAuthoringSpans(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	exporter := installTestExporter(t)
+	for _, args := range [][]string{
+		{"preferences", "init"}, {"preferences", "init", "extra"},
+		{"preferences", "set", "mtld=1"}, {"preferences", "set", "bad"},
+		{"preferences", "unset", "mtld"}, {"preferences", "unset", "bad"},
+	} {
+		_ = executeRoot(t, args...)
+	}
+	counts := map[string]int{}
+	for _, span := range exporter.GetSpans() {
+		counts[span.Name]++
+	}
+	for _, name := range []string{"preferences.init", "preferences.set", "preferences.unset"} {
+		if counts[name] != 2 {
+			t.Errorf("%s spans = %d; want 2", name, counts[name])
+		}
+	}
+}
+
+func TestPreferencesAuthoringSanitizesStatusPaths(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	dir := filepath.Join(home, "bad\npath\x1b[31m")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"init", "--dir", dir}, {"init", "--dir", dir},
+		{"set", "--dir", dir, "mtld=1"},
+		{"unset", "--dir", dir, "mtld"},
+		{"unset", "--dir", dir, "mtld"},
+	} {
+		out, err := executePreferences(t, args...)
+		if err != nil || strings.Contains(out, "\x1b") || strings.Contains(out, "bad\npath") || !strings.Contains(out, "bad?path?[31m") {
+			t.Errorf("%v: output %q error %v", args, out, err)
+		}
+	}
+}

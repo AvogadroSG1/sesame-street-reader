@@ -127,6 +127,13 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the sidecar is installed$`, w.sidecarIsInstalled)
 	sc.Step(`^the user config file "([^"]*)" exists$`, w.userConfigFileExists)
 	sc.Step(`^the user config file "([^"]*)" contains "([^"]*)"$`, w.userConfigFileContains)
+	sc.Step(`^the user config file "([^"]*)" does not exist$`, w.userConfigFileDoesNotExist)
+	sc.Step(`^the user config file "([^"]*)" does not contain "([^"]*)"$`, w.userConfigFileDoesNotContain)
+	sc.Step(`^the file "([^"]*)" exists$`, w.fileExists)
+	sc.Step(`^the file "([^"]*)" does not exist$`, w.fileDoesNotExist)
+	sc.Step(`^the file "([^"]*)" contains "([^"]*)"$`, w.fileContains)
+	sc.Step(`^the file "([^"]*)" does not contain "([^"]*)"$`, w.fileDoesNotContain)
+	sc.Step(`^the file "([^"]*)" equals:$`, w.fileEquals)
 }
 
 func write(path, content string) error {
@@ -354,6 +361,76 @@ func (w *world) userConfigFileContains(name, want string) error {
 	}
 	if !strings.Contains(string(data), want) {
 		return fmt.Errorf("%s does not contain %q:\n%s", name, want, data)
+	}
+	return nil
+}
+
+func (w *world) userConfigFileDoesNotExist(name string) error {
+	path := w.userConfigPath(name)
+	if _, err := os.Stat(path); err == nil {
+		return fmt.Errorf("user config file %s exists, want absent", name)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (w *world) userConfigFileDoesNotContain(name, unwanted string) error {
+	data, err := os.ReadFile(w.userConfigPath(name))
+	if err != nil {
+		return err
+	}
+	if strings.Contains(string(data), unwanted) {
+		return fmt.Errorf("%s contains %q:\n%s", name, unwanted, data)
+	}
+	return nil
+}
+
+func (w *world) fileExists(name string) error {
+	_, err := os.Stat(filepath.Join(w.work, name))
+	return err
+}
+
+func (w *world) fileDoesNotExist(name string) error {
+	path := filepath.Join(w.work, name)
+	if _, err := os.Stat(path); err == nil {
+		return fmt.Errorf("file %s exists, want absent", name)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (w *world) fileContains(name, want string) error {
+	data, err := os.ReadFile(filepath.Join(w.work, name))
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(data), want) {
+		return fmt.Errorf("%s does not contain %q:\n%s", name, want, data)
+	}
+	return nil
+}
+
+func (w *world) fileDoesNotContain(name, unwanted string) error {
+	data, err := os.ReadFile(filepath.Join(w.work, name))
+	if err != nil {
+		return err
+	}
+	if strings.Contains(string(data), unwanted) {
+		return fmt.Errorf("%s contains %q:\n%s", name, unwanted, data)
+	}
+	return nil
+}
+
+func (w *world) fileEquals(name string, body *godog.DocString) error {
+	data, err := os.ReadFile(filepath.Join(w.work, name))
+	if err != nil {
+		return err
+	}
+	want := body.Content + "\n"
+	if string(data) != want {
+		return fmt.Errorf("%s content mismatch:\ngot:\n%s\nwant:\n%s", name, data, want)
 	}
 	return nil
 }
