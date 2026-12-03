@@ -1,10 +1,10 @@
-# Command & Vocabulary Reference
+# Command, Preferences & Vocabulary Reference
 
 [Back to README](../README.md) · [Setup Guide](../SETUP.md)
 
-Use this reference for CLI syntax, output structure, Vocabulary Sets, classic readability formulas, and exit codes. It also defines the required workflow for agents writing new documentation. For installation and environment variables, see the [Setup Guide](../SETUP.md).
+Use this reference for commands, optional Target Values, Vocabulary Sets, and exit codes. For installation and environment variables, see the [Setup Guide](../SETUP.md).
 
-## `cogload <file>`
+## cogload `<file>`
 
 Measures a single Markdown file with thirteen **Cognitive Load Metrics**. Stdin is not supported.
 
@@ -17,16 +17,16 @@ sesame-street-reader cogload --json doc.md    # full JSON report
 
 | Flag | Purpose | Default |
 | --- | --- | --- |
-| `--json` | Emits JSON with top-level keys `document`, `vocabulary`, `sections`, and `blocks` | Off (table output) |
+| `--json` | Emits `preferences`, `document`, `vocabulary`, `sections`, and `blocks` as JSON | Off (table output) |
 | `--precision <n>` | Sets decimal places for table output | `2` |
 
 ### How `cogload` Reads Markdown
 
-`cogload` measures prose inside **Prose Blocks** (paragraphs and list items). Headings, fenced code blocks, Markdown tables, and front matter are excluded from prose word and sentence counts.
+`cogload` measures **Prose Blocks**: paragraphs and list items. It excludes headings, fenced code blocks, tables, and front matter from prose word and sentence counts. It still counts tables for Prose Comparison and diagrams for Diagrammable Prose Density.
 
-Because `cogload` computes **Flesch-Kincaid Grade Level** from Markdown Prose Blocks using `cogload`'s Sentence/Word definitions and prose-only syllables per word, its value differs from `analyze -m flesch_kincaid_grade` on raw text.
+Its Flesch-Kincaid Grade Level uses Markdown prose and the `cogload` Sentence and Word definitions. It can differ from `analyze -m flesch_kincaid_grade`, which measures raw text.
 
-For definitions, formulas, and editing levers for all thirteen metrics, see the [Cognitive Load Metrics Reference](cognitive-load-metrics-reference.md). For domain terms, see [`CONTEXT.md`](../CONTEXT.md). For detailed metric specifications, see:
+For definitions and formulas, see the [Cognitive Load Metrics Reference](cognitive-load-metrics-reference.md). For domain terms, see [`CONTEXT.md`](../CONTEXT.md). Detailed specifications:
 
 - [`docs/plans/cognitive-load-metrics.md`](plans/cognitive-load-metrics.md)
 - [`docs/plans/cognitive-load-new-metrics.md`](plans/cognitive-load-new-metrics.md)
@@ -35,15 +35,153 @@ For definitions, formulas, and editing levers for all thirteen metrics, see the 
 
 ### Reading the Output
 
-Default table output presents three layers of diagnostic evidence:
+With no active Target Values, the Document table has three columns: `METRIC`, `VALUE`, and `BASIS`. With any active Target Value, all thirteen rows use these six columns:
 
-1. **Document summary (`METRIC`, `VALUE`, `BASIS`):** Shows overall word and sentence counts, each of the thirteen metric values, and the exact basis or worst-offender line number.
-2. **Extremes and hotspots (inside `BASIS` and `--json`):** Names the exact line number and text preview for the longest sentence, longest Prose Block, densest clause/action/enumeration sentences, top nominalizations, densest entity/transition blocks, and worst comparison or diagrammable blocks and sections.
-3. **Sections table (`LINE`, `SECTION`, and per-section columns):** Breaks pacing down per flat heading Section so you can jump directly to dense parts of a long document.
+| Column | Meaning |
+| --- | --- |
+| `METRIC` | Metric name. |
+| `VALUE` | Measured value. Paragraph Length shows mean / max when targets are active. |
+| `TARGET VALUE` | Configured value, or `-` when unset. Composite metrics show each side. |
+| `DIFF` | Unrounded measured value minus target, formatted with `--precision`. Unset or unmeasurable values show `-`. Integer counts remain integers. |
+| `SOURCE` | `user preferences` or `project config`; composite sides may differ. |
+| `BASIS` | Existing measurement details and hotspot previews. |
 
-If a required local model is absent, `cogload` still exits `0` and runs the remaining metrics. Only the metrics that depend on the missing model report `unavailable` with the underlying reason.
+The Sections table stays compact. The JSON report also exposes Section, Prose Block, and Sentence comparisons where applicable. If a model is missing, its metrics show `unavailable` with a reason. Other metrics still run.
 
-## `vocabulary init` and `vocabulary list`
+The following JSON excerpt is illustrative; omitted fields are not shown. `preferences.files` records discovered files in cascade order. Its target leaves include winning paths. Document target leaves include the source; other spans omit it. A missing measurement retains its target but omits `diff`.
+
+```json
+{
+  "preferences": {
+    "files": [{"source": "project", "path": "/repo/docs/cogload-preferences.toml"}],
+    "targets": {
+      "max_sentence_length": {"value": 28, "source": "project", "path": "/repo/docs/cogload-preferences.toml"},
+      "paragraph_length": {"max": {"value": 90, "source": "project", "path": "/repo/docs/cogload-preferences.toml"}}
+    }
+  },
+  "document": {
+    "targets": {
+      "max_sentence_length": {"target": 28, "diff": 57, "source": "project"},
+      "paragraph_length": {"max": {"target": 90, "diff": 40, "source": "project"}}
+    }
+  },
+  "blocks": [{
+    "words": 130,
+    "targets": {"paragraph_length": {"max": {"target": 90, "diff": 40}}},
+    "sentences": [{"line": 53, "words": 85, "targets": {"max_sentence_length": {"target": 28, "diff": 57}}}]
+  }]
+}
+```
+
+`preferences.files` is `[]` and `preferences.targets` is `{}` when no files or targets exist. Span `.targets` maps are omitted when no configured target applies. Target comparisons are diagnostic: exceeded values do not change a successful `cogload` exit from `0`.
+
+## preferences init, set, unset, and list
+
+Configure optional **Target Values** for Cognitive Load Metrics. The tool ships no built-in targets or pass/fail gates.
+
+```bash
+sesame-street-reader preferences init [--user | --dir <path> [--visible]]
+sesame-street-reader preferences set [--user | --dir <path> [--visible]] <key=value>...
+sesame-street-reader preferences unset [--user | --dir <path>] (<key>... | --all)
+sesame-street-reader preferences list [path] [--user] [--json]
+```
+
+Writes default to **User Preferences**. Use `--dir` for a folder's **Project Config**; the folder must exist. `init` creates an empty, commented starter and never overwrites an existing file. `set` validates all pairs before writing. `unset` accepts leaf keys, composite parents, or `--all`; absent keys are a no-op. `set` and `unset` rewrite TOML atomically and do not preserve comments. Concurrent writes are single-user, last-writer-wins.
+
+`list` defaults to the current folder. Pass a file or folder to resolve its cascade, or use `--user` alone for User Preferences only. `--json` returns the same `files` and `targets` object as `cogload`. Human output shows each target's unrounded value, source, and path.
+
+### Discovery and precedence
+
+```mermaid
+flowchart TD
+    Start["Document folder"] --> Home{"Non-Git HOME?"}
+    Home -->|Yes: skip inspection| Merge
+    Home -->|No| Collision{"Hidden and visible<br/>files in this folder?"}
+    Collision -->|"Yes: exit 1, name both"| Error["Error"]
+    Collision -->|No| Duplicate{"Candidate is<br/>User Preferences?"}
+    Duplicate -->|Yes: skip duplicate| Ceiling
+    Duplicate -->|No| Record["Record file if present"] --> Ceiling{"Reached .git or /?"}
+    Ceiling -->|Yes: include folder| Merge
+    Ceiling -->|No| Parent["Move to parent"] --> Home
+    User["User Preferences"] --> Merge["Merge from lowest to highest"]
+    Merge --> Outer["Outermost Project Config"]
+    Outer --> Inner["Nested Project Configs"]
+    Inner --> Document["Document folder Project Config"]
+```
+
+The diagram shows discovery and merge order. Inside Git, inspect the nearest `.git` folder and stop. Outside Git under `$HOME`, stop before `$HOME`; elsewhere, include `/`. Discovery uses lexical document paths without resolving their symlinks. Config file symlinks to regular files are followed.
+
+User Preferences live at `<config dir>/sesame-street-reader/cogload-preferences.toml`. Resolve `<config dir>` in this order:
+
+1. Use `XDG_CONFIG_HOME` when it is absolute.
+2. Otherwise use `os.UserConfigDir()`, such as `$HOME/Library/Application Support` on macOS.
+3. If `os.UserConfigDir()` rejects a relative `XDG_CONFIG_HOME`, use `$HOME/.config` instead.
+
+Project Config may be hidden (`<dir>/.sesame-street-reader/cogload-preferences.toml`) or visible (`<dir>/cogload-preferences.toml`). Both in one folder cause an error naming both paths. New Project Config is hidden unless `init` or `set` uses `--visible`. An existing visible file is used without that flag; `--visible` conflicts with an existing hidden file.
+
+Each higher layer replaces only specified leaves. Empty files add no targets.
+
+There is no per-leaf reset in TOML. Remove a leaf from its own file with `unset` to expose an inherited value.
+
+The User Preferences file is not loaded twice if it also lies on the project walk. Write commands reject `--dir` at the User Preferences folder or at a non-Git `$HOME`; use `--user` instead.
+
+### Target keys and span applicability
+
+Keys are relative to `[targets]`. Float keys accept finite TOML floats or integers. Integer keys require TOML integers. `D`, `S`, `B`, and `T` mean Document, Section, Prose Block, and Sentence.
+
+| Key | TOML type and bounds | `.targets` levels |
+| --- | --- | --- |
+| `mean_sentence_length` | Float, ≥ 0 | D, S |
+| `flesch_kincaid_grade` | Float, any finite value | D, S |
+| `max_sentence_length` | Integer, ≥ 0 | D, T |
+| `paragraph_length.mean` | Float, ≥ 0 | D |
+| `paragraph_length.max` | Integer, ≥ 0 | D, B |
+| `mtld` | Float, ≥ 0 | D, S |
+| `nominalization_density` | Float, 0–100 inclusive | D, B |
+| `mean_t_unit_length` | Float, ≥ 0 | D, S |
+| `clauses_per_t_unit` | Float, ≥ 0 | D, S |
+| `requirement_action_density` | Float, ≥ 0 | D, S, B, T |
+| `list_as_prose` | Float, 0–100 inclusive | D, S |
+| `entity_layer_churn.mean_distinct_entities` | Float, ≥ 0 | D, S, B |
+| `entity_layer_churn.transition_rate` | Float, 0–1 inclusive | D, S, B |
+| `prose_comparison` | Float, ≥ 0 | D, S, B |
+| `diagrammable_prose` | Float, ≥ 0 | D, S, B |
+
+The placeholders below describe types, not usable TOML values. Supply only the leaves you want to configure.
+
+```toml
+[targets]
+mean_sentence_length = <float>
+flesch_kincaid_grade = <float>
+max_sentence_length = <int>
+mtld = <float>
+nominalization_density = <float>
+mean_t_unit_length = <float>
+clauses_per_t_unit = <float>
+requirement_action_density = <float>
+list_as_prose = <float>
+prose_comparison = <float>
+diagrammable_prose = <float>
+
+[targets.paragraph_length]
+mean = <float>
+max = <int>
+
+[targets.entity_layer_churn]
+mean_distinct_entities = <float>
+transition_rate = <float>
+```
+
+Illustrative commands (the values are examples, not recommendations):
+
+```bash
+sesame-street-reader preferences init --user
+sesame-street-reader preferences set --dir docs mean_sentence_length=18 paragraph_length.max=90
+sesame-street-reader preferences unset --dir docs paragraph_length.max
+sesame-street-reader preferences list --json docs
+```
+
+## vocabulary init and vocabulary list
 
 Manage TOML **Vocabulary Sets** that protect domain terms from false-positive flags and keep spelling consistent.
 
@@ -100,18 +238,21 @@ If loaded sets conflict—for example, placing the same term in both `immutable`
 
 ## Agent Documentation Workflow
 
-Agents using `sesame-street-reader` MUST review every new Markdown document with `sesame-street-reader cogload` and the `cognitive-load-writer` skill when they finish writing it.
+Before writing, inspect the destination's effective Target Values and Vocabulary Sets. If the destination folder does not exist yet, use its nearest existing ancestor.
 
-Run these commands from the target repository root:
+```bash
+sesame-street-reader preferences list --json <dest-dir-or-existing-ancestor>
+```
+
+`vocabulary list` inspects the current working directory. Run it from the destination folder or its nearest existing ancestor:
 
 ```bash
 sesame-street-reader vocabulary list --json
-sesame-street-reader cogload --json path/to/new-doc.md
 ```
 
-Follow the [`cognitive-load-writer` skill](../skills/cognitive-load-writer/SKILL.md) to measure hotspots and refine the document before finishing. That skill defines Vocabulary Set loading and before-and-after delta reporting. It also defines how to report `unavailable` models verbatim.
+After writing or editing Markdown, run `sesame-street-reader cogload --json <file>` and follow the [`cognitive-load-writer` skill](../skills/cognitive-load-writer/SKILL.md). Refine the hotspots for clean, crisp, visually scannable prose suited to a visual reader with ADHD. Use short sentences and concise Prose Blocks; use tables for comparisons. Avoid packing several thoughts into one bullet.
 
-## `analyze [file...]`
+## analyze [file...]
 
 Computes **Simple Readability Metrics** with exact Python `textstat` 0.7.13 parity. It reads stdin when no file is given or when `-` is passed, and accepts multiple files.
 
@@ -140,6 +281,6 @@ sesame-street-reader analyze -m flesch_reading_ease,gunning_fog --json doc.txt
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Success (including `cogload` runs with `unavailable` model-dependent metrics) |
-| `1` | Runtime, I/O, TOML parse, or Vocabulary Set conflict error |
-| `2` | Usage, flag, or unknown-metric error |
+| `0` | Success, including exceeded targets, unavailable models, an existing `init` file, and an `unset` no-op. |
+| `1` | Runtime or I/O error; invalid preference config or schema; hidden/visible collision; Vocabulary Set conflict; missing path or non-directory `--dir`. |
+| `2` | Invalid usage or flags; unknown metric or preference key; invalid, duplicate, or out-of-bounds preference values; conflicting options; unreachable `--dir`. |

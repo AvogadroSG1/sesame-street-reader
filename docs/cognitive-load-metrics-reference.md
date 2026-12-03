@@ -11,7 +11,7 @@ Terms in capitals are defined in [`CONTEXT.md`](../CONTEXT.md). Implementation d
 - [`docs/adr/0001-python-sidecar-for-syntax-metrics.md`](adr/0001-python-sidecar-for-syntax-metrics.md)
 - [`docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`](adr/0002-expand-sidecar-and-gliner-for-new-metrics.md)
 
-This document is purely factual and definitional. It does not set target ranges or pass/fail thresholds.
+This reference is factual and definitional. The tool ships zero built-in Target Values and zero pass/fail gates. See the [Command, Preferences & Vocabulary Reference](usage.md) for optional Target Values.
 
 | **Metric** | **Use it to spot** |
 | --- | --- |

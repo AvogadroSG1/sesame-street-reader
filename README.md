@@ -33,6 +33,7 @@ Diagrammable Prose Density                      1.82  CF: 9, ST: 0, EI: 18; 0 di
 - **Unpack stacked requirements and inline lists.** Surface sentences that hide multiple obligations, nested clauses, or comma-chained lists inside running prose.
 - **Expose comparisons and non-linear flows that need structure.** Identify prose that compares options unevenly or weaves branching logic and multi-system handoffs better shown in a table or diagram.
 - **Keep domain vocabulary consistent.** Lock fixed domain terms and system names in TOML Vocabulary Sets so the tool flags drift instead of your real terminology.
+- **Choose optional Target Values.** Layer User Preferences with folder-level Project Config overrides. There are no built-in targets or pass/fail gates.
 
 ## Try it on your docs
 
@@ -45,7 +46,7 @@ sesame-street-reader cogload README.md
 sesame-street-reader cogload --json README.md
 ```
 
-See the [Command & Vocabulary Reference](docs/usage.md) for all commands, TOML Vocabulary Sets, and classic Simple Readability Metrics (`analyze`).
+See the [Command, Preferences & Vocabulary Reference](docs/usage.md) for `preferences`, Vocabulary Sets, and Simple Readability Metrics (`analyze`).
 
 ## From prose to a clear comparison
 
@@ -95,7 +96,7 @@ We audited and revised this repository's maintained documentation with `sesame-s
 
 ## Learn more
 
-- [Command & Vocabulary Reference](docs/usage.md) — `cogload`, `vocabulary`, `analyze`, flags, and exit codes.
+- [Command, Preferences & Vocabulary Reference](docs/usage.md) — `cogload`, `preferences`, `vocabulary`, `analyze`, flags, and exit codes.
 - [Cognitive Load Metrics Reference](docs/cognitive-load-metrics-reference.md) — definitions, formulas, and editing levers for all thirteen metrics.
 - [Prepare a Development Checkout](SETUP.md#6-prepare-a-development-checkout) — contributor setup, test suites, and `AGENTS.md`.
 
