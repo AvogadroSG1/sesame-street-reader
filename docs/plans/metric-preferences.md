@@ -10,7 +10,7 @@ These rules apply across all thirteen **Cognitive Load Reading and Writing Metri
 
 - **Zero built-in targets:** The tool ships zero default target numbers. Unconfigured runs keep the existing 3-column Document table unchanged.
 - **Diagnostic exit `0` only:** Target comparisons never fail a run. `cogload` MUST exit `0` even when scores exceed configured **Target Values**.
-- **TOML-only, leaf-level inheritance:** Both **User Preferences** and **Project Config** use `github.com/BurntSushi/toml`. Ancestor folders cascade top-down and override one leaf key at a time.
+- **TOML-only, leaf-level inheritance:** Both **User Preferences** and **Project Config** use strict TOML 1.0 parsing via `github.com/pelletier/go-toml/v2` (while **Vocabulary Sets** retain `github.com/BurntSushi/toml`). Ancestor folders cascade top-down and override one leaf key at a time.
 - **Explicit source attribution:** Every resolved **Target Value** records its winning layer (`user` or `project`) and file path.
 - **Agent-safe CLI:** Every `preferences` command is non-interactive and flag-driven so AI agents never hang.
 - **Document quality gate:** Every Markdown doc written or updated for this effort MUST pass `sesame-street-reader cogload` and `cognitive-load-writer`.
@@ -35,7 +35,7 @@ All preference files use one filename: `cogload-preferences.toml`.
 | --- | --- | --- |
 | **User Preferences** | `<config dir>/sesame-street-reader/cogload-preferences.toml` | Missing file is normal and loads zero targets. |
 | **Project Config (hidden, CLI default)** | `<dir>/.sesame-street-reader/cogload-preferences.toml` | Allowed alone in `<dir>`. |
-| **Project Config (visible, `--visible`)** | `<dir>/cogload-preferences.toml` | Allowed alone in `<dir>`. Both hidden and visible in the same `<dir>` fails fast (exit `1`) naming both files. |
+| **Project Config (visible, `--visible`)** | `<dir>/cogload-preferences.toml` | Allowed alone in `<dir>`. Both hidden and visible in the same `<dir>` fail `preferences` (exit `1`) and warn-and-ignore in `cogload`, naming both files. |
 
 `<config dir>` uses the same XDG base-directory resolution as `vocabulary.UserDir()`:
 
@@ -47,34 +47,31 @@ All preference files use one filename: `cogload-preferences.toml`.
 
 ### Top-Down Discovery and Walk Ceiling
 
-Discovery starts at lexical `filepath.Abs(filepath.Dir(file))` without resolving symlinks on the document path (matching `vocabulary.RepoLayer`). Symlinked config files are followed when they point to regular files.
+Discovery starts at lexical `filepath.Abs(filepath.Dir(file))` without resolving symlinks on the document path (matching `vocabulary.RepoLayer`). Config reads follow symlinks to regular files (dangling symlinks fail), capped at 1 MiB.
 
 ```mermaid
 flowchart TD
-    Start["Start at lexical document directory"] --> Walk["Walk upward inspecting each folder"]
-    Walk --> Collision{"Both hidden and visible<br/>files in same folder?"}
-    Collision -->|Yes| Fail["Fail fast (exit 1)<br/>name both files"]
-    Collision -->|No| DoubleLoad{"Matches User Preferences<br/>file path?"}
-    DoubleLoad -->|Yes| Skip["Skip duplicate load"]
-    DoubleLoad -->|No| Collect["Record file if present"]
-    Skip --> Ceiling
-    Collect --> Ceiling{"Reached walk ceiling?"}
-    Ceiling -->|".git in folder"| StopAfter["Stop after this folder"]
-    Ceiling -->|"No .git; parent is $HOME"| StopBefore["Stop before $HOME"]
-    Ceiling -->|"Outside $HOME at /"| StopRoot["Stop at filesystem root"]
-    Ceiling -->|Continue| Parent["Move to parent directory"] --> Walk
-    StopAfter --> Merge
-    StopBefore --> Merge
-    StopRoot --> Merge
-    Merge["Merge lowest to highest:<br/>User Preferences -> outermost Project Config -> document folder"]
+    Start["Start at lexical document directory"] --> Excluded{"Filesystem root or<br/>Unix group/other-writable dir?"}
+    Excluded -->|Yes| Fallback["Select starting directory only<br/>(if it passed boundary check)"]
+    Excluded -->|No| Git{"Contains .git<br/>file or directory?"}
+    Git -->|Yes| GitRange["Select document dir through<br/>.git root (inclusive)"]
+    Git -->|No| Home{"Matches non-Git $HOME?"}
+    Home -->|Yes| HomeRange["Select directories strictly<br/>below $HOME"]
+    Home -->|No| Parent["Move to parent directory"] --> Excluded
+    GitRange --> Inspect
+    HomeRange --> Inspect
+    Fallback --> Inspect["Inspect selected directories only:<br/>reject hidden+visible collision;<br/>skip User Preferences duplicate"]
+    User["User Preferences"] --> Merge["Merge lowest to highest:<br/>User Preferences -> outermost Project Config -> document folder"]
+    Inspect --> Merge
 ```
 
-Discovery enforces four boundary rules:
+Discovery selects its Project Config trust boundary before inspecting any Project Config files, enforcing five rules:
 
-1. **Inside a Git repo:** Stop *after* inspecting the nearest folder with `.git` (file or directory, supporting worktrees). Never walk above the `.git` root.
-2. **Outside Git, under `$HOME`:** Stop *before* inspecting `$HOME` itself. Never inspect `~/cogload-preferences.toml` or `~/.sesame-street-reader/cogload-preferences.toml`.
-3. **Outside Git and outside `$HOME`:** Walk up to `/` (for example `/tmp/...`).
-4. **No double-loading:** Never load `<config dir>/sesame-street-reader/cogload-preferences.toml` a second time as a **Project Config** if a doc lives under that folder.
+1. **Excluded ceilings (checked before `.git`):** Stop before `/` and, on Unix, before any group- or other-writable directory (`mode & 0o022 != 0`). Non-Unix platforms skip the Unix permission-bit check rather than claiming Windows ACL inspection.
+2. **Inside a Git repo:** Inspect the document directory through the nearest `.git` root (file or directory, supporting worktrees), inclusive. Never walk above the `.git` root.
+3. **Outside Git, under `$HOME`:** Inspect only directories strictly below `$HOME`. Never inspect `~/cogload-preferences.toml` or `~/.sesame-street-reader/cogload-preferences.toml`.
+4. **Outside Git and outside `$HOME` (or blocked by an excluded ceiling):** Inspect only the starting directory, and only if it passed the boundary check. Never inspect discarded ancestors.
+5. **No double-loading:** Never load `<config dir>/sesame-street-reader/cogload-preferences.toml` a second time as a **Project Config** if a doc lives under that folder.
 
 ### Merge Order, No-Reset Rule, and Provenance
 
@@ -82,7 +79,7 @@ Discovery enforces four boundary rules:
 - **Leaf-level overrides:** Unspecified leaf keys inherit from lower layers.
 - **No reset or unset syntax:** Neither `mode = "override"` nor TOML per-metric unset exists. Subfolders only add or replace targets.
 - **Empty files:** An empty or all-commented `cogload-preferences.toml` is valid and adds zero overrides.
-- **Fail-fast errors:** Any unreadable or invalid discovered file fails immediately (exit `1`) and names the file.
+- **Strict `preferences` vs. best-effort `cogload`:** Any unreadable, oversized (> 1 MiB), colliding, or invalid file fails `preferences` with exit `1` and names the file(s). In `cogload`, any `LoadForPath` error discards the entire preferences payload and warns once on stderr (`warning: ignoring metric preferences: ...`). `cogload` records the error on `cogload.analyze` and exits `0` when measurement succeeds.
 - **Provenance:** Each resolved **Target Value** tracks its source layer (`"user"` or `"project"`) and winning file path.
 
 ## TOML Schema, Validation, and Diff Math
@@ -115,18 +112,19 @@ Eleven metrics map 1:1 under `[targets]`. Two composite metrics (`paragraph_leng
 
 - **Equivalent forms:** `[targets.paragraph_length]` sub-tables and `paragraph_length.mean = ...` dotted keys are identical. Each leaf inherits and tracks provenance on its own.
 - **Empty tables allowed:** An empty file, empty `[targets]`, or empty composite sub-table is valid and sets zero targets.
-- **Exact key matching:** `github.com/BurntSushi/toml` matches Go struct fields case-insensitively by default. Inspect `meta.Keys()` (or raw `map[string]any`) to enforce exact lowercase `snake_case`, and check `meta.Undecoded()` to reject unknown keys.
+- **Strict TOML 1.0 decoding:** Use `github.com/pelletier/go-toml/v2` to reject extensions of closed inline tables and dotted/header table conflicts. Accept one optional leading UTF-8 BOM, reject invalid UTF-8, and walk decoded `map[string]any` keys in sorted order to enforce exact lowercase `snake_case`. Cap reads at 1 MiB (`1048576` bytes) via one bounded descriptor open (`O_NONBLOCK` on Unix).
 - **Strict integer keys:** Verify `max_sentence_length` and `paragraph_length.max` decode as raw TOML `int64`. Reject floats such as `28.0` or `28.5`.
 - **Float keys:** The other 13 keys accept TOML `int64` or finite `float64` within valid bounds.
-- **Rejected values:** Fail fast on `NaN`, `±Inf`, non-numeric values, out-of-bounds numbers, or scalars assigned to composite parents (such as `paragraph_length = 60`).
+- **File vs. CLI numeric syntax:** TOML files accept standard bases and digit separators (such as `max_sentence_length = 0x1F` and `mtld = 5_0.0`), while `preferences set` accepts signed decimal integers and decimal float syntax with optional exponent only.
+- **Rejected values:** Reject `NaN`, `±Inf`, non-numeric values, out-of-bounds numbers, literal dotted leaf keys (`"paragraph_length.mean"`), or scalars assigned to composite parents (such as `paragraph_length = 60`).
 
 ### Diff Formula, Formatting, and Unmeasurable States
 
-Every leaf key uses `Diff = Measured - Target` on unrounded values (`float64` for float keys, `int` for integer keys). This includes single-scalar `mtld`: negative diffs mean tighter repetition, and positive diffs mean higher synonym variety.
+Every leaf key uses `Diff = Measured - Target` on unrounded values (`float64` for float keys, `int` for integer keys). `--precision` controls measured floats and float diffs, not target strings; arithmetic on the rounded display is approximate. This includes single-scalar `mtld`: negative diffs mean tighter repetition, and positive diffs mean higher synonym variety.
 
 | Metric or Span State | Table Formatting (`TARGET VALUE` / `DIFF`) | `--json` Format |
 | --- | --- | --- |
-| **Float metric (measured)** | Format both with `--precision`. Prefix non-zero diffs with `+` or `-` (`+15.75`, `-2.50`). Normalize `-0.00` / `+0.00` to unsigned `0.00` (`0` at `--precision 0`). | Full-precision float `diff`. Normalize IEEE `-0.0` to `0`. |
+| **Float metric (measured)** | Format `TARGET VALUE` without rounding (`strconv.FormatFloat(v, 'g', -1, 64)`, appending `.0` if neither `.` nor `e` appears, normalizing `-0`). Format `DIFF` with `--precision` (`f` for `abs(diff) < 1e9`, `e` for `abs(diff) >= 1e9`). Prefix non-zero diffs with `+` or `-` (`+15.75`, `-1.00e+21`). Normalize `-0.00` / `+0.00` to unsigned `0.00` (`0` at `--precision 0`). | Full-precision float `diff`. Normalize IEEE `-0.0` to `0`. |
 | **Integer count metric (measured)** | Always whole integers (`28`, `+14`, `-3`, `0`), ignoring `--precision`. | JSON integer `target` and `diff`. |
 | **Unmeasurable** (`unavailable`, `n/a`, `too_short`, `undefined`) | Keep `TARGET VALUE` and `SOURCE`. Render `-` for `DIFF`. Never coerce missing values to `0`. | Keep `"target"`. Omit `"diff"`. |
 | **Partially measured composite** | Compute `DIFF` for the measured side only. Show `-` on the unmeasurable side (for example `+0.83 / -`). | Emit `"diff"` on the measured leaf only. |
@@ -146,7 +144,7 @@ The Document table switches layout when at least one leaf target is active. The 
 | # | Column | Alignment | Content Rule |
 | --- | --- | --- | --- |
 | 1 | `METRIC` | Left | Existing 13 metric display names. |
-| 2 | `VALUE` | Right | Existing value, except Paragraph Length shows `<mean> / <max>` (`52.25 / 130`). |
+| 2 | `VALUE` | Right | Existing value unchanged (Paragraph Length stays mean-only; its maximum remains in `BASIS`; Entity / Layer Churn shows `<mean> / <rate>`). |
 | 3 | `TARGET VALUE` | Right | Single value, `<left> / <right>` on composites (using `-` for an unset side), or `-` when unset. |
 | 4 | `DIFF` | Right | Signed diff, `<left> / <right>` on composites, or `-` when unset/unmeasurable. Collapse `- / -` to `-`. |
 | 5 | `SOURCE` | Left | `user preferences`, `project config`, `<left> / <right>` only when composite halves differ, or `-` when unset. |
@@ -160,19 +158,19 @@ Measured on `docs/example_bad/example_bad.md` with mixed layers, unset `mtld`, a
 Document: 2090 words, 47 sentences
 
 METRIC                                         VALUE  TARGET VALUE           DIFF  SOURCE                             BASIS
-Mean Sentence Length                           44.47         18.00         +26.47  project config                     47 sentences
-Flesch-Kincaid Grade Level                     26.25         12.00         +14.25  user preferences                   2090 words, 47 sentences; 4109 syllables in 1979 prose words
+Mean Sentence Length                           44.47          18.0         +26.47  project config                     47 sentences
+Flesch-Kincaid Grade Level                     26.25          12.0         +14.25  user preferences                   2090 words, 47 sentences; 4109 syllables in 1979 prose words
 Max Sentence Length                               85            28            +57  project config                     line 53: Because each cloud team uses familiar managed brokers…
-Paragraph Length                         52.25 / 130    65.00 / 90   -12.75 / +40  user preferences / project config  40 blocks; longest 130 words, line 53: Option A keeps Azure Service Bus or Event…
+Paragraph Length                               52.25     65.0 / 90   -12.75 / +40  user preferences / project config  40 blocks; longest 130 words, line 53: Option A keeps Azure Service Bus or Event…
 MTLD                                          191.37             -              -  -                                  1979 eligible words
-Nominalization Density                          2.25          3.00          -0.75  user preferences                   47 of 2090 words; 12 exempt; top: portability (7), deployment (5), failure (4), persistence (3), reliability (3); densest block line 46 (15.00)
-Mean T-Unit Length                             38.40         18.00         +20.40  user preferences                   35 T-units; 20 fragments left out
-Clauses per T-Unit                              2.00          1.60          +0.40  user preferences                   70 clauses in 35 T-units; densest 6 clauses, line 11: Because some C# services write to SQL Server…
-Requirement / Action Density                    2.21          1.50          +0.71  user preferences                   104 action units; densest 8 action units, line 53: Because each cloud team uses familiar managed brokers…
-List-as-Prose / Enumeration Density            53.19         10.00         +43.19  project config                     25 of 47 sentences (38 enumerations); densest 4 enumerations (max 4 items), line 83: Infrastructure, Observability & Walking Skeleton Rollout: Provision the Kafka-compatible…
-Entity / Layer Churn                     3.83 / 1.00   3.00 / 0.35  +0.83 / +0.65  user preferences / project config  6 transitions; mean 3.83 distinct entities (max 10, line 5: Our C# microservices currently emit domain mutations and…); most transitions 1 (rate 1.00), line 5: Our C# microservices currently emit domain mutations and…
-Prose Comparison & Pseudo-Table Density         2.18          1.00          +1.18  user preferences                   score 45.50 (18 markers, 6 slots, 25 spec tokens); 0 tables; worst block 6.00, line 79: C# Domain & Transactional Outbox Layer: Each C# service…
-Diagrammable Prose Density               unavailable          0.50              -  project config                     GLiNER model weights missing from local cache
+Nominalization Density                          2.25           3.0          -0.75  user preferences                   47 of 2090 words; 12 exempt; top: portability (7), deployment (5), failure (4), persistence (3), reliability (3); densest block line 46 (15.00)
+Mean T-Unit Length                             38.40          18.0         +20.40  user preferences                   35 T-units; 20 fragments left out
+Clauses per T-Unit                              2.00           1.6          +0.40  user preferences                   70 clauses in 35 T-units; densest 6 clauses, line 11: Because some C# services write to SQL Server…
+Requirement / Action Density                    2.21           1.5          +0.71  user preferences                   104 action units; densest 8 action units, line 53: Because each cloud team uses familiar managed brokers…
+List-as-Prose / Enumeration Density            53.19          10.0         +43.19  project config                     25 of 47 sentences (38 enumerations); densest 4 enumerations (max 4 items), line 83: Infrastructure, Observability & Walking Skeleton Rollout: Provision the Kafka-compatible…
+Entity / Layer Churn                     3.83 / 1.00    3.0 / 0.35  +0.83 / +0.65  user preferences / project config  6 transitions; mean 3.83 distinct entities (max 10, line 5: Our C# microservices currently emit domain mutations and…); most transitions 1 (rate 1.00), line 5: Our C# microservices currently emit domain mutations and…
+Prose Comparison & Pseudo-Table Density         2.18           1.0          +1.18  user preferences                   score 45.50 (18 markers, 6 slots, 25 spec tokens); 0 tables; worst block 6.00, line 79: C# Domain & Transactional Outbox Layer: Each C# service…
+Diagrammable Prose Density               unavailable           0.5              -  project config                     GLiNER model weights missing from local cache
 ```
 
 ### Multi-Level `--json` Contract
@@ -278,20 +276,21 @@ Write commands (`init`, `set`, `unset`) default to **User Preferences**. Explici
 
 | Subcommand | Core Behavior | Stdout / Stderr Contract |
 | --- | --- | --- |
-| `preferences init` | Creates a valid empty starter TOML via `O_EXCL` (never overwrites files or non-regular entries). Header explains cascade, zero built-in targets, and comment loss on `set`/`unset`. Commented body lists all 15 leaf keys with `<float>` / `<int>` type-and-range placeholders and zero example numbers. | Created: `wrote <path>` (stdout, exit `0`). Exists: `kept <path>: ...` (stderr, exit `0`). |
-| `preferences set` | Validates all positional `<key=value>` pairs upfront (all-or-nothing) across the 15 leaf keys, strict int/float syntax, bounds, and duplicate checks. Reads only the target file (plus same-folder collision check), creates parent dirs, and writes canonical TOML atomically (temp file + rename) in deterministic metric order (`[targets]`, `[targets.paragraph_length]`, `[targets.entity_layer_churn]`, omitting empty sub-tables). Comments are not preserved. | `updated <path>` (stdout, exit `0`). No `--json` flag. |
-| `preferences unset` | Accepts any of the 15 leaf keys, composite parents (`paragraph_length`, `entity_layer_churn`), or `--all` (mutually exclusive with keys). Reads only the target file (plus collision check). Removing the last target keeps the file as valid empty TOML to preserve hidden vs. visible placement. | Changed: `updated <path>` (stdout, exit `0`). Missing file or unset keys: idempotent no-op `unchanged ...` (stdout, exit `0`). |
-| `preferences list` | Defaults `[path]` to `.` (max 1 arg; `--user` + `[path]` exits `2`). `--user` inspects User Preferences only. Otherwise `os.Stat` checks `[path]` exists (exit `1` if missing) and walks upward from `filepath.Dir(path)` for files or from `path` for dirs identically to `cogload`. Validates the full cascade. | Table columns: `METRIC` (`snake_case` leaf), `TARGET VALUE` (unrounded TOML value), `SOURCE` (`user preferences` / `project config`), `PATH`. Empty: `No targets configured.` (listing empty discovered files if any). `--json` emits exact `cogload --json` `preferences` object (`{"files", "targets"}`). |
+| `preferences init` | Creates a valid empty starter TOML via `O_EXCL` (never overwrites files, symlinks, or non-regular entries). Verifies managed parent dir is real, creates new User Preferences dirs at `0700` and Project Config dirs at `0755` (subject to umask), and never chmods existing dirs. Header explains cascade, zero built-in targets, and comment loss on `set`/`unset`. | Created: `wrote <path>` (stdout, exit `0`). Exists: `kept <path>: ...` (stderr, exit `0`). |
+| `preferences set` | Validates all positional `<key=value>` pairs upfront (all-or-nothing) across the 15 leaf keys, signed decimal/exponent syntax, bounds, and duplicates. Rejects leaf symlinks and non-real managed parent dirs, reads the existing target via one bounded no-follow descriptor open (`<= 1 MiB`), creates missing parent dirs (`0700` user / `0755` project) only after validation succeeds, and writes canonical TOML atomically (temp file + rename) using `FormatFloatTarget` / `FormatIntTarget`. Comments are not preserved. | `updated <path>` (stdout, exit `0`). No `--json` flag. |
+| `preferences unset` | Accepts any of the 15 leaf keys, composite parents (`paragraph_length`, `entity_layer_churn`), or `--all` (mutually exclusive with keys). Rejects leaf symlinks and non-real managed parent dirs, never creates directories, and keeps the file as valid empty TOML when removing the last target. | Changed: `updated <path>` (stdout, exit `0`). Missing file or unset keys: idempotent no-op `unchanged ...` (stdout, exit `0`). |
+| `preferences list` | Defaults `[path]` to `.` (max 1 arg; `--user` + `[path]` exits `2`). `--user` inspects User Preferences only. Otherwise `os.Stat` checks `[path]` exists (exit `1` if missing) and runs bounded discovery identically to `cogload`. Fails fast on invalid cascade. | Table columns: `METRIC` (`snake_case` leaf), `TARGET VALUE` (unrounded `FormatFloatTarget`/`FormatIntTarget`), `SOURCE` (`user preferences` / `project config`), `PATH`. Empty: `No targets configured.` (listing empty discovered files if any). `--json` emits exact `cogload --json` `preferences` object (`{"files", "targets"}`). |
 
-**Concurrency and local threat model:** `preferences` is a single-user local CLI. Concurrent `set` or `unset` invocations follow last-writer-wins (no cross-process advisory locking). Adversarial local symlink or temp-file swaps in writable directories are out of scope.
+**Concurrency, symlinks, and telemetry:** `preferences` is a single-user local CLI with last-writer-wins concurrency (no cross-process advisory locking). Managed parent directories (`.sesame-street-reader` and `<config dir>/sesame-street-reader`) must be real directories when present, while explicit `--dir` and platform/XDG base aliases remain allowed. Leaf symlinks are refused on `set`/`unset`. All four `preferences.*` spans record returned errors via `RecordError` + `SetStatus(codes.Error, ...)`.
 
 ### Exit-Code Contract
 
+
 | Exit Code | Meaning | Trigger Conditions |
 | --- | --- | --- |
-| `0` | Success | Normal `cogload` run (including exceeded targets or unavailable models); `init` keeping an existing file; `unset` no-op; `list` with zero active targets. |
-| `1` | Runtime, I/O, or config error | Malformed or schema-invalid `cogload-preferences.toml`; same-folder hidden + visible collision; `--visible` when hidden file exists; missing/non-directory `--dir`; missing `list <path>`; filesystem errors. |
-| `2` | Usage or input error (`usageError`) | Unknown or conflicting flags (`--user` + `--dir`, `--visible` without `--dir`, `unset --all` + keys, `list --user` + `[path]`, `--dir ""`); `--dir` at non-Git `$HOME` or User Preferences dir; bad arg count; malformed `key=value`; duplicate keys; unknown/wrong-case key; composite parent on `set`; non-numeric/`NaN`/`Inf` value; float on integer key (`28.0`); out-of-bounds value. |
+| `0` | Success | Normal `cogload` run (including exceeded targets, unavailable models, or ignored invalid preferences after warning on stderr); `init` keeping an existing file; `unset` no-op; `list` with zero active targets. |
+| `1` | Runtime, I/O, or strict `preferences` config error | Malformed, schema-invalid, or oversized (> 1 MiB) `cogload-preferences.toml` in `preferences`; same-folder hidden + visible collision in `preferences`; `--visible` when hidden file exists; leaf or managed-parent symlink/non-dir rejection on write; missing/non-directory `--dir`; missing `list <path>`; filesystem errors. |
+| `2` | Usage or input error (`usageError`) | Unknown or conflicting flags (`--user` + `--dir`, `--visible` without `--dir`, `unset --all` + keys, `list --user` + `[path]`, `--dir ""`); `--dir` at non-Git `$HOME` or User Preferences dir; bad arg count; malformed `key=value`; duplicate keys; unknown/wrong-case key; composite parent on `set`; non-numeric/base/underscore/`NaN`/`Inf` value on `set`; float on integer key (`28.0`); out-of-bounds value. |
 
 ## `skills/cognitive-load-writer` Integration
 
@@ -313,7 +312,7 @@ Keep `SKILL.md` lean with step-level rules. Store detailed tables and edge cases
 | **Modes 3 & 4** (Persona adaptation to new folder / Draft from scratch) | Run `preferences list --json <dest-dir-or-existing-ancestor>` (defaulting to `.`) so Draft 1 matches the destination cascade. |
 
 - **Scratch-file rule:** Measuring a file in `/tmp` skips repo **Project Config**. Measure a temporary file inside the target folder (deleting it afterward), or compare scores against `preferences list --json <dest-dir>`.
-- **Invalid config fail-fast:** When `cogload --json` or `preferences list --json` exits `1` on bad TOML or a folder collision, quote the CLI error and file path verbatim. Leave broken files untouched until the user asks to fix them.
+- **Invalid config handling:** When `preferences list --json` exits `1` or `cogload --json` warns on stderr (`warning: ignoring metric preferences:`) about bad TOML or a folder collision, quote the CLI message and file paths verbatim. Leave broken files untouched until the user asks to fix them, and never invent targets or diffs from an empty `preferences` payload.
 
 ### Step 3: Hotspot Priority and Positive-Framed Guardrails
 
@@ -338,7 +337,7 @@ Enforce five positive-framed anti-gaming guardrails:
 | **Active targets — Modes 2 & 3** | 6 columns: `Metric \| Before \| After \| Target Value \| After Diff \| Source`. |
 | **Active targets — Modes 1 & 4** | 5 columns: `Metric \| Value \| Target Value \| Diff \| Source`. |
 
-- **Formatting parity:** Match `cogload` output conventions verbatim. Use `-` for unset or unmeasurable cells, `user preferences` or `project config` for `Source`, and `<left> / <right>` on composite rows (splitting `Source` only when composite halves differ). Include verbatim `unavailable` or `too short` statuses, plus a one-line note whenever a live prompt overrode configured targets.
+- **Formatting parity:** Match `cogload` output conventions verbatim: unrounded float targets, Paragraph Length mean-only `Value`, paired Entity / Layer Churn `Value`, `-` for unset or unmeasurable cells, `user preferences` or `project config` for `Source`, and `<left> / <right>` on composite targets/diffs (splitting `Source` only when composite halves differ). Include verbatim `unavailable` or `too short` statuses, plus a one-line note whenever a live prompt overrode configured targets.
 
 Preference file mutations follow a strict boundary:
 
@@ -381,12 +380,12 @@ Add `internal/preferences/` mirroring `internal/vocabulary/`. This keeps discove
 | Package / File | Responsibility |
 | --- | --- |
 | `internal/preferences/schema.go` | Canonical 15 leaf-key metadata, composite parent map, domain bounds, deterministic ordering. |
-| `internal/preferences/parse.go` | Strict `BurntSushi/toml` decoder checking `meta.Keys()`, `meta.Undecoded()`, and `int64` vs. `float64` types. |
-| `internal/preferences/layers.go` | Shared/matching `<config dir>` resolution (with `vocabulary.UserDir()`), hidden/visible collision check, Git/`$HOME`/`/` walk ceiling, double-load guard, top-down cascade with provenance. |
-| `internal/preferences/write.go` | `O_EXCL` template writer (`init`), atomic temp-file + rename canonical writer (`set`/`unset`), `--dir` reachability guard. |
-| `internal/preferences/diff.go` | Unrounded `Measured - Target` math, `-0.0` normalization, `--precision` table formatting, composite collapse rules. |
-| `cmd/preferences.go` | Cobra `preferences` command group (`init`, `set`, `unset`, `list`), OTel spans (`preferences.*`), exit codes. |
-| `cmd/cogload.go` | Conditional 3/6-column Document table, top-level `preferences` JSON block, `sentences[].words`, and multi-level `.targets` maps. |
+| `internal/preferences/parse.go`, `read.go`, `read_*.go` | Strict `pelletier/go-toml/v2` decoder, bounded 1 MiB descriptor reader (`O_NONBLOCK` / `O_NOFOLLOW` on Unix), UTF-8 BOM handling, and `int64` vs. `float64` validation. |
+| `internal/preferences/layers.go`, `boundary_*.go` | Shared/matching `<config dir>` resolution (with `vocabulary.UserDir()`), boundary-first discovery (Git/`$HOME`/local fallback, `/` and Unix writable-dir exclusion), hidden/visible collision check, double-load guard, top-down cascade with provenance. |
+| `internal/preferences/write.go` | `O_EXCL` template writer (`init`), atomic temp-file + rename canonical writer (`set`/`unset`), `--dir` reachability guard, managed-dir and leaf-symlink rejection, `0700`/`0755` dir creation. |
+| `internal/preferences/diff.go` | Unrounded `Measured - Target` math, `-0.0` normalization, compact unrounded `FormatFloatTarget`, `--precision` `FormatFloatDiff` (with scientific notation at `>= 1e9`), composite collapse rules. |
+| `cmd/preferences.go` | Cobra `preferences` command group (`init`, `set`, `unset`, `list`), OTel spans (`preferences.*`) with error recording, exit codes. |
+| `cmd/cogload.go` | Best-effort preference loading (stderr warning + span error recording + empty fallback), paired 3/6-column Document table, top-level `preferences` JSON block, `sentences[].words`, and multi-level `.targets` maps. |
 
 ### Recommended PR Slice Breakdown
 

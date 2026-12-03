@@ -58,19 +58,44 @@ func TestDiff(t *testing.T) {
 
 func TestFormatFloat(t *testing.T) {
 	for _, tc := range []struct {
-		value        float64
-		precision    int
-		target, diff string
+		value float64
+		want  string
 	}{
-		{1.6673, 0, "2", "+2"}, {1.6673, 1, "1.7", "+1.7"}, {1.6673, 2, "1.67", "+1.67"}, {1.6673, 3, "1.667", "+1.667"},
-		{-1.25, 2, "-1.25", "-1.25"}, {-0.001, 2, "0.00", "0.00"}, {0.001, 2, "0.00", "0.00"},
-		{math.Copysign(0, -1), 0, "0", "0"}, {0, 3, "0.000", "0.000"},
+		{1.666, "1.666"},
+		{1.6673, "1.6673"},
+		{20.0, "20.0"},
+		{-3.0, "-3.0"},
+		{0, "0.0"},
+		{math.Copysign(0, -1), "0.0"},
+		{1e-5, "1e-05"},
+		{1e21, "1e+21"},
 	} {
-		if got := FormatFloatTarget(tc.value, tc.precision); got != tc.target {
-			t.Errorf("target %v/%d = %q, want %q", tc.value, tc.precision, got, tc.target)
+		if got := FormatFloatTarget(tc.value); got != tc.want {
+			t.Errorf("FormatFloatTarget(%v) = %q, want %q", tc.value, got, tc.want)
 		}
-		if got := FormatFloatDiff(tc.value, tc.precision); got != tc.diff {
-			t.Errorf("diff %v/%d = %q, want %q", tc.value, tc.precision, got, tc.diff)
+	}
+	for _, tc := range []struct {
+		value     float64
+		precision int
+		want      string
+	}{
+		{1.6673, 0, "+2"},
+		{1.6673, 1, "+1.7"},
+		{1.6673, 2, "+1.67"},
+		{1.6673, 3, "+1.667"},
+		{-1.25, 2, "-1.25"},
+		{-0.001, 2, "0.00"},
+		{0.001, 2, "0.00"},
+		{math.Copysign(0, -1), 0, "0"},
+		{0, 3, "0.000"},
+		{999999999.5, 2, "+999999999.50"},
+		{1e9, 2, "+1.00e+09"},
+		{-1e9, 2, "-1.00e+09"},
+		{-1e21 + 3, 2, "-1.00e+21"},
+		{1e21, 0, "+1e+21"},
+	} {
+		if got := FormatFloatDiff(tc.value, tc.precision); got != tc.want {
+			t.Errorf("FormatFloatDiff(%v, %d) = %q, want %q", tc.value, tc.precision, got, tc.want)
 		}
 	}
 }

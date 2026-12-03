@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"math"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -50,33 +49,83 @@ func TestCogloadTargetsAllRows(t *testing.T) {
 		t.Fatalf("shape: %#v", table)
 	}
 	want := [][]string{
-		{"Mean Sentence Length", "3.33", "1.67", "+1.67", "user preferences"},
-		{"Flesch-Kincaid Grade Level", "-2.49", "-3.00", "+0.51", "project config"},
+		{"Mean Sentence Length", "3.33", "1.666", "+1.67", "user preferences"},
+		{"Flesch-Kincaid Grade Level", "-2.49", "-3.0", "+0.51", "project config"},
 		{"Max Sentence Length", "4", "3", "+1", "user preferences"},
-		{"Paragraph Length", "10.00 / 10", "6.00 / 8", "+4.00 / +2", "user preferences / project config"},
-		{"MTLD", "12.50", "10.00", "+2.50", "user preferences"},
-		{"Nominalization Density", "2.50", "1.00", "+1.50", "user preferences"},
-		{"Mean T-Unit Length", "3.50", "2.00", "+1.50", "user preferences"},
-		{"Clauses per T-Unit", "4.50", "3.00", "+1.50", "user preferences"},
-		{"Requirement / Action Density", "5.50", "4.00", "+1.50", "user preferences"},
-		{"List-as-Prose / Enumeration Density", "6.50", "5.00", "+1.50", "user preferences"},
-		{"Entity / Layer Churn", "3.83 / 0.75", "3.00 / 0.50", "+0.83 / +0.25", "user preferences / project config"},
-		{"Prose Comparison & Pseudo-Table Density", "7.50", "6.00", "+1.50", "user preferences"},
-		{"Diagrammable Prose Density", "8.50", "7.00", "+1.50", "user preferences"},
+		{"Paragraph Length", "10.00", "6.0 / 8", "+4.00 / +2", "user preferences / project config"},
+		{"MTLD", "12.50", "10.0", "+2.50", "user preferences"},
+		{"Nominalization Density", "2.50", "1.0", "+1.50", "user preferences"},
+		{"Mean T-Unit Length", "3.50", "2.0", "+1.50", "user preferences"},
+		{"Clauses per T-Unit", "4.50", "3.0", "+1.50", "user preferences"},
+		{"Requirement / Action Density", "5.50", "4.0", "+1.50", "user preferences"},
+		{"List-as-Prose / Enumeration Density", "6.50", "5.0", "+1.50", "user preferences"},
+		{"Entity / Layer Churn", "3.83 / 0.75", "3.0 / 0.5", "+0.83 / +0.25", "user preferences / project config"},
+		{"Prose Comparison & Pseudo-Table Density", "7.50", "6.0", "+1.50", "user preferences"},
+		{"Diagrammable Prose Density", "8.50", "7.0", "+1.50", "user preferences"},
 	}
+	rowsByLabel := make(map[string][]string, len(table.rows))
 	for i, row := range table.rows {
+		rowsByLabel[row[0]] = row
 		if !reflect.DeepEqual(row[:5], want[i]) || row[5] != plain.rows[i][2] {
 			t.Errorf("row %d = %#v; want %#v, basis %q", i, row, want[i], plain.rows[i][2])
+		}
+	}
+	// Paragraph VALUE stays mean-only regardless of which paragraph targets exist,
+	// while BASIS retains longest paragraph length.
+	for name, variant := range map[string]preferences.PreferencesPayload{
+		"none":      {},
+		"unrelated": {Targets: map[string]any{"mtld": target(10.0, "user")}},
+		"mean-only": {Targets: map[string]any{"paragraph_length": map[string]any{"mean": target(6.0, "user")}}},
+		"max-only":  {Targets: map[string]any{"paragraph_length": map[string]any{"max": target(int64(8), "project")}}},
+		"both":      prefs,
+	} {
+		got := documentTable(report, variant, 2)
+		paraRow := got.rows[3]
+		if paraRow[0] != "Paragraph Length" || paraRow[1] != "10.00" {
+			t.Errorf("%s paragraph row = %#v; want mean-only VALUE 10.00", name, paraRow)
+		}
+		basis := paraRow[len(paraRow)-1]
+		if basis != plain.rows[3][2] || !strings.Contains(basis, "longest 10 words") {
+			t.Errorf("%s paragraph basis = %q; want %q", name, basis, plain.rows[3][2])
 		}
 	}
 	for _, tc := range []struct {
 		precision    int
 		target, diff string
-	}{{0, "2", "+2"}, {1, "1.7", "+1.7"}, {2, "1.67", "+1.67"}, {3, "1.666", "+1.667"}} {
+	}{{0, "1.666", "+2"}, {1, "1.666", "+1.7"}, {2, "1.666", "+1.67"}, {3, "1.666", "+1.667"}} {
 		row := documentTable(report, prefs, tc.precision).rows[0]
 		if row[2] != tc.target || row[3] != tc.diff {
 			t.Errorf("precision %d: %#v", tc.precision, row)
 		}
+	}
+	// Extreme and compact float targets display cleanly without width blowup.
+	compactPrefs := preferences.PreferencesPayload{Targets: map[string]any{
+		"mean_sentence_length":   target(1e21, "user"),
+		"mtld":                   target(1e-5, "user"),
+		"nominalization_density": target(20.0, "project"),
+		"max_sentence_length":    target(int64(20), "project"),
+		"mean_t_unit_length":     target(1e21, "user"),
+	}}
+	compactReport := report
+	compactReport.MeanTUnitLength = cogload.MeanTUnitLength{Available: false, Reason: "unavailable"}
+	compactTable := documentTable(compactReport, compactPrefs, 2)
+	if got := compactTable.rows[0]; got[2] != "1e+21" || got[3] != "-1.00e+21" {
+		t.Errorf("1e21 measurable row = %#v", got)
+	}
+	if got := compactTable.rows[2]; got[2] != "20" {
+		t.Errorf("int 20 row = %#v", got)
+	}
+	if got := compactTable.rows[4]; got[2] != "1e-05" {
+		t.Errorf("1e-5 row = %#v", got)
+	}
+	if got := compactTable.rows[5]; got[2] != "20.0" {
+		t.Errorf("float 20.0 row = %#v", got)
+	}
+	if got := compactTable.rows[6]; got[2] != "1e+21" || got[3] != "-" {
+		t.Errorf("1e21 unavailable row = %#v", got)
+	}
+	if len(rowsByLabel) != 13 {
+		t.Fatalf("expected 13 unique metric labels, got %d", len(rowsByLabel))
 	}
 	var plainOut, targetOut bytes.Buffer
 	if err := writeCogloadTable(&plainOut, report, 2); err != nil {
@@ -117,7 +166,7 @@ func TestCogloadTargetsUnmeasurableAndPartial(t *testing.T) {
 	if got := table.rows[10][4]; got != "user preferences" {
 		t.Errorf("same source = %q", got)
 	}
-	if got := table.rows[1][2]; got != "-1.00" {
+	if got := table.rows[1][2]; got != "-1.0" {
 		t.Errorf("unavailable target = %q", got)
 	}
 	report.EntityLayerChurn.Available = false
@@ -126,11 +175,35 @@ func TestCogloadTargetsUnmeasurableAndPartial(t *testing.T) {
 	}
 }
 
+func executeCogloadStreams(t *testing.T, args ...string) (string, string, error) {
+	t.Helper()
+	command := newCogloadCommand()
+	var stdout, stderr bytes.Buffer
+	command.SetOut(&stdout)
+	command.SetErr(&stderr)
+	command.SetArgs(args)
+	err := command.Execute()
+	return stdout.String(), stderr.String(), err
+}
+
+func assertSpanRecordedError(t *testing.T, spans tracetest.SpanStubs, name string) {
+	t.Helper()
+	for i := len(spans) - 1; i >= 0; i-- {
+		span := spans[i]
+		if span.Name != name {
+			continue
+		}
+		assertSpanOutcome(t, span, true)
+		return
+	}
+	t.Fatalf("missing %s span", name)
+}
+
 func TestCogloadTargetsConfigAndExit(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 	t.Setenv("SESAME_SIDECAR_NO_DAEMON", "1")
-	t.Setenv("SESAME_SIDECAR_PYTHON", filepath.Join(dir, "nonexistent-python"))
+	t.Setenv("SESAME_SIDECAR_PYTHON", filepath.Join(home, "nonexistent-python"))
 	exporter := tracetest.NewInMemoryExporter()
 	shutdown, err := setupTelemetry(context.Background(), telemetryOptions{SpanExporter: exporter, MetricReader: sdkmetric.NewManualReader()})
 	if err != nil {
@@ -141,61 +214,134 @@ func TestCogloadTargetsConfigAndExit(t *testing.T) {
 			t.Errorf("telemetry shutdown: %v", err)
 		}
 	})
-	assertNoSidecar := func() {
+
+	verifyDegraded := func(t *testing.T, doc string, wantInStderr ...string) {
 		t.Helper()
-		foundAnalyze := false
-		for _, span := range exporter.GetSpans() {
-			if span.Name == "cogload.syntax.start" {
-				t.Fatal("sidecar started before preferences validation failed")
+		exporter.Reset()
+		stdout, stderr, err := executeCogloadStreams(t, doc)
+		if err != nil {
+			t.Fatalf("table cogload error = %v; want exit 0 with warning", err)
+		}
+		if !strings.Contains(stdout, "Mean Sentence Length") || !strings.Contains(stdout, "3.00") {
+			t.Fatalf("table stdout missing measured mean 3.00:\n%s", stdout)
+		}
+		if strings.Contains(stdout, "TARGET VALUE") {
+			t.Fatalf("degraded table unexpectedly included TARGET VALUE:\n%s", stdout)
+		}
+		if strings.Count(stderr, "warning: ignoring metric preferences:") != 1 {
+			t.Fatalf("stderr warning count != 1:\n%s", stderr)
+		}
+		for _, want := range wantInStderr {
+			if !strings.Contains(stderr, want) {
+				t.Errorf("table stderr %q missing %q", stderr, want)
 			}
-			if span.Name == "cogload.analyze" {
-				foundAnalyze = true
+		}
+		assertSpanRecordedError(t, exporter.GetSpans(), "cogload.analyze")
+
+		exporter.Reset()
+		jsonOut, jsonErr, err := executeCogloadStreams(t, "--json", doc)
+		if err != nil {
+			t.Fatalf("json cogload error = %v; want exit 0 with warning", err)
+		}
+		if strings.Count(jsonErr, "warning: ignoring metric preferences:") != 1 {
+			t.Fatalf("json stderr warning count != 1:\n%s", jsonErr)
+		}
+		for _, want := range wantInStderr {
+			if !strings.Contains(jsonErr, want) {
+				t.Errorf("json stderr %q missing %q", jsonErr, want)
 			}
 		}
-		if !foundAnalyze {
-			t.Fatal("missing cogload.analyze span; fail-fast check is not observing command telemetry")
+		var root map[string]any
+		if err := json.Unmarshal([]byte(jsonOut), &root); err != nil {
+			t.Fatalf("invalid json stdout: %v\n%s", err, jsonOut)
+		}
+		docObj := root["document"].(map[string]any)
+		if docObj["mean_sentence_length"] != float64(3) {
+			t.Fatalf("document.mean_sentence_length = %v, want 3", docObj["mean_sentence_length"])
+		}
+		prefsObj := root["preferences"].(map[string]any)
+		if files, ok := prefsObj["files"].([]any); !ok || len(files) != 0 {
+			t.Fatalf("preferences.files = %#v, want []", prefsObj["files"])
+		}
+		if targets, ok := prefsObj["targets"].(map[string]any); !ok || len(targets) != 0 {
+			t.Fatalf("preferences.targets = %#v, want {}", prefsObj["targets"])
+		}
+		if _, ok := docObj["targets"]; ok {
+			t.Fatalf("degraded document has targets: %v", docObj["targets"])
+		}
+		for _, sec := range root["sections"].([]any) {
+			if _, ok := sec.(map[string]any)["targets"]; ok {
+				t.Fatalf("degraded section has targets: %v", sec)
+			}
+		}
+		for _, blk := range root["blocks"].([]any) {
+			b := blk.(map[string]any)
+			if _, ok := b["targets"]; ok {
+				t.Fatalf("degraded block has targets: %v", b)
+			}
+			for _, sent := range b["sentences"].([]any) {
+				if _, ok := sent.(map[string]any)["targets"]; ok {
+					t.Fatalf("degraded sentence has targets: %v", sent)
+				}
+			}
+		}
+		assertSpanRecordedError(t, exporter.GetSpans(), "cogload.analyze")
+
+		if _, listErr := executePreferences(t, "list", doc); ExitCode(listErr) != exitFailure {
+			t.Fatalf("preferences list error = %v (exit %d), want exit 1", listErr, ExitCode(listErr))
 		}
 	}
-	doc := filepath.Join(dir, "doc.md")
-	config := filepath.Join(dir, "cogload-preferences.toml")
-	if err := os.WriteFile(doc, []byte("One two three.\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(config, []byte("[targets]\nunknown = 1\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := executeCogload(t, doc); err == nil || ExitCode(err) != exitFailure || !strings.Contains(err.Error(), config) {
-		t.Fatalf("invalid config error = %v", err)
-	}
-	assertNoSidecar()
-	if err := os.WriteFile(config, []byte("[targets]\nmtld=2\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	hiddenDir := filepath.Join(dir, ".sesame-street-reader")
-	if err := os.Mkdir(hiddenDir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	hidden := filepath.Join(hiddenDir, "cogload-preferences.toml")
-	if err := os.WriteFile(hidden, []byte("[targets]\nmtld=1\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{{doc}, {"--json", doc}} {
-		_, err := executeCogload(t, args...)
-		if err == nil || ExitCode(err) != exitFailure || !strings.Contains(err.Error(), hidden) || !strings.Contains(err.Error(), config) {
-			t.Errorf("collision %v: error = %v; want exit 1 naming %q and %q", args, err, hidden, config)
+
+	t.Run("malformed user preferences", func(t *testing.T) {
+		xdg := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		userCfg := filepath.Join(xdg, "sesame-street-reader", "cogload-preferences.toml")
+		writePreferencesFixture(t, userCfg, "[targets\nmean_sentence_length = 10\n")
+		dir := filepath.Join(home, "case-user")
+		doc := filepath.Join(dir, "doc.md")
+		writePreferencesFixture(t, doc, "One two three.\n")
+		verifyDegraded(t, doc, userCfg)
+	})
+
+	t.Run("malformed project config discards valid user target", func(t *testing.T) {
+		xdg := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		userCfg := filepath.Join(xdg, "sesame-street-reader", "cogload-preferences.toml")
+		writePreferencesFixture(t, userCfg, "[targets]\nmean_sentence_length = 1.0\n")
+		dir := filepath.Join(home, "case-proj")
+		doc := filepath.Join(dir, "doc.md")
+		cfg := filepath.Join(dir, "cogload-preferences.toml")
+		writePreferencesFixture(t, doc, "One two three.\n")
+		writePreferencesFixture(t, cfg, "[targets\nmean_sentence_length = 10\n")
+		verifyDegraded(t, doc, cfg)
+	})
+
+	t.Run("hidden and visible collision", func(t *testing.T) {
+		xdg := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		dir := filepath.Join(home, "case-collision")
+		doc := filepath.Join(dir, "doc.md")
+		visible := filepath.Join(dir, "cogload-preferences.toml")
+		hidden := filepath.Join(dir, ".sesame-street-reader", "cogload-preferences.toml")
+		writePreferencesFixture(t, doc, "One two three.\n")
+		writePreferencesFixture(t, visible, "[targets]\nmtld = 2\n")
+		writePreferencesFixture(t, hidden, "[targets]\nmtld = 1\n")
+		verifyDegraded(t, doc, hidden, visible)
+	})
+
+	t.Run("valid target succeeds without warning", func(t *testing.T) {
+		xdg := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		dir := filepath.Join(home, "case-valid")
+		doc := filepath.Join(dir, "doc.md")
+		cfg := filepath.Join(dir, "cogload-preferences.toml")
+		writePreferencesFixture(t, doc, "One two three.\n")
+		writePreferencesFixture(t, cfg, "[targets]\nmean_sentence_length = 1.0\n")
+		stdout, stderr, err := executeCogloadStreams(t, doc)
+		if err != nil || stderr != "" || !strings.Contains(stdout, "+2.00") || !strings.Contains(stdout, "1.0") {
+			t.Fatalf("valid targets: stdout=%q stderr=%q err=%v", stdout, stderr, err)
 		}
-		assertNoSidecar()
-	}
-	if err := os.Remove(hidden); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(config, []byte("[targets]\nmean_sentence_length=1\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	out, err := executeCogload(t, doc)
-	if err != nil || !strings.Contains(out, "+2.00") {
-		t.Fatalf("diagnostic targets: output %q, error %v", out, err)
-	}
+	})
 }
 
 func TestCogloadJSONAllTargetLevels(t *testing.T) {

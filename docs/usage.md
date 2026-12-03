@@ -40,9 +40,9 @@ With no active Target Values, the Document table has three columns: `METRIC`, `V
 | Column | Meaning |
 | --- | --- |
 | `METRIC` | Metric name. |
-| `VALUE` | Measured value. Paragraph Length shows mean / max when targets are active. |
-| `TARGET VALUE` | Configured value, or `-` when unset. Composite metrics show each side. |
-| `DIFF` | Unrounded measured value minus target, formatted with `--precision`. Unset or unmeasurable values show `-`. Integer counts remain integers. |
+| `VALUE` | Measured value. Paragraph Length stays mean-only (its maximum stays in `BASIS`); measurable Entity / Layer Churn shows `<mean> / <rate>`. |
+| `TARGET VALUE` | Configured value shown without rounding (compact float notation such as `20.0`, `1.666`, `1e-05`, `1e+21`; integers stay whole), or `-` when unset. Composite metrics show `<left> / <right>`. |
+| `DIFF` | Unrounded measured value minus target, formatted with `--precision` (scientific notation at magnitudes ≥ `1e9`). Arithmetic on the rounded display is approximate. Unset or unmeasurable values show `-`. Integer counts remain integers. |
 | `SOURCE` | `user preferences` or `project config`; composite sides may differ. |
 | `BASIS` | Existing measurement details and hotspot previews. |
 
@@ -73,7 +73,7 @@ The following JSON excerpt is illustrative; omitted fields are not shown. `prefe
 }
 ```
 
-`preferences.files` is `[]` and `preferences.targets` is `{}` when no files or targets exist. Span `.targets` maps are omitted when no configured target applies. Target comparisons are diagnostic: exceeded values do not change a successful `cogload` exit from `0`.
+`preferences.files` is `[]` and `preferences.targets` is `{}` when no files or targets exist, or when `cogload` ignores an invalid cascade after warning on stderr. Span `.targets` maps are omitted when no configured target applies. Target comparisons are diagnostic: exceeded values do not change a successful `cogload` exit from `0`.
 
 ## preferences init, set, unset, and list
 
@@ -86,30 +86,31 @@ sesame-street-reader preferences unset [--user | --dir <path>] (<key>... | --all
 sesame-street-reader preferences list [path] [--user] [--json]
 ```
 
-Writes default to **User Preferences**. Use `--dir` for a folder's **Project Config**; the folder must exist. `init` creates an empty, commented starter and never overwrites an existing file. `set` validates all pairs before writing. `unset` accepts leaf keys, composite parents, or `--all`; absent keys are a no-op. `set` and `unset` rewrite TOML atomically and do not preserve comments. Concurrent writes are single-user, last-writer-wins.
+Writes default to **User Preferences**. Use `--dir` for a folder's **Project Config**; the folder must exist. `init` writes an empty starter and never overwrites an existing entry. `set` validates every pair before reading or creating directories. `unset` accepts leaf keys, composite parents, or `--all`; it never creates directories and is a no-op when absent.
 
-`list` defaults to the current folder. Pass a file or folder to resolve its cascade, or use `--user` alone for User Preferences only. `--json` returns the same `files` and `targets` object as `cogload`. Human output shows each target's unrounded value, source, and path.
+`set` and `unset` refuse leaf symlinks and non-real managed directories (`.sesame-street-reader` or `<config dir>/sesame-street-reader`). They rewrite canonical TOML atomically without preserving comments, and reads cap files at 1 MiB. New User Preferences directories use `0700`; new Project Config directories use `0755` (subject to umask). Existing directory modes stay unchanged. Concurrent writes are single-user, last-writer-wins.
+
+`list` defaults to the current folder. Pass a file or folder to resolve its cascade, or pass `--user` alone for User Preferences only. `--json` returns the same `files` and `targets` object as `cogload`. Human output shows each target's unrounded value, source, and path. `preferences` fails fast on invalid config or collisions. `cogload` warns once on stderr, drops all targets, records the span error, and still prints metrics.
 
 ### Discovery and precedence
 
 ```mermaid
 flowchart TD
-    Start["Document folder"] --> Home{"Non-Git HOME?"}
-    Home -->|Yes: skip inspection| Merge
-    Home -->|No| Collision{"Hidden and visible<br/>files in this folder?"}
-    Collision -->|"Yes: exit 1, name both"| Error["Error"]
-    Collision -->|No| Duplicate{"Candidate is<br/>User Preferences?"}
-    Duplicate -->|Yes: skip duplicate| Ceiling
-    Duplicate -->|No| Record["Record file if present"] --> Ceiling{"Reached .git or /?"}
-    Ceiling -->|Yes: include folder| Merge
-    Ceiling -->|No| Parent["Move to parent"] --> Home
-    User["User Preferences"] --> Merge["Merge from lowest to highest"]
-    Merge --> Outer["Outermost Project Config"]
-    Outer --> Inner["Nested Project Configs"]
-    Inner --> Document["Document folder Project Config"]
+    Start["Lexical document folder"] --> Ceiling{"Filesystem root or<br/>Unix writable dir?"}
+    Ceiling -->|Yes| Fallback["Keep starting folder only<br/>(if it passed check)"]
+    Ceiling -->|No| Git{".git marker here?"}
+    Git -->|Yes| RangeGit["Select start through<br/>.git root (inclusive)"]
+    Git -->|No| Home{"Non-Git HOME?"}
+    Home -->|Yes| RangeHome["Select folders strictly<br/>below HOME"]
+    Home -->|No| Parent["Move to parent"] --> Ceiling
+    RangeGit --> Inspect
+    RangeHome --> Inspect
+    Fallback --> Inspect["Inspect selected folders only<br/>(reject hidden+visible collision;<br/>skip User Preferences duplicate)"]
+    User["User Preferences"] --> Merge["Merge lowest to highest:<br/>User -> outermost -> document folder"]
+    Inspect --> Merge
 ```
 
-The diagram shows discovery and merge order. Inside Git, inspect the nearest `.git` folder and stop. Outside Git under `$HOME`, stop before `$HOME`; elsewhere, include `/`. Discovery uses lexical document paths without resolving their symlinks. Config file symlinks to regular files are followed.
+The diagram shows boundary selection before config inspection. Discovery selects eligible folders first without calling config lookups on discarded ancestors. On Unix, group- or other-writable directories (`mode & 0o022 != 0`) and `/` act as excluded ceilings checked before `.git`. Inside Git, inspect the document folder through the nearest `.git` root, inclusive. Outside Git under `$HOME`, inspect only folders strictly below `$HOME`. Outside both, inspect only the starting folder if it passed the boundary check. Discovery uses lexical document paths without resolving their symlinks. Config reads follow symlinks to regular files; dangling symlinks fail.
 
 User Preferences live at `<config dir>/sesame-street-reader/cogload-preferences.toml`. Resolve `<config dir>` in this order:
 
@@ -127,7 +128,7 @@ The User Preferences file is not loaded twice if it also lies on the project wal
 
 ### Target keys and span applicability
 
-Keys are relative to `[targets]`. Float keys accept finite TOML floats or integers. Integer keys require TOML integers. `D`, `S`, `B`, and `T` mean Document, Section, Prose Block, and Sentence.
+Keys are relative to `[targets]`. Float keys accept finite TOML floats or integers. Integer keys require TOML integers. TOML files accept standard numeric bases and underscores (such as `max_sentence_length = 0x1F` and `mtld = 5_0.0`), while `preferences set` accepts signed decimal integers and decimal float syntax with optional exponent only. `D`, `S`, `B`, and `T` mean Document, Section, Prose Block, and Sentence.
 
 | Key | TOML type and bounds | `.targets` levels |
 | --- | --- | --- |
@@ -281,6 +282,6 @@ sesame-street-reader analyze -m flesch_reading_ease,gunning_fog --json doc.txt
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Success, including exceeded targets, unavailable models, an existing `init` file, and an `unset` no-op. |
-| `1` | Runtime or I/O error; invalid preference config or schema; hidden/visible collision; Vocabulary Set conflict; missing path or non-directory `--dir`. |
-| `2` | Invalid usage or flags; unknown metric or preference key; invalid, duplicate, or out-of-bounds preference values; conflicting options; unreachable `--dir`. |
+| `0` | Success, including exceeded targets, unavailable models, `cogload` running with ignored invalid preferences (after warning on stderr), an existing `init` file, and an `unset` no-op. |
+| `1` | Runtime or I/O error; strict `preferences` failure on invalid config, schema, size limit, symlink/non-directory guard, or hidden/visible collision; Vocabulary Set conflict; missing path or non-directory `--dir`. |
+| `2` | Invalid usage or flags; unknown metric or preference key; invalid, duplicate, or out-of-bounds preference values; conflicting options. |

@@ -65,7 +65,7 @@ Run `sesame-street-reader vocabulary list --json` with that existing destination
 
 `cogload` also loads repo Vocabulary Sets from the measured file's directory. Prefer a destination-local temporary file when repo Vocabulary Sets or Project Config exist. A `/tmp` file skips destination Project Config; compare external scratch scores only when effective Vocabulary Sets match.
 
-If either discovery command exits 1 on invalid TOML or a same-folder collision, stop and quote the CLI error and file paths verbatim. Leave the broken files untouched.
+Stop if `preferences list` exits 1 about invalid TOML or a same-folder collision. Quote the CLI message and file paths verbatim, and leave the broken files untouched. If `cogload` warns on stderr (`warning: ignoring metric preferences:`), quote the warning and file paths verbatim, continue reporting available metrics without targets, leave the broken files untouched, and never invent a source or diff from an empty `preferences` payload.
 
 ### Respect Locked Vocabulary
 

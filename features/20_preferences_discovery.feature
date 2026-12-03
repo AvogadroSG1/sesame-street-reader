@@ -2,7 +2,8 @@ Feature: Layered metric preferences discovery, validation, and listing
   User Preferences live in <config dir>/sesame-street-reader/cogload-preferences.toml.
   Project Config files live in any folder as either .sesame-street-reader/cogload-preferences.toml
   (hidden) or cogload-preferences.toml (visible). Ancestors cascade top-down one leaf key
-  at a time, stopping after the nearest .git marker or before $HOME when outside Git.
+  at a time within the nearest .git boundary or strictly below $HOME; outside both,
+  only the starting directory is inspected.
 
   Scenario: An unconfigured workspace reports zero targets
     When I run "preferences list"
@@ -185,6 +186,36 @@ Feature: Layered metric preferences discovery, validation, and listing
     Then the exit code is 0
     And the JSON at "files" has 0 items
     And the JSON at "targets.@keys" has 0 items
+
+  Scenario: Outside Git and outside HOME inspects only the starting directory plus User Preferences
+    Given a user config file "cogload-preferences.toml" containing:
+      """
+      [targets]
+      mtld = 80
+      """
+    And a file "outer/cogload-preferences.toml" containing:
+      """
+      [targets]
+      mean_sentence_length = 99
+      """
+    And a file "outer/sub/cogload-preferences.toml" containing:
+      """
+      [targets]
+      max_sentence_length = 28
+      """
+    And a file "outer/sub/doc.md" containing:
+      """
+      Outside HOME and Git.
+      """
+    And the environment variable "HOME" is "/nonexistent-home"
+    When I run "preferences list --json outer/sub/doc.md"
+    Then the exit code is 0
+    And the JSON at "files" has 2 items
+    And the JSON at "files.0.source" is "user"
+    And the JSON at "files.1.source" is "project"
+    And the JSON at "targets.mtld.value" is 80
+    And the JSON at "targets.max_sentence_length.value" is 28
+    And the JSON at "targets.mean_sentence_length" does not exist
 
   Scenario: User Preferences file is never double-loaded as a Project Config
     Given a user config file "cogload-preferences.toml" containing:

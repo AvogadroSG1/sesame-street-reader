@@ -93,7 +93,9 @@ func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
 	}
 	prefs, err := preferences.LoadForPath(file)
 	if err != nil {
-		return err
+		recordSpanError(span, err)
+		cmd.PrintErrf("warning: ignoring metric preferences: %s\n", printable(err.Error()))
+		prefs = preferences.PreferencesPayload{}
 	}
 	syntax, stopSyntax := startSyntax(ctx)
 	defer stopSyntax()
@@ -156,118 +158,148 @@ func writeCogloadTableWithPreferences(out io.Writer, report cogload.Report, pref
 func documentTable(report cogload.Report, prefs preferences.PreferencesPayload, precision int) textTable {
 	longest := report.LongestSentence()
 	paragraphs := report.ParagraphLength()
+	hasTargets := prefs.HasTargets()
+	columns := []tableColumn{{header: "METRIC"}, {header: "VALUE", right: true}, {header: "BASIS"}}
+	if hasTargets {
+		columns = []tableColumn{
+			{header: "METRIC"}, {header: "VALUE", right: true},
+			{header: "TARGET VALUE", right: true}, {header: "DIFF", right: true},
+			{header: "SOURCE"}, {header: "BASIS"},
+		}
+	}
 	table := textTable{
-		columns: []tableColumn{{header: "METRIC"}, {header: "VALUE", right: true}, {header: "BASIS"}},
-		rows: [][]string{
-			{
-				"Mean Sentence Length",
-				formatValue(report.MeanSentenceLength(), precision),
-				countOf(report.Sentences, "sentence"),
-			},
-			{
-				"Flesch-Kincaid Grade Level",
-				fkGradeCell(report.HasFleschKincaidGrade(), report.FleschKincaidGrade(), precision),
-				fmt.Sprintf("%s, %s; %s in %s", countOf(report.Words, "word"), countOf(report.Sentences, "sentence"), countOf(report.Syllables, "syllable"), countOf(report.ProseWords, "prose word")),
-			},
-			{
-				"Max Sentence Length",
-				strconv.Itoa(longest.Words),
-				longestBasis(longest),
-			},
-			{
-				"Paragraph Length",
-				formatValue(paragraphs.Mean, precision),
-				paragraphBasis(paragraphs),
-			},
-			{
-				"MTLD",
-				mtldCell(report.MTLD, precision),
-				countOf(report.MTLD.EligibleWords, "eligible word"),
-			},
-			{
-				"Nominalization Density",
-				formatValue(report.NominalizationDensity.Value, precision),
-				nominalizationBasis(report.NominalizationDensity, report.Words, precision),
-			},
-			{
-				"Mean T-Unit Length",
-				tUnitCell(report.MeanTUnitLength, precision),
-				tUnitBasis(report.MeanTUnitLength),
-			},
-			{
-				"Clauses per T-Unit",
-				clausesCell(report.ClausesPerTUnit, precision),
-				clausesBasis(report.ClausesPerTUnit),
-			},
-			{
-				"Requirement / Action Density",
-				actionDensityCell(report.RequirementActionDensity, precision),
-				actionDensityBasis(report.RequirementActionDensity),
-			},
-			{
-				"List-as-Prose / Enumeration Density",
-				listAsProseCell(report.ListAsProse, precision),
-				listAsProseBasis(report.ListAsProse, report.Sentences),
-			},
-			{
-				"Entity / Layer Churn",
-				entityLayerChurnCell(report.EntityLayerChurn, precision),
-				entityLayerChurnBasis(report.EntityLayerChurn, precision),
-			},
-			{
-				"Prose Comparison & Pseudo-Table Density",
-				formatValue(report.ProseComparison.Value, precision),
-				proseComparisonBasis(report.ProseComparison, precision),
-			},
-			{
-				"Diagrammable Prose Density",
-				diagrammableProseCell(report.DiagrammableProse, precision),
-				diagrammableProseBasis(report.DiagrammableProse, precision),
-			},
-		},
+		columns: columns,
+		rows:    make([][]string, 0, 13),
 	}
-	if !prefs.HasTargets() {
-		return table
-	}
-	table.columns = []tableColumn{
-		{header: "METRIC"}, {header: "VALUE", right: true},
-		{header: "TARGET VALUE", right: true}, {header: "DIFF", right: true},
-		{header: "SOURCE"}, {header: "BASIS"},
-	}
-	table.rows[3][1] = fmt.Sprintf("%s / %d", formatValue(paragraphs.Mean, precision), paragraphs.Max.Words)
-	cells := []targetCells{
-		floatTargetCells(prefs, "mean_sentence_length", report.MeanSentenceLength(), true, precision),
-		floatTargetCells(prefs, "flesch_kincaid_grade", report.FleschKincaidGrade(), report.HasFleschKincaidGrade(), precision),
-		intTargetCells(prefs, "max_sentence_length", longest.Words),
-		compositeTargetCells(
-			floatTargetCells(prefs, "paragraph_length.mean", paragraphs.Mean, true, precision),
-			intTargetCells(prefs, "paragraph_length.max", paragraphs.Max.Words)),
-		floatTargetCells(prefs, "mtld", report.MTLD.Value, report.MTLD.Status == cogload.MTLDOK, precision),
-		floatTargetCells(prefs, "nominalization_density", report.NominalizationDensity.Value, true, precision),
-		floatTargetCells(prefs, "mean_t_unit_length", report.MeanTUnitLength.Value, report.MeanTUnitLength.Available, precision),
-		floatTargetCells(prefs, "clauses_per_t_unit", report.ClausesPerTUnit.Value, report.ClausesPerTUnit.Available, precision),
-		floatTargetCells(prefs, "requirement_action_density", report.RequirementActionDensity.Value, report.RequirementActionDensity.Available, precision),
-		floatTargetCells(prefs, "list_as_prose", report.ListAsProse.Value, report.ListAsProse.Available, precision),
-		compositeTargetCells(
-			floatTargetCells(prefs, "entity_layer_churn.mean_distinct_entities", report.EntityLayerChurn.MeanDistinctEntities, report.EntityLayerChurn.Available, precision),
-			floatTargetCells(prefs, "entity_layer_churn.transition_rate", report.EntityLayerChurn.TransitionRate, report.EntityLayerChurn.Available && report.EntityLayerChurn.TransitionStatus == cogload.ChurnOK, precision)),
-		floatTargetCells(prefs, "prose_comparison", report.ProseComparison.Value, true, precision),
-		floatTargetCells(prefs, "diagrammable_prose", report.DiagrammableProse.Value, report.DiagrammableProse.Available, precision),
-	}
-	for i, cell := range cells {
-		row := table.rows[i]
-		target, diff, source := cell.target, cell.diff, cell.source
+	addRow := func(label, value, basis string, buildCells func() targetCells) {
+		if !hasTargets {
+			table.rows = append(table.rows, []string{label, value, basis})
+			return
+		}
+		cell := buildCells()
+		target, diff := cell.target, cell.diff
 		if target == "" {
 			target = "-"
 		}
 		if diff == "" {
 			diff = "-"
 		}
-		table.rows[i] = []string{row[0], row[1], target, diff, preferences.SourceLabel(source), row[2]}
+		source := preferences.SourceLabel(cell.source)
 		if cell.composite {
-			table.rows[i][4] = source
+			source = cell.source
 		}
+		table.rows = append(table.rows, []string{label, value, target, diff, source, basis})
 	}
+	addRow(
+		"Mean Sentence Length",
+		formatValue(report.MeanSentenceLength(), precision),
+		countOf(report.Sentences, "sentence"),
+		func() targetCells {
+			return floatTargetCells(prefs, "mean_sentence_length", report.MeanSentenceLength(), true, precision)
+		},
+	)
+	addRow(
+		"Flesch-Kincaid Grade Level",
+		fkGradeCell(report.HasFleschKincaidGrade(), report.FleschKincaidGrade(), precision),
+		fmt.Sprintf("%s, %s; %s in %s", countOf(report.Words, "word"), countOf(report.Sentences, "sentence"), countOf(report.Syllables, "syllable"), countOf(report.ProseWords, "prose word")),
+		func() targetCells {
+			return floatTargetCells(prefs, "flesch_kincaid_grade", report.FleschKincaidGrade(), report.HasFleschKincaidGrade(), precision)
+		},
+	)
+	addRow(
+		"Max Sentence Length",
+		strconv.Itoa(longest.Words),
+		longestBasis(longest),
+		func() targetCells {
+			return intTargetCells(prefs, "max_sentence_length", longest.Words)
+		},
+	)
+	addRow(
+		"Paragraph Length",
+		formatValue(paragraphs.Mean, precision),
+		paragraphBasis(paragraphs),
+		func() targetCells {
+			return compositeTargetCells(
+				floatTargetCells(prefs, "paragraph_length.mean", paragraphs.Mean, true, precision),
+				intTargetCells(prefs, "paragraph_length.max", paragraphs.Max.Words),
+			)
+		},
+	)
+	addRow(
+		"MTLD",
+		mtldCell(report.MTLD, precision),
+		countOf(report.MTLD.EligibleWords, "eligible word"),
+		func() targetCells {
+			return floatTargetCells(prefs, "mtld", report.MTLD.Value, report.MTLD.Status == cogload.MTLDOK, precision)
+		},
+	)
+	addRow(
+		"Nominalization Density",
+		formatValue(report.NominalizationDensity.Value, precision),
+		nominalizationBasis(report.NominalizationDensity, report.Words, precision),
+		func() targetCells {
+			return floatTargetCells(prefs, "nominalization_density", report.NominalizationDensity.Value, true, precision)
+		},
+	)
+	addRow(
+		"Mean T-Unit Length",
+		tUnitCell(report.MeanTUnitLength, precision),
+		tUnitBasis(report.MeanTUnitLength),
+		func() targetCells {
+			return floatTargetCells(prefs, "mean_t_unit_length", report.MeanTUnitLength.Value, report.MeanTUnitLength.Available, precision)
+		},
+	)
+	addRow(
+		"Clauses per T-Unit",
+		clausesCell(report.ClausesPerTUnit, precision),
+		clausesBasis(report.ClausesPerTUnit),
+		func() targetCells {
+			return floatTargetCells(prefs, "clauses_per_t_unit", report.ClausesPerTUnit.Value, report.ClausesPerTUnit.Available, precision)
+		},
+	)
+	addRow(
+		"Requirement / Action Density",
+		actionDensityCell(report.RequirementActionDensity, precision),
+		actionDensityBasis(report.RequirementActionDensity),
+		func() targetCells {
+			return floatTargetCells(prefs, "requirement_action_density", report.RequirementActionDensity.Value, report.RequirementActionDensity.Available, precision)
+		},
+	)
+	addRow(
+		"List-as-Prose / Enumeration Density",
+		listAsProseCell(report.ListAsProse, precision),
+		listAsProseBasis(report.ListAsProse, report.Sentences),
+		func() targetCells {
+			return floatTargetCells(prefs, "list_as_prose", report.ListAsProse.Value, report.ListAsProse.Available, precision)
+		},
+	)
+	addRow(
+		"Entity / Layer Churn",
+		entityLayerChurnCell(report.EntityLayerChurn, precision),
+		entityLayerChurnBasis(report.EntityLayerChurn, precision),
+		func() targetCells {
+			return compositeTargetCells(
+				floatTargetCells(prefs, "entity_layer_churn.mean_distinct_entities", report.EntityLayerChurn.MeanDistinctEntities, report.EntityLayerChurn.Available, precision),
+				floatTargetCells(prefs, "entity_layer_churn.transition_rate", report.EntityLayerChurn.TransitionRate, report.EntityLayerChurn.Available && report.EntityLayerChurn.TransitionStatus == cogload.ChurnOK, precision),
+			)
+		},
+	)
+	addRow(
+		"Prose Comparison & Pseudo-Table Density",
+		formatValue(report.ProseComparison.Value, precision),
+		proseComparisonBasis(report.ProseComparison, precision),
+		func() targetCells {
+			return floatTargetCells(prefs, "prose_comparison", report.ProseComparison.Value, true, precision)
+		},
+	)
+	addRow(
+		"Diagrammable Prose Density",
+		diagrammableProseCell(report.DiagrammableProse, precision),
+		diagrammableProseBasis(report.DiagrammableProse, precision),
+		func() targetCells {
+			return floatTargetCells(prefs, "diagrammable_prose", report.DiagrammableProse.Value, report.DiagrammableProse.Available, precision)
+		},
+	)
 	return table
 }
 
@@ -285,7 +317,7 @@ func floatTargetCells(prefs preferences.PreferencesPayload, key string, measured
 	if !ok {
 		return targetCells{}
 	}
-	cell := targetCells{target: preferences.FormatFloatTarget(value, precision), source: target.Source}
+	cell := targetCells{target: preferences.FormatFloatTarget(value), source: target.Source}
 	if available {
 		cell.diff = preferences.FormatFloatDiff(preferences.FloatDiff(measured, value), precision)
 	}
@@ -1441,11 +1473,7 @@ func newCogloadBlockNominalizationJSON(n cogload.BlockNominalization) cogloadBlo
 
 // writeCogloadJSON prints the report as one JSON object. Empty lists print as
 // [] rather than null.
-func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Set, preferencePayloads ...preferences.PreferencesPayload) error {
-	var prefs preferences.PreferencesPayload
-	if len(preferencePayloads) > 0 {
-		prefs = preferencePayloads[0]
-	}
+func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Set, prefs preferences.PreferencesPayload) error {
 	if prefs.Files == nil {
 		prefs.Files = []preferences.File{}
 	}

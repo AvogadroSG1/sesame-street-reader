@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/preferences"
 )
 
 func TestCogloadEntityChurnTableAndJSON(t *testing.T) {
@@ -53,7 +54,7 @@ func TestCogloadEntityChurnTableAndJSON(t *testing.T) {
 	}
 
 	var output bytes.Buffer
-	if err := writeCogloadJSON(&output, report, nil); err != nil {
+	if err := writeCogloadJSON(&output, report, nil, preferences.PreferencesPayload{}); err != nil {
 		t.Fatalf("writeCogloadJSON() error = %v", err)
 	}
 	var got map[string]any
@@ -98,7 +99,7 @@ func TestCogloadUnavailableAndTooShortEntityChurnJSON(t *testing.T) {
 			EntityLayerChurn: shortBlock,
 			Sentences:        []cogload.Sentence{{Line: 2, Text: "Beta appears."}},
 		}},
-	}, nil); err != nil {
+	}, nil, preferences.PreferencesPayload{}); err != nil {
 		t.Fatalf("writeCogloadJSON() error = %v", err)
 	}
 	var got map[string]any

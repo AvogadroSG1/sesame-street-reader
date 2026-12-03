@@ -211,18 +211,48 @@ func TestWalkCeilings(t *testing.T) {
 		}
 	})
 	t.Run("outside home", func(t *testing.T) {
-		home, _ := isolatedHome(t)
-		outside := t.TempDir()
-		if strings.HasPrefix(outside+string(filepath.Separator), home+string(filepath.Separator)) {
-			t.Fatal("test directory unexpectedly under HOME")
+		for _, outerKind := range []string{"valid", "malformed", "colliding", "nonregular"} {
+			t.Run(outerKind, func(t *testing.T) {
+				home, config := isolatedHome(t)
+				user := writeFile(t, userPath(config), "targets.mtld = 80\n")
+				outside := t.TempDir()
+				if strings.HasPrefix(outside+string(filepath.Separator), home+string(filepath.Separator)) {
+					t.Fatal("test directory unexpectedly under HOME")
+				}
+				switch outerKind {
+				case "valid":
+					writeFile(t, filepath.Join(outside, filename), "targets.max_sentence_length = 31\n")
+				case "malformed":
+					writeFile(t, filepath.Join(outside, filename), "[targets\n")
+				case "colliding":
+					writeFile(t, filepath.Join(outside, filename), "targets.mtld = 1\n")
+					writeFile(t, projectPath(outside), "targets.mtld = 2\n")
+				case "nonregular":
+					if err := os.Mkdir(filepath.Join(outside, filename), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				sub := filepath.Join(outside, "sub")
+				local := writeFile(t, filepath.Join(sub, filename), "targets.clauses_per_t_unit = 1.6\n")
+				doc := writeFile(t, filepath.Join(sub, "doc.md"), "text")
+				got, err := preferences.LoadForPath(doc)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantFiles := []preferences.File{
+					{Source: "user", Path: user},
+					{Source: "project", Path: local},
+				}
+				if !reflect.DeepEqual(got.Files, wantFiles) {
+					t.Fatalf("files = %#v, want %#v", got.Files, wantFiles)
+				}
+				requireTarget(t, got, "mtld", float64(80), "user", user)
+				requireTarget(t, got, "clauses_per_t_unit", 1.6, "project", local)
+				if _, ok := got.Get("max_sentence_length"); ok {
+					t.Error("loaded outer config outside HOME without a boundary")
+				}
+			})
 		}
-		root := writeFile(t, filepath.Join(outside, filename), "targets.max_sentence_length = 31\n")
-		doc := writeFile(t, filepath.Join(outside, "sub", "doc.md"), "text")
-		got, err := preferences.LoadForPath(doc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		requireTarget(t, got, "max_sentence_length", int64(31), "project", root)
 	})
 }
 
@@ -280,18 +310,26 @@ func TestHomeAndUserFileIdentityAcrossAliases(t *testing.T) {
 	requireTarget(t, got, "mtld", float64(8), "user", want)
 }
 
-func TestHomePrefixDoesNotStopOutsideWalk(t *testing.T) {
+func TestOutsideHomePrefixFallsBackToLocalOnly(t *testing.T) {
 	base := t.TempDir()
 	home := filepath.Join(base, "home")
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
-	outer := writeFile(t, filepath.Join(base, filename), "targets.mtld = 8\n")
-	doc := writeFile(t, filepath.Join(base, "home2", "doc.md"), "text")
+	writeFile(t, filepath.Join(base, filename), "targets.mtld = 8\n")
+	localDir := filepath.Join(base, "home2")
+	local := writeFile(t, filepath.Join(localDir, filename), "targets.max_sentence_length = 25\n")
+	doc := writeFile(t, filepath.Join(localDir, "doc.md"), "text")
 	got, err := preferences.LoadForPath(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireTarget(t, got, "mtld", float64(8), "project", outer)
+	if !reflect.DeepEqual(got.Files, []preferences.File{{Source: "project", Path: local}}) {
+		t.Fatalf("files = %#v, want only local %s", got.Files, local)
+	}
+	requireTarget(t, got, "max_sentence_length", int64(25), "project", local)
+	if _, ok := got.Get("mtld"); ok {
+		t.Error("loaded outer config outside HOME")
+	}
 }
 
 func TestProjectSymlinkToUserFileOverridesParent(t *testing.T) {
@@ -325,6 +363,7 @@ func TestHomeCeilingUsesLexicalLocation(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	doc := writeFile(t, filepath.Join(home, "doc.md"), "text")
 	site := filepath.Join(base, "site")
+	writeFile(t, filepath.Join(site, ".git", "HEAD"), "ref: refs/heads/main\n")
 	config := writeFile(t, filepath.Join(site, filename), "targets.mtld = 100\n")
 	link := filepath.Join(site, "content")
 	if err := os.Symlink(home, link); err != nil {
@@ -345,6 +384,7 @@ func TestHomeCeilingDoesNotResolveDocumentAncestors(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	writeFile(t, filepath.Join(home, "doc.md"), "text")
 	site := filepath.Join(base, "site")
+	writeFile(t, filepath.Join(site, ".git", "HEAD"), "ref: refs/heads/main\n")
 	config := writeFile(t, filepath.Join(site, filename), "targets.mtld = 100\n")
 	if err := os.Symlink(real, filepath.Join(site, "alias")); err != nil {
 		t.Fatal(err)

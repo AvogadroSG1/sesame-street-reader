@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/preferences"
 )
 
 // executeCogload executes a fresh cogload command so flag state never leaks between
@@ -341,7 +342,7 @@ func TestCogloadJSONReportsActionDensityAndSentenceDetails(t *testing.T) {
 		}},
 	}
 	var output bytes.Buffer
-	if err := writeCogloadJSON(&output, report, nil); err != nil {
+	if err := writeCogloadJSON(&output, report, nil, preferences.PreferencesPayload{}); err != nil {
 		t.Fatalf("writeCogloadJSON() error = %v", err)
 	}
 	var got struct {
@@ -420,7 +421,7 @@ func TestCogloadJSONOmitsUnavailableActionValues(t *testing.T) {
 			ActionDensity: blockMetric,
 			Sentences:     []cogload.Sentence{{Line: 1, Text: "The service runs."}},
 		}},
-	}, nil); err != nil {
+	}, nil, preferences.PreferencesPayload{}); err != nil {
 		t.Fatalf("writeCogloadJSON() error = %v", err)
 	}
 	var got struct {

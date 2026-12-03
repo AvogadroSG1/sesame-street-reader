@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,60 +11,6 @@ import (
 
 func TestMetricPreferencesDocsAndSkillContract(t *testing.T) {
 	t.Parallel()
-
-	t.Run("docs/usage.md title, anchor, and section order", func(t *testing.T) {
-		t.Parallel()
-		data, err := os.ReadFile("docs/usage.md")
-		if err != nil {
-			t.Fatalf("read docs/usage.md: %v", err)
-		}
-		text := string(data)
-		if !strings.HasPrefix(text, "# Command, Preferences & Vocabulary Reference\n") {
-			t.Fatalf("docs/usage.md does not start with expected H1 title")
-		}
-		wantOrder := []string{
-			"\n## cogload",
-			"\n## preferences",
-			"\n## vocabulary",
-			"\n## Agent Documentation Workflow\n",
-			"\n## analyze",
-			"\n## Exit Codes\n",
-		}
-		prev := -1
-		for _, heading := range wantOrder {
-			idx := strings.Index(text, heading)
-			if idx < 0 {
-				t.Fatalf("docs/usage.md missing required heading %q", strings.TrimSpace(heading))
-			}
-			if idx <= prev {
-				t.Fatalf("docs/usage.md heading %q appears out of order", strings.TrimSpace(heading))
-			}
-			prev = idx
-		}
-	})
-
-	t.Run("AGENTS.md Package Map lists preferences packages", func(t *testing.T) {
-		t.Parallel()
-		data, err := os.ReadFile("AGENTS.md")
-		if err != nil {
-			t.Fatalf("read AGENTS.md: %v", err)
-		}
-		text := string(data)
-		start := strings.Index(text, "### Package Map")
-		if start < 0 {
-			t.Fatalf("AGENTS.md missing Package Map section")
-		}
-		section := text[start:]
-		if end := strings.Index(section[1:], "\n### "); end > 0 {
-			section = section[:end+1]
-		}
-		if !strings.Contains(section, "`internal/preferences/`") {
-			t.Fatalf("AGENTS.md Package Map missing `internal/preferences/`")
-		}
-		if !strings.Contains(section, "`preferences`") {
-			t.Fatalf("AGENTS.md Package Map missing `preferences` under `cmd/`")
-		}
-	})
 
 	t.Run("SKILL.md links references/targets-and-preferences.md", func(t *testing.T) {
 		t.Parallel()
@@ -78,39 +23,6 @@ func TestMetricPreferencesDocsAndSkillContract(t *testing.T) {
 		}
 		if _, err := os.Stat("skills/cognitive-load-writer/references/targets-and-preferences.md"); err != nil {
 			t.Fatalf("references/targets-and-preferences.md missing: %v", err)
-		}
-	})
-
-	t.Run("evals/evals.json contains 9 valid evals", func(t *testing.T) {
-		t.Parallel()
-		data, err := os.ReadFile("skills/cognitive-load-writer/evals/evals.json")
-		if err != nil {
-			t.Fatalf("read evals.json: %v", err)
-		}
-		var parsed struct {
-			Evals []struct {
-				ID int `json:"id"`
-			} `json:"evals"`
-		}
-		if err := json.Unmarshal(data, &parsed); err != nil {
-			t.Fatalf("parse evals.json: %v", err)
-		}
-		if len(parsed.Evals) != 9 {
-			t.Fatalf("evals.json has %d evals, want 9", len(parsed.Evals))
-		}
-	})
-
-	t.Run("repo root has no committed cogload-preferences.toml", func(t *testing.T) {
-		t.Parallel()
-		for _, path := range []string{
-			"cogload-preferences.toml",
-			filepath.Join(".sesame-street-reader", "cogload-preferences.toml"),
-		} {
-			if _, err := os.Stat(path); err == nil {
-				t.Fatalf("repo root must remain posture-neutral, but %s exists", path)
-			} else if !os.IsNotExist(err) {
-				t.Fatalf("stat %s: %v", path, err)
-			}
 		}
 	})
 

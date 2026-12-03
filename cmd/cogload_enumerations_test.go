@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/preferences"
 )
 
 func TestCogloadTableShowsEnumerationDensity(t *testing.T) {
@@ -85,7 +86,7 @@ func TestCogloadJSONReportsEnumerationDensity(t *testing.T) {
 		}},
 	}
 	var output bytes.Buffer
-	if err := writeCogloadJSON(&output, report, nil); err != nil {
+	if err := writeCogloadJSON(&output, report, nil, preferences.PreferencesPayload{}); err != nil {
 		t.Fatalf("writeCogloadJSON() error = %v", err)
 	}
 	var got struct {
@@ -155,7 +156,7 @@ func TestCogloadJSONOmitsUnavailableEnumerationCounts(t *testing.T) {
 			ListAsProse: cogload.BlockListAsProse{Reason: reason},
 			Sentences:   []cogload.Sentence{{Text: "A sentence."}},
 		}},
-	}, nil); err != nil {
+	}, nil, preferences.PreferencesPayload{}); err != nil {
 		t.Fatalf("writeCogloadJSON() error = %v", err)
 	}
 	var payload map[string]any

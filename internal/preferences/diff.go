@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"math"
 	"strconv"
 	"strings"
 )
@@ -39,20 +40,36 @@ func FloatDiff(measured, target float64) float64 {
 // IntDiff subtracts integer values.
 func IntDiff(measured int, target int64) int64 { return int64(measured) - target }
 
-// FormatFloatTarget formats a target without signed zero.
-func FormatFloatTarget(target float64, precision int) string {
-	v := strconv.FormatFloat(target, 'f', precision, 64)
-	zero := strconv.FormatFloat(0, 'f', precision, 64)
-	if v == "-"+zero {
-		return zero
+// FormatFloatTarget formats a float target without rounding or signed zero.
+func FormatFloatTarget(target float64) string {
+	if target == 0 {
+		target = 0
+	}
+	v := strconv.FormatFloat(target, 'g', -1, 64)
+	if !strings.ContainsAny(v, ".eE") {
+		v += ".0"
 	}
 	return v
 }
 
 // FormatFloatDiff formats a signed difference, suppressing a rounded zero's sign.
 func FormatFloatDiff(diff float64, precision int) string {
-	v := FormatFloatTarget(diff, precision)
-	if v == strconv.FormatFloat(0, 'f', precision, 64) || strings.HasPrefix(v, "-") {
+	if diff == 0 {
+		diff = 0
+	}
+	if math.Abs(diff) >= 1e9 {
+		v := strconv.FormatFloat(diff, 'e', precision, 64)
+		if strings.HasPrefix(v, "-") {
+			return v
+		}
+		return "+" + v
+	}
+	v := strconv.FormatFloat(diff, 'f', precision, 64)
+	zero := strconv.FormatFloat(0, 'f', precision, 64)
+	if v == "-"+zero {
+		return zero
+	}
+	if v == zero || strings.HasPrefix(v, "-") {
 		return v
 	}
 	return "+" + v

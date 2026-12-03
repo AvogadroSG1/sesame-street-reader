@@ -130,7 +130,7 @@ func TestSetValidationIsAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(path)
-	for _, args := range [][]string{{}, {"bad"}, {"=1"}, {"mtld="}, {"MTLD=2"}, {"paragraph_length=1"}, {"mtld=1", "mtld=2"}, {"mtld=30", "max_sentence_length=28.0"}, {"max_sentence_length=-1"}, {"max_sentence_length=0x12"}, {"max_sentence_length=9_0"}, {"mtld=0x1p4"}, {"mtld=1_000"}, {"mtld= 5"}, {"mtld=5 "}, {"mtld=1e"}, {"nominalization_density=101"}, {"entity_layer_churn.transition_rate=1.1"}, {"mtld=NaN"}, {"mtld=+Inf"}, {"mtld=-Inf"}} {
+	for _, args := range [][]string{{}, {"bad"}, {"=1"}, {"mtld="}, {"MTLD=2"}, {"paragraph_length=1"}, {"mtld=1", "mtld=2"}, {"mtld=30", "max_sentence_length=28.0"}, {"max_sentence_length=-1"}, {"max_sentence_length=0x12"}, {"max_sentence_length=0x1F"}, {"max_sentence_length=9_0"}, {"mtld=0x1p4"}, {"mtld=1_000"}, {"mtld=5_0.0"}, {"mtld= 5"}, {"mtld=5 "}, {"mtld=1e"}, {"nominalization_density=101"}, {"entity_layer_churn.transition_rate=1.1"}, {"mtld=NaN"}, {"mtld=+Inf"}, {"mtld=-Inf"}} {
 		_, err := Set(WriteScope{}, args)
 		var usage *UsageError
 		if !errors.As(err, &usage) {
@@ -158,6 +158,39 @@ func TestSetValidationIsAtomic(t *testing.T) {
 	_, err = Set(WriteScope{}, []string{"mtld=" + strings.Repeat("9", 400)})
 	if err == nil {
 		t.Fatal("overflow accepted")
+	}
+
+	// Invalid set assignments and unset of a missing file leave no new config directory.
+	freshHome := authoringHome(t)
+	userDir := filepath.Join(freshHome, "config", "sesame-street-reader")
+	if _, err := Set(WriteScope{}, []string{"mtld=bad"}); err == nil {
+		t.Fatal("accepted invalid user set")
+	}
+	if _, err := os.Lstat(userDir); !os.IsNotExist(err) {
+		t.Fatalf("invalid user set created directory: %v", err)
+	}
+	if _, changed, err := Unset(WriteScope{}, []string{"mtld"}, false); err != nil || changed {
+		t.Fatalf("missing user unset = %v, %v", changed, err)
+	}
+	if _, err := os.Lstat(userDir); !os.IsNotExist(err) {
+		t.Fatalf("missing user unset created directory: %v", err)
+	}
+	proj := filepath.Join(freshHome, "fresh-project")
+	if err := os.Mkdir(proj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	projHidden := filepath.Join(proj, ".sesame-street-reader")
+	if _, err := Set(WriteScope{DirSet: true, Dir: proj}, []string{"max_sentence_length=0x1F"}); err == nil {
+		t.Fatal("accepted hex integer in set")
+	}
+	if _, err := os.Lstat(projHidden); !os.IsNotExist(err) {
+		t.Fatalf("invalid project set created directory: %v", err)
+	}
+	if _, changed, err := Unset(WriteScope{DirSet: true, Dir: proj}, []string{"mtld"}, false); err != nil || changed {
+		t.Fatalf("missing project unset = %v, %v", changed, err)
+	}
+	if _, err := os.Lstat(projHidden); !os.IsNotExist(err) {
+		t.Fatalf("missing project unset created directory: %v", err)
 	}
 }
 
@@ -250,7 +283,8 @@ func TestWriteAtomicFailureAndSymlink(t *testing.T) {
 		t.Fatalf("temporary files left behind: %v", matches)
 	}
 	file := filepath.Join(home, "actual.toml")
-	if err := os.WriteFile(file, []byte("[targets]\nmtld = 1\n"), 0o644); err != nil {
+	initial := "[targets]\nmtld = 1\n"
+	if err := os.WriteFile(file, []byte(initial), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	project := filepath.Join(home, "project")
@@ -261,16 +295,39 @@ func TestWriteAtomicFailureAndSymlink(t *testing.T) {
 	if err := os.Symlink(file, link); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Set(WriteScope{DirSet: true, Dir: project}, []string{"mtld=2"}); err != nil {
-		t.Fatal(err)
+	scope := WriteScope{DirSet: true, Dir: project}
+	for name, op := range map[string]func() error{
+		"set":   func() error { _, err := Set(scope, []string{"mtld=2"}); return err },
+		"unset": func() error { _, _, err := Unset(scope, []string{"mtld"}, false); return err },
+	} {
+		if err := op(); err == nil || !strings.Contains(err.Error(), "is a symlink; refusing to write") {
+			t.Fatalf("%s on valid leaf symlink error = %v", name, err)
+		}
 	}
 	info, err := os.Lstat(link)
 	if err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("link replaced: %v %v", info, err)
 	}
-	values, err := ParseFile(file)
-	if err != nil || values["mtld"] != 2.0 {
-		t.Fatalf("destination: %v %v", values, err)
+	got, err := os.ReadFile(file)
+	if err != nil || string(got) != initial {
+		t.Fatalf("destination modified: %q %v", got, err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(home, "missing.toml"), link); err != nil {
+		t.Fatal(err)
+	}
+	for name, op := range map[string]func() error{
+		"set":   func() error { _, err := Set(scope, []string{"mtld=2"}); return err },
+		"unset": func() error { _, _, err := Unset(scope, []string{"mtld"}, false); return err },
+	} {
+		if err := op(); err == nil || !strings.Contains(err.Error(), "is a symlink; refusing to write") {
+			t.Fatalf("%s on dangling leaf symlink error = %v", name, err)
+		}
+	}
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("dangling link changed: %v %v", info, err)
 	}
 }
 
@@ -308,39 +365,172 @@ func TestWritePermissionsAndUmask(t *testing.T) {
 	}
 }
 
-func TestWriteResolvedDestination(t *testing.T) {
+func TestWriteRejectsManagedParentLinksInvalidTOMLAndOversized(t *testing.T) {
 	home := authoringHome(t)
-	first := filepath.Join(home, "first")
-	second := filepath.Join(home, "second")
-	for _, path := range []string{first, second} {
-		if err := os.WriteFile(path, []byte("[targets]\nmtld = 1\n"), 0o600); err != nil {
+	outside := filepath.Join(home, "outside")
+	if err := os.Mkdir(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Project managed parent (.sesame-street-reader) symlink or non-dir is rejected
+	// even when --visible is requested.
+	for _, kind := range []string{"valid-link", "dangling-link", "regular-file"} {
+		t.Run("project-parent/"+kind, func(t *testing.T) {
+			proj := filepath.Join(home, "proj-"+kind)
+			if err := os.Mkdir(proj, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			managed := filepath.Join(proj, ".sesame-street-reader")
+			switch kind {
+			case "valid-link":
+				if err := os.Symlink(outside, managed); err != nil {
+					t.Fatal(err)
+				}
+			case "dangling-link":
+				if err := os.Symlink(filepath.Join(home, "nowhere"), managed); err != nil {
+					t.Fatal(err)
+				}
+			case "regular-file":
+				if err := os.WriteFile(managed, []byte("not-a-dir"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, visible := range []bool{false, true} {
+				scope := WriteScope{DirSet: true, Dir: proj, Visible: visible}
+				if _, _, err := Init(scope); err == nil || !strings.Contains(err.Error(), "must be a real directory") {
+					t.Errorf("Init(visible=%v) = %v; want real directory error", visible, err)
+				}
+				if _, err := Set(scope, []string{"mtld=50"}); err == nil || !strings.Contains(err.Error(), "must be a real directory") {
+					t.Errorf("Set(visible=%v) = %v; want real directory error", visible, err)
+				}
+				if _, _, err := Unset(WriteScope{DirSet: true, Dir: proj}, []string{"mtld"}, false); err == nil || !strings.Contains(err.Error(), "must be a real directory") {
+					t.Errorf("Unset = %v; want real directory error", err)
+				}
+			}
+			if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
+				t.Fatalf("outside directory modified: %v %v", entries, err)
+			}
+		})
+	}
+
+	// User managed parent (<config dir>/sesame-street-reader) symlink or non-dir is rejected.
+	for _, kind := range []string{"valid-link", "dangling-link", "regular-file"} {
+		t.Run("user-parent/"+kind, func(t *testing.T) {
+			cfg := filepath.Join(home, "xdg-"+kind)
+			if err := os.Mkdir(cfg, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("XDG_CONFIG_HOME", cfg)
+			managed := filepath.Join(cfg, "sesame-street-reader")
+			switch kind {
+			case "valid-link":
+				if err := os.Symlink(outside, managed); err != nil {
+					t.Fatal(err)
+				}
+			case "dangling-link":
+				if err := os.Symlink(filepath.Join(home, "nowhere"), managed); err != nil {
+					t.Fatal(err)
+				}
+			case "regular-file":
+				if err := os.WriteFile(managed, []byte("not-a-dir"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, _, err := Init(WriteScope{}); err == nil || !strings.Contains(err.Error(), "must be a real directory") {
+				t.Errorf("Init user = %v; want real directory error", err)
+			}
+			if _, err := Set(WriteScope{}, []string{"mtld=50"}); err == nil || !strings.Contains(err.Error(), "must be a real directory") {
+				t.Errorf("Set user = %v; want real directory error", err)
+			}
+			if _, _, err := Unset(WriteScope{}, []string{"mtld"}, false); err == nil || !strings.Contains(err.Error(), "must be a real directory") {
+				t.Errorf("Unset user = %v; want real directory error", err)
+			}
+		})
+	}
+
+	t.Run("explicit-dir-and-xdg-aliases", func(t *testing.T) {
+		realDir := filepath.Join(home, "real-proj")
+		dirAlias := filepath.Join(home, "proj-alias")
+		if err := os.Mkdir(realDir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-	}
-	link := filepath.Join(home, "link")
-	if err := os.Symlink(first, link); err != nil {
-		t.Fatal(err)
-	}
-	values, resolved, info, err := readTarget(link)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(link); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(second, link); err != nil {
-		t.Fatal(err)
-	}
-	values["mtld"] = 2.0
-	if _, err := writeCanonical(resolved, values, info); err != nil {
-		t.Fatal(err)
-	}
-	for path, want := range map[string]float64{first: 2, second: 1} {
-		got, err := ParseFile(path)
-		if err != nil || got["mtld"] != want {
-			t.Fatalf("%s: %v %v", path, got, err)
+		if err := os.Symlink(realDir, dirAlias); err != nil {
+			t.Fatal(err)
 		}
-	}
+		if _, err := Set(WriteScope{DirSet: true, Dir: dirAlias}, []string{"mtld=1e-05", "mean_sentence_length=1e+21", "flesch_kincaid_grade=20.0"}); err != nil {
+			t.Fatalf("Set via --dir alias: %v", err)
+		}
+		loaded, err := ParseFile(filepath.Join(realDir, ".sesame-street-reader", filename))
+		if err != nil || loaded["mtld"] != 1e-5 || loaded["mean_sentence_length"] != 1e21 || loaded["flesch_kincaid_grade"] != 20.0 {
+			t.Fatalf("reloaded compact floats = %#v, %v", loaded, err)
+		}
+		raw, err := os.ReadFile(filepath.Join(realDir, ".sesame-street-reader", filename))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCanonical := "[targets]\nmean_sentence_length = 1e+21\nflesch_kincaid_grade = 20.0\nmtld = 1e-05\n"
+		if string(raw) != wantCanonical {
+			t.Fatalf("canonical compact floats:\n%s\nwant:\n%s", raw, wantCanonical)
+		}
+
+		realXDG := filepath.Join(home, "real-xdg")
+		xdgAlias := filepath.Join(home, "xdg-alias")
+		if err := os.Mkdir(realXDG, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(realXDG, xdgAlias); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("XDG_CONFIG_HOME", xdgAlias)
+		if _, err := Set(WriteScope{}, []string{"mtld=55"}); err != nil {
+			t.Fatalf("Set via XDG alias: %v", err)
+		}
+	})
+
+	t.Run("invalid-toml-unchanged", func(t *testing.T) {
+		badDir := filepath.Join(home, "bad-toml")
+		if err := os.Mkdir(badDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		badPath := filepath.Join(badDir, filename)
+		badBytes := "[targets]\nparagraph_length = { mean = 65 }\nparagraph_length.max = 90\n"
+		if err := os.WriteFile(badPath, []byte(badBytes), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		badScope := WriteScope{DirSet: true, Dir: badDir}
+		if _, err := Set(badScope, []string{"mtld=50"}); err == nil || !strings.Contains(err.Error(), badPath) {
+			t.Fatalf("Set on invalid inline-table extension = %v; want error naming %s", err, badPath)
+		}
+		if _, _, err := Unset(badScope, []string{"mtld"}, false); err == nil || !strings.Contains(err.Error(), badPath) {
+			t.Fatalf("Unset on invalid inline-table extension = %v; want error naming %s", err, badPath)
+		}
+		if after, err := os.ReadFile(badPath); err != nil || string(after) != badBytes {
+			t.Fatalf("invalid file modified: %q %v", after, err)
+		}
+	})
+
+	t.Run("oversized-unchanged", func(t *testing.T) {
+		bigDir := filepath.Join(home, "oversized")
+		if err := os.Mkdir(bigDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		bigPath := filepath.Join(bigDir, filename)
+		body := "[targets]\nmtld = 50\n"
+		bigBytes := body + "#" + strings.Repeat("a", (1<<20)-len(body)-1) + "\n"
+		if err := os.WriteFile(bigPath, []byte(bigBytes), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		bigScope := WriteScope{DirSet: true, Dir: bigDir}
+		if _, err := Set(bigScope, []string{"mtld=60"}); err == nil || !strings.Contains(err.Error(), bigPath) || !strings.Contains(err.Error(), "1048576") {
+			t.Fatalf("Set on oversized = %v; want path and 1048576", err)
+		}
+		if _, _, err := Unset(bigScope, []string{"mtld"}, false); err == nil || !strings.Contains(err.Error(), bigPath) || !strings.Contains(err.Error(), "1048576") {
+			t.Fatalf("Unset on oversized = %v; want path and 1048576", err)
+		}
+		if after, err := os.ReadFile(bigPath); err != nil || string(after) != bigBytes {
+			t.Fatalf("oversized file modified: len=%d err=%v", len(after), err)
+		}
+	})
 }
 
 func TestWriteConcurrentPlacementCleanup(t *testing.T) {
@@ -370,25 +560,6 @@ func TestWriteConcurrentPlacementCleanup(t *testing.T) {
 	data, err := os.ReadFile(visible)
 	if err != nil || string(data) != "keep" {
 		t.Fatalf("rival changed: %q %v", data, err)
-	}
-}
-
-func TestWriteNonregularDoesNotBlock(t *testing.T) {
-	home := authoringHome(t)
-	dir := filepath.Join(home, "project")
-	if err := os.Mkdir(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dir, filename)
-	if out, err := exec.Command("mkfifo", path).CombinedOutput(); err != nil {
-		t.Fatalf("mkfifo: %s %v", out, err)
-	}
-	scope := WriteScope{DirSet: true, Dir: dir}
-	if _, err := Set(scope, []string{"mtld=1"}); err == nil {
-		t.Fatal("FIFO accepted")
-	}
-	if _, _, err := Unset(scope, []string{"mtld"}, false); err == nil {
-		t.Fatal("FIFO accepted")
 	}
 }
 

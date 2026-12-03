@@ -7,6 +7,8 @@ import (
 	"io"
 
 	"github.com/spf13/cobra"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/preferences"
 )
@@ -50,14 +52,25 @@ func preferencesWriteError(err error) error {
 	return err
 }
 
+func recordSpanError(span trace.Span, err error) {
+	if err == nil {
+		return
+	}
+	span.RecordError(err)
+	span.SetStatus(codes.Error, err.Error())
+}
+
 func newPreferencesInitCommand() *cobra.Command {
 	var scope preferences.WriteScope
 	command := &cobra.Command{
 		Use:   "init",
 		Short: "Create an empty preferences template",
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (runErr error) {
 			_, span := tracer().Start(commandContext(cmd), "preferences.init")
-			defer span.End()
+			defer func() {
+				recordSpanError(span, runErr)
+				span.End()
+			}()
 			if len(args) != 0 {
 				return newUsageError("preferences init takes no arguments")
 			}
@@ -84,9 +97,12 @@ func newPreferencesSetCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "set <key=value>...",
 		Short: "Set metric targets",
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (runErr error) {
 			_, span := tracer().Start(commandContext(cmd), "preferences.set")
-			defer span.End()
+			defer func() {
+				recordSpanError(span, runErr)
+				span.End()
+			}()
 			scope.DirSet = cmd.Flags().Changed("dir")
 			path, err := preferences.Set(scope, args)
 			if err != nil {
@@ -107,9 +123,12 @@ func newPreferencesUnsetCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "unset <key>... | --all",
 		Short: "Remove metric targets",
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (runErr error) {
 			_, span := tracer().Start(commandContext(cmd), "preferences.unset")
-			defer span.End()
+			defer func() {
+				recordSpanError(span, runErr)
+				span.End()
+			}()
 			scope.DirSet = cmd.Flags().Changed("dir")
 			path, changed, err := preferences.Unset(scope, args, all)
 			if err != nil {
@@ -134,18 +153,18 @@ func newPreferencesListCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "list [path]",
 		Short: "List effective metric targets",
-		Args: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (runErr error) {
+			_, span := tracer().Start(commandContext(cmd), "preferences.list")
+			defer func() {
+				recordSpanError(span, runErr)
+				span.End()
+			}()
 			if len(args) > 1 {
 				return newUsageError("preferences list accepts at most one path")
 			}
 			if userOnly && len(args) != 0 {
 				return newUsageError("preferences list --user cannot be combined with a path")
 			}
-			return nil
-		},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			_, span := tracer().Start(commandContext(cmd), "preferences.list")
-			defer span.End()
 
 			var payload preferences.PreferencesPayload
 			var err error
@@ -190,11 +209,15 @@ func writePreferencesListTable(out io.Writer, payload preferences.PreferencesPay
 		if !ok {
 			continue
 		}
-		source := "project config"
-		if target.Source == "user" {
-			source = "user preferences"
+		var value string
+		if v, ok := target.IntValue(); ok {
+			value = preferences.FormatIntTarget(v)
+		} else if v, ok := target.FloatValue(); ok {
+			value = preferences.FormatFloatTarget(v)
+		} else {
+			value = fmt.Sprint(target.Value)
 		}
-		table.rows = append(table.rows, []string{metric.Key, fmt.Sprint(target.Value), source, printable(target.Path)})
+		table.rows = append(table.rows, []string{metric.Key, value, preferences.SourceLabel(target.Source), printable(target.Path)})
 	}
 	if len(table.rows) == 0 {
 		if _, err := fmt.Fprintln(out, "No targets configured."); err != nil {

@@ -25,7 +25,7 @@ User Preferences form the base layer. Project Config cascades from the outermost
 
 `cogload` also loads repo Vocabulary Sets from the measured file's directory. Prefer a destination-local temporary file when repo Vocabulary Sets or Project Config exist. A `/tmp` file skips destination Project Config. Compare external scratch scores only when effective Vocabulary Sets match.
 
-If either discovery command exits 1 for invalid TOML or a same-folder hidden/visible collision, stop. Quote the CLI error and file paths verbatim. Leave the broken files untouched until the user asks for a fix.
+Stop if `preferences list` exits 1 about invalid TOML or a hidden/visible collision. Quote the CLI message and file paths verbatim, and leave the broken files untouched until the user asks for a fix. If `cogload` warns on stderr (`warning: ignoring metric preferences:`), quote the warning and file paths verbatim, continue reporting available metrics without targets, leave the broken files untouched, and never invent a source or diff from an empty `preferences` payload.
 
 ## Locate Target Diffs
 
@@ -89,16 +89,16 @@ Match `cogload` formatting by column:
 
 | Column | Display |
 | --- | --- |
-| `Value`, `Before`, `After` | Preserve measured statuses verbatim: `unavailable`, `too short`, `n/a`, or `undefined`. Unavailable Entity / Layer Churn is a single `unavailable`, not a composite. |
-| `Target Value` | Use `-` for an unset target. A configured but unmeasurable target remains visible. |
-| `Diff` or `After Diff` | Use `-` for unset or unmeasurable diffs. Preserve signed nonzero diffs and show zero unsigned. |
-| `Source` | Use `user preferences` or `project config`, or `-` when unset. |
+| `Value`, `Before`, `After` | Preserve measured statuses verbatim: `unavailable`, `too short`, `n/a`, or `undefined`. Keep Paragraph Length mean-only (maximum stays in `BASIS`). Use `<mean> / <rate>` for measurable Entity / Layer Churn, and a single `unavailable` when unavailable. |
+| `Target Value` | Report float targets without rounding (integer counts remain whole numbers). Use `-` for an unset target. A configured but unmeasurable target remains visible. |
+| `Diff` or `After Diff` | Use `-` for unset or unmeasurable diffs. Preserve signed nonzero diffs at CLI precision and show zero unsigned. |
+| `Source` | Use `user preferences` or `project config`, or `-` when unset. Never invent a source or diff when `cogload` returns an empty `preferences` payload after warning. |
 
 For composite targets and diffs, use `<left> / <right>` with `-` for an unset or unmeasurable half. Collapse `- / -` to `-`.
 
 Render a single source label when only one half is configured or both share a layer. Split `Source` as `user preferences / project config` only when both halves are configured and their layers differ; use the corresponding order.
 
-For measurable composite values, use `<left> / <right>`. Preserve CLI precision; integer counts remain whole numbers.
+Measurements and float diffs follow CLI `--precision`; target strings stay unrounded, and integer counts remain whole numbers.
 
 When live intent overrides targets, add one line explaining the override. Keep the configured values and sources visible.
 

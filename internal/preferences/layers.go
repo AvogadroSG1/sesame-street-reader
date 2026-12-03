@@ -206,37 +206,63 @@ func LoadForPath(path string) (PreferencesPayload, error) {
 		}
 		homeInfo, _ = os.Stat(home)
 	}
+	dirs, err := discoverProjectDirs(dir, home, homeResolved, homeInfo)
+	if err != nil {
+		return emptyPayload(), err
+	}
 	var projectFiles []string
-	for {
-		hasGit, gitErr := isGitRoot(dir)
-		if gitErr != nil {
-			return payload, gitErr
-		}
-		if !hasGit && isHomeDir(dir, home, homeResolved, homeInfo) {
-			break
-		}
-		file, findErr := ProjectFile(dir)
+	for i := len(dirs) - 1; i >= 0; i-- {
+		file, findErr := ProjectFile(dirs[i])
 		if findErr != nil {
-			return payload, findErr
+			return emptyPayload(), findErr
 		}
 		if file != "" && !isUserFile(file, userFile, userDirInfo) {
 			projectFiles = append(projectFiles, file)
 		}
-		if hasGit {
-			break
+	}
+	for _, file := range projectFiles {
+		if err := payload.load(File{Source: "project", Path: file}); err != nil {
+			return emptyPayload(), err
 		}
+	}
+	return payload, nil
+}
+
+// discoverProjectDirs selects directories eligible for project config discovery
+// in innermost-to-outermost order, stopping before excluded ceilings.
+func discoverProjectDirs(startDir, home, homeResolved string, homeInfo fs.FileInfo) ([]string, error) {
+	var dirs []string
+	dir := startDir
+	for {
 		parent := filepath.Dir(dir)
 		if parent == dir {
 			break
 		}
+		info, err := os.Stat(dir)
+		if err != nil {
+			return nil, fmt.Errorf("inspect %s: %w", dir, err)
+		}
+		if isGroupOrOtherWritable(info) {
+			break
+		}
+		hasGit, err := isGitRoot(dir)
+		if err != nil {
+			return nil, err
+		}
+		if hasGit {
+			dirs = append(dirs, dir)
+			return dirs, nil
+		}
+		if isHomeDir(dir, home, homeResolved, homeInfo) {
+			return dirs, nil
+		}
+		dirs = append(dirs, dir)
 		dir = parent
 	}
-	for i := len(projectFiles) - 1; i >= 0; i-- {
-		if err := payload.load(File{Source: "project", Path: projectFiles[i]}); err != nil {
-			return payload, err
-		}
+	if len(dirs) == 0 {
+		return nil, nil
 	}
-	return payload, nil
+	return dirs[:1], nil
 }
 
 // isUserFile compares directory identity without following the config entry

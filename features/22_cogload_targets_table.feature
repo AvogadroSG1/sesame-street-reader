@@ -70,17 +70,20 @@ Feature: cogload Document summary table with Target Value, Diff, and Source
     And stdout contains "TARGET VALUE"
     And stdout contains "DIFF"
     And stdout contains "SOURCE"
-    And stdout contains "6.00 / 8"
-    And stdout contains "6.00 / 5"
+    And stdout does not contain "6.00 / 8"
+    And stdout contains "6.0 / 5"
     And stdout contains "0.00 / +3"
     And stdout contains "user preferences / project config"
     And the stdout line after "METRIC" contains "4.00"
+    And the stdout line after "METRIC" contains " 4.0 "
     And the stdout line after "Mean Sentence Length" contains "Flesch-Kincaid Grade Level"
     And stdout contains "Max Sentence Length"
     And stdout contains "+2"
-    And stdout contains "80.00"
-    And stdout contains "18.00"
-    And stdout contains "3.00 / 0.50"
+    And stdout contains " 80.0 "
+    And stdout does not contain "80.00"
+    And stdout contains " 18.0 "
+    And stdout does not contain "18.00"
+    And stdout contains "3.0 / 0.5"
     And stdout contains "LINE  SECTION"
 
   Scenario: Same-layer composite halves collapse SOURCE and partial composite uses dash for unset half
@@ -98,7 +101,8 @@ Feature: cogload Document summary table with Target Value, Diff, and Source
       """
     When I run "cogload doc.md"
     Then the exit code is 0
-    And stdout contains "6.00 / 8"
+    And stdout does not contain "6.00 / 8"
+    And stdout contains "6.0 / 8"
     And stdout contains "0.00 / 0"
     And stdout contains "user preferences"
     And stdout does not contain "user preferences / user preferences"
@@ -118,13 +122,14 @@ Feature: cogload Document summary table with Target Value, Diff, and Source
     When I run "cogload doc.md"
     Then the exit code is 0
     And stdout contains "3.33"
-    And stdout contains "1.67"
+    And stdout contains "1.666"
     And stdout contains "+1.67"
     And stdout contains "+1"
     And stdout contains "- / 8"
     And stdout contains "- / +2"
     When I run "cogload --precision 0 doc.md"
     Then the exit code is 0
+    And stdout contains "1.666"
     And stdout contains "+2"
     And stdout does not contain "-0"
     And stdout does not contain "+0"
@@ -144,23 +149,66 @@ Feature: cogload Document summary table with Target Value, Diff, and Source
     Then the exit code is 0
     And stdout contains "-10.00"
     And stdout contains "n/a"
-    And stdout contains "8.00"
+    And stdout contains " 8.0 "
+    And stdout does not contain "8.00"
 
-  Scenario: Malformed preferences or same-folder collision fails cogload with exit 1
-    Given a file "cogload-preferences.toml" containing:
+  Scenario: Malformed preferences warns on stderr and still outputs table and JSON with exit 0
+    Given a user config file "cogload-preferences.toml" containing:
       """
       [targets]
-      unknown_metric = 5
+      mean_sentence_length = 1.0
+      """
+    And a file "cogload-preferences.toml" containing:
+      """
+      [targets
+      mean_sentence_length = 10
       """
     And a file "doc.md" containing:
       """
-      Hello world.
+      One two three.
       """
     When I run "cogload doc.md"
+    Then the exit code is 0
+    And stdout contains "3.00"
+    And stdout does not contain "TARGET VALUE"
+    And stderr contains "warning: ignoring metric preferences:"
+    And stderr contains "cogload-preferences.toml"
+    When I run "cogload --json doc.md"
+    Then the exit code is 0
+    And the JSON at "document.mean_sentence_length" is 3
+    And the JSON at "preferences.files" has 0 items
+    And the JSON at "preferences.targets.@keys" has 0 items
+    And the JSON at "document.targets" does not exist
+    And the JSON at "sections.0.targets" does not exist
+    And the JSON at "blocks.0.targets" does not exist
+    And the JSON at "blocks.0.sentences.0.targets" does not exist
+    And stderr contains "warning: ignoring metric preferences:"
+    And stderr contains "cogload-preferences.toml"
+    When I run "preferences list doc.md"
     Then the exit code is 1
     And stderr contains "cogload-preferences.toml"
 
-  Scenario: Same-folder hidden and visible collision fails cogload with exit 1
+  Scenario: Malformed user preferences warns on stderr and still outputs metrics with exit 0
+    Given a user config file "cogload-preferences.toml" containing:
+      """
+      [targets
+      mean_sentence_length = 10
+      """
+    And a file "doc.md" containing:
+      """
+      One two three.
+      """
+    When I run "cogload doc.md"
+    Then the exit code is 0
+    And stdout contains "3.00"
+    And stdout does not contain "TARGET VALUE"
+    And stderr contains "warning: ignoring metric preferences:"
+    And stderr contains "cogload-preferences.toml"
+    When I run "preferences list doc.md"
+    Then the exit code is 1
+    And stderr contains "cogload-preferences.toml"
+
+  Scenario: Same-folder hidden and visible collision warns on stderr and still outputs metrics with exit 0
     Given a file ".sesame-street-reader/cogload-preferences.toml" containing:
       """
       [targets]
@@ -173,9 +221,16 @@ Feature: cogload Document summary table with Target Value, Diff, and Source
       """
     And a file "doc.md" containing:
       """
-      Hello world.
+      One two three.
       """
     When I run "cogload doc.md"
+    Then the exit code is 0
+    And stdout contains "3.00"
+    And stdout does not contain "TARGET VALUE"
+    And stderr contains "warning: ignoring metric preferences:"
+    And stderr contains ".sesame-street-reader/cogload-preferences.toml"
+    And stderr contains "cogload-preferences.toml"
+    When I run "preferences list doc.md"
     Then the exit code is 1
     And stderr contains ".sesame-street-reader/cogload-preferences.toml"
     And stderr contains "cogload-preferences.toml"

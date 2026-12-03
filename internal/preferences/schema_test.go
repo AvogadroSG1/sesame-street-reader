@@ -262,3 +262,109 @@ func TestParseFileRejectsHeaderAndDottedTableConflicts(t *testing.T) {
 		})
 	}
 }
+
+func TestParseFileStrictInlineTableAndTOMLFeatures(t *testing.T) {
+	invalid := map[string]string{
+		"inline paragraph extended by dotted":      "[targets]\nparagraph_length = { mean = 65 }\nparagraph_length.max = 90\n",
+		"inline paragraph extended by header":      "[targets]\nparagraph_length = { mean = 65 }\n[targets.paragraph_length]\nmax = 90\n",
+		"inline entity extended by dotted":         "[targets]\nentity_layer_churn = { transition_rate = 0.5 }\nentity_layer_churn.mean_distinct_entities = 3\n",
+		"inline entity extended by header":         "[targets]\nentity_layer_churn = { transition_rate = 0.5 }\n[targets.entity_layer_churn]\nmean_distinct_entities = 3\n",
+		"inline root targets extended by dotted":   "targets = { mtld = 80 }\ntargets.mean_sentence_length = 20\n",
+		"inline root targets extended by header":   "targets = { mtld = 80 }\n[targets]\nmean_sentence_length = 20\n",
+		"reverse header then inline paragraph":     "[targets.paragraph_length]\nmean = 65\n[targets]\nparagraph_length = { max = 90 }\n",
+		"reverse dotted then inline paragraph":     "[targets]\nparagraph_length.mean = 65\nparagraph_length = { max = 90 }\n",
+		"reverse header then inline entity":        "[targets.entity_layer_churn]\ntransition_rate = 0.5\n[targets]\nentity_layer_churn = { mean_distinct_entities = 3 }\n",
+		"reverse dotted then inline root targets":  "targets.mtld = 80\ntargets = { mean_sentence_length = 20 }\n",
+		"escaped quoted inline paragraph dotted":   "[targets]\n\"paragraph_\\u006cength\" = { mean = 65 }\nparagraph_length.max = 90\n",
+		"literal quoted inline paragraph header":   "[targets]\n'paragraph_length' = { mean = 65 }\n[targets.\"paragraph_length\"]\nmax = 90\n",
+		"escaped quoted inline entity dotted":      "[targets]\n\"entity_layer_\\u0063hurn\" = { transition_rate = 0.5 }\nentity_layer_churn.mean_distinct_entities = 3\n",
+		"literal quoted dotted entity then header": "[targets]\n'entity_layer_churn'.transition_rate = 0.5\n[targets.'entity_layer_churn']\nmean_distinct_entities = 3\n",
+		"quoted literal dotted leaf":               "[targets]\n\"paragraph_length.mean\" = 65\n",
+		"array of tables targets":                  "[[targets]]\nmtld = 80\n",
+		"array of tables composite":                "[[targets.paragraph_length]]\nmean = 65\n",
+	}
+	for name, text := range invalid {
+		t.Run("reject/"+name, func(t *testing.T) {
+			path := writeFile(t, filepath.Join(t.TempDir(), "cogload-preferences.toml"), text)
+			if _, err := preferences.ParseFile(path); err == nil || !strings.Contains(err.Error(), path) {
+				t.Fatalf("ParseFile(%q) error = %v; want path-qualified rejection", name, err)
+			}
+		})
+	}
+
+	valid := map[string]struct {
+		text string
+		want map[string]any
+	}{
+		"intact inline root and composites": {
+			text: "targets = { mtld = 80, paragraph_length = { mean = 65, max = 90 }, entity_layer_churn = { mean_distinct_entities = 3, transition_rate = 0.5 } }\n",
+			want: map[string]any{
+				"mtld": 80.0, "paragraph_length.mean": 65.0, "paragraph_length.max": int64(90),
+				"entity_layer_churn.mean_distinct_entities": 3.0, "entity_layer_churn.transition_rate": 0.5,
+			},
+		},
+		"bom and crlf": {
+			text: "\xef\xbb\xbf[targets]\r\nmtld = 5_0.0\r\nmax_sentence_length = 0x1F\r\n",
+			want: map[string]any{"mtld": 50.0, "max_sentence_length": int64(31)},
+		},
+		"child before parent header": {
+			text: "[targets.entity_layer_churn]\ntransition_rate = 0.25\n[targets]\nmax_sentence_length = 30\n",
+			want: map[string]any{"entity_layer_churn.transition_rate": 0.25, "max_sentence_length": int64(30)},
+		},
+	}
+	for name, tc := range valid {
+		t.Run("accept/"+name, func(t *testing.T) {
+			got, err := parseText(t, tc.text)
+			if err != nil {
+				t.Fatalf("ParseFile(%q): %v", name, err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("ParseFile(%q) = %#v, want %#v", name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseFileSizeLimitNonregularAndSymlink(t *testing.T) {
+	dir := t.TempDir()
+	const limit = 1 << 20
+	body := "[targets]\nmtld = 50\n"
+	exactPad := strings.Repeat("a", limit-len(body)-2)
+	exactPath := writeFile(t, filepath.Join(dir, "exact.toml"), body+"#"+exactPad+"\n")
+	if info, err := os.Stat(exactPath); err != nil || info.Size() != limit {
+		t.Fatalf("exact fixture size = %v, err = %v", info, err)
+	}
+	got, err := preferences.ParseFile(exactPath)
+	if err != nil || got["mtld"] != 50.0 {
+		t.Fatalf("exact 1 MiB file failed: %#v, %v", got, err)
+	}
+
+	overPath := writeFile(t, filepath.Join(dir, "over.toml"), body+"#"+exactPad+"x\n")
+	if info, err := os.Stat(overPath); err != nil || info.Size() != limit+1 {
+		t.Fatalf("over fixture size = %v, err = %v", info, err)
+	}
+	if _, err := preferences.ParseFile(overPath); err == nil || !strings.Contains(err.Error(), overPath) || !strings.Contains(err.Error(), "1048576") {
+		t.Fatalf("over-limit error = %v; want path and 1048576", err)
+	}
+
+	if _, err := preferences.ParseFile(dir); err == nil || !strings.Contains(err.Error(), dir) {
+		t.Fatalf("directory error = %v; want nonregular rejection naming path", err)
+	}
+
+	link := filepath.Join(dir, "link.toml")
+	if err := os.Symlink(exactPath, link); err != nil {
+		t.Fatal(err)
+	}
+	got, err = preferences.ParseFile(link)
+	if err != nil || got["mtld"] != 50.0 {
+		t.Fatalf("symlink to regular file = %#v, %v", got, err)
+	}
+
+	dangling := filepath.Join(dir, "dangling.toml")
+	if err := os.Symlink(filepath.Join(dir, "nope.toml"), dangling); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := preferences.ParseFile(dangling); err == nil || !strings.Contains(err.Error(), dangling) {
+		t.Fatalf("dangling symlink error = %v; want path-qualified error", err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/preferences"
 )
 
 func TestCogloadDiagrammableProseTableAndJSON(t *testing.T) {
@@ -85,7 +86,7 @@ func TestCogloadDiagrammableProseTableAndJSON(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := writeCogloadJSON(&buf, report, nil); err != nil {
+	if err := writeCogloadJSON(&buf, report, nil, preferences.PreferencesPayload{}); err != nil {
 		t.Fatalf("writeCogloadJSON() error = %v", err)
 	}
 	var got map[string]any
@@ -137,7 +138,7 @@ func TestCogloadDiagrammableProseUnavailableOmitsMetricFields(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := writeCogloadJSON(&buf, report, nil); err != nil {
+	if err := writeCogloadJSON(&buf, report, nil, preferences.PreferencesPayload{}); err != nil {
 		t.Fatalf("writeCogloadJSON() error = %v", err)
 	}
 	var got map[string]any

@@ -6,15 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
-	"unicode/utf8"
-
-	"github.com/BurntSushi/toml"
 )
 
 // UsageError identifies invalid authoring arguments rather than filesystem errors.
@@ -73,6 +70,9 @@ func (s WriteScope) target() (string, bool, error) {
 		return "", false, err
 	}
 	if !s.DirSet {
+		if err := checkManagedDir(filepath.Dir(userFile)); err != nil {
+			return "", false, err
+		}
 		return userFile, false, nil
 	}
 	dir, err := filepath.Abs(s.Dir)
@@ -122,7 +122,11 @@ func (s WriteScope) target() (string, bool, error) {
 	if userInfo != nil && os.SameFile(info, userInfo) {
 		return "", false, usage("directory %s is the user preferences directory; use --user instead", dir)
 	}
-	hidden := filepath.Join(dir, ".sesame-street-reader", filename)
+	hiddenDir := filepath.Join(dir, ".sesame-street-reader")
+	if err := checkManagedDir(hiddenDir); err != nil {
+		return "", false, err
+	}
+	hidden := filepath.Join(hiddenDir, filename)
 	visible := filepath.Join(dir, filename)
 	hasHidden, err := entryExists(hidden)
 	if err != nil {
@@ -209,14 +213,39 @@ func entryExists(path string) (bool, error) {
 	return false, fmt.Errorf("inspect preferences %s: %w", path, err)
 }
 
+func checkManagedDir(dir string) error {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("inspect preferences directory %s: %w", dir, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return fmt.Errorf("preferences directory %s must be a real directory", dir)
+	}
+	return nil
+}
+
+func mkdirPreferencesParent(path string, user bool) error {
+	mode := os.FileMode(0o755)
+	if user {
+		mode = 0o700
+	}
+	if err := os.MkdirAll(filepath.Dir(path), mode); err != nil {
+		return fmt.Errorf("create preferences directory: %w", err)
+	}
+	return nil
+}
+
 // Init creates a starter template exclusively and reports whether it was created.
 func Init(scope WriteScope) (path string, created bool, err error) {
 	path, _, err = scope.target()
 	if err != nil {
 		return path, false, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return path, false, fmt.Errorf("create directory: %w", err)
+	if err := mkdirPreferencesParent(path, !scope.DirSet); err != nil {
+		return path, false, err
 	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if errors.Is(err, os.ErrExist) {
@@ -323,11 +352,11 @@ func Set(scope WriteScope, args []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return path, fmt.Errorf("create preferences directory: %w", err)
-	}
 	values, resolved, info, err := readTarget(path)
 	if err != nil {
+		return path, err
+	}
+	if err := mkdirPreferencesParent(resolved, !scope.DirSet); err != nil {
 		return path, err
 	}
 	if info == nil {
@@ -391,82 +420,41 @@ func Unset(scope WriteScope, keys []string, all bool) (string, bool, error) {
 }
 
 func readTarget(path string) (map[string]any, string, os.FileInfo, error) {
-	_, err := os.Lstat(path)
+	resolved := path
+	parent, resolveErr := filepath.EvalSymlinks(filepath.Dir(path))
+	if resolveErr == nil {
+		resolved = filepath.Join(parent, filepath.Base(path))
+	} else if !missing(resolveErr) {
+		return nil, path, nil, fmt.Errorf("resolve preferences directory %s: %w", filepath.Dir(path), resolveErr)
+	}
+	lstatInfo, err := os.Lstat(resolved)
 	if err != nil {
 		if missing(err) {
-			parent, resolveErr := filepath.EvalSymlinks(filepath.Dir(path))
-			if resolveErr != nil {
-				if missing(resolveErr) {
-					return nil, path, nil, nil
-				}
-				return nil, path, nil, fmt.Errorf("resolve preferences directory %s: %w", filepath.Dir(path), resolveErr)
-			}
-			return nil, filepath.Join(parent, filepath.Base(path)), nil, nil
+			return nil, resolved, nil, nil
 		}
-		return nil, path, nil, fmt.Errorf("inspect preferences %s: %w", path, err)
-	}
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return nil, path, nil, fmt.Errorf("resolve preferences %s: %w", path, err)
-	}
-	// Nonblocking open prevents a FIFO swapped into the path from hanging us.
-	flags := os.O_RDONLY
-	switch runtime.GOOS {
-	case "linux", "android":
-		flags |= 0x800
-	case "darwin", "freebsd", "openbsd", "netbsd", "dragonfly":
-		flags |= 0x4
-	}
-	file, err := os.OpenFile(resolved, flags, 0)
-	if err != nil {
-		return nil, resolved, nil, fmt.Errorf("open preferences %s: %w", path, err)
-	}
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil {
 		return nil, resolved, nil, fmt.Errorf("inspect preferences %s: %w", path, err)
 	}
-	if !info.Mode().IsRegular() {
+	if lstatInfo.Mode()&os.ModeSymlink != 0 {
+		return nil, resolved, nil, fmt.Errorf("preferences %s is a symlink; refusing to write", path)
+	}
+	if !lstatInfo.Mode().IsRegular() {
 		return nil, resolved, nil, fmt.Errorf("preferences %s is not a regular file", path)
 	}
-	data, err := io.ReadAll(file)
+	// Eagerly capture file identity before opening; on Windows os.Lstat defers
+	// fetching the file ID until os.SameFile is called.
+	_ = os.SameFile(lstatInfo, lstatInfo)
+	data, info, err := readPreferencesFile(resolved, true)
 	if err != nil {
-		return nil, resolved, nil, fmt.Errorf("read preferences %s: %w", path, err)
+		if resolved != path && !strings.Contains(err.Error(), path) {
+			return nil, resolved, nil, fmt.Errorf("preferences %s: %w", path, err)
+		}
+		return nil, resolved, nil, err
 	}
-	values, err := parseOpenedTarget(path, data)
+	if !os.SameFile(lstatInfo, info) {
+		return nil, resolved, nil, fmt.Errorf("preferences %s changed during update", path)
+	}
+	values, err := parseBytes(path, data)
 	return values, resolved, info, err
-}
-
-// Mirrors ParseFile's validation on bytes read from the checked descriptor.
-func parseOpenedTarget(path string, data []byte) (map[string]any, error) {
-	if !utf8.Valid(data) {
-		return nil, fmt.Errorf("preferences %s: invalid UTF-8", path)
-	}
-	var doc map[string]any
-	meta, err := toml.Decode(string(data), &doc)
-	if err != nil {
-		return nil, fmt.Errorf("parse preferences %s: %w", path, err)
-	}
-	if err := validateMetadata(meta); err != nil {
-		return nil, fmt.Errorf("preferences %s: %w", path, err)
-	}
-	if err := validateTableDeclarations(string(data)); err != nil {
-		return nil, fmt.Errorf("preferences %s: %w", path, err)
-	}
-	values := make(map[string]any)
-	for _, key := range sortedKeys(doc) {
-		if key != "targets" {
-			return nil, fmt.Errorf("preferences %s: unknown key %q", path, key)
-		}
-		table, ok := doc[key].(map[string]any)
-		if !ok {
-			return nil, fmt.Errorf("preferences %s: targets must be a table", path)
-		}
-		if err := parseTargets(table, "", values); err != nil {
-			return nil, fmt.Errorf("preferences %s: %w", path, err)
-		}
-	}
-	return values, nil
 }
 
 func canonical(values map[string]any) string {
@@ -502,13 +490,9 @@ func canonical(values map[string]any) string {
 			out.WriteString(" = ")
 			switch v := value.(type) {
 			case int64:
-				out.WriteString(strconv.FormatInt(v, 10))
+				out.WriteString(FormatIntTarget(v))
 			case float64:
-				text := strconv.FormatFloat(v, 'f', -1, 64)
-				if !strings.Contains(text, ".") {
-					text += ".0"
-				}
-				out.WriteString(text)
+				out.WriteString(FormatFloatTarget(v))
 			}
 			out.WriteByte('\n')
 		}
@@ -520,9 +504,6 @@ func canonical(values map[string]any) string {
 }
 
 func writeCanonical(path string, values map[string]any, existing os.FileInfo) (os.FileInfo, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, fmt.Errorf("create preferences directory: %w", err)
-	}
 	var file *os.File
 	var err error
 	mode := os.FileMode(0o644)
