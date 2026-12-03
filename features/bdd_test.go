@@ -107,6 +107,8 @@ func initializeScenario(sc *godog.ScenarioContext) {
 
 	sc.Step(`^a file "([^"]*)" containing:$`, w.aFile)
 	sc.Step(`^a user config file "([^"]*)" containing:$`, w.aUserConfigFile)
+	sc.Step(`^a home file "([^"]*)" containing:$`, w.aHomeFile)
+	sc.Step(`^an empty directory "([^"]*)" exists$`, w.anEmptyDirectory)
 	sc.Step(`^the environment variable "([^"]*)" is "([^"]*)"$`, w.setEnv)
 	sc.Step(`^I run "([^"]*)"$`, w.iRun)
 	sc.Step(`^the exit code is (\d+)$`, w.exitCodeIs)
@@ -145,6 +147,14 @@ func (w *world) userConfigPath(name string) string {
 
 func (w *world) aUserConfigFile(name string, body *godog.DocString) error {
 	return write(w.userConfigPath(name), body.Content)
+}
+
+func (w *world) aHomeFile(name string, body *godog.DocString) error {
+	return write(filepath.Join(filepath.Dir(w.work), name), body.Content)
+}
+
+func (w *world) anEmptyDirectory(name string) error {
+	return os.MkdirAll(filepath.Join(w.work, name), 0o755)
 }
 
 func (w *world) setEnv(key, value string) error {
