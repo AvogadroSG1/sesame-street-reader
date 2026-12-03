@@ -9,6 +9,7 @@ This repository was scaffolded by `forge`.
 - Use `bd` for task tracking after `bd init` bootstraps the repository.
 - Keep shell operations non-interactive so agent runs do not hang (`cp -f`, `mv -f`, `rm -f`).
 - Treat `CLAUDE.md` as a symlink to this file so Claude Code and Codex share one instruction source.
+- After writing or editing Markdown docs, agents MUST run `sesame-street-reader cogload` and apply `cognitive-load-writer` before finishing. Target clean, crisp, visually scannable prose suited to a visual reader with ADHD (short sentences, concise blocks, tables for comparisons, and diagrams when relational structure earns one). See `docs/usage.md#agent-documentation-workflow`.
 
 ## Repository Map & Patterns
 
@@ -22,8 +23,10 @@ This repository was scaffolded by `forge`.
 | `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md` | ADR for offline GLiNER expansion. |
 | `docs/adr/0003-sidecar-unix-socket-daemon.md` | ADR for the per-user Unix-socket Sidecar daemon. |
 | `docs/adr/0004-bundle-mermaid-skills-in-package.md` | ADR for bundling the Core 4 Mermaid skills inside `skills/`. |
+| `docs/adr/0005-layered-toml-metric-preferences.md` | ADR for layered TOML metric preferences and top-down folder cascade. |
 | `docs/plans/cognitive-load-metrics.md` | Scope, measurement rules, and implementation decisions for the core Cognitive Load Metrics. |
 | `docs/plans/cognitive-load-new-metrics.md`, `docs/plans/prose-comparison-density.md`, `docs/plans/diagrammable-prose-density.md` | Implementation plans covering the remaining implemented metrics (thirteen total). |
+| `docs/plans/metric-preferences.md` | Decision-complete specification for layered TOML metric preferences, `cogload` target/diff output, `preferences` CLI, and `cognitive-load-writer` integration. |
 
 ### Package Map
 

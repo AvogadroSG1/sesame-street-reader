@@ -1,11 +1,11 @@
 # Annotated Examples & Real `cogload` Deltas
 
-These examples come from iterating on real technical plans, comparisons, and control-flow specifications. They illustrate four core patterns:
+These examples come from real technical plans, comparisons, and control-flow specs. They show four core patterns:
 
-1. **Fact-preserving cognitive-load reduction** (and how to avoid the *bullet-packing trap*).
-2. **Audience Persona adaptation** (how scope and framing shift for CPTO, PMM, and Support readers).
-3. **Converting prose comparisons into a Markdown table** (the *3×3 rule* and exposing missing side-by-side evaluations).
-4. **Converting diagrammable prose into a Mermaid diagram + framing prose** (dual-coding without losing constraints, and reading the `0.5` section attenuation honestly).
+1. **Fact-preserving load reduction** and avoiding the *bullet-packing trap*.
+2. **Audience Persona adaptation** for CPTO, PMM, and Support readers.
+3. **Prose comparison → Markdown table** (the *3×3 rule* and exposing missing cells).
+4. **Diagrammable prose → Mermaid diagram + framing prose** (dual-coding without dropping constraints, and reading the `0.5` section factor honestly).
 
 ---
 
@@ -37,7 +37,7 @@ All three versions preserve the same ~2,150 words of technical requirements. Mea
 > - **Platform-qualified identity:** Replace Slack-only state fields and persona lookup with platform-qualified targets and a tenant-scoped Entra-user-to-Persona mapping built from Knowledge Layer's canonical Entra user ID observations; resolve proactive recipients by Entra or Teams user ID, never email or UPN
 > - **Optional auto-install permissions:** If automatic installation is needed, request `TeamsAppInstallation.ReadWriteSelfForUser.All` and/or `TeamsAppInstallation.ReadWriteSelfForTeam.All`, add `webApplicationInfo` to the manifest, publish to the customer org catalog or Teams Store, and get separate admin consent
 
-*Why `cogload` flags this:* Visual scanning improved, but each bullet is a 35–40 word sentence with multiple obligations and inline lists.
+*Why `cogload` flags this:* Visual scanning improved. However, each bullet is still a 35–40 word sentence packed with multiple obligations and inline lists.
 
 **After (`good` — same facts, one obligation per sentence, real periods, lower working-memory load):**
 > - Extend Notification Router to select an active Teams binding and the user's chosen or available channel.
@@ -48,13 +48,13 @@ All three versions preserve the same ~2,150 words of technical requirements. Mea
 > - If automatic installation is needed, request `TeamsAppInstallation.ReadWriteSelfForUser.All` and/or `TeamsAppInstallation.ReadWriteSelfForTeam.All`.
 > - For automatic installation, add `webApplicationInfo` to the manifest, publish to the customer organization catalog or Teams Store, and obtain separate admin consent.
 
-*Why this works:* Zero requirements were dropped, code identifiers stay in Code Spans, every sentence ends cleanly, and the reader can evaluate one invariant at a time.
+*Why this works:* Zero requirements were dropped, and code identifiers stay in Code Spans. Every sentence ends cleanly so the reader evaluates one invariant at a time.
 
 ---
 
 ## Part 2: Audience Persona Adaptations
 
-Starting from the exact same source plan (~2,200 words), adapting for three different **Audience Personas** reshapes both scope and metric profile:
+Adapting the same ~2,200-word source plan for three **Audience Personas** shifts both scope and metric profile:
 
 | Metric | Engineering (`good`) | Executive (`ctpo`) | Product Marketing (`pmm`) | Support (`support`) |
 | --- | ---: | ---: | ---: | ---: |
@@ -68,15 +68,17 @@ Starting from the exact same source plan (~2,200 words), adapting for three diff
 
 ### How Framing Shifts by Persona
 
-- **CPTO Brief (`ctpo`)**: Organizes into *Executive Takeaway*, *Ownership & Operating Model*, *Decisions Needed Before / During Build*, and *Key Risks & Launch Gates*. Keeps cross-layer accountability and open decisions; omits API/handler mechanics.
-- **PMM Brief (`pmm`)**: Organizes into *Product Positioning & Launch Summary*, *What Customers Get in Release 1*, *Slack Parity vs. Non-Gates*, and *Open Scope Decisions & Guardrails for Messaging*. Drops internal architecture so Action Density (`0.71`) and List-as-Prose (`5.88%`) stay low and customer-facing claims stay crisp.
-- **Support Runbook & Triage Guide (`support`)**: Organizes into *Current Rollout State & Feature Gates*, *Common Failure Modes & What to Check*, and *Ownership & Escalation Paths*. Retains concrete flags (`msteams_enabled`, `Hangfire:MicrosoftTeams:Enabled`) and error codes (`403`, `429`) while achieving `0` Entity Churn transitions and `12.44` words/block for fast incident triage.
+| Persona | Section Structure | Scope & Metric Effect |
+| --- | --- | --- |
+| **CPTO Brief (`ctpo`)** | *Executive Takeaway*, *Ownership & Operating Model*, *Decisions Needed Before / During Build*, *Key Risks & Launch Gates* | Keeps cross-layer accountability and open decisions; omits API/handler mechanics. |
+| **PMM Brief (`pmm`)** | *Product Positioning & Launch Summary*, *What Customers Get in Release 1*, *Slack Parity vs. Non-Gates*, *Open Scope Decisions & Guardrails for Messaging* | Drops internal architecture so Action Density (`0.71`) and List-as-Prose (`5.88%`) stay low and customer claims stay crisp. |
+| **Support Runbook & Triage Guide (`support`)** | *Current Rollout State & Feature Gates*, *Common Failure Modes & What to Check*, *Ownership & Escalation Paths* | Retains concrete flags (`msteams_enabled`, `Hangfire:MicrosoftTeams:Enabled`) and error codes (`403`, `429`), achieving `0` Entity Churn transitions and `12.44` words/block for fast incident triage. |
 
 ---
 
 ## Part 3: Prose Comparisons → Markdown Table (the 3×3 Rule)
 
-When a paragraph compares **3+ options across 3+ recurring criteria**, running prose forces the reader to build a mental grid—and hides where options were compared unevenly.
+When prose compares **3+ options across 3+ recurring criteria**, the reader must build a mental grid. Running text also hides where options were compared unevenly.
 
 **Before (narrative prose comparison — mental tracking + hidden gaps):**
 > We believe that we are looking at Rootly for its good AI integrations, simple UI interface, great Slack integrations, even if its process is clunky. Even if Datadog can do AI integrations, and have good APM and OTEL metric collection it doesn't outweigh the costs. Finally, we could try to use PagerDuty, they are great at UI, Slack, and Process; their AI integrations aren't good but they do have a great display for on-call rotations.
@@ -107,13 +109,13 @@ When a paragraph compares **3+ options across 3+ recurring criteria**, running p
 
 Without inventing any facts, the table makes asymmetric coverage obvious at a glance:
 - **Missing cells on recurring criteria:** **Datadog** has no stated evaluation for **UI**, **Slack**, or **Process**.
-- **One-off criteria (grouped in `Notable Extras / Notes`):** **Cost** and **APM / OTEL metrics** appear only for Datadog, and **on-call rotations** only for PagerDuty—flag these for the author in case any should be promoted to a full comparison column across all three tools.
+- **One-off criteria (grouped in `Notable Extras / Notes`):** **Cost** and **APM / OTEL metrics** appear only for Datadog, while **on-call rotations** appears only for PagerDuty. Flag these for the author in case any belongs as a full column across all three tools.
 
 ---
 
 ## Part 4: Diagrammable Prose → Mermaid Diagram + Framing Prose
 
-When a diagram-free `Section` packs nested conditionals, retry loops, and explicit fallbacks into running prose, `cogload` flags **Diagrammable Prose Density** (here dominated by `control_flow_units`, which maps to `flowchart TD`).
+When a diagram-free `Section` packs nested conditionals, retry loops, and fallbacks into running prose, `cogload` flags **Diagrammable Prose Density**. Here `control_flow_units` dominates, which maps to `flowchart TD`.
 
 **Before (dense control-flow prose — 73 words in 2 sentences, 0 diagrams):**
 > ## Token Refresh Policy

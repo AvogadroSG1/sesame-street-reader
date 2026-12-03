@@ -1,12 +1,14 @@
 # Reader Profiles: Reading Load Posture & Audience Persona
 
-Reading accessibility is not one-size-fits-all. Under Universal Design for Learning (UDL), the goal is to make reading work for **any reader at any time**.
+Reading accessibility is not one-size-fits-all. Under Universal Design for Learning (UDL), the goal is to make a document work for **any reader at any time**.
 
-`cognitive-load-writer` separates two orthogonal choices so you can tune *how hard the prose works a reader's memory* independently of *what information belongs in the document*.
+`cognitive-load-writer` separates two orthogonal choices:
+- **Reading Load Posture:** How hard the prose works a reader's memory.
+- **Audience Persona:** What information belongs in the document.
 
 ## 1. Reading Load Posture
 
-**Reading Load Posture** is the level of working-memory demand a reader wants from a Document right now. Neither `sesame-street-reader` nor this skill prescribes a universal target score—the reader decides what they need today, and the thirteen metrics give you directional levers to get there.
+**Reading Load Posture** is the working-memory demand a reader wants from a Document right now. Neither `sesame-street-reader` nor this skill prescribes a universal target score. The reader decides what they need today, and the thirteen metrics provide directional levers to get there.
 
 | Posture | When a Reader Wants It | Primary Metric Levers to Pull | Editing Focus |
 | --- | --- | --- | --- |
@@ -14,11 +16,11 @@ Reading accessibility is not one-size-fits-all. Under Universal Design for Learn
 | **Balanced working prose** | Normal engineering review, design collaboration, or team planning | Moderate **MSL** and **MLTU**; eliminate extreme outliers in **Max Sentence Length**, **Clauses per T-Unit** (densest T-unit), **Action Density** (densest sentence), **Entity Churn**, table-free **Prose Comparison & Pseudo-Table Density**, and diagram-free **Diagrammable Prose Density** | Keep natural paragraph flow where ideas belong together; split only runaway sentences, stacked conditionals, and multi-layer walls of text; convert dense multi-option prose comparisons into Markdown tables; add focused diagrams for clear non-linear hotspots (`densest_section` / `densest_block`); reuse Canonical Preferred Terms |
 | **Compact / dense reference** | Experienced reader who explicitly wants tight, information-dense prose without extra vertical sprawl | Accept higher **MSL**, **Paragraph Length**, or **Action Density** where appropriate; still guard against **Entity / Layer Churn**, ambiguous synonym drift (**MTLD**), deeply nested **Clauses per T-Unit**, unreadable pseudo-tables (**Prose Comparison & Pseudo-Table Density**), and severe **Diagrammable Prose Density** hotspots | Tighten wordiness without flattening structural grouping; keep terminology exact and consistent; use compact Markdown tables for multi-attribute options; add a concise diagram only where tangled conditionals, state cycles, or multi-actor relays genuinely block comprehension |
 
-> **Important:** Treat these as directional levers, not pass/fail gates. Always honor what the reader asks for—if they say *"keep it tight, I just want the tangled conditionals fixed"*, focus on **Clauses per T-Unit** and **Max Sentence Length** rather than exploding every paragraph into short bullets.
+> **Important:** Treat these metrics as directional levers, not pass/fail gates. Always honor the reader's explicit request. For example, if they say *"keep it tight, I just want the tangled conditionals fixed"*, focus on **Clauses per T-Unit** and **Max Sentence Length** instead of splitting every paragraph into short bullets.
 
 ## 2. Audience Persona
 
-**Audience Persona** is the role and decision context of the reader. Changing the Audience Persona intentionally changes *what content is included, omitted, or reframed*—separate from whether the prose is low-bandwidth or compact.
+**Audience Persona** is the reader's role and decision context. Changing the persona intentionally shifts *what content is included, omitted, or reframed*. That scope shift is separate from whether the prose is low-bandwidth or compact.
 
 | Persona | Primary Decision Context | What to Emphasize | What to Trim or Summarize |
 | --- | --- | --- | --- |
@@ -27,7 +29,7 @@ Reading accessibility is not one-size-fits-all. Under Universal Design for Learn
 | **Product Marketing (PMM)** | Positioning, customer value, launch messaging, and scope guardrails | What customers get, parity vs. explicit non-gates, open scope decisions that constrain external claims | Remove internal service names, event schemas, key-vault details, and internal engineering tasks |
 | **Support & Operations** | Triaging incidents, checking feature flags, escalating failures | Current rollout state and feature gates, known gaps, common failure modes and what to check, ownership and escalation paths | Omit greenfield design debates and pre-build planning work unless they affect current support behavior |
 
-> **Scope compression:** When adapting an engineering document for an Executive/CPTO or PMM reader, aim to meaningfully compress total word count rather than just reformatting the same detail into shorter bullets. If the brief is nearly as long as the source spec, it is still carrying implementation detail the reader does not need to make their decision.
+> **Scope compression:** When adapting an engineering doc for an Executive/CPTO or PMM reader, compress total word count rather than just reformatting detail into shorter bullets. If the brief stays nearly as long as the source spec, it still carries implementation detail the reader does not need.
 
 ## Combining the Two Dimensions
 
