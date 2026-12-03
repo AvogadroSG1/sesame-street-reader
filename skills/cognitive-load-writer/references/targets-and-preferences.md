@@ -25,7 +25,10 @@ User Preferences form the base layer. Project Config cascades from the outermost
 
 `cogload` also loads repo Vocabulary Sets from the measured file's directory. Prefer a destination-local temporary file when repo Vocabulary Sets or Project Config exist. A `/tmp` file skips destination Project Config. Compare external scratch scores only when effective Vocabulary Sets match.
 
-Stop if `preferences list` exits 1 about invalid TOML or a hidden/visible collision. Quote the CLI message and file paths verbatim, and leave the broken files untouched until the user asks for a fix. If `cogload` warns on stderr (`warning: ignoring metric preferences:`), quote the warning and file paths verbatim, continue reporting available metrics without targets, leave the broken files untouched, and never invent a source or diff from an empty `preferences` payload.
+Handle invalid preference files without modifying them:
+
+- **`preferences list` exits `1`:** Stop and quote the CLI error and file paths verbatim. Leave broken files untouched until the user asks for a fix.
+- **`cogload` warns on stderr (`warning: ignoring metric preferences:`):** Quote the warning and file paths verbatim. Report the available metrics without targets, and never invent a source or diff from an empty `preferences` payload.
 
 ## Locate Target Diffs
 

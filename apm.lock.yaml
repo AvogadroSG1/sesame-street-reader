@@ -17,17 +17,17 @@ dependencies:
   - .agents/skills/cognitive-load-writer/references/reader-profiles.md
   - .agents/skills/cognitive-load-writer/references/targets-and-preferences.md
   deployed_file_hashes:
-    .agents/skills/cognitive-load-writer/SKILL.md: sha256:b18272a51e218df356facc347d381b4085d0981c6c6a52c985c685ded4c8ef92
+    .agents/skills/cognitive-load-writer/SKILL.md: sha256:8d7eadc0c90c4d80446aaea84cb0ab1f10df5b76453fe23c8913f10ffc0e9aa7
     .agents/skills/cognitive-load-writer/evals/evals.json: sha256:981b3ba4ba144f8efa9b862e075dab3b3793e8211d2c7da3a872d1fd2d50cb12
     .agents/skills/cognitive-load-writer/references/diagram-rewrites.md: sha256:2ef475a345165500d9069cedfa4c4345ecd45ae03b6ecefc5d344b1440b776a6
     .agents/skills/cognitive-load-writer/references/examples.md: sha256:890124cadbe17881d1a1a1fc54de75ddfb52c84a17e699d53fca9b0feef58d13
     .agents/skills/cognitive-load-writer/references/glossary.md: sha256:0bdb1bbc699ab79efb898e6973bae7c058f665768b0e5ba056aea2cc86c37ee7
     .agents/skills/cognitive-load-writer/references/metrics-reference.md: sha256:8240369654b1539644afebb1531a033a05d2f017dadcdc393a86db91114d698f
     .agents/skills/cognitive-load-writer/references/reader-profiles.md: sha256:735d197176a2783766c869f80f4f92d02a63acf208fef513b833033fba0931d9
-    .agents/skills/cognitive-load-writer/references/targets-and-preferences.md: sha256:46bf6a08b34002d484737e9d07a4c24c41d9c46c299f86bb47d5194156aaf596
+    .agents/skills/cognitive-load-writer/references/targets-and-preferences.md: sha256:1c75841918cb9fba0b98aa8d4e3679392ed24aaa6111ddbffca8a2dacf2ce61c
   source: local
   local_path: ./skills/cognitive-load-writer
-  content_hash: sha256:49a9b9fe688bdb387aa588dca79b40578bf04cd6685d549e5b182525d67f4619
+  content_hash: sha256:47b421e306495859112824ea57d078dbdaaf349afde77ab902ec3c612f23b6be
   is_dev: true
 - repo_url: _local/go-skills
   name: go-skills
@@ -2278,7 +2278,7 @@ deployments:
   owners:
   - ./skills/cognitive-load-writer
   active_owner: ./skills/cognitive-load-writer
-  content_hash: sha256:b18272a51e218df356facc347d381b4085d0981c6c6a52c985c685ded4c8ef92
+  content_hash: sha256:8d7eadc0c90c4d80446aaea84cb0ab1f10df5b76453fe23c8913f10ffc0e9aa7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/cognitive-load-writer/evals/evals.json
@@ -2341,7 +2341,7 @@ deployments:
   owners:
   - ./skills/cognitive-load-writer
   active_owner: ./skills/cognitive-load-writer
-  content_hash: sha256:46bf6a08b34002d484737e9d07a4c24c41d9c46c299f86bb47d5194156aaf596
+  content_hash: sha256:1c75841918cb9fba0b98aa8d4e3679392ed24aaa6111ddbffca8a2dacf2ce61c
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/diagnosing-bugs
