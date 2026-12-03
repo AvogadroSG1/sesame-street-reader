@@ -19,6 +19,15 @@ func newPreferencesCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "preferences",
 		Short: "Manage cognitive load metric preferences",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				return newUsageError("unknown preferences subcommand %q", args[0])
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
+		},
 	}
 	command.SetFlagErrorFunc(usageFlagError)
 	command.AddCommand(newPreferencesInitCommand(), newPreferencesSetCommand(), newPreferencesUnsetCommand(), newPreferencesListCommand())

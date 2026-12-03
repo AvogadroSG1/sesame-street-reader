@@ -272,3 +272,14 @@ func TestPreferencesAuthoringSanitizesStatusPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestPreferencesUnknownSubcommandExitsUsage(t *testing.T) {
+	out, err := executePreferences(t)
+	if err != nil || !strings.Contains(out, "Manage cognitive load metric preferences") {
+		t.Fatalf("bare preferences = %q, %v; want help and exit 0", out, err)
+	}
+	_, err = executePreferences(t, "frobnicate")
+	if ExitCode(err) != exitUsage || err == nil || !strings.Contains(err.Error(), "frobnicate") {
+		t.Fatalf("preferences frobnicate error = %v (exit %d); want usage exit 2 naming frobnicate", err, ExitCode(err))
+	}
+}

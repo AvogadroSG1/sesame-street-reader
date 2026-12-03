@@ -223,3 +223,8 @@ Feature: Non-interactive preferences init, set, and unset CLI
     When I run "preferences init --dir .."
     Then the exit code is 0
     And stdout contains "wrote "
+
+  Scenario: Unknown preferences subcommand exits 2
+    When I run "preferences frobnicate"
+    Then the exit code is 2
+    And stderr contains "frobnicate"
