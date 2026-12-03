@@ -1,6 +1,6 @@
 ---
 name: cognitive-load-writer
-description: Measure, diagnose, draft, rewrite, and adapt Markdown documents for cognitive load and reader fit using `sesame-street-reader`. Use this skill whenever the user wants to make a technical doc, RFC, design plan, runbook, or brief easier to read or scan, mentions being tired/overloaded/low-bandwidth, asks to reduce density or cognitive load, asks to turn tangled flows/states/handoffs into Mermaid diagrams, asks to adapt a document for a specific audience or persona (such as engineering, CPTO/executive, PMM, or support), or mentions `sesame-street-reader`, `cogload`, or any Cognitive Load Metrics (MSL, Flesch-Kincaid, T-units, nominalizations, MTLD, action density, list-as-prose, entity churn, prose comparison / pseudo-table density, diagrammable prose density).
+description: Measure, diagnose, draft, rewrite, and adapt Markdown for cognitive load and reader fit. Use for scannability, reader posture or persona, Mermaid rewrites, `sesame-street-reader`, `cogload` metrics, Target Values, `cogload-preferences.toml`, or `preferences init`, `set`, `unset`, and `list`.
 ---
 
 # Cognitive Load Writer
@@ -17,11 +17,14 @@ Load these files on demand rather than all at once:
 | --- | --- |
 | `references/metrics-reference.md` | Interpreting unfamiliar metrics or choosing directional levers ("higher / lower") across all thirteen Cognitive Load Metrics. |
 | `references/reader-profiles.md` | Mapping a reader's **Reading Load Posture** and **Audience Persona** to metric levers and mode boundaries. |
+| `references/targets-and-preferences.md` | Configured Target Values exist, a draft has a new destination folder, or the user asks to view or set preferences. |
 | `references/diagram-rewrites.md` | Handling a `diagrammable_prose` hotspot or a user request to turn tangled flows, states, or handoffs into diagrams. Covers the trigger rule, axis-to-grammar map, Mermaid-skill check, bounded 3-stage pipeline, ask-first fallback, and delta reporting. |
 | `references/examples.md` | Reviewing concrete before/after rewrites with real `cogload` deltas (`always_bad` → `better_still_dense` → `good`, bullet-packing trap, CPTO/PMM/Support adaptations, 3×3 comparison table, and Mermaid rewrite). |
 | `references/glossary.md` | Checking canonical definitions for domain terms (`Sentence`, `Word`, `Prose Block`, `Immutable Term`, `Canonical Preferred Term`, `T-Unit`, `Clause`, `Entity`, `Action Unit`, `Inline Enumeration`, `Churn Transition`, `Comparison Marker`, `Repeated Attribute Slot`, `Spec Token`, `Diagrammable Prose Density`, `Reading Load Posture`, `Audience Persona`). |
 
 ## Choose the Workflow
+
+For standalone preference management without a document, skip measurement. Follow [Preferences Management](references/targets-and-preferences.md#preferences-management). `preferences list [path]` reads a cascade; writes use `--user` or `--dir`.
 
 Identify which of four modes the user needs:
 
@@ -34,27 +37,42 @@ Keep Modes 2 and 3 strictly separate. Preserve every technical requirement durin
 
 ## Step 1: Establish Reader Intent
 
-Confirm the reader's **Reading Load Posture** and **Audience Persona** before editing:
+Establish the mode, **Reading Load Posture**, and **Audience Persona** before editing. Discover targets as described in Step 2 before resolving silent posture requests.
 
-- **Intent already signaled:** Proceed directly without extra questions (for example, *"I'm fried today, make this easy to scan"*, *"cut the density without losing any requirements"*, or *"turn this into a support triage guide"*).
-- **Intent genuinely ambiguous:** Ask 1–2 brief clarifying questions (for example, after *"clean this up"*). Propose a sensible default, such as *fact-preserving lower cognitive load for the current engineering audience*.
+- **Explicit live posture or persona:** Honor it immediately without a confirmation pause. Show configured targets in Step 4 with a one-line override note.
+- **Silent posture, active targets:** Adopt the configured **Target Values** as the posture goal. Ask one question only if Mode 2 versus Mode 3 is unclear.
+- **Silent posture, zero targets:** Keep the existing clarification behavior: ask 1–2 brief questions when intent is genuinely ambiguous and propose a sensible default.
 
-Consult `references/reader-profiles.md` to map the chosen posture and persona to metric levers.
+Consult `references/reader-profiles.md` for posture and persona levers. Read `references/targets-and-preferences.md` for precedence and setup.
 
-**Done when:** You know the workflow mode, Reading Load Posture, and Audience Persona.
+**Done when:** You know the workflow mode, posture goal, and audience.
 
 ## Step 2: Check Vocabulary Sets and Measure Baseline
 
-Run commands from the **target repository root** (so repo-layer `.sesame-street-reader/vocabulary/` sets resolve properly):
+For Modes 1 and 2, measure the existing file:
 
 ```bash
-sesame-street-reader vocabulary list --json
 sesame-street-reader cogload --json path/to/doc.md
 ```
 
+Read active `user`/`repo` paths from `vocabulary.sets` and targets from `preferences.files` and `preferences.targets` in that JSON. Skip redundant vocabulary and preferences lists.
+
+For Modes 3 and 4, discover preferences and vocabulary before drafting. Run `sesame-street-reader preferences list --json <dest-dir-or-existing-ancestor>`, defaulting to `.`.
+
+Run `sesame-street-reader vocabulary list --json` with that existing destination directory as the working directory. Read its active `user`/`repo` paths. Compare both baseline and revised measurements against destination targets, not the source cascade.
+
+`cogload --json` uses the measured file's own folder cascade for `.targets`. Use those diffs directly only when the file sits in the destination cascade. For Mode 3 or an external scratch file, measure a temporary copy in the destination folder and delete it afterward, or compare raw scores against `preferences list --json <dest-dir-or-existing-ancestor>`.
+
+`cogload` also loads repo Vocabulary Sets from the measured file's directory. Prefer a destination-local temporary file when repo Vocabulary Sets or Project Config exist. A `/tmp` file skips destination Project Config; compare external scratch scores only when effective Vocabulary Sets match.
+
+Handle invalid preference files without modifying them:
+
+- **`preferences list` exits `1`:** Stop and quote the CLI error and file paths verbatim. Leave broken files untouched until the user asks for a fix.
+- **`cogload` warns on stderr (`warning: ignoring metric preferences:`):** Quote the warning and file paths verbatim. Report the available metrics without targets, and never invent a source or diff from an empty `preferences` payload.
+
 ### Respect Locked Vocabulary
 
-`vocabulary list --json` outputs per-set counts and each set's `path`, not the term lists themselves. For every `user` or `repo` set with a non-empty `path`, read that TOML file before editing:
+The JSON outputs include each set's `path`, not the term lists themselves. For every active `user` or `repo` set with a non-empty `path`, read that TOML file before editing. Resolve relative paths from the directory used for the command:
 
 - **Immutable Terms** (`immutable`): Fixed domain or org terms. Keep them verbatim; `cogload` already exempts them from Nominalization Density.
 - **Canonical Preferred Terms** (`[canonical]`): Reuse the canonical spelling consistently. Avoid cycling synonyms, which inflates MTLD and adds ambiguity.
@@ -76,11 +94,27 @@ Follow these rules when tools or models are missing:
 - **`sesame-street-reader` is missing from `PATH`:** Tell the user clearly (mentioning `mise run install` or `go install` if relevant). Offer to apply qualitative UDL and cognitive-load editing principles without tool scores.
 - **Classic readability formulas:** Omit `sesame-street-reader analyze` (Simple Readability Metrics) unless the user explicitly asks for `textstat` formulas.
 
-**Done when:** You have read all active `user`/`repo` vocabulary TOMLs and captured the baseline `cogload --json` output (or noted missing CLI availability).
+**Done when:** You have read active `user`/`repo` vocabulary TOMLs and captured baseline measurements and destination targets, or noted missing CLI availability.
 
 ## Step 3: Diagnose Hotspots and Edit (Bounded Loop)
 
 Inspect `cogload --json` at the granularity where each bottleneck lives rather than relying on document averages alone:
+
+When Step 1 adopted configured targets as the posture goal, rank positive destination `document.targets.<key>.diff` values across the 14 lower-is-lighter keys. Inspect destination section, block, and sentence target diffs. Address local spikes even when a document average passes.
+
+When targets are the goal, prioritize positive `mtld` diffs as possible synonym drift. Consolidate on **Canonical Preferred Terms**. Treat negative diffs as informational unless prose sounds artificially repetitive.
+
+Guide targeted metrics toward their values and guard untargeted metrics with the active posture's levers. When live intent overrides targets, steer edits with the live posture and persona levers instead; keep configured targets, signed diffs, and sources visible in Step 4 with a one-line override note.
+
+Keep unavailable or unmeasurable targets visible with `-` for `Diff`, their source and verbatim status. Offer qualitative advice and state that attainment could not be verified.
+
+Apply these guardrails:
+
+1. Preserve every technical requirement, invariant, constraint, and edge case in Mode 2.
+2. Earn tables with the 3×3 rule and diagrams with compounding non-linear structure. Report diagram `raw_score`, attenuated `score`, `diagrams`, and validation status.
+3. Keep prose cohesive, with one clear obligation per sentence or bullet ending in a period.
+4. Preserve **Immutable Terms** verbatim and reuse **Canonical Preferred Terms** consistently.
+5. Stop after 2–3 passes. Report remaining signed `Diff` values and the clarity or fidelity trade-offs.
 
 | Granularity | JSON Paths & What to Inspect |
 | --- | --- |
@@ -122,11 +156,11 @@ Follow this sequence:
 2. **Dual-code inside the flat `Section`:** Place the diagram inside the exact `Section` containing the hotspot. `Section` is strictly flat, so a parent-heading diagram does not attenuate child subsections.
    - In Mode 2 (fact-preserving), keep every branch, guard, state transition, and edge case across the diagram plus concise framing/invariant bullets.
    - In Mode 3 (persona adaptation), match diagram abstraction to the **Audience Persona**.
-3. **Validate and disclose honestly:** `cogload` counts *any* ```` ```mermaid ```` fence toward `Section.Diagrams`, even with broken syntax, and halves `raw_score` (`0.5` factor) mechanically. Validate with whatever local script or renderer is available. Report both `raw_score` and attenuated `score`, and state plainly when syntax or visual rendering could not be verified.
+3. **Validate and disclose honestly:** `cogload` counts *any* ```` ```mermaid ```` fence toward `Section.Diagrams`, even with broken syntax, and halves `raw_score` (`0.5` factor) mechanically. Validate with available local tools. Report `raw_score`, attenuated `score`, `diagrams`, and syntax and visual validation status.
 
 ### Re-measure to Verify (Max 2–3 Passes)
 
-Save the revised Markdown (or write to a temporary file if drafting in chat) and re-run `sesame-street-reader cogload --json`. Compare against baseline:
+Save the revised Markdown and re-run `sesame-street-reader cogload --json`. For a chat draft, follow the destination-aware scratch-file rule in Step 2. Compare against baseline:
 
 1. Confirm posture-relevant metrics moved in the intended direction.
 2. Check for unintended regressions, especially spikes in MSL, MLTU, Action Density, or List-as-Prose after restructuring.
@@ -134,16 +168,22 @@ Save the revised Markdown (or write to a temporary file if drafting in chat) and
    - Splitting paragraphs into one-sentence bullets lowers block averages mechanically.
    - Adding a diagram halves a Section's `diagrammable_prose` score (`0.5` factor) even if prose is unchanged.
    - Check `raw_score`, axis counts, and actual prose clarity rather than treating a lower headline score as proof by itself.
-4. Stop after **2–3 passes** once the document fits the requested posture. Avoid over-polishing or sacrificing clarity to chase a number.
+4. Stop after **2–3 passes**, even if targets remain unmet. Report each remaining signed `Diff` and its clarity or fidelity trade-off.
 
 ## Step 4: Report Results Clearly
 
 Deliver all four items:
 
 1. **The revised document** (or diagnostic findings in Diagnose mode).
-2. **A before/after metric delta table** for the measured document (omit "before" when drafting from scratch). Show unavailable or `too short` statuses honestly.
+2. **A metric table:** With zero active targets, keep the existing posture-neutral before/after table; omit before for a draft. With active targets, use these columns:
+   - Modes 2 and 3: `Metric | Before | After | Target Value | After Diff | Source`.
+   - Modes 1 and 4: `Metric | Value | Target Value | Diff | Source`.
+
+   Match `cogload` formatting. Preserve measured statuses verbatim; use `-` for unset targets or sources and unset or unmeasurable diffs. Use `<left> / <right>` for composites. Split `Source` only when both halves are configured and come from different layers. Note any live-prompt override in one line. See `references/targets-and-preferences.md` for templates.
 3. **Key trade-offs, diagram validation status, and exposed gaps:**
    - Note Immutable Terms kept intact or technical lists intentionally left inline.
    - Call out missing side-by-side evaluations (`Not stated` cells) uncovered by Markdown table conversion.
    - For each added diagram, state whether syntax and visual rendering were verified. Note that a lower `cogload` score alone does not prove a Mermaid fence renders cleanly.
 4. **Optional Vocabulary Set suggestions:** If missing domain terms inflated Nominalization Density, MTLD, or Entity / Layer Churn, *suggest* specific `immutable`, `[canonical]`, or `[entities]` entries for `.sesame-street-reader/vocabulary/`. Never modify Vocabulary Set files silently.
+
+Keep `cogload-preferences.toml` read-only during writing. If targets repeatedly clash, optionally suggest an exact `preferences set` command. For direct setup requests, use `preferences init`, `set`, `unset`, or `list`; confirm scope if unclear. For a plain-language setup request, state that no built-in targets exist, propose keys and numbers, confirm the numbers and `--user` versus `--dir` scope, then run `preferences set`.

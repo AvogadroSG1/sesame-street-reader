@@ -10,6 +10,8 @@ Reading accessibility is not one-size-fits-all. Under Universal Design for Learn
 
 **Reading Load Posture** is the working-memory demand a reader wants from a Document right now. Neither `sesame-street-reader` nor this skill prescribes a universal target score. The reader decides what they need today, and the thirteen metrics provide directional levers to get there.
 
+Optional **Target Values** from User Preferences and Project Config can guide a Reading Load Posture. The tool ships zero built-in targets, and a live posture or persona request wins. See [`targets-and-preferences.md`](targets-and-preferences.md) for precedence and reporting.
+
 | Posture | When a Reader Wants It | Primary Metric Levers to Pull | Editing Focus |
 | --- | --- | --- | --- |
 | **Low-bandwidth / scannable** | High-fatigue day, rapid triage, review under time pressure, or unfamiliar domain | Lower **Paragraph Length**, **Mean Sentence Length**, **Max Sentence Length**, **Requirement / Action Density**, **List-as-Prose**, **Entity / Layer Churn**, **Prose Comparison & Pseudo-Table Density**, and **Diagrammable Prose Density**; steady/lower **MTLD** | Short Prose Blocks; one obligation per sentence with real periods; sub-bullets for 3+ item enumerations; Markdown tables for side-by-side option comparisons and repeated attribute specs; focused diagrams (paired with short framing bullets) for diagram-free branching, state-lifecycle, and multi-actor hotspots; group by Entity before cross-system handoffs; plain active verbs over nominalizations |

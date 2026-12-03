@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
 	"testing"
 )
@@ -11,12 +12,20 @@ import (
 func TestMain(m *testing.M) {
 	_ = os.Unsetenv(sidecarPythonEnv)
 	dataDir, err := os.MkdirTemp("", "ssr-cmd-data")
-	if err == nil {
-		_ = os.Setenv(sidecarDataDirEnv, dataDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
-	code := m.Run()
-	if dataDir != "" {
+	configDir, err := os.MkdirTemp("", "ssr-cmd-config")
+	if err != nil {
 		_ = os.RemoveAll(dataDir)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
+	_ = os.Setenv(sidecarDataDirEnv, dataDir)
+	_ = os.Setenv("XDG_CONFIG_HOME", configDir)
+	code := m.Run()
+	_ = os.RemoveAll(configDir)
+	_ = os.RemoveAll(dataDir)
 	os.Exit(code)
 }

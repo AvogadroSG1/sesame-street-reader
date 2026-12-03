@@ -1,6 +1,6 @@
 # Setup Guide
 
-[Back to README](README.md) · [Command & Vocabulary Reference](docs/usage.md)
+[Back to README](README.md) · [Command, Preferences & Vocabulary Reference](docs/usage.md)
 
 Use this guide to install `sesame-street-reader`, verify your local models, add the AI writing skill, or prepare a development checkout.
 
@@ -81,9 +81,9 @@ sesame-street-reader cogload README.md
 Check the output carefully:
 
 - **`unavailable` metric rows are not a command failure.** When a model is absent, `cogload` exits `0`, runs every available metric, and prints the exact reason for each unavailable metric.
-- **Nonzero exit codes indicate an error.** Exit code `1` reports a runtime, I/O, TOML parse, or Vocabulary Set conflict error. Exit code `2` reports a usage, flag, or unknown-metric error.
+- **Nonzero exit codes indicate an error.** Exit `1` covers runtime, I/O, config or preferences collisions, schema errors, and Vocabulary Set conflicts. Exit `2` covers invalid flags, keys, values, an unreachable `--dir`, and other usage errors.
 
-See the [Command & Vocabulary Reference](docs/usage.md) to interpret the Document summary, Section pacing, extreme tables, and JSON output.
+See the [Command, Preferences & Vocabulary Reference](docs/usage.md) to interpret the Document summary, Section pacing, extreme tables, and JSON output.
 
 ## 5. Add the Writing Skill (Optional)
 
@@ -171,7 +171,7 @@ Each XDG variable takes effect only when set to an absolute path.
 
 | Variable | Purpose | Default / condition |
 | --- | --- | --- |
-| `XDG_CONFIG_HOME` | Base directory for user Vocabulary Sets (`<dir>/sesame-street-reader/vocabulary/`) | OS user config directory |
+| `XDG_CONFIG_HOME` | Base directory for user Vocabulary Sets (`<dir>/sesame-street-reader/vocabulary/`) and User Preferences (`<dir>/sesame-street-reader/cogload-preferences.toml`) | OS user config directory |
 | `XDG_DATA_HOME` | Base directory for the installed standalone Sidecar (`<dir>/sesame-street-reader/sidecar/.venv`) | `$HOME/.local/share` |
 | `XDG_RUNTIME_DIR` | Base directory for the Sidecar daemon socket (`<dir>/sesame-street-reader/s-*.sock`) | `/tmp/ssr-<uid>/s-*.sock` unless `XDG_RUNTIME_DIR` is absolute and the resulting socket path fits within 95 bytes |
 

@@ -32,10 +32,11 @@ This repository was scaffolded by `forge`.
 
 | Package | Responsibility |
 | --- | --- |
-| `cmd/` | Cobra CLI commands (`analyze`, `cogload`, `vocabulary`) and OpenTelemetry bootstrap. |
+| `cmd/` | Cobra CLI commands (`analyze`, `cogload`, `preferences`, `vocabulary`) and OpenTelemetry bootstrap. |
 | `internal/textstat/` | Pure-Go `textstat` 0.7.13 parity implementation and `testdata/golden.json`. |
 | `internal/cogload/` | Markdown Prose Block parser, seven Go-computed Cognitive Load Metrics, and syntax-parser interface. |
 | `internal/vocabulary/` | 3-layer TOML Vocabulary Set loader and cross-file conflict checks. |
+| `internal/preferences/` | 15-key TOML schema, strict parser, layered XDG and folder cascade, atomic writer, and unrounded diff formatting. |
 | `internal/sidecar/` | Embedded `tunits.py` JSON-lines client and auto-managed per-user Unix-socket daemon (with automatic stdio subprocess fallback) for spaCy `en_core_web_trf` and offline-pinned GLiNER. |
 
 ### Established Patterns

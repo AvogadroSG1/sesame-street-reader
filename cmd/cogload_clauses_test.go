@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/preferences"
 )
 
 // clausesReport is a Document with 12 Clauses in 8 T-units, whose densest T-unit
@@ -116,7 +117,7 @@ type clausesJSON struct {
 func decodeClausesJSON(t *testing.T, report cogload.Report) clausesJSON {
 	t.Helper()
 	var out bytes.Buffer
-	if err := writeCogloadJSON(&out, report, nil); err != nil {
+	if err := writeCogloadJSON(&out, report, nil, preferences.PreferencesPayload{}); err != nil {
 		t.Fatalf("writeCogloadJSON() error = %v", err)
 	}
 	var got clausesJSON

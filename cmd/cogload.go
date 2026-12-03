@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/preferences"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/vocabulary"
 )
 
@@ -90,6 +91,12 @@ func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
 	if err != nil {
 		return err
 	}
+	prefs, err := preferences.LoadForPath(file)
+	if err != nil {
+		recordSpanError(span, err)
+		cmd.PrintErrf("warning: ignoring metric preferences: %s\n", printable(err.Error()))
+		prefs = preferences.PreferencesPayload{}
+	}
 	syntax, stopSyntax := startSyntax(ctx)
 	defer stopSyntax()
 	report, err := cogload.New(cogload.WithVocabulary(vocab), syntax).Analyze(ctx, source)
@@ -101,9 +108,9 @@ func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
 	}
 
 	if opts.asJSON {
-		return writeCogloadJSON(cmd.OutOrStdout(), report, vocab.Sets())
+		return writeCogloadJSON(cmd.OutOrStdout(), report, vocab.Sets(), prefs)
 	}
-	return writeCogloadTable(cmd.OutOrStdout(), report, opts.precision)
+	return writeCogloadTableWithPreferences(cmd.OutOrStdout(), report, prefs, opts.precision)
 }
 
 // loadVocabulary loads the Vocabulary Sets that apply to the document at file.
@@ -128,10 +135,14 @@ func recordAnalyzedDocument(ctx context.Context) error {
 // writeCogloadTable prints the Document part, a table with one row per Document
 // metric, then the Sections part, a table with one row per Section.
 func writeCogloadTable(out io.Writer, report cogload.Report, precision int) error {
+	return writeCogloadTableWithPreferences(out, report, preferences.PreferencesPayload{}, precision)
+}
+
+func writeCogloadTableWithPreferences(out io.Writer, report cogload.Report, prefs preferences.PreferencesPayload, precision int) error {
 	w := &lineWriter{out: out}
 	w.line(fmt.Sprintf("Document: %s, %s", countOf(report.Words, "word"), countOf(report.Sentences, "sentence")))
 	w.line("")
-	documentTable(report, precision).write(w)
+	documentTable(report, prefs, precision).write(w)
 	w.line("")
 	w.line(fmt.Sprintf("Sections: %d", len(report.Sections)))
 	w.line("")
@@ -144,78 +155,193 @@ func writeCogloadTable(out io.Writer, report cogload.Report, precision int) erro
 
 // documentTable lists the Document's metrics, one labelled row each. The basis
 // column shows the count the metric is computed from. Later metrics add rows here.
-func documentTable(report cogload.Report, precision int) textTable {
+func documentTable(report cogload.Report, prefs preferences.PreferencesPayload, precision int) textTable {
 	longest := report.LongestSentence()
 	paragraphs := report.ParagraphLength()
-	return textTable{
-		columns: []tableColumn{{header: "METRIC"}, {header: "VALUE", right: true}, {header: "BASIS"}},
-		rows: [][]string{
-			{
-				"Mean Sentence Length",
-				formatValue(report.MeanSentenceLength(), precision),
-				countOf(report.Sentences, "sentence"),
-			},
-			{
-				"Flesch-Kincaid Grade Level",
-				fkGradeCell(report.HasFleschKincaidGrade(), report.FleschKincaidGrade(), precision),
-				fmt.Sprintf("%s, %s; %s in %s", countOf(report.Words, "word"), countOf(report.Sentences, "sentence"), countOf(report.Syllables, "syllable"), countOf(report.ProseWords, "prose word")),
-			},
-			{
-				"Max Sentence Length",
-				strconv.Itoa(longest.Words),
-				longestBasis(longest),
-			},
-			{
-				"Paragraph Length",
-				formatValue(paragraphs.Mean, precision),
-				paragraphBasis(paragraphs),
-			},
-			{
-				"MTLD",
-				mtldCell(report.MTLD, precision),
-				countOf(report.MTLD.EligibleWords, "eligible word"),
-			},
-			{
-				"Nominalization Density",
-				formatValue(report.NominalizationDensity.Value, precision),
-				nominalizationBasis(report.NominalizationDensity, report.Words, precision),
-			},
-			{
-				"Mean T-Unit Length",
-				tUnitCell(report.MeanTUnitLength, precision),
-				tUnitBasis(report.MeanTUnitLength),
-			},
-			{
-				"Clauses per T-Unit",
-				clausesCell(report.ClausesPerTUnit, precision),
-				clausesBasis(report.ClausesPerTUnit),
-			},
-			{
-				"Requirement / Action Density",
-				actionDensityCell(report.RequirementActionDensity, precision),
-				actionDensityBasis(report.RequirementActionDensity),
-			},
-			{
-				"List-as-Prose / Enumeration Density",
-				listAsProseCell(report.ListAsProse, precision),
-				listAsProseBasis(report.ListAsProse, report.Sentences),
-			},
-			{
-				"Entity / Layer Churn",
-				entityLayerChurnCell(report.EntityLayerChurn, precision),
-				entityLayerChurnBasis(report.EntityLayerChurn, precision),
-			},
-			{
-				"Prose Comparison & Pseudo-Table Density",
-				formatValue(report.ProseComparison.Value, precision),
-				proseComparisonBasis(report.ProseComparison, precision),
-			},
-			{
-				"Diagrammable Prose Density",
-				diagrammableProseCell(report.DiagrammableProse, precision),
-				diagrammableProseBasis(report.DiagrammableProse, precision),
-			},
+	hasTargets := prefs.HasTargets()
+	columns := []tableColumn{{header: "METRIC"}, {header: "VALUE", right: true}, {header: "BASIS"}}
+	if hasTargets {
+		columns = []tableColumn{
+			{header: "METRIC"}, {header: "VALUE", right: true},
+			{header: "TARGET VALUE", right: true}, {header: "DIFF", right: true},
+			{header: "SOURCE"}, {header: "BASIS"},
+		}
+	}
+	table := textTable{
+		columns: columns,
+		rows:    make([][]string, 0, 13),
+	}
+	addRow := func(label, value, basis string, buildCells func() targetCells) {
+		if !hasTargets {
+			table.rows = append(table.rows, []string{label, value, basis})
+			return
+		}
+		cell := buildCells()
+		target, diff := cell.target, cell.diff
+		if target == "" {
+			target = "-"
+		}
+		if diff == "" {
+			diff = "-"
+		}
+		source := preferences.SourceLabel(cell.source)
+		if cell.composite {
+			source = cell.source
+		}
+		table.rows = append(table.rows, []string{label, value, target, diff, source, basis})
+	}
+	addRow(
+		"Mean Sentence Length",
+		formatValue(report.MeanSentenceLength(), precision),
+		countOf(report.Sentences, "sentence"),
+		func() targetCells {
+			return floatTargetCells(prefs, "mean_sentence_length", report.MeanSentenceLength(), true, precision)
 		},
+	)
+	addRow(
+		"Flesch-Kincaid Grade Level",
+		fkGradeCell(report.HasFleschKincaidGrade(), report.FleschKincaidGrade(), precision),
+		fmt.Sprintf("%s, %s; %s in %s", countOf(report.Words, "word"), countOf(report.Sentences, "sentence"), countOf(report.Syllables, "syllable"), countOf(report.ProseWords, "prose word")),
+		func() targetCells {
+			return floatTargetCells(prefs, "flesch_kincaid_grade", report.FleschKincaidGrade(), report.HasFleschKincaidGrade(), precision)
+		},
+	)
+	addRow(
+		"Max Sentence Length",
+		strconv.Itoa(longest.Words),
+		longestBasis(longest),
+		func() targetCells {
+			return intTargetCells(prefs, "max_sentence_length", longest.Words)
+		},
+	)
+	addRow(
+		"Paragraph Length",
+		formatValue(paragraphs.Mean, precision),
+		paragraphBasis(paragraphs),
+		func() targetCells {
+			return compositeTargetCells(
+				floatTargetCells(prefs, "paragraph_length.mean", paragraphs.Mean, true, precision),
+				intTargetCells(prefs, "paragraph_length.max", paragraphs.Max.Words),
+			)
+		},
+	)
+	addRow(
+		"MTLD",
+		mtldCell(report.MTLD, precision),
+		countOf(report.MTLD.EligibleWords, "eligible word"),
+		func() targetCells {
+			return floatTargetCells(prefs, "mtld", report.MTLD.Value, report.MTLD.Status == cogload.MTLDOK, precision)
+		},
+	)
+	addRow(
+		"Nominalization Density",
+		formatValue(report.NominalizationDensity.Value, precision),
+		nominalizationBasis(report.NominalizationDensity, report.Words, precision),
+		func() targetCells {
+			return floatTargetCells(prefs, "nominalization_density", report.NominalizationDensity.Value, true, precision)
+		},
+	)
+	addRow(
+		"Mean T-Unit Length",
+		tUnitCell(report.MeanTUnitLength, precision),
+		tUnitBasis(report.MeanTUnitLength),
+		func() targetCells {
+			return floatTargetCells(prefs, "mean_t_unit_length", report.MeanTUnitLength.Value, report.MeanTUnitLength.Available, precision)
+		},
+	)
+	addRow(
+		"Clauses per T-Unit",
+		clausesCell(report.ClausesPerTUnit, precision),
+		clausesBasis(report.ClausesPerTUnit),
+		func() targetCells {
+			return floatTargetCells(prefs, "clauses_per_t_unit", report.ClausesPerTUnit.Value, report.ClausesPerTUnit.Available, precision)
+		},
+	)
+	addRow(
+		"Requirement / Action Density",
+		actionDensityCell(report.RequirementActionDensity, precision),
+		actionDensityBasis(report.RequirementActionDensity),
+		func() targetCells {
+			return floatTargetCells(prefs, "requirement_action_density", report.RequirementActionDensity.Value, report.RequirementActionDensity.Available, precision)
+		},
+	)
+	addRow(
+		"List-as-Prose / Enumeration Density",
+		listAsProseCell(report.ListAsProse, precision),
+		listAsProseBasis(report.ListAsProse, report.Sentences),
+		func() targetCells {
+			return floatTargetCells(prefs, "list_as_prose", report.ListAsProse.Value, report.ListAsProse.Available, precision)
+		},
+	)
+	addRow(
+		"Entity / Layer Churn",
+		entityLayerChurnCell(report.EntityLayerChurn, precision),
+		entityLayerChurnBasis(report.EntityLayerChurn, precision),
+		func() targetCells {
+			return compositeTargetCells(
+				floatTargetCells(prefs, "entity_layer_churn.mean_distinct_entities", report.EntityLayerChurn.MeanDistinctEntities, report.EntityLayerChurn.Available, precision),
+				floatTargetCells(prefs, "entity_layer_churn.transition_rate", report.EntityLayerChurn.TransitionRate, report.EntityLayerChurn.Available && report.EntityLayerChurn.TransitionStatus == cogload.ChurnOK, precision),
+			)
+		},
+	)
+	addRow(
+		"Prose Comparison & Pseudo-Table Density",
+		formatValue(report.ProseComparison.Value, precision),
+		proseComparisonBasis(report.ProseComparison, precision),
+		func() targetCells {
+			return floatTargetCells(prefs, "prose_comparison", report.ProseComparison.Value, true, precision)
+		},
+	)
+	addRow(
+		"Diagrammable Prose Density",
+		diagrammableProseCell(report.DiagrammableProse, precision),
+		diagrammableProseBasis(report.DiagrammableProse, precision),
+		func() targetCells {
+			return floatTargetCells(prefs, "diagrammable_prose", report.DiagrammableProse.Value, report.DiagrammableProse.Available, precision)
+		},
+	)
+	return table
+}
+
+type targetCells struct {
+	target, diff, source string
+	composite            bool
+}
+
+func floatTargetCells(prefs preferences.PreferencesPayload, key string, measured float64, available bool, precision int) targetCells {
+	target, ok := prefs.Get(key)
+	if !ok {
+		return targetCells{}
+	}
+	value, ok := target.FloatValue()
+	if !ok {
+		return targetCells{}
+	}
+	cell := targetCells{target: preferences.FormatFloatTarget(value), source: target.Source}
+	if available {
+		cell.diff = preferences.FormatFloatDiff(preferences.FloatDiff(measured, value), precision)
+	}
+	return cell
+}
+
+func intTargetCells(prefs preferences.PreferencesPayload, key string, measured int) targetCells {
+	target, ok := prefs.Get(key)
+	if !ok {
+		return targetCells{}
+	}
+	value, ok := target.IntValue()
+	if !ok {
+		return targetCells{}
+	}
+	return targetCells{target: preferences.FormatIntTarget(value), diff: preferences.FormatIntDiff(preferences.IntDiff(measured, value)), source: target.Source}
+}
+
+func compositeTargetCells(left, right targetCells) targetCells {
+	return targetCells{
+		target:    preferences.FormatCompositeTarget(left.target, right.target),
+		diff:      preferences.FormatCompositeDiff(left.diff, right.diff),
+		source:    preferences.FormatCompositeSource(left.source, right.source),
+		composite: true,
 	}
 }
 
@@ -657,10 +783,11 @@ func (t textTable) join(cells []string, widths []int) string {
 // cogloadJSON is the --json object: the document, the Vocabulary Sets in effect,
 // every Section and every Prose Block.
 type cogloadJSON struct {
-	Document   cogloadDocumentJSON   `json:"document"`
-	Vocabulary cogloadVocabularyJSON `json:"vocabulary"`
-	Sections   []cogloadSectionJSON  `json:"sections"`
-	Blocks     []cogloadBlockJSON    `json:"blocks"`
+	Preferences preferences.PreferencesPayload `json:"preferences"`
+	Document    cogloadDocumentJSON            `json:"document"`
+	Vocabulary  cogloadVocabularyJSON          `json:"vocabulary"`
+	Sections    []cogloadSectionJSON           `json:"sections"`
+	Blocks      []cogloadBlockJSON             `json:"blocks"`
 }
 
 // cogloadVocabularyJSON lists the Vocabulary Sets in effect, in layer order.
@@ -696,6 +823,7 @@ type cogloadDocumentJSON struct {
 	DiagramFreeSections      int                          `json:"diagram_free_sections"`
 	ProseComparison          cogloadProseComparisonJSON   `json:"prose_comparison"`
 	DiagrammableProse        cogloadDiagrammableProseJSON `json:"diagrammable_prose"`
+	Targets                  *cogloadTargetsJSON          `json:"targets,omitempty"`
 	// The T-unit counts are present only when MeanTUnitLength is ok.
 	TUnits            *int `json:"t_units,omitempty"`
 	Clauses           *int `json:"clauses,omitempty"`
@@ -1278,12 +1406,14 @@ func newCogloadBlockActionDensityJSON(m cogload.BlockActionDensity) cogloadBlock
 }
 
 type cogloadSentenceJSON struct {
-	Line               int       `json:"line"`
-	Text               string    `json:"text"`
-	ActionUnits        *int      `json:"action_units,omitempty"`
-	InlineEnumerations *int      `json:"inline_enumerations,omitempty"`
-	Entities           *[]string `json:"entities,omitempty"`
-	PrimaryEntity      string    `json:"primary_entity,omitempty"`
+	Line               int                 `json:"line"`
+	Words              int                 `json:"words"`
+	Text               string              `json:"text"`
+	ActionUnits        *int                `json:"action_units,omitempty"`
+	InlineEnumerations *int                `json:"inline_enumerations,omitempty"`
+	Entities           *[]string           `json:"entities,omitempty"`
+	PrimaryEntity      string              `json:"primary_entity,omitempty"`
+	Targets            *cogloadTargetsJSON `json:"targets,omitempty"`
 }
 
 type cogloadSectionJSON struct {
@@ -1305,6 +1435,7 @@ type cogloadSectionJSON struct {
 	Diagrams                 int                                 `json:"diagrams"`
 	ProseComparison          cogloadSectionProseComparisonJSON   `json:"prose_comparison"`
 	DiagrammableProse        cogloadSectionDiagrammableProseJSON `json:"diagrammable_prose"`
+	Targets                  *cogloadTargetsJSON                 `json:"targets,omitempty"`
 }
 
 type cogloadBlockJSON struct {
@@ -1318,6 +1449,7 @@ type cogloadBlockJSON struct {
 	EntityLayerChurn         cogloadBlockEntityLayerChurnJSON  `json:"entity_layer_churn"`
 	ProseComparison          cogloadBlockProseComparisonJSON   `json:"prose_comparison"`
 	DiagrammableProse        cogloadBlockDiagrammableProseJSON `json:"diagrammable_prose"`
+	Targets                  *cogloadTargetsJSON               `json:"targets,omitempty"`
 	Sentences                []cogloadSentenceJSON             `json:"sentences"`
 }
 
@@ -1341,10 +1473,17 @@ func newCogloadBlockNominalizationJSON(n cogload.BlockNominalization) cogloadBlo
 
 // writeCogloadJSON prints the report as one JSON object. Empty lists print as
 // [] rather than null.
-func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Set) error {
+func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Set, prefs preferences.PreferencesPayload) error {
+	if prefs.Files == nil {
+		prefs.Files = []preferences.File{}
+	}
+	if prefs.Targets == nil {
+		prefs.Targets = map[string]any{}
+	}
 	longest := report.LongestSentence()
 	paragraphs := report.ParagraphLength()
 	payload := cogloadJSON{
+		Preferences: prefs,
 		Document: cogloadDocumentJSON{
 			Words:              report.Words,
 			Sentences:          report.Sentences,
@@ -1383,6 +1522,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 		Sections:   make([]cogloadSectionJSON, 0, len(report.Sections)),
 		Blocks:     make([]cogloadBlockJSON, 0, len(report.Blocks)),
 	}
+	payload.Document.Targets = documentTargets(prefs, &payload.Document)
 	if m := report.MeanTUnitLength; m.Available {
 		tunits, clauses, fragments := m.TUnits, m.Clauses, m.FragmentsExcluded
 		payload.Document.TUnits = &tunits
@@ -1398,7 +1538,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 		})
 	}
 	for _, section := range report.Sections {
-		payload.Sections = append(payload.Sections, cogloadSectionJSON{
+		sectionJSON := cogloadSectionJSON{
 			Title:                    section.Title,
 			Line:                     section.Line,
 			Sentences:                section.Sentences,
@@ -1417,7 +1557,9 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			Diagrams:                 section.Diagrams,
 			ProseComparison:          newCogloadSectionProseComparisonJSON(section.ProseComparison),
 			DiagrammableProse:        newCogloadSectionDiagrammableProseJSON(section.DiagrammableProse),
-		})
+		}
+		sectionJSON.Targets = sectionTargets(prefs, &sectionJSON)
+		payload.Sections = append(payload.Sections, sectionJSON)
 	}
 	for _, block := range report.Blocks {
 		blockJSON := cogloadBlockJSON{
@@ -1433,6 +1575,7 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			ProseComparison:          newCogloadBlockProseComparisonJSON(block.ProseComparison),
 			DiagrammableProse:        newCogloadBlockDiagrammableProseJSON(block.DiagrammableProse),
 		}
+		blockJSON.Targets = blockTargets(prefs, &blockJSON)
 		for _, sentence := range block.Sentences {
 			text := sentence.Text
 			var actionUnits *int
@@ -1452,11 +1595,13 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 			}
 			blockJSON.Sentences = append(blockJSON.Sentences, cogloadSentenceJSON{
 				Line:               sentence.Line,
+				Words:              len(sentence.Words),
 				Text:               text,
 				ActionUnits:        actionUnits,
 				InlineEnumerations: inlineEnumerations,
 				Entities:           entities,
 				PrimaryEntity:      sentence.PrimaryEntity,
+				Targets:            sentenceTargets(prefs, len(sentence.Words), actionUnits),
 			})
 		}
 		payload.Blocks = append(payload.Blocks, blockJSON)
@@ -1469,4 +1614,193 @@ func writeCogloadJSON(out io.Writer, report cogload.Report, sets []vocabulary.Se
 		return fmt.Errorf("write json: %w", err)
 	}
 	return nil
+}
+
+// Target fields follow the canonical metric order. Pointers omit unset leaves
+// and composite objects without conflating an unmeasurable value with zero.
+type cogloadTargetJSON[T int64 | float64] struct {
+	Target T      `json:"target"`
+	Diff   *T     `json:"diff,omitempty"`
+	Source string `json:"source,omitempty"`
+}
+
+type cogloadParagraphTargetsJSON struct {
+	Mean *cogloadTargetJSON[float64] `json:"mean,omitempty"`
+	Max  *cogloadTargetJSON[int64]   `json:"max,omitempty"`
+}
+
+type cogloadChurnTargetsJSON struct {
+	MeanDistinctEntities *cogloadTargetJSON[float64] `json:"mean_distinct_entities,omitempty"`
+	TransitionRate       *cogloadTargetJSON[float64] `json:"transition_rate,omitempty"`
+}
+
+type cogloadTargetsJSON struct {
+	MeanSentenceLength       *cogloadTargetJSON[float64]  `json:"mean_sentence_length,omitempty"`
+	FleschKincaidGrade       *cogloadTargetJSON[float64]  `json:"flesch_kincaid_grade,omitempty"`
+	MaxSentenceLength        *cogloadTargetJSON[int64]    `json:"max_sentence_length,omitempty"`
+	ParagraphLength          *cogloadParagraphTargetsJSON `json:"paragraph_length,omitempty"`
+	MTLD                     *cogloadTargetJSON[float64]  `json:"mtld,omitempty"`
+	NominalizationDensity    *cogloadTargetJSON[float64]  `json:"nominalization_density,omitempty"`
+	MeanTUnitLength          *cogloadTargetJSON[float64]  `json:"mean_t_unit_length,omitempty"`
+	ClausesPerTUnit          *cogloadTargetJSON[float64]  `json:"clauses_per_t_unit,omitempty"`
+	RequirementActionDensity *cogloadTargetJSON[float64]  `json:"requirement_action_density,omitempty"`
+	ListAsProse              *cogloadTargetJSON[float64]  `json:"list_as_prose,omitempty"`
+	EntityLayerChurn         *cogloadChurnTargetsJSON     `json:"entity_layer_churn,omitempty"`
+	ProseComparison          *cogloadTargetJSON[float64]  `json:"prose_comparison,omitempty"`
+	DiagrammableProse        *cogloadTargetJSON[float64]  `json:"diagrammable_prose,omitempty"`
+}
+
+type cogloadTargetBuilder struct {
+	prefs      preferences.PreferencesPayload
+	document   bool
+	hasTargets bool
+}
+
+func (b *cogloadTargetBuilder) float(key string, measured *float64) *cogloadTargetJSON[float64] {
+	target, ok := b.prefs.Get(key)
+	if !ok {
+		return nil
+	}
+	value, ok := target.FloatValue()
+	if !ok {
+		return nil
+	}
+	if value == 0 {
+		value = 0
+	}
+	out := &cogloadTargetJSON[float64]{Target: value}
+	if b.document {
+		out.Source = target.Source
+	}
+	if measured != nil {
+		diff := preferences.FloatDiff(*measured, value)
+		out.Diff = &diff
+	}
+	b.hasTargets = true
+	return out
+}
+
+func (b *cogloadTargetBuilder) integer(key string, measured int) *cogloadTargetJSON[int64] {
+	target, ok := b.prefs.Get(key)
+	if !ok {
+		return nil
+	}
+	value, ok := target.IntValue()
+	if !ok {
+		return nil
+	}
+	diff := preferences.IntDiff(measured, value)
+	out := &cogloadTargetJSON[int64]{Target: value, Diff: &diff}
+	if b.document {
+		out.Source = target.Source
+	}
+	b.hasTargets = true
+	return out
+}
+
+func (b *cogloadTargetBuilder) churn(mean, rate *float64) *cogloadChurnTargetsJSON {
+	out := cogloadChurnTargetsJSON{
+		MeanDistinctEntities: b.float("entity_layer_churn.mean_distinct_entities", mean),
+		TransitionRate:       b.float("entity_layer_churn.transition_rate", rate),
+	}
+	if out.MeanDistinctEntities == nil && out.TransitionRate == nil {
+		return nil
+	}
+	return &out
+}
+
+func (b *cogloadTargetBuilder) result(targets cogloadTargetsJSON) *cogloadTargetsJSON {
+	if !b.hasTargets {
+		return nil
+	}
+	return &targets
+}
+
+func documentTargets(prefs preferences.PreferencesPayload, doc *cogloadDocumentJSON) *cogloadTargetsJSON {
+	if len(prefs.Targets) == 0 {
+		return nil
+	}
+	b := cogloadTargetBuilder{prefs: prefs, document: true}
+	out := cogloadTargetsJSON{
+		MeanSentenceLength:       b.float("mean_sentence_length", &doc.MeanSentenceLength),
+		FleschKincaidGrade:       b.float("flesch_kincaid_grade", doc.FleschKincaidGrade),
+		MaxSentenceLength:        b.integer("max_sentence_length", doc.MaxSentenceLength.Words),
+		MTLD:                     b.float("mtld", doc.MTLD.Value),
+		NominalizationDensity:    b.float("nominalization_density", &doc.NominalizationDensity.Value),
+		MeanTUnitLength:          b.float("mean_t_unit_length", doc.MeanTUnitLength.Value),
+		ClausesPerTUnit:          b.float("clauses_per_t_unit", doc.ClausesPerTUnit.Value),
+		RequirementActionDensity: b.float("requirement_action_density", doc.RequirementActionDensity.Value),
+		ListAsProse:              b.float("list_as_prose", doc.ListAsProse.Value),
+		EntityLayerChurn:         b.churn(doc.EntityLayerChurn.MeanDistinctEntities, doc.EntityLayerChurn.TransitionRate),
+		ProseComparison:          b.float("prose_comparison", &doc.ProseComparison.Value),
+		DiagrammableProse:        b.float("diagrammable_prose", doc.DiagrammableProse.Value),
+	}
+	paragraph := cogloadParagraphTargetsJSON{
+		Mean: b.float("paragraph_length.mean", &doc.ParagraphLength.Mean),
+		Max:  b.integer("paragraph_length.max", doc.ParagraphLength.Max.Words),
+	}
+	if paragraph.Mean != nil || paragraph.Max != nil {
+		out.ParagraphLength = &paragraph
+	}
+	return b.result(out)
+}
+
+func sectionTargets(prefs preferences.PreferencesPayload, section *cogloadSectionJSON) *cogloadTargetsJSON {
+	if len(prefs.Targets) == 0 {
+		return nil
+	}
+	b := cogloadTargetBuilder{prefs: prefs}
+	out := cogloadTargetsJSON{
+		MeanSentenceLength:       b.float("mean_sentence_length", &section.MeanSentenceLength),
+		FleschKincaidGrade:       b.float("flesch_kincaid_grade", section.FleschKincaidGrade),
+		MTLD:                     b.float("mtld", section.MTLD.Value),
+		MeanTUnitLength:          b.float("mean_t_unit_length", section.MeanTUnitLength.Value),
+		ClausesPerTUnit:          b.float("clauses_per_t_unit", section.ClausesPerTUnit.Value),
+		RequirementActionDensity: b.float("requirement_action_density", section.RequirementActionDensity.Value),
+		ListAsProse:              b.float("list_as_prose", section.ListAsProse.Value),
+		EntityLayerChurn:         b.churn(section.EntityLayerChurn.MeanDistinctEntities, section.EntityLayerChurn.TransitionRate),
+		ProseComparison:          b.float("prose_comparison", &section.ProseComparison.Value),
+		DiagrammableProse:        b.float("diagrammable_prose", section.DiagrammableProse.Value),
+	}
+	return b.result(out)
+}
+
+func blockTargets(prefs preferences.PreferencesPayload, block *cogloadBlockJSON) *cogloadTargetsJSON {
+	if len(prefs.Targets) == 0 {
+		return nil
+	}
+	b := cogloadTargetBuilder{prefs: prefs}
+	var distinct *float64
+	if block.EntityLayerChurn.DistinctEntities != nil {
+		value := float64(*block.EntityLayerChurn.DistinctEntities)
+		distinct = &value
+	}
+	out := cogloadTargetsJSON{
+		NominalizationDensity:    b.float("nominalization_density", block.NominalizationDensity.Value),
+		RequirementActionDensity: b.float("requirement_action_density", block.RequirementActionDensity.Mean),
+		EntityLayerChurn:         b.churn(distinct, block.EntityLayerChurn.TransitionRate),
+		ProseComparison:          b.float("prose_comparison", &block.ProseComparison.Value),
+		DiagrammableProse:        b.float("diagrammable_prose", block.DiagrammableProse.Value),
+	}
+	if maxTarget := b.integer("paragraph_length.max", block.Words); maxTarget != nil {
+		out.ParagraphLength = &cogloadParagraphTargetsJSON{Max: maxTarget}
+	}
+	return b.result(out)
+}
+
+func sentenceTargets(prefs preferences.PreferencesPayload, words int, actionUnits *int) *cogloadTargetsJSON {
+	if len(prefs.Targets) == 0 {
+		return nil
+	}
+	b := cogloadTargetBuilder{prefs: prefs}
+	var action *float64
+	if actionUnits != nil {
+		value := float64(*actionUnits)
+		action = &value
+	}
+	out := cogloadTargetsJSON{
+		MaxSentenceLength:        b.integer("max_sentence_length", words),
+		RequirementActionDensity: b.float("requirement_action_density", action),
+	}
+	return b.result(out)
 }

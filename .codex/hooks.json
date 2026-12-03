@@ -24,6 +24,18 @@
         "matcher": "manual|auto"
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Skill|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .codex/hooks/go-skills/go_skills_hook.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [
@@ -47,6 +59,16 @@
           }
         ],
         "matcher": "startup|resume|clear"
+      },
+      {
+        "matcher": "startup|resume|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .codex/hooks/go-skills/go_skills_hook.py",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -56,6 +78,18 @@
             "command": "bd codex-hook UserPromptSubmit",
             "statusMessage": "Refreshing Beads context",
             "type": "command"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .codex/hooks/go-skills/go_skills_hook.py",
+            "timeout": 5
           }
         ]
       }
