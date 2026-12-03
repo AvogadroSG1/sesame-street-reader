@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/preferences"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/vocabulary"
 )
 
@@ -90,6 +91,10 @@ func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
 	if err != nil {
 		return err
 	}
+	prefs, err := preferences.LoadForPath(file)
+	if err != nil {
+		return err
+	}
 	syntax, stopSyntax := startSyntax(ctx)
 	defer stopSyntax()
 	report, err := cogload.New(cogload.WithVocabulary(vocab), syntax).Analyze(ctx, source)
@@ -103,7 +108,7 @@ func runCogload(cmd *cobra.Command, opts *cogloadOptions, file string) error {
 	if opts.asJSON {
 		return writeCogloadJSON(cmd.OutOrStdout(), report, vocab.Sets())
 	}
-	return writeCogloadTable(cmd.OutOrStdout(), report, opts.precision)
+	return writeCogloadTableWithPreferences(cmd.OutOrStdout(), report, prefs, opts.precision)
 }
 
 // loadVocabulary loads the Vocabulary Sets that apply to the document at file.
@@ -128,10 +133,14 @@ func recordAnalyzedDocument(ctx context.Context) error {
 // writeCogloadTable prints the Document part, a table with one row per Document
 // metric, then the Sections part, a table with one row per Section.
 func writeCogloadTable(out io.Writer, report cogload.Report, precision int) error {
+	return writeCogloadTableWithPreferences(out, report, preferences.PreferencesPayload{}, precision)
+}
+
+func writeCogloadTableWithPreferences(out io.Writer, report cogload.Report, prefs preferences.PreferencesPayload, precision int) error {
 	w := &lineWriter{out: out}
 	w.line(fmt.Sprintf("Document: %s, %s", countOf(report.Words, "word"), countOf(report.Sentences, "sentence")))
 	w.line("")
-	documentTable(report, precision).write(w)
+	documentTable(report, prefs, precision).write(w)
 	w.line("")
 	w.line(fmt.Sprintf("Sections: %d", len(report.Sections)))
 	w.line("")
@@ -144,10 +153,10 @@ func writeCogloadTable(out io.Writer, report cogload.Report, precision int) erro
 
 // documentTable lists the Document's metrics, one labelled row each. The basis
 // column shows the count the metric is computed from. Later metrics add rows here.
-func documentTable(report cogload.Report, precision int) textTable {
+func documentTable(report cogload.Report, prefs preferences.PreferencesPayload, precision int) textTable {
 	longest := report.LongestSentence()
 	paragraphs := report.ParagraphLength()
-	return textTable{
+	table := textTable{
 		columns: []tableColumn{{header: "METRIC"}, {header: "VALUE", right: true}, {header: "BASIS"}},
 		rows: [][]string{
 			{
@@ -216,6 +225,91 @@ func documentTable(report cogload.Report, precision int) textTable {
 				diagrammableProseBasis(report.DiagrammableProse, precision),
 			},
 		},
+	}
+	if !prefs.HasTargets() {
+		return table
+	}
+	table.columns = []tableColumn{
+		{header: "METRIC"}, {header: "VALUE", right: true},
+		{header: "TARGET VALUE", right: true}, {header: "DIFF", right: true},
+		{header: "SOURCE"}, {header: "BASIS"},
+	}
+	table.rows[3][1] = fmt.Sprintf("%s / %d", formatValue(paragraphs.Mean, precision), paragraphs.Max.Words)
+	cells := []targetCells{
+		floatTargetCells(prefs, "mean_sentence_length", report.MeanSentenceLength(), true, precision),
+		floatTargetCells(prefs, "flesch_kincaid_grade", report.FleschKincaidGrade(), report.HasFleschKincaidGrade(), precision),
+		intTargetCells(prefs, "max_sentence_length", longest.Words),
+		compositeTargetCells(
+			floatTargetCells(prefs, "paragraph_length.mean", paragraphs.Mean, true, precision),
+			intTargetCells(prefs, "paragraph_length.max", paragraphs.Max.Words)),
+		floatTargetCells(prefs, "mtld", report.MTLD.Value, report.MTLD.Status == cogload.MTLDOK, precision),
+		floatTargetCells(prefs, "nominalization_density", report.NominalizationDensity.Value, true, precision),
+		floatTargetCells(prefs, "mean_t_unit_length", report.MeanTUnitLength.Value, report.MeanTUnitLength.Available, precision),
+		floatTargetCells(prefs, "clauses_per_t_unit", report.ClausesPerTUnit.Value, report.ClausesPerTUnit.Available, precision),
+		floatTargetCells(prefs, "requirement_action_density", report.RequirementActionDensity.Value, report.RequirementActionDensity.Available, precision),
+		floatTargetCells(prefs, "list_as_prose", report.ListAsProse.Value, report.ListAsProse.Available, precision),
+		compositeTargetCells(
+			floatTargetCells(prefs, "entity_layer_churn.mean_distinct_entities", report.EntityLayerChurn.MeanDistinctEntities, report.EntityLayerChurn.Available, precision),
+			floatTargetCells(prefs, "entity_layer_churn.transition_rate", report.EntityLayerChurn.TransitionRate, report.EntityLayerChurn.Available && report.EntityLayerChurn.TransitionStatus == cogload.ChurnOK, precision)),
+		floatTargetCells(prefs, "prose_comparison", report.ProseComparison.Value, true, precision),
+		floatTargetCells(prefs, "diagrammable_prose", report.DiagrammableProse.Value, report.DiagrammableProse.Available, precision),
+	}
+	for i, cell := range cells {
+		row := table.rows[i]
+		target, diff, source := cell.target, cell.diff, cell.source
+		if target == "" {
+			target = "-"
+		}
+		if diff == "" {
+			diff = "-"
+		}
+		table.rows[i] = []string{row[0], row[1], target, diff, preferences.SourceLabel(source), row[2]}
+		if cell.composite {
+			table.rows[i][4] = source
+		}
+	}
+	return table
+}
+
+type targetCells struct {
+	target, diff, source string
+	composite            bool
+}
+
+func floatTargetCells(prefs preferences.PreferencesPayload, key string, measured float64, available bool, precision int) targetCells {
+	target, ok := prefs.Get(key)
+	if !ok {
+		return targetCells{}
+	}
+	value, ok := target.FloatValue()
+	if !ok {
+		return targetCells{}
+	}
+	cell := targetCells{target: preferences.FormatFloatTarget(value, precision), source: target.Source}
+	if available {
+		cell.diff = preferences.FormatFloatDiff(preferences.FloatDiff(measured, value), precision)
+	}
+	return cell
+}
+
+func intTargetCells(prefs preferences.PreferencesPayload, key string, measured int) targetCells {
+	target, ok := prefs.Get(key)
+	if !ok {
+		return targetCells{}
+	}
+	value, ok := target.IntValue()
+	if !ok {
+		return targetCells{}
+	}
+	return targetCells{target: preferences.FormatIntTarget(value), diff: preferences.FormatIntDiff(preferences.IntDiff(measured, value)), source: target.Source}
+}
+
+func compositeTargetCells(left, right targetCells) targetCells {
+	return targetCells{
+		target:    preferences.FormatCompositeTarget(left.target, right.target),
+		diff:      preferences.FormatCompositeDiff(left.diff, right.diff),
+		source:    preferences.FormatCompositeSource(left.source, right.source),
+		composite: true,
 	}
 }
 
