@@ -1,6 +1,6 @@
 # Diagram Rewrites Playbook
 
-Use this playbook when `cogload --json` flags **Diagrammable Prose Density** hotspots — or when `spacy`/`gliner` are unavailable and you spot compounding branching, state lifecycles, or multi-actor handoffs packed into running prose.
+Use this playbook when `cogload --json` flags **Diagrammable Prose Density** hotspots. Also use it when `spacy` or `gliner` is unavailable and you spot compounding branching, state lifecycles, or multi-actor handoffs in prose.
 
 ---
 
@@ -10,12 +10,12 @@ Use this playbook when `cogload --json` flags **Diagrammable Prose Density** hot
 
 Consider adding a diagram when **either** signal holds in a diagram-free `Section` (`diagrams == 0`):
 
-- **Quantitative signal:** `diagrammable_prose.score > 0` (start with `document.diagrammable_prose.densest_section` and `densest_block`, then scan `sections[]` where `diagrams == 0`).
-- **Qualitative signal (when `spacy` or `gliner` is unavailable):** A Prose Block or sibling list group compounds non-linear structure — nested conditionals with retries/fallbacks, a multi-state lifecycle with guards or cycles, or 3+ actors handing work off across steps.
+- **Quantitative signal:** `diagrammable_prose.score > 0`. Start with `document.diagrammable_prose.densest_section` and `densest_block`, then scan `sections[]` where `diagrams == 0`.
+- **Qualitative signal (when `spacy` or `gliner` is unavailable):** A Prose Block or sibling list group packs non-linear structure into prose. Watch for nested conditionals with retries or fallbacks, multi-state lifecycles with guards or cycles, or 3+ actors handing work off across steps.
 
 ### Axis-to-Grammar Map
 
-Use the dominant `diagrammable_prose` axis counts (`control_flow_units`, `state_transition_units`, `entity_interaction_units`) to pick the smallest Mermaid grammar that fits the primary question:
+Check the dominant `diagrammable_prose` axis counts (`control_flow_units`, `state_transition_units`, `entity_interaction_units`). Pick the smallest Mermaid grammar that answers the primary question:
 
 | Dominant Axis | Structural Pattern in Source Prose | Default Mermaid Grammar |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Use the dominant `diagrammable_prose` axis counts (`control_flow_units`, `state_
 | **State Transitions (`ST`)** | Lifecycle states (`from X to Y`, `to <STATE>`, `while <state>` guards, cyclic returns) | `stateDiagram-v2` |
 | **Directed Entity Interactions (`EI`)** | Multi-actor turn-taking, request/response handoffs, `A -> B -> C` relays, human ↔ system journeys | `sequenceDiagram` (temporal handoffs) or `flowchart TD` (static topology / fan-out) |
 
-When two axes are strong in the same Section (for example, a multi-actor handoff that also triggers a state transition), pick the grammar that answers the reader's primary question — or split into two focused diagrams instead of forcing one cluttered graphic.
+When two axes are strong in one Section (for example, a multi-actor handoff that also triggers a state transition), pick the grammar that answers the reader's primary question. If both questions matter, split into two focused diagrams instead of one cluttered graphic.
 
 ### When NOT to Diagram
 
@@ -36,13 +36,15 @@ Do not add a diagram when a simpler Markdown structure communicates faster:
 
 ### Reading Load Posture Guidance
 
-- **Low-bandwidth / scannable:** Diagram every diagram-free hotspot (`score > 0`) so readers can see the branching, states, or handoffs in seconds before reading short supporting bullets.
-- **Balanced working prose:** Diagram clear hotspots (`densest_section` / `densest_block` and any multi-branch or multi-actor bottleneck) while keeping concise paragraphs for simple prose.
-- **Compact / dense reference:** Diagram only severe structural hotspots where nested conditionals, cycles, or multi-actor relays genuinely tangle comprehension; leave mild prose compact.
+| Posture | When to Diagram |
+| --- | --- |
+| **Low-bandwidth / scannable** | Diagram every diagram-free hotspot (`score > 0`). Readers can scan branches, states, or handoffs in seconds before reading short supporting bullets. |
+| **Balanced working prose** | Diagram clear hotspots (`densest_section`, `densest_block`, and multi-branch or multi-actor bottlenecks). Keep concise paragraphs for simple prose. |
+| **Compact / dense reference** | Diagram only severe hotspots where nested conditionals, cycles, or multi-actor relays block comprehension. Leave mild prose compact. |
 
 ### Strictly Flat `Section` Placement
 
-`Section` in `cogload` is strictly flat (prose under one heading up to the next heading of any level). A diagram placed under a parent heading does **not** attenuate child subsections. Always place the diagram inside the specific `Section` that owns the diagrammable prose.
+In `cogload`, a `Section` is strictly flat: prose under one heading up to the next heading of any level. A diagram under a parent heading does **not** attenuate child subsections. Place each diagram inside the exact `Section` that owns the diagrammable prose.
 
 ---
 
@@ -64,55 +66,61 @@ Branch strictly on what you find:
 
 ## 3. Path A: Mermaid Skills ARE Available
 
-Run a bounded 3-stage pipeline so diagrams stay evidence-backed, valid, and lean:
+Run this bounded 3-stage pipeline to keep diagrams source-backed, valid, and lean:
 
 1. **Model & Draft (`mermaid-diagram-builder` + `mermaid-base`):**
-   - Identify the single question the diagram answers, the reader/posture, and every source-backed fact (never invent nodes, calls, states, or recovery paths; record open questions outside the diagram).
-   - Pick the smallest grammar from the Axis-to-Grammar Map above, keep one abstraction level per diagram, and treat **12 nodes** as a split/review trigger.
-   - Keep node labels short and scannable; avoid `classDef`, custom colors, or styling tricks until the structure is right.
-   - Validate syntax using `mermaid-base`'s `scripts/mermaid_validate.py` (prefer `--full` when `mmdc` is available, or standard stdin validation when `mmdc` is absent).
+   - Identify the single question the diagram answers, the reader/posture, and every source-backed fact. Never invent nodes, calls, states, or recovery paths; record open questions outside the diagram.
+   - Pick the smallest grammar from the Axis-to-Grammar Map and keep one abstraction level per diagram. Treat **12 nodes** as a split/review trigger.
+   - Keep node labels short and scannable. Omit `classDef`, custom colors, or styling tricks until the structure is right.
+   - Validate syntax with `mermaid-base`'s `scripts/mermaid_validate.py`. Use `--full` when `mmdc` is available, or standard stdin validation when `mmdc` is absent.
 2. **Visual Refinement (`mermaid-preview-refinement`, only when a renderer is available):**
-   - If a local Mermaid renderer or preview surface is already available (do not install tooling without explicit user approval), render, inspect for clipping/crossings/overflow, and run **at most 1–2 refinement rounds** using structural fixes (`LR` → `TD`, shorter labels, `subgraph` grouping, or splitting).
-   - If no renderer is available, disclose plainly that syntax was checked (or not checked) and **visual rendering was not verified**.
+   - Check whether a local Mermaid renderer or preview surface is already installed (do not install tooling without explicit user approval).
+   - If a renderer exists, render and inspect for clipping, crossings, or overflow. Run **at most 1–2 refinement rounds** using structural fixes (`LR` → `TD`, shorter labels, `subgraph` grouping, or splitting).
+   - If no renderer exists, state plainly whether syntax was checked and note that **visual rendering was not verified**.
 3. **Target Publishing (`mermaid-publishing`, opt-in when constrained):**
-   - Consult `mermaid-publishing` only when the user specifies a constrained target surface (narrow/mobile docs, presentations, print, or exported SVG/PNG assets).
+   - Consult `mermaid-publishing` only when the user specifies a constrained surface (narrow/mobile docs, presentations, print, or exported SVG/PNG assets).
 
 ---
 
 ## 4. Path B: Mermaid Skills Are NOT Available (Ask-First Fallback)
 
-If `mermaid-diagram-builder` is absent from your available skills:
+Follow this rule when `mermaid-diagram-builder` is absent from your available skills. Unless the user already named a diagram format (for example, *"add Mermaid diagrams"* or *"use ASCII diagrams only"*), **pause and ask** which option they prefer for the flagged Section(s):
 
-- **Unless the user already specified a diagram format in their prompt** (for example, *"add Mermaid diagrams"* or *"use ASCII diagrams only"*), **pause and ask the user** which option they prefer for the flagged Section(s):
-  1. **Best-effort Mermaid** using the compact guardrails below.
-  2. **`cogload`-valid ASCII art** in a `text`/`ascii` fenced block.
-  3. **Prose-only simplification** (untangle conditionals, state clauses, and actor handoffs into crisp single-obligation sentences and bullets without adding a diagram).
+1. **Best-effort Mermaid** using the compact guardrails below.
+2. **`cogload`-valid ASCII art** in a `text`/`ascii` fenced block.
+3. **Prose-only simplification** using crisp single-obligation sentences and bullets without a diagram.
 
 ### Option 1: Compact Best-Effort Mermaid Guardrails
 
-When the user picks best-effort Mermaid (or already requested Mermaid):
+Apply these guardrails when the user picks best-effort Mermaid (or already requested Mermaid):
 
 - Start line 1 with the exact diagram declaration (`flowchart TD`, `stateDiagram-v2`, or `sequenceDiagram`).
-- Use valid alphanumeric/underscore node IDs (never hyphens, dots, or leading digits) and quote labels containing parentheses, colons, or punctuation: `Retry{"Retries < 3?"}`, `Clear["Return 401 and\nclear cookie"]`.
-- Keep one abstraction level and ≤ 12 nodes; prefer `flowchart TD` for narrow viewports; omit decorative `classDef` styling.
-- Model only facts explicitly stated in the source — never fabricate missing fallback branches or intermediate services.
-- **Validate with whatever local renderer or linter is already available** (for example `mmdc` if installed on `PATH`, without installing new packages).
-- **Mandatory honesty disclosure:** `cogload` counts *any* ` ```mermaid ` fenced block toward `Section.Diagrams` even if its syntax is broken. State plainly whether syntax and visual rendering were verified, and never treat a lower `cogload` score as proof that the diagram renders cleanly or is factually accurate.
+- Use alphanumeric/underscore node IDs (no hyphens, dots, or leading digits).
+- Quote labels containing parentheses, colons, or punctuation: `Retry{"Retries < 3?"}`, `Clear["Return 401 and\nclear cookie"]`.
+- Keep one abstraction level and ≤ 12 nodes. Prefer `flowchart TD` for narrow viewports, and omit decorative `classDef` styling.
+- Model only facts stated in the source. Never fabricate fallback branches or intermediate services.
+- Validate with whatever local renderer or linter is already installed (such as `mmdc` on `PATH`), without installing new packages.
+- **Mandatory honesty disclosure:** `cogload` counts *any* ```` ```mermaid ```` fence toward `Section.Diagrams`, even if its syntax is broken. State plainly whether syntax and visual rendering were verified. Never treat a lower `cogload` score as proof that a diagram renders cleanly or matches the source.
 
 ### Option 2: `cogload`-Valid ASCII Art Rules
 
-When the user picks ASCII art (for example for plain-text, email, or terminal docs where Mermaid does not render), place it in an unlabeled, `text`, `txt`, or `ascii` fenced code block that satisfies `cogload`'s diagram detector:
+Use ASCII art when the user requests it (such as for plain-text, email, or terminal docs where Mermaid does not render). Place it in an unlabeled, `text`, `txt`, or `ascii` fenced code block that satisfies `cogload`'s detector:
 
 - Include **at least 3 non-empty lines**.
-- Use **either** closed box geometry (`+---+` with `|` walls, or matching Unicode top `┌┐`/`╭╮` and bottom `└┘`/`╰╯` corners with `─`/`│` walls) **or** at least **2 non-code flow arrows** (`-->`, `<--`, `==>`, `->`, `<-`, `▼`, `▶`) bounded by whitespace or box characters.
-- Avoid patterns `cogload` intentionally rejects as non-diagrams: directory trees (`├──`/`└──` without boxes or arrows), bordered CLI tables (uniform column grids with `+`/`┬`/`┼`/`┴` junctions), and code/log lines containing `;`, `:=`, `{`, `}`, or function signatures `(...) ->`.
 - Keep lines narrow (≤ 72 characters) so boxes do not wrap and break alignment.
+- Include **either** valid diagram geometry:
+  - Closed box geometry: `+---+` with `|` walls, or matching Unicode top (`┌┐`/`╭╮`) and bottom (`└┘`/`╰╯`) corners with `─`/`│` walls.
+  - At least **2 non-code flow arrows** (`-->`, `<--`, `==>`, `->`, `<-`, `▼`, `▶`) bounded by whitespace or box characters.
+- Avoid patterns `cogload` rejects as non-diagrams:
+  - Directory trees (`├──`/`└──` without boxes or arrows).
+  - Bordered CLI tables (uniform column grids with `+`/`┬`/`┼`/`┴` junctions).
+  - Code or log lines containing `;`, `:=`, `{`, `}`, or function signatures `(...) ->`.
 
 ### Option 3: Prose-Only Simplification
 
-Simplify the source prose without inserting a diagram:
+Simplify the source prose without adding a diagram:
 
-- Split nested conditionals into one explicit condition + outcome per bullet.
+- Split nested conditionals into one condition and outcome per bullet.
 - Order state lifecycles chronologically with one transition per bullet (`From X -> Y when ...`).
 - Group statements by owning Entity before describing cross-system handoffs.
 
@@ -120,8 +128,11 @@ Simplify the source prose without inserting a diagram:
 
 ## 5. Dual-Coding, Personas & Honest Delta Reporting
 
-- **Mode 2 (Fact-preserving load reduction):** Treat the diagram as **dual-coding**, not a lossy replacement. Pair every diagram with a one-sentence framing lead-in and concise supporting bullets for any exact thresholds, error codes, guards, or invariants that do not fit cleanly inside node labels so zero requirements are silently dropped.
-- **Mode 3 (Audience Persona adaptation):** Match diagram abstraction to the persona's decision context — for example, high-level system ownership and release gates for **Executive / CPTO**, customer-visible flow for **PMM**, and concrete flags, failure modes, and escalation paths for **Support & Operations**.
-- **Honest `cogload` delta reporting:** Adding a recognized diagram to a previously diagram-free `Section` multiplies that Section's `diagrammable_prose.raw_score` by **`0.5`** mechanically even if you do not touch a single word of prose, and moving detail out of prose also reduces the Word denominator. In your Step 4 report:
-  1. Show both `raw_score` (and axis units) and attenuated `score` / `value` alongside `diagrams` (`0 → 1`) so the user can tell how much came from **prose simplification** versus the **`0.5` section factor**.
-  2. State clearly what was validated (syntax verified via `mermaid_validate.py` / `mmdc`, visually rendered, or unverified).
+- **Mode 2 (Fact-preserving load reduction):** Treat the diagram as **dual-coding**, not a lossy replacement. Pair every diagram with a one-sentence lead-in and short supporting bullets for exact thresholds, error codes, guards, or invariants that do not fit inside node labels. Zero requirements may be dropped.
+- **Mode 3 (Audience Persona adaptation):** Match diagram abstraction to the persona's decision context:
+  - **Executive / CPTO:** High-level system ownership and release gates.
+  - **PMM:** Customer-visible flow.
+  - **Support & Operations:** Concrete flags, failure modes, and escalation paths.
+- **Honest `cogload` delta reporting:** Adding a recognized diagram to a diagram-free `Section` multiplies `diagrammable_prose.raw_score` by **`0.5`** mechanically, even without prose edits. Moving detail out of prose also shrinks the Word denominator. In Step 4:
+  1. Report `raw_score`, axis units, attenuated `score` / `value`, and `diagrams` (`0 → 1`). This separates **prose simplification** from the **`0.5` section factor**.
+  2. State plainly what was validated (syntax via `mermaid_validate.py` or `mmdc`, visually rendered, or unverified).

@@ -5,10 +5,11 @@ author: Peter O'Connor
 license: MIT
 includes: auto
 dependencies:
-  apm: []
+  apm: [{git: 'https://github.com/avogadrosg1/go-skills.git', ref: 26b727abaa774afc74834eb165d00121b154166e}]
   mcp: []
 target:
   - agent-skills
+  - codex
 devDependencies:
   apm:
     - ./skills/cognitive-load-writer
@@ -17,6 +18,5 @@ devDependencies:
     - ./skills/mermaid-preview-refinement
     - ./skills/mermaid-publishing
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/herdr
-    - /Users/poconnor/peter_code/go-skills
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
     - /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock

@@ -164,10 +164,25 @@ _Avoid_: missing diagram score, visual score
 
 ### Reading Load Posture
 
-The level of working-memory demand a reader wants from a Document at a given moment (for example, low-bandwidth scannable prose versus denser technical prose). The tool and skill do not prescribe a single posture. Instead, they provide measurements and levers to steer a Document toward the posture the reader asks for.
+The level of working-memory demand a reader wants from a Document right now (for example, scannable prose versus dense technical prose). The tool ships zero built-in Target Values and prescribes no single posture. Optional User Preferences and Project Config targets act as diagnostic guides that yield to any live posture request.
 _Avoid_: difficulty level, reading level
 
 ### Audience Persona
 
 The role and decision context of the reader a Document is written for (such as engineering implementer, executive/CPTO, product marketing, or support/operations). It governs what information is included, omitted, or reframed, independently of Reading Load Posture.
 _Avoid_: target demographic, user type
+
+### User Preferences
+
+A user's personal configuration of Target Values for the Cognitive Load Reading and Writing Metrics, applied as the base layer before any Project Config overrides. See `docs/adr/0005-layered-toml-metric-preferences.md`.
+_Avoid_: default targets, global profile
+
+### Project Config
+
+A folder-scoped configuration of Target Values for the Cognitive Load Reading and Writing Metrics. Ancestor folders cascade from outermost project directory down to the document's folder, overriding lower layers metric-by-metric. See `docs/adr/0005-layered-toml-metric-preferences.md`.
+_Avoid_: repo preferences, folder profile
+
+### Target Value
+
+An optional numeric goal for one Cognitive Load Reading and Writing Metric (or composite sub-metric) set in User Preferences or Project Config. Target Values are purely diagnostic, with zero built-in defaults and no pass/fail exit gating. Each configured target reports a signed `Measured - Target` difference and its winning source. See `docs/adr/0005-layered-toml-metric-preferences.md`.
+_Avoid_: threshold, limit, gate, rule, budget

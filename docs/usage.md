@@ -2,7 +2,7 @@
 
 [Back to README](../README.md) · [Setup Guide](../SETUP.md)
 
-Use this reference for CLI syntax, output structure, Vocabulary Sets, classic readability formulas, and exit codes. For installation and environment variables, see the [Setup Guide](../SETUP.md).
+Use this reference for CLI syntax, output structure, Vocabulary Sets, classic readability formulas, and exit codes. It also defines the required workflow for agents writing new documentation. For installation and environment variables, see the [Setup Guide](../SETUP.md).
 
 ## `cogload <file>`
 
@@ -97,6 +97,19 @@ When a higher-layer file uses the same set name as a lower layer:
 - `mode = "override"` replaces all lower layers for that set name, including the built-in set.
 
 If loaded sets conflict—for example, placing the same term in both `immutable` and `[canonical]`—the command fails with exit code `1` and names both files.
+
+## Agent Documentation Workflow
+
+Agents using `sesame-street-reader` MUST review every new Markdown document with `sesame-street-reader cogload` and the `cognitive-load-writer` skill when they finish writing it.
+
+Run these commands from the target repository root:
+
+```bash
+sesame-street-reader vocabulary list --json
+sesame-street-reader cogload --json path/to/new-doc.md
+```
+
+Follow the [`cognitive-load-writer` skill](../skills/cognitive-load-writer/SKILL.md) to measure hotspots and refine the document before finishing. That skill defines Vocabulary Set loading and before-and-after delta reporting. It also defines how to report `unavailable` models verbatim.
 
 ## `analyze [file...]`
 
