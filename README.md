@@ -1,52 +1,135 @@
 # sesame-street-reader
 
-Find the sentences and structures that make technical documents hard to read. `sesame-street-reader` measures Markdown prose locally and gives you concrete evidence for your next edit without treating any score as a universal writing grade.
+**Find the lines that make your technical docs hard to read. Fix them with evidence, not vibes.**
 
-## See what gets in the way
+`sesame-street-reader` measures Markdown prose on your machine. It names the exact line behind each problem:
 
-Running `sesame-street-reader cogload docs/example_bad/example_bad.md` on an illustrative project sample flags reading bottlenecks immediately. It pairs document-wide averages with the exact line holding the longest sentence or densest obligation stack.
+- Runaway sentences and walls of text.
+- Stacked requirements and lists hiding in prose.
+- Comparisons and flows that read better as a table or diagram.
 
-```text
-Document: 2090 words, 47 sentences
+A bundled AI writing skill turns those findings into a measured rewrite. No score is treated as a universal writing grade.
 
-METRIC                                         VALUE  BASIS
-Mean Sentence Length                           44.47  47 sentences
-Flesch-Kincaid Grade Level                     26.25  2090 words, 47 sentences; 4109 syllables in 1979 prose words
-Max Sentence Length                               85  line 53: Because each cloud team uses familiar managed brokers…
-Paragraph Length                               52.25  40 blocks; longest 130 words, line 53: Option A keeps Azure Service Bus or Event…
-MTLD                                          191.37  1979 eligible words
-Nominalization Density                          2.25  47 of 2090 words; 12 exempt; top: portability (7), deployment (5), failure (4)…
-Mean T-Unit Length                             38.40  35 T-units; 20 fragments left out
-Clauses per T-Unit                              2.00  70 clauses in 35 T-units; densest 6 clauses, line 11…
-Requirement / Action Density                    2.21  104 action units; densest 8 action units, line 53…
-List-as-Prose / Enumeration Density            53.19  25 of 47 sentences (38 enumerations); densest 4 enumerations, line 83…
-Entity / Layer Churn                     3.83 / 1.00  6 transitions; mean 3.83 distinct entities (max 10, line 5…)
-Prose Comparison & Pseudo-Table Density         2.18  score 45.50 (18 markers, 6 slots, 25 spec tokens); 0 tables; worst block 6.00, line 79…
-Diagrammable Prose Density                      1.82  CF: 9, ST: 0, EI: 18; 0 diagrams; 10 diagram-free sections; worst section 14.00, line 75…
-```
+## Before and after
 
-*Illustrative project sample (`docs/example_bad/example_bad.md`), not a customer case study.*
+One dense architecture doc, rewritten with the `cognitive-load-writer` skill:
+
+<img src="docs/example_bad/ExampleBad.png" alt="Original document: long, dense paragraphs" width="100%">
+
+<img src="docs/example_bad/ExampleBad-Revised.png" alt="Revised document: short sentences and focused bullets" width="100%">
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Mean Sentence Length (words) | 44.47 | 8.49 |
+| Flesch-Kincaid Grade Level | 26.25 | 9.45 |
+| Max Sentence Length (words) | 85 | 24 |
+| Paragraph Length (mean words) | 52.25 | 9.16 |
+| List-as-Prose (% of sentences) | 53.19 | 5.45 |
+| Markdown tables | 0 | 6 |
+
+*Illustrative project sample ([before](docs/example_bad/example_bad.md), [after](docs/example_bad/example_bad-Revised.md)), not a customer case study. This sample was poorly written, so every metric moved the right way. Most real documents involve trade-offs.*
 
 ## Why use it?
 
-- **Locate long sentences and walls of text.** Spot runaway sentences and oversized paragraphs by exact line number before readers lose the thread.
-- **Unpack stacked requirements and inline lists.** Surface sentences that hide multiple obligations, nested clauses, or comma-chained lists inside running prose.
-- **Expose comparisons and non-linear flows that need structure.** Identify prose that compares options unevenly or weaves branching logic and multi-system handoffs better shown in a table or diagram.
-- **Keep domain vocabulary consistent.** Lock fixed domain terms and system names in TOML Vocabulary Sets so the tool flags drift instead of your real terminology.
-- **Choose optional Target Values.** Layer User Preferences with folder-level Project Config overrides. There are no built-in targets or pass/fail gates.
+- **Find walls of text fast.** Each runaway sentence and oversized paragraph comes with its line number.
+- **Unpack stacked requirements.** See sentences that hide several obligations, nested clauses, or comma-chained lists.
+- **Spot tables and diagrams hiding in prose.** Find uneven comparisons and branching flows that read better as structure.
+- **Set your own targets.** Pick numbers per audience and per folder. Nothing ships with a built-in grade.
+- **Keep domain terms stable.** Vocabulary Sets protect fixed terms and system names from false flags.
 
-## Try it on your docs
+## Quick start
 
-Start here to choose a full local install or a lightweight Go-only CLI: **[Set up sesame-street-reader](SETUP.md)**.
+Install [`mise`](https://mise.jdx.dev/), then clone the repository and run its installer:
 
-Once `sesame-street-reader` is on your `PATH`, measure any Markdown file from your repository root:
+```bash
+git clone https://github.com/AvogadroSG1/sesame-street-reader.git
+cd sesame-street-reader
+mise run install
+```
+
+The installer puts the binary in `$HOME/.local/bin` and sets up the local language models. Add that folder to your `PATH` if it is missing. Need a Go-only CLI or custom paths? See the [Setup Guide](SETUP.md).
+
+Then measure any Markdown file:
 
 ```bash
 sesame-street-reader cogload README.md
 sesame-street-reader cogload --json README.md
 ```
 
-See the [Command, Preferences & Vocabulary Reference](docs/usage.md) for `preferences`, Vocabulary Sets, and Simple Readability Metrics (`analyze`).
+Each run pairs document averages with the exact hotspot line:
+
+```text
+METRIC                                         VALUE  BASIS
+Mean Sentence Length                           44.47  47 sentences
+Max Sentence Length                               85  line 53: Because each cloud team uses familiar managed brokers…
+Paragraph Length                               52.25  40 blocks; longest 130 words, line 53: Option A keeps Azure Service Bus or Event…
+Clauses per T-Unit                              2.00  70 clauses in 35 T-units; densest 6 clauses, line 11…
+List-as-Prose / Enumeration Density            53.19  25 of 47 sentences (38 enumerations); densest 4 enumerations, line 83…
+Prose Comparison & Pseudo-Table Density         2.18  score 45.50 (18 markers, 6 slots, 25 spec tokens); 0 tables; worst block 6.00, line 79…
+```
+
+The [Command, Preferences & Vocabulary Reference](docs/usage.md) shows the full 13-metric table and every flag.
+
+## Set targets for your readers
+
+There are no built-in targets and no pass/fail gates. You pick the numbers. Set personal defaults once, then override them for an existing folder:
+
+```bash
+sesame-street-reader preferences set --user mean_sentence_length=15 max_sentence_length=20
+sesame-street-reader preferences set --dir docs/runbooks max_sentence_length=25 paragraph_length.max=60
+sesame-street-reader preferences list docs/runbooks
+```
+
+`cogload` then compares each metric with its target. The nearer folder wins, one key at a time:
+
+```text
+METRIC                 VALUE  TARGET VALUE     DIFF  SOURCE
+Mean Sentence Length   44.47          15.0   +29.47  user preferences
+Max Sentence Length       85            25      +60  project config
+Paragraph Length       52.25        - / 60  - / +70  project config
+```
+
+Targets are diagnostic. A missed target never changes the exit code. See [Preferences](docs/usage.md#preferences-init-set-unset-and-list) for every key and the folder cascade.
+
+## Write with your AI assistant
+
+The `cognitive-load-writer` skill pairs `cogload` measurements with Universal Design for Learning (UDL) editing levers. Install it with [Microsoft APM](https://github.com/microsoft/apm):
+
+```bash
+apm install AvogadroSG1/sesame-street-reader
+```
+
+This command installs `cognitive-load-writer` and four bundled Mermaid skills for diagram rewrites. For single-skill or local installs, see [Add the Writing Skill](SETUP.md#5-add-the-writing-skill-optional).
+
+The skill measures, edits, and measures again. It works in four modes:
+
+| Mode | What it does |
+| --- | --- |
+| Diagnose | Explains hotspots by line. No rewrite. |
+| Fact-preserving rewrite | Lightens prose and keeps every requirement. |
+| Persona adaptation | Reshapes a doc for a CPTO, PMM, or Support reader. |
+| Draft from scratch | Writes a new doc, then measures and refines it. |
+
+How the skill uses your targets:
+
+- It reads the destination folder's Target Values and Vocabulary Sets before editing.
+- It treats configured targets as the goal.
+- Its report shows each `Diff` and `Source`.
+- It stops after 2–3 passes and lists what is still over target.
+
+Try prompts like these:
+
+> Make this Markdown easier to scan for an engineering reader. Preserve every requirement and show the measured before/after changes.
+
+> Rewrite `docs/runbooks/failover.md` to meet this folder's targets.
+
+> Set up my preferences so runbooks stay scannable for on-call engineers.
+
+For a plain-language setup request, the skill proposes keys and numbers. It confirms the numbers and the scope (`--user` or `--dir`) before it writes anything.
+
+<img src="docs/example_bad/agent-rewrite-output-1.png" alt="Skill report: why the original was hard to read, plus before and after metrics" width="100%">
+
+The CLI reports evidence and never rewrites your Markdown. The skill rewrites only when you ask.
 
 ## From prose to a clear comparison
 
@@ -82,23 +165,18 @@ Metric availability degrades independently by local model:
 
 Analysis runs locally after setup-time downloads. Bare CLI runs export no telemetry unless OpenTelemetry endpoints are explicitly configured. See [Setup Guide](SETUP.md) for disk estimates, cache paths, and daemon controls.
 
-## Write with your AI assistant
-
-`sesame-street-reader` includes the `cognitive-load-writer` agent skill, which pairs CLI measurements with Universal Design for Learning editing levers to diagnose, simplify, or adapt documents for specific readers. The CLI itself only reports evidence and never rewrites your files automatically.
-
-After installing the skill (see [Add the Writing Skill](SETUP.md#5-add-the-writing-skill-optional)), try a prompt like:
-
-> Make this Markdown easier to scan for an engineering reader. Preserve every requirement and show the measured before/after changes.
-
 ## We use it on these docs
 
 We audited and revised this repository's maintained documentation with `sesame-street-reader cogload`. See [Documentation Quality Proof](docs/documentation-quality.md) for full corpus coverage, measured before-and-after tables, and caveats. Those measurements document the editing process; they do not prove every reader understands every page better.
 
 ## Learn more
 
-- [Command, Preferences & Vocabulary Reference](docs/usage.md) — `cogload`, `preferences`, `vocabulary`, `analyze`, flags, and exit codes.
-- [Cognitive Load Metrics Reference](docs/cognitive-load-metrics-reference.md) — definitions, formulas, and editing levers for all thirteen metrics.
-- [Prepare a Development Checkout](SETUP.md#6-prepare-a-development-checkout) — contributor setup, test suites, and `AGENTS.md`.
+| Read this | For |
+| --- | --- |
+| [Command, Preferences & Vocabulary Reference](docs/usage.md) | `cogload`, `preferences`, `vocabulary`, `analyze`, flags, and exit codes |
+| [Cognitive Load Metrics Reference](docs/cognitive-load-metrics-reference.md) | Definitions, formulas, and editing levers for all thirteen metrics |
+| [`cognitive-load-writer` skill](skills/cognitive-load-writer/SKILL.md) | Modes and workflow, plus its [Target Values guide](skills/cognitive-load-writer/references/targets-and-preferences.md) |
+| [Prepare a Development Checkout](SETUP.md#6-prepare-a-development-checkout) | Contributor setup, test suites, and `AGENTS.md` |
 
 ## License & notices
 

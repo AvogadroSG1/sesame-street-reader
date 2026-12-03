@@ -35,6 +35,27 @@ For definitions and formulas, see the [Cognitive Load Metrics Reference](cogniti
 
 ### Reading the Output
 
+This sample shows the default Document table for [`docs/example_bad/example_bad.md`](example_bad/example_bad.md). No Target Values are active, and long `BASIS` previews are trimmed:
+
+```text
+Document: 2090 words, 47 sentences
+
+METRIC                                         VALUE  BASIS
+Mean Sentence Length                           44.47  47 sentences
+Flesch-Kincaid Grade Level                     26.25  2090 words, 47 sentences; 4109 syllables in 1979 prose words
+Max Sentence Length                               85  line 53: Because each cloud team uses familiar managed brokers…
+Paragraph Length                               52.25  40 blocks; longest 130 words, line 53: Option A keeps Azure Service Bus or Event…
+MTLD                                          191.37  1979 eligible words
+Nominalization Density                          2.25  47 of 2090 words; 12 exempt; top: portability (7), deployment (5), failure (4)…
+Mean T-Unit Length                             38.40  35 T-units; 20 fragments left out
+Clauses per T-Unit                              2.00  70 clauses in 35 T-units; densest 6 clauses, line 11…
+Requirement / Action Density                    2.21  104 action units; densest 8 action units, line 53…
+List-as-Prose / Enumeration Density            53.19  25 of 47 sentences (38 enumerations); densest 4 enumerations, line 83…
+Entity / Layer Churn                     3.83 / 1.00  6 transitions; mean 3.83 distinct entities (max 10, line 5…)
+Prose Comparison & Pseudo-Table Density         2.18  score 45.50 (18 markers, 6 slots, 25 spec tokens); 0 tables; worst block 6.00, line 79…
+Diagrammable Prose Density                      1.82  CF: 9, ST: 0, EI: 18; 0 diagrams; 10 diagram-free sections; 14 unbound frames; worst block 9.00, line 11…
+```
+
 With no active Target Values, the Document table has three columns: `METRIC`, `VALUE`, and `BASIS`. With any active Target Value, all thirteen rows use these six columns:
 
 | Column | Meaning |

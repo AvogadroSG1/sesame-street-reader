@@ -102,6 +102,8 @@ apm install AvogadroSG1/sesame-street-reader/skills/cognitive-load-writer
 apm install /path/to/sesame-street-reader/skills/cognitive-load-writer
 ```
 
+The full plugin also installs four Mermaid skills for diagram rewrites: `mermaid-diagram-builder`, `mermaid-base`, `mermaid-preview-refinement`, and `mermaid-publishing`. A single-skill install omits them. The writing skill then asks how to handle diagrams: best-effort Mermaid, ASCII art, or prose-only edits.
+
 For local installs, always point APM at the `skills/cognitive-load-writer` subpath rather than the checkout root. When `sidecar/.venv` exists in the checkout, APM's local-directory copier rejects symlinks that escape the package root.
 
 The skill expects `sesame-street-reader` on your `PATH` (for example from `mise run install` or `go install .`) to run quantitative measurements. When the CLI is absent, the skill applies qualitative guidance and never invents metric scores.
