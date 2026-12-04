@@ -27,6 +27,7 @@ This repository was scaffolded by `forge`.
 | `docs/adr/0006-self-provisioning-sidecar-and-homebrew-formula.md` | ADR for `sidecar install` and the Homebrew Formula. |
 | `docs/plans/cognitive-load-metrics.md` | Scope, measurement rules, and implementation decisions for the core Cognitive Load Metrics. |
 | `docs/plans/cognitive-load-new-metrics.md`, `docs/plans/prose-comparison-density.md`, `docs/plans/diagrammable-prose-density.md` | Implementation plans covering the remaining implemented metrics (thirteen total). |
+| `docs/releasing.md` | Label-driven release flow (`release:patch`, `release:minor`, `release:major`). |
 | `docs/plans/metric-preferences.md` | Decision-complete specification for layered TOML metric preferences, `cogload` target/diff output, `preferences` CLI, and `cognitive-load-writer` integration. |
 
 ### Package Map
@@ -45,6 +46,7 @@ This repository was scaffolded by `forge`.
 ### Established Patterns
 
 - **Exit codes & errors**: `cmd/exit.go` maps `usageError` → exit `2` and all other errors → exit `1`. Cobra suppresses duplicate usage/error output, and `main.go` owns final stderr printing.
+- **Releases**: A merged pull request with one release label cuts a release. `release-prepare.yml` sets the Formula tag before merge, and `release.yml` tags after merge. Agents MUST NOT create tags or edit the Formula `tag:` by hand.
 - **Sidecar degradation**: The Sidecar reports availability independently per model (`spacy` and `gliner`). A missing or failing model MUST mark only its dependent metrics `unavailable` with a reason (no silent heuristic fallback) and NEVER fail the seven pure-Go Cognitive Load Metrics.
 - **Verification**:
   - `mise run ci`: runs `gofmt`, `golangci-lint`, `go test -cover ./...`, `govulncheck`, and `mise run gremlins`.

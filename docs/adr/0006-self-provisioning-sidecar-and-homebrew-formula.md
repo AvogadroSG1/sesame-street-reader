@@ -62,7 +62,7 @@ flowchart LR
 - **Positive:** The venv lives under `var`, so `brew upgrade` re-syncs it and does not download it again.
 - **Negative:** `brew install` takes minutes and several GB.
 - **Negative:** `brew uninstall` leaves the Sidecar directory behind. The Formula caveats say so.
-- **Negative:** The Formula is `--HEAD` only until a release tag exists.
+- **Positive:** The Formula pins a git tag, so a release needs no checksum. `docs/releasing.md` describes the label-driven release flow.
 - **Negative:** `SIDECAR_VENV` is gone from `scripts/install.sh`. `SIDECAR_ROOT` replaces it.
 - **Risk:** Homebrew's `post_install` sandbox could block the download. The seven pure-Go metrics still work, and the user can run `sidecar install` by hand.
 
@@ -72,3 +72,4 @@ flowchart LR
 - `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`
 - `docs/research/code-signing-and-corporate-install-trust.md`
 - `Formula/sesame-street-reader.rb`
+- `docs/releasing.md`

@@ -1,0 +1,72 @@
+name: release
+
+# When a pull request with a release label merges, tag the merge commit and
+# publish a GitHub release. See docs/releasing.md.
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (contains(github.event.pull_request.labels.*.name, 'release:patch') ||
+       contains(github.event.pull_request.labels.*.name, 'release:minor') ||
+       contains(github.event.pull_request.labels.*.name, 'release:major'))
+    runs-on: ubuntu-latest
+    env:
+      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+      - name: Check the version
+        id: plan
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -eu
+          expected="$(scripts/release-plan.sh "$LABELS")"
+          formula="$(sed -n 's/.*tag: "\(v[0-9.]*\)".*/\1/p' Formula/sesame-street-reader.rb)"
+          if [ "$formula" != "$expected" ]; then
+            echo "::error::The formula names '$formula' but this release is $expected. Another release merged first. Open a new labelled pull request."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$expected" >/dev/null; then
+            echo "::error::The tag $expected already exists."
+            exit 1
+          fi
+          echo "tag=$expected" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build and test
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          set -eu
+          go build -ldflags "-X github.com/AvogadroSG1/sesame-street-reader/cmd.version=${TAG#v}" -o "$RUNNER_TEMP/sesame-street-reader" .
+          "$RUNNER_TEMP/sesame-street-reader" --version | grep -F "${TAG#v}"
+          go vet ./...
+          # The features package needs the Python sidecar; ci covers it.
+          go test -count=1 $(go list ./... | grep -v '/features$')
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: gh release create "$TAG" --target "$MERGE_SHA" --title "$TAG" --generate-notes
+      - name: Check the released formula on macOS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run brew.yml --ref main

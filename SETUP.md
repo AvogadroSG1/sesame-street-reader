@@ -23,7 +23,7 @@ The ~2.3 GB model figure is an approximate estimate from prior setup runs, not a
 
 ```bash
 brew tap avogadrosg1/sesame-street-reader https://github.com/AvogadroSG1/sesame-street-reader
-brew install --HEAD sesame-street-reader
+brew install sesame-street-reader
 ```
 
 The formula builds the CLI from source. It then runs `sesame-street-reader sidecar install` for you.
@@ -33,7 +33,7 @@ The formula builds the CLI from source. It then runs `sesame-street-reader sidec
 | Binary | `$(brew --prefix)/bin/sesame-street-reader` |
 | Sidecar and models | `$(brew --prefix)/var/sesame-street-reader` |
 
-- `--HEAD` is needed until the first tagged release.
+- Add `--HEAD` to build the head of `main` and not the latest release.
 - `brew uninstall` leaves the Sidecar folder in place. Delete it to free the space.
 - Did the Sidecar step fail? The seven pure-Go metrics still work. Run `sesame-street-reader sidecar install` to try again.
 

@@ -1,0 +1,57 @@
+name: release-prepare
+
+# When a pull request carries a release label, set the Homebrew formula to the
+# version that the merge will release. See docs/releasing.md.
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled, unlabeled, synchronize, opened, reopened]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-prepare-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  bump:
+    # A fork's branch cannot be written to, so only same-repository pull
+    # requests can release.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (contains(github.event.pull_request.labels.*.name, 'release:patch') ||
+       contains(github.event.pull_request.labels.*.name, 'release:minor') ||
+       contains(github.event.pull_request.labels.*.name, 'release:major'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+      - name: Set the formula to the next version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -eu
+          file=Formula/sesame-street-reader.rb
+          next="$(scripts/release-plan.sh "$LABELS")"
+          current="$(sed -n 's/.*tag: "\(v[0-9.]*\)".*/\1/p' "$file")"
+          if [ "$current" = "$next" ]; then
+            echo "The formula already names $next."
+            exit 0
+          fi
+          sed -i "s/tag: \"v[0-9.]*\"/tag: \"$next\"/" "$file"
+          grep -q "tag: \"$next\"" "$file"
+          # The contents API makes a commit that GitHub signs, which the
+          # ruleset on main requires.
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$HEAD_REF" --jq .sha)"
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/$file" \
+            -f message="chore(release): set the formula to $next" \
+            -f branch="$HEAD_REF" \
+            -f sha="$sha" \
+            -f content="$(base64 -w0 "$file")" \
+            --jq .commit.sha
+          echo "Set the formula from $current to $next."

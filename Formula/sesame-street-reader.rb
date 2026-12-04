@@ -1,10 +1,13 @@
 # Homebrew formula. This repository is its own tap:
 #
 #   brew tap avogadrosg1/sesame-street-reader https://github.com/AvogadroSG1/sesame-street-reader
-#   brew install --HEAD sesame-street-reader
+#   brew install sesame-street-reader
+#
+# The release-prepare workflow rewrites the tag below. See docs/releasing.md.
 class SesameStreetReader < Formula
   desc "Cognitive load and readability metrics for Markdown and English text"
   homepage "https://github.com/AvogadroSG1/sesame-street-reader"
+  url "https://github.com/AvogadroSG1/sesame-street-reader.git", tag: "v0.1.0"
   license "MIT"
   head "https://github.com/AvogadroSG1/sesame-street-reader.git", branch: "main"
 

@@ -1,10 +1,15 @@
 name: brew
 
-# Manual check that the Homebrew formula installs on macOS. It downloads
-# several GB, so it does not run on every push. The formula comes from the
-# chosen ref; the source it builds is the head of main.
+# Checks that the Homebrew formula installs on macOS. It downloads several GB,
+# so it runs only by hand and after a release. The formula comes from the
+# chosen ref.
 on:
   workflow_dispatch:
+    inputs:
+      head:
+        description: Install the head of main, not the released version
+        type: boolean
+        default: false
 
 jobs:
   brew:
@@ -12,6 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew tap local/sesame-street-reader "$GITHUB_WORKSPACE"
-      - run: brew install --HEAD local/sesame-street-reader/sesame-street-reader
+      - run: brew install ${{ inputs.head && '--HEAD' || '' }} local/sesame-street-reader/sesame-street-reader
       - run: brew test local/sesame-street-reader/sesame-street-reader
+      - run: sesame-street-reader --version
       - run: sesame-street-reader cogload --json README.md
