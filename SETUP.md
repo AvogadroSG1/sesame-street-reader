@@ -10,7 +10,7 @@ Pick the option that matches how you plan to use the CLI. Ordinary use does not 
 
 | Setup path | Metrics available | Disk & downloads | Best for |
 | --- | --- | --- | --- |
-| **Homebrew** | All 13 `cogload` metrics + all 20 `analyze` metrics | Several GB (Python dependencies plus ~2.3 GB estimated model footprint) | The fastest full install on macOS or Linux |
+| **Homebrew** | All 13 `cogload` metrics + all 20 `analyze` metrics | Several GB (Python dependencies plus ~2.3 GB estimated model footprint) | The fastest full install on macOS (CI-checked); Linux is untested |
 | **Per-user CLI + local models** | All 13 `cogload` metrics + all 20 `analyze` metrics | Several GB (Python dependencies plus ~2.3 GB estimated model footprint) | Full local document analysis from any directory |
 | **Go-only CLI** | 7 pure-Go `cogload` metrics + all 20 `analyze` metrics | Go toolchain only (no Python or model download) | Fast local install without Python or large models |
 | **Development checkout** | All 13 `cogload` metrics + tests and linters | Same model estimate plus dev tools | Contributing code, tests, or sidecar changes |
@@ -33,9 +33,18 @@ The formula builds the CLI from source. It then runs `sesame-street-reader sidec
 | Binary | `$(brew --prefix)/bin/sesame-street-reader` |
 | Sidecar and models | `$(brew --prefix)/var/sesame-street-reader` |
 
-- Add `--HEAD` to build the head of `main` and not the latest release.
-- `brew uninstall` leaves the Sidecar folder in place. Delete it to free the space.
-- Did the Sidecar step fail? The seven pure-Go metrics still work. Run `sesame-street-reader sidecar install` to try again.
+| Task | Command |
+| --- | --- |
+| Check the version | `sesame-street-reader --version` |
+| Upgrade | `brew update && brew upgrade sesame-street-reader` |
+| Build `main`, not a release | `brew install --HEAD sesame-street-reader` |
+| Retry the Sidecar step | `sesame-street-reader sidecar install` |
+| Free the model space | `rm -rf "$(brew --prefix)/var/sesame-street-reader"` |
+
+- A failed Sidecar step leaves the seven pure-Go metrics working.
+- An upgrade reuses the downloaded models.
+- `brew uninstall` keeps the Sidecar folder. Delete it to free several GB.
+- On a work laptop, IT can block third-party taps. See [corporate install notes](docs/research/code-signing-and-corporate-install-trust.md#4-corporate-no-admin-viability-homebrew-vs-winget).
 
 ### From a Source Checkout
 
@@ -93,13 +102,15 @@ All 20 `analyze` metrics run purely in Go.
 
 ## 4. Confirm Your Installation
 
-Run these three commands from the repository root to verify your binary, vocabulary loader, and `cogload` output:
+Run these three commands to verify your binary, vocabulary loader, and `cogload` output. Swap `README.md` for any Markdown file:
 
 ```bash
-sesame-street-reader --help
+sesame-street-reader --version
 sesame-street-reader vocabulary list --json
 sesame-street-reader cogload README.md
 ```
+
+A source build reports version `dev`. Homebrew users can also run `brew test sesame-street-reader`.
 
 Check the output carefully:
 
@@ -179,7 +190,7 @@ Under `mise`, `SESAME_SIDECAR_PYTHON` points automatically to the repo-local `si
 | Variable | Purpose | Default / condition |
 | --- | --- | --- |
 | `SESAME_SIDECAR_PYTHON` | Overrides the Python interpreter for the Sidecar | Repo-local venv under `mise`; user-level venv outside `mise` |
-| `SESAME_MODEL_CACHE` | Sets the Sidecar model cache root (`<path>/hub`), overriding ambient Hugging Face cache variables | Unset (uses default Hugging Face cache); use an absolute shared path such as `$HOME/.cache/sesame-street-reader/models` because relative paths resolve against each command's working directory |
+| `SESAME_MODEL_CACHE` | Sets the Sidecar model cache root (`<path>/hub`), overriding ambient Hugging Face cache variables | `<root>/models` for a packaged Sidecar such as Homebrew; else the default Hugging Face cache. Use an absolute shared path such as `$HOME/.cache/sesame-street-reader/models` because relative paths resolve against each command's working directory |
 | `INSTALL_DIR` | Overrides the binary install directory for `mise run install` | `$HOME/.local/bin` |
 | `SIDECAR_ROOT` | Overrides the standalone Sidecar folder for `mise run install`; the venv is `<SIDECAR_ROOT>/sidecar/.venv` | `<data dir>/sesame-street-reader` |
 
