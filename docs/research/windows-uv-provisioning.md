@@ -2,7 +2,7 @@
 
 *Verified 2026-12-04 against live sources. These are the uv `0.13.13` release assets and uv source at commit [`dfaf065`](https://github.com/astral-sh/uv/tree/dfaf065da328171e8e5ce1d5847572f2fefcc648). They also include PyPI JSON, `download.pytorch.org`, the WinGet and Scoop manifests, and local `uv 0.13.12`.*
 
-**Reader Takeaway: Bundle a pinned `uv.exe` in the Windows Release Artifact. Our release then fixes the uv version and its SHA-256, and no PATH refresh is needed. On Windows, `uv sync` writes `.venv\Scripts\python.exe`, which `cmd/sidecar.go` does not look for yet. The locked PyPI `torch` wheel for `win_amd64` is CPU-only.**
+**Reader Takeaway: Bundle a pinned `uv.exe` in the Windows Release Artifact. That fixes the uv version and hash, with no PATH refresh. On Windows, uv writes `.venv\Scripts\python.exe`, which `cmd/sidecar.go` does not check yet. The locked PyPI `torch` wheel for `win_amd64` is CPU-only.**
 
 ## Bottom Line
 
@@ -10,7 +10,7 @@
 - **Runner-up:** Astral's versioned `install.ps1`. Set `UV_INSTALL_DIR` and `UV_NO_MODIFY_PATH=1`. It does not check the zip hash. WinGet, Scoop and `pip` each add a prerequisite.
 - **PATH:** the Install Script prepends the install folder to `$env:Path` before it runs `sidecar install`. The child process inherits that PATH, so `exec.LookPath("uv")` finds it.
 - **Code gap:** `installedSidecarPython` in `cmd/sidecar.go` only checks `.venv/bin/python`. On Windows, uv writes `.venv\Scripts\python.exe`. `sidecar install` will fail after a good `uv sync` until that changes.
-- **Registry:** `uv sync` never writes the PEP 514 registry; only `uv python install` does. `UV_PYTHON_NO_REGISTRY=1` still helps. It stops uv from picking a registry Python instead of downloading into `UV_PYTHON_INSTALL_DIR`.
+- **Registry:** `uv sync` never writes the PEP 514 registry. Set `UV_PYTHON_NO_REGISTRY=1` anyway. §3.2 shows what each setting changes.
 - **torch:** the locked `torch==2.6.0` wheel for `win_amd64` is CPU-only. Its `torch/version.py` reads `2.6.0+cpu` with `cuda = None`. The `cp313` wheel is 204,126,475 bytes.
 
 ## 1. What the Sidecar Install Needs From uv
@@ -106,10 +106,19 @@ The child gets `os.Environ()` plus our two variables, appended last. Go's [`os/e
 - Registry writes come only from `uv python install` ([`uv-python-commands/src/install.rs`](https://github.com/astral-sh/uv/blob/dfaf065da328171e8e5ce1d5847572f2fefcc648/crates/uv-python-commands/src/install.rs#L703-L716)). A GitHub code search finds no other caller of `create_registry_entry`.
 - The write goes to `HKCU\Software\Python\Astral` ([`windows_registry.rs`](https://github.com/astral-sh/uv/blob/dfaf065da328171e8e5ce1d5847572f2fefcc648/crates/uv-python-managed/src/windows_registry.rs#L35-L61)). That matches the [PEP 514 section](https://docs.astral.sh/uv/concepts/python-versions/#registration-in-the-windows-registry) of uv's docs.
 - So our `uv sync` download does **not** register Python.
-- Discovery is the real risk. By default uv prefers managed Pythons, but it still uses a system Python before it downloads one ([python-preference docs](https://docs.astral.sh/uv/concepts/python-versions/#adjusting-python-version-preferences)). On Windows that search includes the registry and Store Pythons.
+- Discovery is the real risk. uv still uses a system Python before it downloads one ([python-preference docs](https://docs.astral.sh/uv/concepts/python-versions/#adjusting-python-version-preferences)). On Windows that search includes the registry and Store Pythons.
 - A user with Python 3.13 installed would get a venv built on *their* interpreter. Nothing would land in `<root>\python`.
-- `UV_PYTHON_NO_REGISTRY=1` (uv ≥ 0.11.8) turns off registry discovery and registration. It does not skip a `python.exe` on PATH. [`discovery.rs`](https://github.com/astral-sh/uv/blob/dfaf065da328171e8e5ce1d5847572f2fefcc648/crates/uv-python-discovery/src/discovery.rs#L300-L306) shows the gate.
-- For full isolation, also set `UV_MANAGED_PYTHON=1` (uv ≥ 0.6.8). It requires a uv-managed Python. This would also change macOS behaviour, so it is a decision for the contract ticket.
+
+The table shows what each setting changes. [`discovery.rs`](https://github.com/astral-sh/uv/blob/dfaf065da328171e8e5ce1d5847572f2fefcc648/crates/uv-python-discovery/src/discovery.rs#L300-L306) shows the `UV_PYTHON_NO_REGISTRY` gate.
+
+| Command and setting | Writes the HKCU registry | Uses registry and Store Pythons | Uses `python.exe` on PATH |
+|---|---|---|---|
+| `uv python install` | Yes | Not stated | Not stated |
+| `uv sync`, default | No | Yes | Yes |
+| `uv sync` with `UV_PYTHON_NO_REGISTRY=1` (uv ≥ 0.11.8) | No | No | Yes |
+| `uv sync` with `UV_MANAGED_PYTHON=1` (uv ≥ 0.6.8) | No | No | No |
+
+`UV_MANAGED_PYTHON=1` gives full isolation. It requires a uv-managed Python. It would also change macOS behaviour, so it is a decision for the contract ticket.
 
 ### 3.3 torch on `win_amd64`
 
