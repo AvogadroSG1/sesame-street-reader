@@ -22,7 +22,7 @@ The ~2.3 GB model figure is an approximate estimate from prior setup runs, not a
 ### With Homebrew
 
 ```bash
-brew tap avogadrosg1/sesame-street-reader https://github.com/AvogadroSG1/sesame-street-reader
+brew tap avogadrosg1/sesame-street-reader
 brew install sesame-street-reader
 ```
 

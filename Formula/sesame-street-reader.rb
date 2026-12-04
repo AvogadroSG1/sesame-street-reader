@@ -1,6 +1,7 @@
-# Homebrew formula. This repository is its own tap:
+# Homebrew formula. This file is the source of truth. The release workflow
+# copies it to the tap repo AvogadroSG1/homebrew-sesame-street-reader:
 #
-#   brew tap avogadrosg1/sesame-street-reader https://github.com/AvogadroSG1/sesame-street-reader
+#   brew tap avogadrosg1/sesame-street-reader
 #   brew install sesame-street-reader
 #
 # The release-prepare workflow rewrites the tag below. See docs/releasing.md.

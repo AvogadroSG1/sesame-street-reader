@@ -42,7 +42,7 @@ One dense architecture doc, rewritten with the `cognitive-load-writer` skill:
 Install with [Homebrew](https://brew.sh/):
 
 ```bash
-brew tap avogadrosg1/sesame-street-reader https://github.com/AvogadroSG1/sesame-street-reader
+brew tap avogadrosg1/sesame-street-reader
 brew install sesame-street-reader
 sesame-street-reader --version
 ```
