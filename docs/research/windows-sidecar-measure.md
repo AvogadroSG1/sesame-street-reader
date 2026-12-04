@@ -63,20 +63,31 @@ A user Vocabulary Set and a preferences file were installed in each OS's default
 | User-layer preferences and vocabulary | Found and applied the same way; paths are OS-native |
 | CRLF checkout vs LF checkout on Windows | Identical on all 91 docs (JSON and tables) |
 
-### Finding 1: FKGL drift is an arm64 FMA issue, not a Windows issue
+### Finding 1: FKGL drift comes from FMA fusion, not from Windows
 
-Go may fuse `x*y + z` into one FMA instruction on arm64, but not on amd64. FKGL computes `(0.39 * sentenceLength) + (11.8 * syllables) - 15.59` (`internal/textstat/metrics.go:59`).
+Go may fuse `x*y + z` into one FMA instruction on arm64, and on amd64 when built with `GOAMD64=v3` or higher. The default amd64 level (`v1`) never fuses.
 
-On one Mac, the two builds disagree on the `SETUP.md` section whose table flipped:
+`cogload` computes FKGL as `fkASLWeight*asl + fkASWWeight*asw - fkOffset` (`internal/cogload/flesch_kincaid.go:60`).
 
-| Build | FKGL |
+A local rerun on one Mac compared FKGL leaves against the Windows JSON on all 91 docs. It used the same fixture config and the pure-Go path:
+
+| Build | FKGL matches Windows |
 |---|---|
-| amd64 (Rosetta) | `4.215` |
-| arm64 | `4.215000000000003` |
+| `GOARCH=amd64` (v1, under Rosetta) | 91 of 91 |
+| `GOARCH=arm64` | 63 of 91 |
+| `GOAMD64=v3` | not runnable: Rosetta has no AVX2 |
 
-Windows x64 therefore matches amd64 everywhere. Apple Silicon macOS is the build that drifts.
+The compiler output names every fusable site:
 
-The Go spec gives the fix: an explicit `float64(...)` conversion around each product stops fusion. A check that compares arm64 and amd64 output would catch a regression.
+| Package | Lines fused on arm64 | Lines fused with `GOAMD64=v3` |
+|---|---|---|
+| `internal/cogload` | `flesch_kincaid.go:60`, `diagrammable.go:210-211,1254`, `prose_comparison.go:266-267,288` | Same lines |
+| `internal/textstat` | `metrics.go:50,59,76,85,94,104,118` | `metrics.go:59,76,94,104,118` |
+| amd64 `v1` | none | n/a |
+
+Only FKGL drifted on this corpus. The Diagrammable and Prose Comparison sites multiply integer counts by weights, which is likely exact either way [INFERENCE]. A different input or weight could still drift.
+
+The Go spec gives the fix: an explicit `float64(...)` conversion around each product stops fusion. A gate can grep `go build -gcflags=-S` output for `FMADDD`/`FMSUBD` (arm64) and `VFMADD` (`GOAMD64=v3`) in the metric packages. Pinning build flags would not protect Apple Silicon.
 
 ### Finding 2: the built-in vocabulary path uses the OS separator
 
