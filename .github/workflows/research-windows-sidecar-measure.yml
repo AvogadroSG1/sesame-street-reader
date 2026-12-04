@@ -1,0 +1,147 @@
+# ssr-rx6.4 throwaway measurement. Lives only on research/windows-sidecar-measure.
+name: research-windows-sidecar-measure
+
+on:
+  push:
+    branches: [research/windows-sidecar-measure]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Record runner line-ending default
+        run: |
+          mkdir -p "$RUNNER_TEMP/notes"
+          { echo "system=$(git config --system --get core.autocrlf || echo unset)"; echo "global=$(git config --global --get core.autocrlf || echo unset)"; } | tee "$RUNNER_TEMP/notes/autocrlf.txt"
+
+      - name: Checkout with the runner's default line endings
+        uses: actions/checkout@v4
+        with:
+          path: crlf
+
+      - name: Checkout with LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          path: lf
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: lf/go.mod
+          cache-dependency-path: lf/go.sum
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Build the CLI
+        working-directory: lf
+        run: |
+          exe=""; [ "$RUNNER_OS" = Windows ] && exe=".exe"
+          go build -o "../bin/sesame-street-reader$exe" .
+          echo "SSR=$(cd .. && pwd)/bin/sesame-street-reader$exe" >> "$GITHUB_ENV"
+          printf 'crlf README CRLF lines: %s\n' "$(grep -c $'\r$' ../crlf/README.md || true)" | tee -a "$RUNNER_TEMP/notes/autocrlf.txt"
+
+      - name: sidecar install (uv sync --locked + model prefetch)
+        run: |
+          uv --version | tee "$RUNNER_TEMP/notes/uv.txt"
+          now() { perl -MTime::HiRes=time -e 'printf "%.3f", time'; }
+          start=$(now)
+          "$SSR" sidecar install 2>&1 | tail -n 40
+          end=$(now)
+          echo "install_seconds=$(awk -v a="$start" -v b="$end" 'BEGIN{printf "%.3f", b-a}')" | tee -a "$RUNNER_TEMP/notes/uv.txt"
+          if [ "$RUNNER_OS" = Windows ]; then root="$(cygpath -u "$USERPROFILE")/.local/share/sesame-street-reader"; else root="$HOME/.local/share/sesame-street-reader"; fi
+          du -sh "$root"/* | tee -a "$RUNNER_TEMP/notes/uv.txt"
+          ls "$root/sidecar/.venv" | tee -a "$RUNNER_TEMP/notes/uv.txt"
+
+      - name: Install the fixture preferences and Vocabulary Set in the platform config dir
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then cfg="$(cygpath -u "$APPDATA")"; else cfg="$HOME/Library/Application Support"; fi
+          mkdir -p "$cfg"
+          cp -R lf/research/config/sesame-street-reader "$cfg/"
+          find "$cfg/sesame-street-reader" -type f
+
+      - name: Measure (LF documents, cold starts)
+        working-directory: lf/cmd
+        env:
+          MEASURE_OUT: ../../out/lf
+          MEASURE_MANIFEST: ../research/measure-docs.txt
+          MEASURE_COLD_RUNS: "7"
+        run: go test ./ -run TestResearchMeasureSidecar -count=1 -v -timeout 140m 2>&1 | tee ../../out-lf.log | grep -E 'cold start|PASS|FAIL|ok|panic' || true
+
+      - name: Measure (default-checkout documents, no cold starts)
+        if: runner.os == 'Windows'
+        working-directory: lf/cmd
+        env:
+          MEASURE_OUT: ../../out/crlf
+          MEASURE_MANIFEST: ../research/measure-docs.txt
+          MEASURE_ROOT: ../../crlf
+          MEASURE_COLD_RUNS: "0"
+        run: go test ./ -run TestResearchMeasureSidecar -count=1 -v -timeout 140m 2>&1 | tee ../../out-crlf.log | grep -E 'PASS|FAIL|ok|panic' || true
+
+      - name: End-to-end CLI runs
+        working-directory: lf
+        run: |
+          now() { perl -MTime::HiRes=time -e 'printf "%.3f", time'; }
+          since() { awk -v a="$1" -v b="$(now)" 'BEGIN{printf "%.3f", b-a}'; }
+          mkdir -p ../out/lf
+          doc=testdata/l2sca/01-architecture-decision.md
+          runs=""
+          for i in 1 2 3; do
+            start=$(now)
+            SESAME_SIDECAR_NO_DAEMON=1 "$SSR" cogload --json "$doc" > "../out/lf/cli-$i.json"
+            runs="$runs$(since "$start"),"
+          done
+          SESAME_SIDECAR_NO_DAEMON=1 "$SSR" cogload "$doc" > ../out/lf/cli-table.txt
+          warm=""
+          if [ "$RUNNER_OS" != Windows ]; then
+            "$SSR" cogload --json "$doc" > /dev/null
+            for i in 1 2 3; do
+              start=$(now); "$SSR" cogload --json "$doc" > /dev/null
+              warm="$warm$(since "$start"),"
+            done
+          fi
+          printf '{"doc":"%s","stdio_cold_seconds":[%s],"daemon_warm_seconds":[%s]}\n' "$doc" "${runs%,}" "${warm%,}" | tee ../out/lf/cli.json
+          jq -c '.document | {sentences, t_units, clauses, diagrammable_prose: .diagrammable_prose.status, entity_layer_churn: .entity_layer_churn.status}' ../out/lf/cli-1.json || true
+
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out
+          cp -R "$RUNNER_TEMP/notes" out/ || true
+          cp out-*.log out/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: measure-${{ matrix.os }}
+          path: out
+
+  compare:
+    needs: measure
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Compare
+        run: |
+          args="artifacts/measure-windows-2025/lf"
+          [ -d artifacts/measure-windows-2025/crlf ] && args="windows-lf=$args windows-default-checkout=artifacts/measure-windows-2025/crlf" || args="windows-lf=$args"
+          python3 research/compare_measure.py artifacts/measure-macos-15/lf $args | tee report.md >> "$GITHUB_STEP_SUMMARY"
+          for f in artifacts/*/notes/*.txt; do echo "== $f"; cat "$f"; done | tee -a report.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report
+          path: report.md

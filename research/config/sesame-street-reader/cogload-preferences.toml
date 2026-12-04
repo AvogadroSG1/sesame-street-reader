@@ -1,0 +1,18 @@
+[targets]
+mean_sentence_length = 10.5
+flesch_kincaid_grade = 10.0
+max_sentence_length = 20
+nominalization_density = 6.5
+mean_t_unit_length = 10.5
+clauses_per_t_unit = 1.4
+requirement_action_density = 1.3
+list_as_prose = 8.0
+prose_comparison = 1.0
+diagrammable_prose = 0.0
+
+[targets.paragraph_length]
+mean = 15.0
+max = 45
+
+[targets.entity_layer_churn]
+mean_distinct_entities = 1.5

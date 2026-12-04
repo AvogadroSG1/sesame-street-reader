@@ -1,0 +1,10 @@
+# ssr-rx6.4 fixture: a user-layer Vocabulary Set read from the platform config dir.
+immutable = ["release label", "uv lock"]
+identifiers = ["Sidecar", "GLiNER", "en_core_web_trf", "release.yml"]
+
+[canonical]
+"Install Script" = ["install script", "installer script"]
+
+[entities]
+Sidecar = ["sidecar", "Python sidecar"]
+"Homebrew Formula" = ["formula", "Homebrew formula"]

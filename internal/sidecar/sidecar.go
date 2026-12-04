@@ -11,18 +11,37 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 )
+
+// scriptPath writes the embedded script to a content-hashed file in the temp
+// directory and returns its path. RESEARCH WORKAROUND (ssr-rx6.4): `python -c`
+// cannot carry the 103 KB script past the 32,767-character Windows command line.
+func scriptPath() (string, error) {
+	sum := sha256.Sum256([]byte(script))
+	path := filepath.Join(os.TempDir(), "sesame-tunits-"+hex.EncodeToString(sum[:6])+".py")
+	if data, err := os.ReadFile(path); err == nil && string(data) == script {
+		return path, nil
+	}
+	if err := os.WriteFile(path, []byte(script), 0o644); err != nil {
+		return "", fmt.Errorf("write the sidecar script: %w", err)
+	}
+	return path, nil
+}
 
 // script is the sidecar program. It is run as `python -c script`.
 //
@@ -242,7 +261,11 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 	}
 	cfg = withDefaults(cfg)
 
-	cmd := exec.Command(cfg.Python, "-c", script)
+	path, err := scriptPath()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(cfg.Python, path)
 	configureProcess(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

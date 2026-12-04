@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -109,13 +110,17 @@ func userSidecarRoot() string {
 	return filepath.Join(base, "sesame-street-reader")
 }
 
-// installedSidecarPython returns <root>/sidecar/.venv/bin/python if it exists
-// as a non-directory file, or "" otherwise.
+// installedSidecarPython returns the venv interpreter under <root>/sidecar/.venv
+// (bin/python, or Scripts\python.exe on Windows) if it exists as a non-directory
+// file, or "" otherwise. RESEARCH WORKAROUND (ssr-rx6.4): the Windows path.
 func installedSidecarPython(root string) string {
 	if root == "" {
 		return ""
 	}
 	candidate := filepath.Join(root, "sidecar", ".venv", "bin", "python")
+	if runtime.GOOS == "windows" {
+		candidate = filepath.Join(root, "sidecar", ".venv", "Scripts", "python.exe")
+	}
 	info, err := os.Stat(candidate)
 	if err != nil || info.IsDir() {
 		return ""
