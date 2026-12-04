@@ -1,6 +1,12 @@
 # Mark-of-the-Web, SmartScreen, and Smart App Control for an Unsigned Windows Build (`ssr-rx6.2`)
 
-**Reader Takeaway: SmartScreen will almost never fire for us, but Smart App Control (SAC) will. Only a browser download plus Explorer "Extract All" leaves a Mark-of-the-Web (MOTW) on the exe. SmartScreen checks a marked file only when the Windows shell launches it, never from a terminal or a child process. SAC ignores the mark and the launcher. It blocks unsigned code that has no cloud reputation: our exe, the uv-managed Python, and most wheel DLLs. Checksums and attestations reassure people, not Windows.**
+**Reader Takeaway: SmartScreen will almost never fire for us, but Smart App Control (SAC) will.**
+
+**Only a browser download plus Explorer "Extract All" leaves a Mark-of-the-Web (MOTW) on the exe. SmartScreen checks a marked file only when the Windows shell launches it. It never checks a launch from a terminal or a child process.**
+
+**SAC ignores the mark and the launcher. It blocks unsigned code that has no cloud reputation: our exe, the uv-managed Python, and most wheel DLLs.**
+
+**Checksums and attestations reassure people, not Windows.**
 
 *Verification date: 2026-12-04. Sources were opened live. Source files were read at the commits linked below. Signature checks parsed the PE security directory of downloaded binaries. No Windows machine was available, so runtime claims without a cited test carry `[INFERENCE]`.*
 
@@ -27,10 +33,19 @@ It then lists the mitigations that work without Authenticode signing. It also co
 1. **The `irm` and Scoop routes write no MOTW.** PowerShell's docs say its web cmdlets may not mark files. Neither the PowerShell source nor the Scoop source has code that writes the mark.
 2. **WinGet always marks its download first.** It then rewrites the mark to `ZoneId=2` (Trusted) when the hash matches and the source is trusted. The default `winget` source is trusted.
 3. **Only Explorer's "Extract All" carries the mark.** It propagates only `ZoneId` 3 or 4. `Expand-Archive` and `tar.exe` drop the mark.
-4. **SmartScreen runs only through `ShellExecute`.** PowerShell, `cmd.exe`, Go, and Python start console exes with `CreateProcess`. That path never consults MOTW. So only the browser route with an Explorer double-click ever shows "Windows protected your PC".
-5. **SAC blocks unsigned code that has no reputation.** It does so on every route and for every launcher. Each new release has a new hash, so each release starts with no reputation `[INFERENCE]`. SAC exists only on Windows 11. It is off on enterprise-managed devices. Users can now turn it back on without reinstalling Windows.
+4. **SmartScreen runs only through `ShellExecute`.**
+   - PowerShell, `cmd.exe`, Go, and Python start console exes with `CreateProcess`. That path never consults MOTW.
+   - So only the browser route with an Explorer double-click ever shows "Windows protected your PC".
+5. **SAC blocks unsigned code that has no reputation.**
+   - It does so on every route and for every launcher.
+   - Each new release has a new hash, so each release starts with no reputation `[INFERENCE]`.
+   - SAC exists only on Windows 11. It is off on enterprise-managed devices.
+   - Users can now turn it back on without reinstalling Windows.
 6. **The Sidecar hits the same SAC wall.** `uv.exe` is signed, but the uv-managed Python files are not. uv issue #22869 reports SAC blocking them. No Sidecar file gets MOTW.
-7. **`irm | iex` bypasses the execution policy.** The policy governs script *files* and config files. `Invoke-Expression` runs a string. AMSI still scans that string. App Control script enforcement would force it into ConstrainedLanguage mode. SAC's shipped policy disables script enforcement.
+7. **`irm | iex` bypasses the execution policy.**
+   - The policy governs script *files* and config files. `Invoke-Expression` runs a string.
+   - AMSI still scans that string.
+   - App Control script enforcement would force it into ConstrainedLanguage mode. SAC's shipped policy disables script enforcement.
 8. **No unsigned mitigation changes SAC or Defender.** `Unblock-File` only removes MOTW. SHA-256 and `gh attestation verify` prove integrity and provenance to a person, not to Windows.
 
 ## 1. Route × Behavior Matrix
@@ -58,7 +73,7 @@ Two rows of evidence sit behind every cell:
 
 - Microsoft's `about_Execution_Policies` says other download methods "may not mark the files as coming from the Internet Zone." It names `curl.exe`, `Invoke-RestMethod`, and `Invoke-WebRequest` ([about_Execution_Policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-7.5)).
 - A GitHub code search of `PowerShell/PowerShell` for `Zone.Identifier` finds three kinds of hits. They are `ClrFacade.cs`, which reads the zone; `UnblockFile.cs`, which deletes it; and tests. No web cmdlet writes it.
-- `ClrFacade.MapSecurityZone` reads the stream first. If the stream is missing, it falls back to the path. A local NTFS path maps to `MyComputer` ([`ClrFacade.cs`](https://github.com/PowerShell/PowerShell/blob/a9cd0454d4d8e47d158b36b913dd3b73638ed01c/src/System.Management.Automation/utils/ClrFacade.cs#L149-L235)).
+- `ClrFacade.MapSecurityZone` prefers the zone in the stream. With no stream, it uses the path. A local NTFS path maps to `MyComputer` ([`ClrFacade.cs`](https://github.com/PowerShell/PowerShell/blob/a9cd0454d4d8e47d158b36b913dd3b73638ed01c/src/System.Management.Automation/utils/ClrFacade.cs#L149-L235)).
 - Eric Lawrence works on Microsoft Defender. He writes that WinINET, WinHTTP, and `System.Net` downloads skip MOTW "by-design" ([Downloads and the Mark-of-the-Web](https://textslashplain.com/2016/04/04/downloads-and-the-mark-of-the-web/)).
 
 ### 2.2 Extractors
@@ -80,7 +95,8 @@ Eric Lawrence notes that many command-line extractors drop MOTW. He calls this "
 - Scoop extracts a zip with `Expand-Archive`, or with 7-Zip when that helper is installed ([`lib/decompress.ps1`](https://github.com/ScoopInstaller/Scoop/blob/e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f/lib/decompress.ps1#L26-L31)). It never passes the 7-Zip flag that copies the mark (`-snz`).
 - A code search of `ScoopInstaller/Scoop` finds no `Zone.Identifier` and no `Unblock-File`.
 - Scoop checks the manifest's hash before it installs ([`lib/download.ps1` L30-L43](https://github.com/ScoopInstaller/Scoop/blob/e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f/lib/download.ps1#L30-L43)).
-- Scoop puts a copy of `supporting/shims/kiennq/shim.exe` on `PATH` for each command. That file's PE security directory is empty, so it is unsigned. It is the same binary for every Scoop user, so it may already have reputation `[INFERENCE]`.
+- Scoop puts a copy of `supporting/shims/kiennq/shim.exe` on `PATH` for each command. That file's PE security directory is empty, so it is unsigned.
+- Every Scoop user gets the same shim binary, so it may already have reputation `[INFERENCE]`.
 
 ### 2.4 WinGet (route c)
 
@@ -123,12 +139,13 @@ Eric Lawrence notes that many command-line extractors drop MOTW. He calls this "
 - SAC turns itself off within 48 hours on enterprise-managed devices ([App Control for Business](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/appcontrol)). It also turns off when optional diagnostic data is off.
 - The FAQ now says recent updates let users turn SAC back on without a clean install. There is no per-app exception.
 - SAC also blocks dangerous file types that carry MOTW, such as `.ps1`, `.bat`, and `.dll`, when opened through `ShellExecute`. `.exe` is not on that list (Eric Lawrence).
-- Reputation can arrive after release. One user saw the same unsigned conda-forge `_ctypes.pyd` flip from block to allow in 45–90 minutes ([conda-forge/python-feedstock#945](https://github.com/conda-forge/python-feedstock/issues/945)). Microsoft publishes no timing, so treat this as anecdote.
+- Reputation can arrive after release. One user saw the same unsigned conda-forge `_ctypes.pyd` flip from block to allow in 45–90 minutes ([conda-forge/python-feedstock#945](https://github.com/conda-forge/python-feedstock/issues/945)).
+- Microsoft publishes no timing, so treat this as anecdote.
 
 ### 3.3 Defender scans every route
 
 - Real-time protection does not need MOTW `[INFERENCE: standard on-access scanning]`.
-- Block at first sight sends a file to the cloud only when it came from the Internet zone ([block at first sight](https://learn.microsoft.com/en-us/defender-endpoint/configure-block-at-first-sight-microsoft-defender-antivirus)).
+- The block at first sight cloud check covers only Internet-zone files ([block at first sight](https://learn.microsoft.com/en-us/defender-endpoint/configure-block-at-first-sight-microsoft-defender-antivirus)).
 - Routes a and b leave no mark, so they may skip that cloud hold `[INFERENCE]`. We could not verify how Defender judges origin without a mark.
 - The Go FAQ says antivirus false positives on Go binaries are "a common occurrence, especially on Windows" ([Go FAQ](https://go.dev/doc/faq#virus)).
 
@@ -189,8 +206,12 @@ Signing, or reputation built over time, is the only lever that changes a SAC ver
   - Check the SHA-256 against the GitHub asset digest or a published checksum.
   - Offer `gh attestation verify` when `gh` is on `PATH`.
   - Print a SAC hint when the first `--version` run fails with "An Application Control policy has blocked this file".
-- **Channel decision (`ssr-rx6.7`):** Scoop and WinGet behave the same at first run: no SmartScreen and the same SAC exposure. WinGet adds an anti-virus scan through `IAttachmentExecute`. Scoop adds an unsigned `shim.exe`.
-- **Sidecar:** On a Windows 11 machine with SAC on, expect `sidecar install` to succeed and the first Sidecar run to fail. The cause is the unsigned `python-build-standalone` interpreter and wheel DLLs, whatever the channel.
+- **Channel decision (`ssr-rx6.7`):** Scoop and WinGet behave the same at first run.
+  - Neither triggers SmartScreen, and both carry the same SAC exposure.
+  - WinGet adds an anti-virus scan through `IAttachmentExecute`. Scoop adds an unsigned `shim.exe`.
+- **Sidecar:** On a Windows 11 machine with SAC on, expect `sidecar install` to succeed.
+  - Expect the first Sidecar run to fail.
+  - The cause is the unsigned `python-build-standalone` interpreter and wheel DLLs, whatever the channel.
 
 ## Primary Sources
 
