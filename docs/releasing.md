@@ -28,6 +28,7 @@ flowchart TD
     F -- no --> G[Job fails. Nothing is released.]
     F -- yes --> H[Build, vet, test]
     H --> I[Tag and GitHub release]
+    I --> K[Formula copied to the tap repo]
     I --> J[brew check on macOS]
 ```
 
@@ -35,9 +36,23 @@ flowchart TD
 | --- | --- | --- |
 | Before merge | `release-prepare.yml` | A signed bot commit sets `tag:` in `Formula/sesame-street-reader.rb` |
 | After merge | `release.yml` | The merge commit gets the tag and a release with generated notes |
+| After release | `release.yml` | The formula is copied to `AvogadroSG1/homebrew-sesame-street-reader` |
 | After release | `brew.yml` | The released formula installs on macOS |
 
 The formula pins a git tag, so it needs no checksum. Homebrew reads the version from that tag.
+
+## The Tap Repo
+
+`brew tap avogadrosg1/sesame-street-reader` clones `AvogadroSG1/homebrew-sesame-street-reader`. Homebrew adds the `homebrew-` prefix.
+
+| Item | Detail |
+| --- | --- |
+| Source of truth | `Formula/sesame-street-reader.rb` in this repository |
+| Copy | `release.yml` writes it to the tap after each release |
+| Secret | `HOMEBREW_TAP_TOKEN`: a token with `contents: write` on the tap repo only |
+| No secret | The release still succeeds. The job warns and skips the tap. |
+
+Never edit the tap by hand. The next release overwrites it.
 
 ## Good to Know
 

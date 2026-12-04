@@ -66,6 +66,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.plan.outputs.tag }}
         run: gh release create "$TAG" --target "$MERGE_SHA" --title "$TAG" --generate-notes
+      - name: Update the Homebrew tap
+        # Copies the formula to the tap repo, so that
+        # `brew tap avogadrosg1/sesame-street-reader` needs no URL.
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          TAP: AvogadroSG1/homebrew-sesame-street-reader
+        run: |
+          set -eu
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set. The tap $TAP was not updated."
+            exit 0
+          fi
+          file=Formula/sesame-street-reader.rb
+          # A missing file (first publish) has no sha.
+          sha="$(gh api "repos/$TAP/contents/$file" --jq .sha 2>/dev/null || true)"
+          set -- -X PUT "repos/$TAP/contents/$file" \
+            -f message="sesame-street-reader $TAG" \
+            -f content="$(base64 -w0 "$file")"
+          if [ -n "$sha" ]; then
+            set -- "$@" -f sha="$sha"
+          fi
+          gh api "$@" --jq .commit.sha
+          echo "Published $TAG to $TAP."
       - name: Check the released formula on macOS
         env:
           GH_TOKEN: ${{ github.token }}

@@ -36,7 +36,7 @@ This repository was scaffolded by `forge`.
 | --- | --- |
 | `cmd/` | Cobra CLI commands (`analyze`, `cogload`, `preferences`, `sidecar`, `vocabulary`) and OpenTelemetry bootstrap. |
 | `sidecar/` | The Sidecar's uv project, lock, and model prefetch script, embedded by `embed.go` for `sidecar install`. |
-| `Formula/` | Homebrew Formula; this repository is its own tap. |
+| `Formula/` | Homebrew Formula source of truth. `release.yml` publishes it to the tap repo `AvogadroSG1/homebrew-sesame-street-reader`. |
 | `internal/textstat/` | Pure-Go `textstat` 0.7.13 parity implementation and `testdata/golden.json`. |
 | `internal/cogload/` | Markdown Prose Block parser, seven Go-computed Cognitive Load Metrics, and syntax-parser interface. |
 | `internal/vocabulary/` | 3-layer TOML Vocabulary Set loader and cross-file conflict checks. |

@@ -54,6 +54,7 @@ flowchart LR
 | **Python location** | `UV_PYTHON_INSTALL_DIR` is `<root>/python`, so the venv does not point into a home directory. |
 | **Version** | `cmd.version` is set with `-ldflags -X` and shown by `--version`. A plain build reports `dev`. |
 | **Formula** | `Formula/sesame-street-reader.rb` builds from source, depends on `uv`, and runs `sidecar install` in `post_install`. |
+| **Tap** | `release.yml` copies the Formula to `AvogadroSG1/homebrew-sesame-street-reader`. Homebrew maps `brew tap avogadrosg1/sesame-street-reader` to that repo, so no URL is needed. |
 
 ## Consequences
 
@@ -64,6 +65,7 @@ flowchart LR
 - **Negative:** `brew uninstall` leaves the Sidecar directory behind. The Formula caveats say so.
 - **Positive:** The Formula pins a git tag, so a release needs no checksum. `docs/releasing.md` describes the label-driven release flow.
 - **Negative:** `SIDECAR_VENV` is gone from `scripts/install.sh`. `SIDECAR_ROOT` replaces it.
+- **Negative:** The tap lives in a second repo. Release needs the `HOMEBREW_TAP_TOKEN` secret to update it.
 - **Risk:** Homebrew's `post_install` sandbox could block the download. The seven pure-Go metrics still work, and the user can run `sidecar install` by hand.
 
 ## Links
