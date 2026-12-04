@@ -274,6 +274,26 @@ sesame-street-reader vocabulary list --json
 
 After writing or editing Markdown, run `sesame-street-reader cogload --json <file>` and follow the [`cognitive-load-writer` skill](../skills/cognitive-load-writer/SKILL.md). Refine the hotspots for clean, crisp, visually scannable prose suited to a visual reader with ADHD. Use short sentences and concise Prose Blocks; use tables for comparisons. Avoid packing several thoughts into one bullet.
 
+## sidecar install
+
+Installs the Python **Sidecar** and downloads its pinned models. The Homebrew formula runs it for you.
+
+```bash
+sesame-street-reader sidecar install
+sesame-street-reader sidecar install --dir /opt/sesame
+```
+
+- It needs `uv` on your `PATH` and network access.
+- It downloads several GB.
+- It is safe to run again.
+- It is the only command that downloads. `cogload` stays offline.
+
+| Flag | Meaning | Default |
+| --- | --- | --- |
+| `--dir <dir>` | Folder to install into. The venv is `<dir>/sidecar/.venv`. | The packaged folder, else `<data dir>/sesame-street-reader` |
+
+See the [Setup Guide](../SETUP.md) for paths and environment variables.
+
 ## analyze [file...]
 
 Computes **Simple Readability Metrics** with exact Python `textstat` 0.7.13 parity. It reads stdin when no file is given or when `-` is passed, and accepts multiple files.

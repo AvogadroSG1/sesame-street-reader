@@ -10,6 +10,7 @@ Pick the option that matches how you plan to use the CLI. Ordinary use does not 
 
 | Setup path | Metrics available | Disk & downloads | Best for |
 | --- | --- | --- | --- |
+| **Homebrew** | All 13 `cogload` metrics + all 20 `analyze` metrics | Several GB (Python dependencies plus ~2.3 GB estimated model footprint) | The fastest full install on macOS or Linux |
 | **Per-user CLI + local models** | All 13 `cogload` metrics + all 20 `analyze` metrics | Several GB (Python dependencies plus ~2.3 GB estimated model footprint) | Full local document analysis from any directory |
 | **Go-only CLI** | 7 pure-Go `cogload` metrics + all 20 `analyze` metrics | Go toolchain only (no Python or model download) | Fast local install without Python or large models |
 | **Development checkout** | All 13 `cogload` metrics + tests and linters | Same model estimate plus dev tools | Contributing code, tests, or sidecar changes |
@@ -18,7 +19,27 @@ The ~2.3 GB model figure is an approximate estimate from prior setup runs, not a
 
 ## 2. Install the CLI and Local Models
 
-Run these commands from a source checkout of the repository. They install the CLI binary and a standalone Python Sidecar for your user account, not system-wide.
+### With Homebrew
+
+```bash
+brew tap avogadrosg1/sesame-street-reader https://github.com/AvogadroSG1/sesame-street-reader
+brew install --HEAD sesame-street-reader
+```
+
+The formula builds the CLI from source. It then runs `sesame-street-reader sidecar install` for you.
+
+| Item | Location |
+| --- | --- |
+| Binary | `$(brew --prefix)/bin/sesame-street-reader` |
+| Sidecar and models | `$(brew --prefix)/var/sesame-street-reader` |
+
+- `--HEAD` is needed until the first tagged release.
+- `brew uninstall` leaves the Sidecar folder in place. Delete it to free the space.
+- Did the Sidecar step fail? The seven pure-Go metrics still work. Run `sesame-street-reader sidecar install` to try again.
+
+### From a Source Checkout
+
+These commands install the CLI binary and a standalone Python Sidecar for your user account, not system-wide.
 
 1. Clone the repository and enter the checkout:
 
@@ -40,7 +61,9 @@ By default, `mise run install` places the files in two per-user locations:
 - **Binary:** `$HOME/.local/bin/sesame-street-reader`
 - **Standalone Sidecar:** `${XDG_DATA_HOME:-$HOME/.local/share}/sesame-street-reader/sidecar/.venv`
 
-`XDG_DATA_HOME` applies only when set to an absolute path. You can override either destination with `INSTALL_DIR` or `SIDECAR_VENV` (see [Configure and Troubleshoot Local Analysis](#7-configure-and-troubleshoot-local-analysis)).
+The script builds the binary, then calls `sesame-street-reader sidecar install`. That command needs only `uv` on your `PATH`, so you can also run it yourself after a Go-only install.
+
+`XDG_DATA_HOME` applies only when set to an absolute path. You can override either destination with `INSTALL_DIR` or `SIDECAR_ROOT` (see [Configure and Troubleshoot Local Analysis](#7-configure-and-troubleshoot-local-analysis)).
 
 If `$HOME/.local/bin` is not already on your `PATH`, add it in your shell session or profile:
 
@@ -106,7 +129,7 @@ The full plugin also installs four Mermaid skills for diagram rewrites: `mermaid
 
 For local installs, always point APM at the `skills/cognitive-load-writer` subpath rather than the checkout root. When `sidecar/.venv` exists in the checkout, APM's local-directory copier rejects symlinks that escape the package root.
 
-The skill expects `sesame-street-reader` on your `PATH` (for example from `mise run install` or `go install .`) to run quantitative measurements. When the CLI is absent, the skill applies qualitative guidance and never invents metric scores.
+The skill expects `sesame-street-reader` on your `PATH` (for example from `brew install`, `mise run install`, or `go install .`) to run quantitative measurements. When the CLI is absent, the skill applies qualitative guidance and never invents metric scores.
 
 ## 6. Prepare a Development Checkout
 
@@ -141,20 +164,24 @@ For repository layout, coding conventions, and contributor rules, see [`AGENTS.m
 
 ### Model Downloads vs. Offline Inference
 
-Setup commands (`mise run install`, `mise run setup`, and `mise run setup:gliner`) download Python packages and model weights from the network. At runtime, `cogload` loads the local spaCy pipeline (`en_core_web_trf`) and loads the pinned GLiNER model (`urchade/gliner_medium-v2.1`) strictly offline with `local_files_only=True`.
+Setup commands (`sesame-street-reader sidecar install`, `mise run install`, `mise run setup`, and `mise run setup:gliner`) download Python packages and model weights from the network. At runtime, `cogload` loads the local spaCy pipeline (`en_core_web_trf`) and loads the pinned GLiNER model (`urchade/gliner_medium-v2.1`) strictly offline with `local_files_only=True`.
 
 For platform notes on Windows ARM64 sidecar wheels and CI runners, see the dated research in [`docs/research/windows-arm64-sidecar-and-ci-runners.md`](docs/research/windows-arm64-sidecar-and-ci-runners.md) rather than assuming full-model installs work identically on every architecture.
 
 ### Sidecar Discovery and Model Cache
 
-Under `mise`, `SESAME_SIDECAR_PYTHON` points automatically to the repo-local `sidecar/.venv/bin/python`. Outside `mise`, the CLI checks `SESAME_SIDECAR_PYTHON` first and otherwise auto-discovers `<data dir>/sesame-street-reader/sidecar/.venv/bin/python`.
+Under `mise`, `SESAME_SIDECAR_PYTHON` points automatically to the repo-local `sidecar/.venv/bin/python`. Outside `mise`, the CLI checks three places in order:
+
+1. `SESAME_SIDECAR_PYTHON`.
+2. The packaged Sidecar, such as the Homebrew one. Its models sit beside it, so `SESAME_MODEL_CACHE` defaults to its `models` folder.
+3. `<data dir>/sesame-street-reader/sidecar/.venv/bin/python`.
 
 | Variable | Purpose | Default / condition |
 | --- | --- | --- |
 | `SESAME_SIDECAR_PYTHON` | Overrides the Python interpreter for the Sidecar | Repo-local venv under `mise`; user-level venv outside `mise` |
 | `SESAME_MODEL_CACHE` | Sets the Sidecar model cache root (`<path>/hub`), overriding ambient Hugging Face cache variables | Unset (uses default Hugging Face cache); use an absolute shared path such as `$HOME/.cache/sesame-street-reader/models` because relative paths resolve against each command's working directory |
 | `INSTALL_DIR` | Overrides the binary install directory for `mise run install` | `$HOME/.local/bin` |
-| `SIDECAR_VENV` | Overrides the standalone Sidecar venv path for `mise run install` | `<data dir>/sesame-street-reader/sidecar/.venv` |
+| `SIDECAR_ROOT` | Overrides the standalone Sidecar folder for `mise run install`; the venv is `<SIDECAR_ROOT>/sidecar/.venv` | `<data dir>/sesame-street-reader` |
 
 ### Background Sidecar Daemon
 

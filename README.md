@@ -39,15 +39,14 @@ One dense architecture doc, rewritten with the `cognitive-load-writer` skill:
 
 ## Quick start
 
-Install [`mise`](https://mise.jdx.dev/), then clone the repository and run its installer:
+Install with [Homebrew](https://brew.sh/):
 
 ```bash
-git clone https://github.com/AvogadroSG1/sesame-street-reader.git
-cd sesame-street-reader
-mise run install
+brew tap avogadrosg1/sesame-street-reader https://github.com/AvogadroSG1/sesame-street-reader
+brew install --HEAD sesame-street-reader
 ```
 
-The installer puts the binary in `$HOME/.local/bin` and sets up the local language models. Add that folder to your `PATH` if it is missing. Need a Go-only CLI or custom paths? See the [Setup Guide](SETUP.md).
+The install builds the CLI, then downloads the local language models. Expect several GB and a few minutes. No Homebrew, or need custom paths? See the [Setup Guide](SETUP.md).
 
 Then measure any Markdown file:
 

@@ -1,0 +1,17 @@
+name: brew
+
+# Manual check that the Homebrew formula installs on macOS. It downloads
+# several GB, so it does not run on every push. The formula comes from the
+# chosen ref; the source it builds is the head of main.
+on:
+  workflow_dispatch:
+
+jobs:
+  brew:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew tap local/sesame-street-reader "$GITHUB_WORKSPACE"
+      - run: brew install --HEAD local/sesame-street-reader/sesame-street-reader
+      - run: brew test local/sesame-street-reader/sesame-street-reader
+      - run: sesame-street-reader cogload --json README.md

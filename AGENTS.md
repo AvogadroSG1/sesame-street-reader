@@ -24,6 +24,7 @@ This repository was scaffolded by `forge`.
 | `docs/adr/0003-sidecar-unix-socket-daemon.md` | ADR for the per-user Unix-socket Sidecar daemon. |
 | `docs/adr/0004-bundle-mermaid-skills-in-package.md` | ADR for bundling the Core 4 Mermaid skills inside `skills/`. |
 | `docs/adr/0005-layered-toml-metric-preferences.md` | ADR for layered TOML metric preferences and top-down folder cascade. |
+| `docs/adr/0006-self-provisioning-sidecar-and-homebrew-formula.md` | ADR for `sidecar install` and the Homebrew Formula. |
 | `docs/plans/cognitive-load-metrics.md` | Scope, measurement rules, and implementation decisions for the core Cognitive Load Metrics. |
 | `docs/plans/cognitive-load-new-metrics.md`, `docs/plans/prose-comparison-density.md`, `docs/plans/diagrammable-prose-density.md` | Implementation plans covering the remaining implemented metrics (thirteen total). |
 | `docs/plans/metric-preferences.md` | Decision-complete specification for layered TOML metric preferences, `cogload` target/diff output, `preferences` CLI, and `cognitive-load-writer` integration. |
@@ -32,7 +33,9 @@ This repository was scaffolded by `forge`.
 
 | Package | Responsibility |
 | --- | --- |
-| `cmd/` | Cobra CLI commands (`analyze`, `cogload`, `preferences`, `vocabulary`) and OpenTelemetry bootstrap. |
+| `cmd/` | Cobra CLI commands (`analyze`, `cogload`, `preferences`, `sidecar`, `vocabulary`) and OpenTelemetry bootstrap. |
+| `sidecar/` | The Sidecar's uv project, lock, and model prefetch script, embedded by `embed.go` for `sidecar install`. |
+| `Formula/` | Homebrew Formula; this repository is its own tap. |
 | `internal/textstat/` | Pure-Go `textstat` 0.7.13 parity implementation and `testdata/golden.json`. |
 | `internal/cogload/` | Markdown Prose Block parser, seven Go-computed Cognitive Load Metrics, and syntax-parser interface. |
 | `internal/vocabulary/` | 3-layer TOML Vocabulary Set loader and cross-file conflict checks. |
