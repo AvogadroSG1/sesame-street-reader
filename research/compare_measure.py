@@ -65,6 +65,7 @@ def fmt(x):
 
 def compare(base, other):
     names = sorted(os.listdir(os.path.join(base, "json")))
+    extra = sorted(set(os.listdir(os.path.join(other, "json"))) - set(names))
     identical, differing, by_metric, examples, max_abs = 0, [], {}, [], 0.0
     for name in names:
         theirs = os.path.join(other, "json", name)
@@ -85,20 +86,22 @@ def compare(base, other):
                 max_abs = max(max_abs, abs(x - y))
             if len(examples) < 25:
                 examples.append((name, path, x, y))
-    tables_same = 0
-    tables_diff = []
+    tables_raw, tables_eol_only, tables_diff = 0, [], []
     for name in sorted(os.listdir(os.path.join(base, "table"))):
         theirs = os.path.join(other, "table", name)
         with open(os.path.join(base, "table", name), "rb") as f:
             mine = f.read()
         data = open(theirs, "rb").read() if os.path.exists(theirs) else None
-        if data is not None and data.replace(b"\r\n", b"\n") == mine:
-            tables_same += 1
+        if data == mine:
+            tables_raw += 1
+        elif data is not None and data.replace(b"\r\n", b"\n") == mine:
+            tables_eol_only.append(name)
         else:
             tables_diff.append(name)
     return {
-        "docs": len(names), "identical": identical, "differing": differing, "by_metric": by_metric,
-        "examples": examples, "max_abs": max_abs, "tables_same": tables_same, "tables_diff": tables_diff,
+        "docs": len(names), "extra": extra, "identical": identical, "differing": differing, "by_metric": by_metric,
+        "examples": examples, "max_abs": max_abs, "tables_raw": tables_raw, "tables_eol_only": tables_eol_only,
+        "tables_diff": tables_diff,
     }
 
 
@@ -141,7 +144,11 @@ def main():
         r = compare(base, path)
         print(f"### {label}\n")
         print(f"- JSON identical (config paths normalised): **{r['identical']} / {r['docs']}**")
-        print(f"- Tables identical (CRLF-normalised): **{r['tables_same']} / {r['docs']}**")
+        print(f"- Tables byte-identical: **{r['tables_raw']} / {r['docs']}**")
+        if r["tables_eol_only"]:
+            print(f"- Tables equal only after CRLF→LF: {len(r['tables_eol_only'])}: " + ", ".join(r["tables_eol_only"][:40]))
+        if r["extra"]:
+            print("- Docs only this host produced: " + ", ".join(r["extra"][:40]))
         print(f"- Max absolute numeric difference: {r['max_abs']}")
         if r["by_metric"]:
             print("- Differing leaves by metric: " + ", ".join(f"`{k}` {v}" for k, v in sorted(r["by_metric"].items(), key=lambda kv: -kv[1])))
