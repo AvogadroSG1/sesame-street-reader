@@ -43,7 +43,7 @@ Install with [Homebrew](https://brew.sh/):
 
 ```bash
 brew tap avogadrosg1/sesame-street-reader https://github.com/AvogadroSG1/sesame-street-reader
-brew install --HEAD sesame-street-reader
+brew install sesame-street-reader
 ```
 
 The install builds the CLI, then downloads the local language models. Expect several GB and a few minutes. No Homebrew, or need custom paths? See the [Setup Guide](SETUP.md).
