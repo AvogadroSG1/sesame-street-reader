@@ -302,7 +302,7 @@ def test_main_reports_unavailable_capabilities_when_pipeline_load_fails(tunits, 
     assert handshake["capabilities"]["gliner"]["available"] is False
     assert handshake["capabilities"]["gliner"]["model"] == tunits.GLINER_MODEL
     assert handshake["capabilities"]["gliner"]["revision"] == tunits.GLINER_REVISION
-    assert "mise run setup" in handshake["capabilities"]["gliner"]["reason"]
+    assert "sidecar install" in handshake["capabilities"]["gliner"]["reason"]
 
 def test_main_enables_hf_offline_before_loading_spacy(tunits, monkeypatch):
     monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)

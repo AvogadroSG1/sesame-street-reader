@@ -2,9 +2,14 @@ package cmd
 
 import "github.com/spf13/cobra"
 
+// version is the release this binary was built from. A release build sets it
+// with -ldflags -X.
+var version = "dev"
+
 var rootCmd = &cobra.Command{
-	Use:   "sesame-street-reader",
-	Short: "Readability metrics for English text",
+	Use:     "sesame-street-reader",
+	Version: version,
+	Short:   "Readability metrics for English text",
 	Long: `sesame-street-reader scores English text with the readability metrics of
 Python textstat (en_US defaults), without needing Python at runtime.`,
 	SilenceUsage:  true,

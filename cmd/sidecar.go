@@ -30,7 +30,7 @@ const sidecarDataDirEnv = "XDG_DATA_HOME"
 
 // sidecarMissingReason is why the syntax metrics are unavailable when no
 // interpreter is configured.
-const sidecarMissingReason = "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'"
+const sidecarMissingReason = "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
 
 // startSyntax returns the analyzer option that gives the syntax parser, and a
 // function that stops the sidecar. With no interpreter set, the option makes the
@@ -77,21 +77,27 @@ func sidecarIdleTimeout() time.Duration {
 	return 0
 }
 
-// resolveSidecarPython returns the configured sidecar Python interpreter,
-// preferring SESAME_SIDECAR_PYTHON and falling back to the user-level
-// installed sidecar when present.
+// resolveSidecarPython returns the sidecar Python interpreter. It prefers
+// SESAME_SIDECAR_PYTHON, then the sidecar a packaged build installed, then the
+// user-level sidecar. A packaged sidecar keeps its models beside it, so
+// choosing it also points SESAME_MODEL_CACHE there unless that is already set.
 func resolveSidecarPython() string {
 	if python := os.Getenv(sidecarPythonEnv); python != "" {
 		return python
 	}
-	return defaultSidecarPython()
+	if python := installedSidecarPython(sidecarRoot); python != "" {
+		if os.Getenv(sidecarModelCacheEnv) == "" {
+			_ = os.Setenv(sidecarModelCacheEnv, filepath.Join(sidecarRoot, "models"))
+		}
+		return python
+	}
+	return installedSidecarPython(userSidecarRoot())
 }
 
-// defaultSidecarPython returns the installed user-level sidecar Python
-// interpreter (<data dir>/sesame-street-reader/sidecar/.venv/bin/python)
-// if it exists as a non-directory file, or "" otherwise. The data dir is
-// $XDG_DATA_HOME when set to an absolute path, and ~/.local/share otherwise.
-func defaultSidecarPython() string {
+// userSidecarRoot returns <data dir>/sesame-street-reader, or "" when there is
+// no home directory. The data dir is $XDG_DATA_HOME when set to an absolute
+// path, and ~/.local/share otherwise.
+func userSidecarRoot() string {
 	base := os.Getenv(sidecarDataDirEnv)
 	if !filepath.IsAbs(base) {
 		home, err := os.UserHomeDir()
@@ -100,7 +106,16 @@ func defaultSidecarPython() string {
 		}
 		base = filepath.Join(home, ".local", "share")
 	}
-	candidate := filepath.Join(base, "sesame-street-reader", "sidecar", ".venv", "bin", "python")
+	return filepath.Join(base, "sesame-street-reader")
+}
+
+// installedSidecarPython returns <root>/sidecar/.venv/bin/python if it exists
+// as a non-directory file, or "" otherwise.
+func installedSidecarPython(root string) string {
+	if root == "" {
+		return ""
+	}
+	candidate := filepath.Join(root, "sidecar", ".venv", "bin", "python")
 	info, err := os.Stat(candidate)
 	if err != nil || info.IsDir() {
 		return ""

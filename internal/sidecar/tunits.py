@@ -56,7 +56,7 @@ QUEUE_POLL_INTERVAL = 0.05
 # comfortable headroom below Go's 120s DefaultRequestTimeout so slow GLiNER
 # work degrades only Entity/Layer Churn and never times out spaCy metrics.
 GLINER_TIME_BUDGET_SECONDS = 90.0
-GLINER_UNAVAILABLE_REASON = "pinned GLiNER weights are unavailable; run mise run setup"
+GLINER_UNAVAILABLE_REASON = "pinned GLiNER weights are unavailable; run sesame-street-reader sidecar install"
 
 
 def _apply_model_cache_env(env=os.environ):
@@ -2346,7 +2346,7 @@ def load_gliner():
     except Exception as err:
         return None, (
             "could not load pinned GLiNER model %s at revision %s: %s; "
-            "run mise run setup to pre-fetch it"
+            "run sesame-street-reader sidecar install to pre-fetch it"
             % (GLINER_MODEL, GLINER_REVISION, err)
         )
 

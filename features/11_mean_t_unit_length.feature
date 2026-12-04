@@ -53,7 +53,7 @@ Feature: Mean T-Unit Length
     Then the exit code is 0
     And the JSON at "document.mean_t_unit_length.status" is "unavailable"
     And the JSON at "document.mean_t_unit_length.value" does not exist
-    And the JSON at "document.mean_t_unit_length.reason" is "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'"
+    And the JSON at "document.mean_t_unit_length.reason" is "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
     And the JSON at "sections.0.mean_t_unit_length.status" is "unavailable"
     And the JSON at "document.sentences" is 7
 

@@ -42,13 +42,13 @@ func TestCogloadTableShowsDocumentAndSections(t *testing.T) {
 		"Paragraph Length                                2.50  2 blocks; longest 3 words, line 5: Alpha words here.\n" +
 		"MTLD                                       too short  5 eligible words\n" +
 		"Nominalization Density                          0.00  0 of 5 words; 0 exempt\n" +
-		"Mean T-Unit Length                       unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
-		"Clauses per T-Unit                       unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
-		"Requirement / Action Density             unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
-		"List-as-Prose / Enumeration Density      unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
-		"Entity / Layer Churn                     unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n" +
+		"Mean T-Unit Length                       unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'\n" +
+		"Clauses per T-Unit                       unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'\n" +
+		"Requirement / Action Density             unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'\n" +
+		"List-as-Prose / Enumeration Density      unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'\n" +
+		"Entity / Layer Churn                     unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'\n" +
 		"Prose Comparison & Pseudo-Table Density         0.00  score 0.00 (0 markers, 0 slots, 0 spec tokens); 0 tables\n" +
-		"Diagrammable Prose Density               unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'mise run setup'\n\n" +
+		"Diagrammable Prose Density               unavailable  the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'\n\n" +
 		"Sections: 2\n\n" +
 		"LINE  SECTION     WORDS  SENTENCES  MEAN SENTENCE LENGTH  FK GRADE       MTLD  MEAN T-UNIT LENGTH  CLAUSES PER T-UNIT  ACTION DENSITY  LIST-AS-PROSE  ENTITY CHURN  PROSE COMPARISON  DIAGRAMMABLE\n" +
 		"   1  (untitled)      2          1                  2.00      2.89  too short         unavailable         unavailable     unavailable    unavailable   unavailable              0.00   unavailable\n" +

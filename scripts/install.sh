@@ -7,8 +7,9 @@
 # Environment overrides:
 #   INSTALL_DIR     directory for the binary (default: $HOME/.local/bin)
 #   XDG_DATA_HOME   base user data directory when absolute (default: $HOME/.local/share)
-#   SIDECAR_VENV    path for the standalone sidecar venv
-#                   (default: <data dir>/sesame-street-reader/sidecar/.venv)
+#   SIDECAR_ROOT    directory for the standalone sidecar; its venv is
+#                   <SIDECAR_ROOT>/sidecar/.venv
+#                   (default: <data dir>/sesame-street-reader)
 #   SESAME_MODEL_CACHE
 #                   optional directory for the sidecar's Hugging Face model cache
 set -eu
@@ -32,7 +33,8 @@ while [ "$DATA_DIR" != "/" ]; do
     esac
 done
 
-SIDECAR_VENV="${SIDECAR_VENV:-$DATA_DIR/sesame-street-reader/sidecar/.venv}"
+SIDECAR_ROOT="${SIDECAR_ROOT:-$DATA_DIR/sesame-street-reader}"
+SIDECAR_VENV="$SIDECAR_ROOT/sidecar/.venv"
 
 mise install
 go mod download
@@ -45,9 +47,8 @@ go build -o "$tmp_bin" .
 chmod 0755 "$tmp_bin"
 mv -f "$tmp_bin" "$INSTALL_DIR/sesame-street-reader"
 
-mkdir -p "$(dirname "$SIDECAR_VENV")"
-UV_PROJECT_ENVIRONMENT="$SIDECAR_VENV" uv sync --locked --no-dev --project sidecar
-UV_PROJECT_ENVIRONMENT="$SIDECAR_VENV" uv run --locked --no-dev --project sidecar python sidecar/prefetch_gliner.py
+# The binary carries the locked sidecar project and installs it itself.
+"$INSTALL_DIR/sesame-street-reader" sidecar install --dir "$SIDECAR_ROOT"
 
 if [ ! -x "$SIDECAR_VENV/bin/python" ]; then
     echo "error: expected executable sidecar Python at $SIDECAR_VENV/bin/python" >&2

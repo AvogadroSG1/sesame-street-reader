@@ -15,6 +15,7 @@ func TestRootCommandRegistersAnalyzeCommand(t *testing.T) {
 	want := map[string]bool{
 		"analyze":    true,
 		"cogload":    true,
+		"sidecar":    true,
 		"vocabulary": true,
 	}
 	got := map[string]bool{}
