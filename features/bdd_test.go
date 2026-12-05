@@ -4,17 +4,20 @@
 package features
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -141,6 +144,11 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the JSON file "([^"]*)" at "([^"]*)" is "([^"]*)"$`, w.jsonFileString)
 	sc.Step(`^the JSON file "([^"]*)" at "([^"]*)" does not exist$`, w.jsonFileAbsent)
 	sc.Step(`^the JSON file "([^"]*)" at "([^"]*)" contains "([^"]*)"$`, w.jsonFileContains)
+	sc.Step(`^the zip "([^"]*)" has exactly the entries:$`, w.zipHasExactlyEntries)
+	sc.Step(`^the zip "([^"]*)" entry "([^"]*)" equals the file "([^"]*)"$`, w.zipEntryEqualsFile)
+	sc.Step(`^the zip "([^"]*)" entry "([^"]*)" equals the repository file "([^"]*)"$`, w.zipEntryEqualsRepositoryFile)
+	sc.Step(`^the file "([^"]*)" is the sha256sum line for "([^"]*)"$`, w.fileIsSHA256SumLine)
+	sc.Step(`^a zip "([^"]*)" with a sha256sum file and the entries:$`, w.aZipWithSHA256)
 	sc.Step(`^the JSON at "([^"]*)" is (-?\d+(?:\.\d+)?)$`, w.jsonNumber)
 	sc.Step(`^the JSON at "([^"]*)" is about (-?\d+(?:\.\d+)?)$`, w.jsonAbout)
 	sc.Step(`^the JSON at "([^"]*)" is "([^"]*)"$`, w.jsonString)
@@ -888,4 +896,134 @@ func (w *world) jsonFileContains(template, path, want string) error {
 		return fmt.Errorf("%s at %q does not contain %q: %s", template, path, want, got.Raw)
 	}
 	return nil
+}
+
+func (w *world) expandRoot(template string) string {
+	return filepath.FromSlash(strings.ReplaceAll(template, "{root}", filepath.ToSlash(filepath.Dir(w.work))))
+}
+
+func docLines(body *godog.DocString) []string {
+	var lines []string
+	for _, line := range strings.Split(body.Content, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+func zipEntries(path string) (map[string][]byte, []string, error) {
+	r, err := zip.OpenReader(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = r.Close() }()
+	entries := map[string][]byte{}
+	var names []string
+	for _, f := range r.File {
+		rc, err := f.Open()
+		if err != nil {
+			return nil, nil, err
+		}
+		data, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			return nil, nil, err
+		}
+		entries[f.Name] = data
+		names = append(names, f.Name)
+	}
+	return entries, names, nil
+}
+
+func (w *world) zipHasExactlyEntries(template string, body *godog.DocString) error {
+	_, names, err := zipEntries(w.expandRoot(template))
+	if err != nil {
+		return err
+	}
+	want := docLines(body)
+	got := append([]string(nil), names...)
+	sort.Strings(got)
+	sort.Strings(want)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		return fmt.Errorf("zip entries = %q, want exactly %q", got, want)
+	}
+	return nil
+}
+
+func (w *world) zipEntryEquals(template, entry string, want []byte) error {
+	entries, _, err := zipEntries(w.expandRoot(template))
+	if err != nil {
+		return err
+	}
+	got, ok := entries[entry]
+	if !ok {
+		return fmt.Errorf("zip %s has no entry %q", template, entry)
+	}
+	if !bytes.Equal(got, want) {
+		return fmt.Errorf("zip entry %q differs from the expected content", entry)
+	}
+	return nil
+}
+
+func (w *world) zipEntryEqualsFile(template, entry, file string) error {
+	want, err := os.ReadFile(filepath.Join(w.work, file))
+	if err != nil {
+		return err
+	}
+	return w.zipEntryEquals(template, entry, want)
+}
+
+func (w *world) zipEntryEqualsRepositoryFile(template, entry, file string) error {
+	want, err := os.ReadFile(filepath.Join("..", filepath.FromSlash(file)))
+	if err != nil {
+		return err
+	}
+	return w.zipEntryEquals(template, entry, want)
+}
+
+func (w *world) fileIsSHA256SumLine(sumFile, target string) error {
+	data, err := os.ReadFile(filepath.Join(w.work, target))
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(data)
+	want := hex.EncodeToString(sum[:]) + "  " + filepath.Base(target) + "\n"
+	got, err := os.ReadFile(filepath.Join(w.work, sumFile))
+	if err != nil {
+		return err
+	}
+	if string(got) != want {
+		return fmt.Errorf("%s = %q, want sha256sum line %q", sumFile, got, want)
+	}
+	return nil
+}
+
+// aZipWithSHA256 writes a zip whose entries hold their own names, plus a
+// correct sha256sum file beside it, so only the entry list can fail a check.
+func (w *world) aZipWithSHA256(template string, body *godog.DocString) error {
+	path := w.expandRoot(template)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, name := range docLines(body) {
+		f, err := zw.Create(name)
+		if err != nil {
+			return err
+		}
+		if _, err := f.Write([]byte(name)); err != nil {
+			return err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		return err
+	}
+	sum := sha256.Sum256(buf.Bytes())
+	line := hex.EncodeToString(sum[:]) + "  " + filepath.Base(path) + "\n"
+	return os.WriteFile(path+".sha256", []byte(line), 0o644)
 }
