@@ -6,12 +6,15 @@ package features
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,7 +38,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
-	binary = filepath.Join(dir, "sesame-street-reader")
+	binary = filepath.Join(dir, "sesame-street-reader"+exeSuffix())
 	build := exec.Command("go", "build", "-o", binary, "..")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
@@ -56,7 +59,7 @@ func TestFeatures(t *testing.T) {
 		Options: &godog.Options{
 			Format:   "pretty",
 			Paths:    featurePaths(),
-			Tags:     os.Getenv("BDD_TAGS"),
+			Tags:     osTags(os.Getenv("BDD_TAGS")),
 			Strict:   true,
 			TestingT: t,
 		},
@@ -117,6 +120,19 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^stdout does not contain "([^"]*)"$`, w.stdoutDoesNotContain)
 	sc.Step(`^the stdout line after "([^"]*)" contains "([^"]*)"$`, w.stdoutLineAfterContains)
 	sc.Step(`^stderr contains "([^"]*)"$`, w.stderrContains)
+	sc.Step(`^stderr does not contain "([^"]*)"$`, w.stderrDoesNotContain)
+	sc.Step(`^the cache directory is "([^"]*)"$`, w.cacheDirectoryIs)
+	sc.Step(`^the Sidecar script cache under "([^"]*)" holds the embedded script$`, w.scriptCacheUnderHolds)
+	sc.Step(`^the Sidecar script cache under "([^"]*)" holds a corrupted script$`, w.scriptCacheUnderCorrupted)
+	sc.Step(`^the Sidecar script cache in the user cache directory holds the embedded script$`, w.scriptCacheInUserCacheHolds)
+	sc.Step(`^a fake uv on PATH that records its environment and (succeeds|fails)$`, w.aFakeUV)
+	sc.Step(`^the data directory is "([^"]*)"$`, w.dataDirectoryIs)
+	sc.Step(`^the local app data directory is "([^"]*)"$`, w.localAppDataIs)
+	sc.Step(`^the environment variable "([^"]*)" is the path "([^"]*)"$`, w.setEnvPath)
+	sc.Step(`^stderr contains the path "([^"]*)"$`, w.stderrContainsPath)
+	sc.Step(`^the recorded uv environment has "([^"]*)" set to "([^"]*)"$`, w.recordedUVEnvIs)
+	sc.Step(`^the recorded uv environment has "([^"]*)" set to the path "([^"]*)"$`, w.recordedUVEnvIsPath)
+	sc.Step(`^the recorded uv environment does not set "([^"]*)"$`, w.recordedUVEnvUnset)
 	sc.Step(`^the JSON at "([^"]*)" is (-?\d+(?:\.\d+)?)$`, w.jsonNumber)
 	sc.Step(`^the JSON at "([^"]*)" is about (-?\d+(?:\.\d+)?)$`, w.jsonAbout)
 	sc.Step(`^the JSON at "([^"]*)" is "([^"]*)"$`, w.jsonString)
@@ -179,11 +195,7 @@ func (w *world) setEnv(key, value string) error {
 func (w *world) iRun(command string) error {
 	cmd := exec.Command(binary, strings.Fields(command)...)
 	cmd.Dir = w.work
-	cmd.Env = []string{
-		"PATH=" + os.Getenv("PATH"),
-		"HOME=" + filepath.Dir(w.work),
-		"XDG_CONFIG_HOME=" + w.config,
-	}
+	cmd.Env = w.baseEnv()
 	for _, key := range []string{"XDG_RUNTIME_DIR", "SESAME_SIDECAR_IDLE_TIMEOUT"} {
 		if value := os.Getenv(key); value != "" {
 			cmd.Env = append(cmd.Env, key+"="+value)
@@ -438,7 +450,7 @@ func (w *world) fileEquals(name string, body *godog.DocString) error {
 // sidecarIsInstalled points the command at the Python environment that
 // `mise run setup` creates. It fails, rather than skips, when that is missing.
 func (w *world) sidecarIsInstalled() error {
-	python, err := filepath.Abs(filepath.Join("..", "sidecar", ".venv", "bin", "python"))
+	python, err := filepath.Abs(venvPython(filepath.Join("..", "sidecar")))
 	if err != nil {
 		return err
 	}
@@ -493,4 +505,246 @@ func (w *world) sidecarIsInstalled() error {
 		}
 	}
 	return w.setEnv("SESAME_SIDECAR_PYTHON", python)
+}
+
+// osTags limits scenarios to the host OS: @windows runs only on Windows and
+// @unix runs everywhere else. It is joined with any BDD_TAGS filter.
+func osTags(user string) string {
+	exclude := "~@windows"
+	if runtime.GOOS == "windows" {
+		exclude = "~@unix"
+	}
+	if user == "" {
+		return exclude
+	}
+	return user + " && " + exclude
+}
+
+func (w *world) stderrDoesNotContain(unwanted string) error {
+	if strings.Contains(w.stderr, unwanted) {
+		return fmt.Errorf("stderr contains %q:\n%s", unwanted, w.stderr)
+	}
+	return nil
+}
+
+// cacheDirectoryIs points XDG_CACHE_HOME at an absolute directory beside the
+// scenario's docs repo.
+func (w *world) cacheDirectoryIs(name string) error {
+	return w.setEnv("XDG_CACHE_HOME", filepath.Join(filepath.Dir(w.work), name))
+}
+
+// embeddedSidecarScript reads the script the binary embeds, straight from the
+// source tree, and names its cache file independently of the implementation.
+func embeddedSidecarScript() ([]byte, string, error) {
+	body, err := os.ReadFile(filepath.Join("..", "internal", "sidecar", "tunits.py"))
+	if err != nil {
+		return nil, "", err
+	}
+	sum := sha256.Sum256(body)
+	return body, "tunits-" + hex.EncodeToString(sum[:])[:12] + ".py", nil
+}
+
+func scriptCacheFile(base string) (string, []byte, error) {
+	body, name, err := embeddedSidecarScript()
+	if err != nil {
+		return "", nil, err
+	}
+	return filepath.Join(base, "sesame-street-reader", "sidecar-script", name), body, nil
+}
+
+func checkScriptCache(base string) error {
+	path, want, err := scriptCacheFile(base)
+	if err != nil {
+		return err
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("the Sidecar script cache file is missing: %w", err)
+	}
+	if !bytes.Equal(got, want) {
+		return fmt.Errorf("%s does not match the embedded tunits.py (%d bytes, want %d)", path, len(got), len(want))
+	}
+	return nil
+}
+
+func (w *world) scriptCacheUnderHolds(name string) error {
+	return checkScriptCache(filepath.Join(filepath.Dir(w.work), name))
+}
+
+func (w *world) scriptCacheUnderCorrupted(name string) error {
+	path, _, err := scriptCacheFile(filepath.Join(filepath.Dir(w.work), name))
+	if err != nil {
+		return err
+	}
+	return write(path, "raise SystemExit('corrupted cache')")
+}
+
+// userCacheBase mirrors os.UserCacheDir for the scenario's environment.
+func (w *world) userCacheBase() (string, error) {
+	home := filepath.Dir(w.work)
+	switch runtime.GOOS {
+	case "windows":
+		for i := len(w.env) - 1; i >= 0; i-- {
+			if v, ok := strings.CutPrefix(w.env[i], "LOCALAPPDATA="); ok {
+				return v, nil
+			}
+		}
+		return filepath.Join(home, "AppData", "Local"), nil
+	case "darwin":
+		return filepath.Join(home, "Library", "Caches"), nil
+	default:
+		return filepath.Join(home, ".cache"), nil
+	}
+}
+
+func (w *world) scriptCacheInUserCacheHolds() error {
+	base, err := w.userCacheBase()
+	if err != nil {
+		return err
+	}
+	return checkScriptCache(base)
+}
+
+// scenarioPath expands {root} to the scenario's home directory and converts
+// "/" to the host separator.
+func (w *world) scenarioPath(template string) string {
+	return strings.ReplaceAll(filepath.FromSlash(template), "{root}", filepath.Dir(w.work))
+}
+
+func (w *world) fakeUVDir() string {
+	return filepath.Join(filepath.Dir(w.work), "fake-uv")
+}
+
+// aFakeUV puts a uv on PATH that writes its environment to uv-env.txt and
+// then exits 0 or 1. It never downloads anything.
+func (w *world) aFakeUV(outcome string) error {
+	dir := w.fakeUVDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	code := "1"
+	if outcome == "succeeds" {
+		code = "0"
+	}
+	log := filepath.Join(dir, "uv-env.txt")
+	name, body := "uv", "#!/bin/sh\nenv > '"+log+"'\nexit "+code+"\n"
+	if runtime.GOOS == "windows" {
+		name, body = "uv.cmd", "@echo off\r\nset > \""+log+"\"\r\nexit /b "+code+"\r\n"
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+		return err
+	}
+	return w.setEnv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func (w *world) dataDirectoryIs(name string) error {
+	return w.setEnv("XDG_DATA_HOME", filepath.Join(filepath.Dir(w.work), name))
+}
+
+func (w *world) localAppDataIs(name string) error {
+	return w.setEnv("LOCALAPPDATA", filepath.Join(filepath.Dir(w.work), name))
+}
+
+func (w *world) setEnvPath(key, template string) error {
+	return w.setEnv(key, w.scenarioPath(template))
+}
+
+func (w *world) stderrContainsPath(template string) error {
+	return w.stderrContains(w.scenarioPath(template))
+}
+
+// recordedUVEnv reads the environment the fake uv saw. Windows `set` and Unix
+// `env` both print NAME=VALUE lines.
+func (w *world) recordedUVEnv() (map[string]string, error) {
+	data, err := os.ReadFile(filepath.Join(w.fakeUVDir(), "uv-env.txt"))
+	if err != nil {
+		return nil, fmt.Errorf("the fake uv did not run: %w", err)
+	}
+	env := map[string]string{}
+	for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
+		if key, value, ok := strings.Cut(line, "="); ok && key != "" {
+			if runtime.GOOS == "windows" {
+				key = strings.ToUpper(key)
+			}
+			env[key] = value
+		}
+	}
+	return env, nil
+}
+
+func (w *world) recordedUVEnvIs(key, want string) error {
+	env, err := w.recordedUVEnv()
+	if err != nil {
+		return err
+	}
+	got, ok := env[key]
+	if !ok {
+		return fmt.Errorf("uv was not given %s", key)
+	}
+	if got != want {
+		return fmt.Errorf("uv was given %s=%q, want %q", key, got, want)
+	}
+	return nil
+}
+
+func (w *world) recordedUVEnvIsPath(key, template string) error {
+	return w.recordedUVEnvIs(key, w.scenarioPath(template))
+}
+
+func (w *world) recordedUVEnvUnset(key string) error {
+	env, err := w.recordedUVEnv()
+	if err != nil {
+		return err
+	}
+	if got, ok := env[key]; ok {
+		return fmt.Errorf("uv was given %s=%q, want it unset", key, got)
+	}
+	return nil
+}
+
+func exeSuffix() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+	return ""
+}
+
+// venvPython is the interpreter uv creates in <project>/.venv on this OS.
+func venvPython(project string) string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(project, ".venv", "Scripts", "python.exe")
+	}
+	return filepath.Join(project, ".venv", "bin", "python")
+}
+
+// windowsPassthrough is the host environment a Windows process needs to start
+// subprocesses, find temp space, and load Python.
+var windowsPassthrough = []string{
+	"SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "TEMP", "TMP",
+	"PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS",
+}
+
+// baseEnv is the isolated environment every command starts from. The
+// scenario's home holds the user profile, so Windows config and cache
+// lookups (APPDATA, LOCALAPPDATA) stay inside the scenario too.
+func (w *world) baseEnv() []string {
+	home := filepath.Dir(w.work)
+	env := []string{
+		"PATH=" + os.Getenv("PATH"),
+		"HOME=" + home,
+		"XDG_CONFIG_HOME=" + w.config,
+	}
+	if runtime.GOOS == "windows" {
+		env = append(env,
+			"USERPROFILE="+home,
+			"APPDATA="+filepath.Join(home, "AppData", "Roaming"),
+			"LOCALAPPDATA="+filepath.Join(home, "AppData", "Local"),
+		)
+		for _, key := range windowsPassthrough {
+			if value := os.Getenv(key); value != "" {
+				env = append(env, key+"="+value)
+			}
+		}
+	}
+	return env
 }
