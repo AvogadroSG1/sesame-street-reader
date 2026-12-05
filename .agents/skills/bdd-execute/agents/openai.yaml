@@ -1,0 +1,5 @@
+interface:
+  display_name: "BDD Execute"
+  short_description: "Orchestrate Beads tickets with red-first BDD contracts, implementer, and reviewer subagents"
+policy:
+  allow_implicit_invocation: false
