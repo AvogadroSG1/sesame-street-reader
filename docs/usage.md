@@ -13,6 +13,8 @@ sesame-street-reader cogload doc.md           # Document, Section, and extreme t
 sesame-street-reader cogload --json doc.md    # full JSON report
 ```
 
+On Windows, the **Sidecar** starts cold on every run. A run takes ~5–8 s. The first takes up to ~11 s. See [Windows Latency](../SETUP.md#windows-latency).
+
 ### Flags
 
 | Flag | Purpose | Default |
@@ -136,7 +138,7 @@ The diagram shows boundary selection before config inspection. Discovery selects
 User Preferences live at `<config dir>/sesame-street-reader/cogload-preferences.toml`. Resolve `<config dir>` in this order:
 
 1. Use `XDG_CONFIG_HOME` when it is absolute.
-2. Otherwise use `os.UserConfigDir()`, such as `$HOME/Library/Application Support` on macOS.
+2. Otherwise use `os.UserConfigDir()`, such as `$HOME/Library/Application Support` on macOS. On Windows, it is `%APPDATA%`.
 3. If `os.UserConfigDir()` rejects a relative `XDG_CONFIG_HOME`, use `$HOME/.config` instead.
 
 Project Config may be hidden (`<dir>/.sesame-street-reader/cogload-preferences.toml`) or visible (`<dir>/cogload-preferences.toml`). Both in one folder cause an error naming both paths. New Project Config is hidden unless `init` or `set` uses `--visible`. An existing visible file is used without that flag; `--visible` conflicts with an existing hidden file.
@@ -276,7 +278,7 @@ After writing or editing Markdown, run `sesame-street-reader cogload --json <fil
 
 ## sidecar install
 
-Installs the Python **Sidecar** and downloads its pinned models. The Homebrew formula runs it for you.
+Installs the Python **Sidecar** and downloads its pinned models. The Homebrew formula runs it for you. So do the Windows **Install Script** and Scoop.
 
 ```bash
 sesame-street-reader sidecar install
@@ -291,6 +293,18 @@ sesame-street-reader sidecar install --dir /opt/sesame
 | Flag | Meaning | Default |
 | --- | --- | --- |
 | `--dir <dir>` | Folder to install into. The venv is `<dir>/sidecar/.venv`. | The packaged folder, else `<data dir>/sesame-street-reader` |
+
+On Windows, it works differently:
+
+| Item | Windows behavior |
+| --- | --- |
+| `uv` | Uses the bundled `uv\uv.exe` beside the executable first, then `uv` on `PATH`. |
+| Default folder | `%LOCALAPPDATA%\sesame-street-reader`. Windows has no packaged folder. |
+| Interpreter | `<dir>\sidecar\.venv\Scripts\python.exe` |
+| `UV_MANAGED_PYTHON` | Always `1`. |
+| `UV_CACHE_DIR` | `<dir>\uv-cache` when unset. |
+| `SESAME_MODEL_CACHE` | `<dir>\models` when unset. |
+| Smart App Control on | A failure adds a hint linking to [Smart App Control](../SETUP.md#smart-app-control). |
 
 See the [Setup Guide](../SETUP.md) for paths and environment variables.
 

@@ -11,6 +11,7 @@ Pick the option that matches how you plan to use the CLI. Ordinary use does not 
 | Setup path | Metrics available | Disk & downloads | Best for |
 | --- | --- | --- | --- |
 | **Homebrew** | All 13 `cogload` metrics + all 20 `analyze` metrics | Several GB (Python dependencies plus ~2.3 GB estimated model footprint) | The fastest full install on macOS (CI-checked); Linux is untested |
+| **Windows Install Script or Scoop** | All 13 `cogload` metrics + all 20 `analyze` metrics | Several GB (same Sidecar as Homebrew) | Windows 10 1809+ and Windows 11 on x64, per user, no admin rights |
 | **Per-user CLI + local models** | All 13 `cogload` metrics + all 20 `analyze` metrics | Several GB (Python dependencies plus ~2.3 GB estimated model footprint) | Full local document analysis from any directory |
 | **Go-only CLI** | 7 pure-Go `cogload` metrics + all 20 `analyze` metrics | Go toolchain only (no Python or model download) | Fast local install without Python or large models |
 | **Development checkout** | All 13 `cogload` metrics + tests and linters | Same model estimate plus dev tools | Contributing code, tests, or sidecar changes |
@@ -46,9 +47,104 @@ The formula builds the CLI from source. It then runs `sesame-street-reader sidec
 - `brew uninstall` keeps the Sidecar folder. Delete it to free several GB.
 - On a work laptop, IT can block third-party taps. See [corporate install notes](docs/research/code-signing-and-corporate-install-trust.md#4-corporate-no-admin-viability-homebrew-vs-winget).
 
+### On Windows x64 With the Install Script
+
+Use the **Install Script** first. It needs PowerShell 7+ (`pwsh`), an x64 CPU, and Windows build `17763` (1809) or later. It installs for your user only.
+
+```powershell
+irm https://github.com/AvogadroSG1/sesame-street-reader/releases/latest/download/install.ps1 | iex
+```
+
+The script does this in order:
+
+1. Downloads the **Release Artifact** (`sesame-street-reader_windows_amd64.zip`) and its `.sha256`.
+2. Checks the hash, then unpacks the zip into the install folder.
+3. Adds the install folder to your user `PATH`.
+4. Checks `sesame-street-reader --version`.
+5. Runs `sesame-street-reader sidecar install` (about 1.5 GB of downloads).
+
+Open a new terminal afterwards. A failed Sidecar step only warns. The seven pure-Go metrics still work.
+
+Pass parameters through a script block:
+
+```powershell
+$installer = [scriptblock]::Create((irm https://github.com/AvogadroSG1/sesame-street-reader/releases/latest/download/install.ps1))
+& $installer -Version v1.2.3 -NoSidecar
+& $installer -Uninstall
+```
+
+| Parameter | Default | Effect |
+| --- | --- | --- |
+| `-Version` | `latest` | Installs `latest`, `vX.Y.Z`, or `X.Y.Z`. |
+| `-InstallDir` | `%LOCALAPPDATA%\Programs\sesame-street-reader` | Sets the binary folder. Only this folder goes on `PATH`. |
+| `-NoSidecar` | Off | Skips `sidecar install`. Use it on metered links. |
+| `-BaseUrl` | `https://github.com/AvogadroSG1/sesame-street-reader/releases` | Downloads from a mirror or proxy. |
+| `-Uninstall` | Off | Removes the install. It cannot combine with `-Version`, `-NoSidecar`, or `-BaseUrl`. |
+| `-KeepSidecar` | Off | With `-Uninstall`, keeps the Sidecar and its script cache. |
+
+| Item | Location |
+| --- | --- |
+| Binary | `<InstallDir>\sesame-street-reader.exe` |
+| Bundled `uv` | `<InstallDir>\uv\uv.exe` (never on `PATH`) |
+| Sidecar, models, and script cache | `%LOCALAPPDATA%\sesame-street-reader` |
+| Preferences and Vocabulary Sets | `%APPDATA%\sesame-street-reader` |
+
+#### Upgrade
+
+Run the same command again. The script replaces the files in place.
+
+A running `sesame-street-reader.exe` or `uv\uv.exe` cannot be overwritten. The script renames it to a `.old` file first. The next run deletes leftover `.old` files.
+
+#### Verify Where the Zip Came From
+
+The `.sha256` check proves the download is intact. Under `-BaseUrl`, it only proves the zip matches the mirror's copy.
+
+To check that a zip came from this repository's release build, run:
+
+```powershell
+gh attestation verify sesame-street-reader_windows_amd64.zip --repo AvogadroSG1/sesame-street-reader
+```
+
+Each release also attests `install.ps1`.
+
+#### Uninstall
+
+Run the script with `-Uninstall`. It removes these items:
+
+- The six release files and any `.old` files.
+- The install folder, if it is now empty.
+- The install folder's entry in your user `PATH`.
+- The Sidecar and script cache under `%LOCALAPPDATA%\sesame-street-reader`.
+
+It keeps the Sidecar when you pass `-KeepSidecar`. It also keeps it when another `sesame-street-reader` is still on `PATH`.
+
+It never deletes `%APPDATA%\sesame-street-reader`. It prints that path so you can remove it yourself.
+
+### On Windows x64 With Scoop
+
+Scoop is the second Windows option:
+
+```powershell
+scoop bucket add sesame-street-reader https://github.com/AvogadroSG1/scoop-sesame-street-reader
+scoop install sesame-street-reader
+```
+
+| Task | Behavior |
+| --- | --- |
+| Install or update | `post_install` runs `sesame-street-reader sidecar install`. A failure only warns and prints the retry command. |
+| `scoop install --global` | Skips the Sidecar step. Each user runs `sesame-street-reader sidecar install` once. |
+| `scoop update` | Scoop skips the update while `sesame-street-reader` is running. Close it and retry. |
+| `scoop uninstall` | Leaves the Sidecar in `%LOCALAPPDATA%\sesame-street-reader`. |
+
+To free that space after `scoop uninstall`, run:
+
+```powershell
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\sesame-street-reader"
+```
+
 ### From a Source Checkout
 
-These commands install the CLI binary and a standalone Python Sidecar for your user account, not system-wide.
+These commands install the CLI binary and a standalone Python Sidecar for your user account, not system-wide. They run on macOS and Linux. On Windows, use the Install Script or Scoop.
 
 1. Clone the repository and enter the checkout:
 
@@ -110,7 +206,9 @@ sesame-street-reader vocabulary list --json
 sesame-street-reader cogload README.md
 ```
 
-A source build reports version `dev`. Homebrew users can also run `brew test sesame-street-reader`.
+A source build reports version `dev`. A release reports `sesame-street-reader version X.Y.Z`. Homebrew users can also run `brew test sesame-street-reader`.
+
+On Windows, the first `cogload` run can take ~11 s. Later runs take ~5–8 s. See [Windows Latency](#windows-latency).
 
 Check the output carefully:
 
@@ -140,7 +238,7 @@ The full plugin also installs four Mermaid skills for diagram rewrites: `mermaid
 
 For local installs, always point APM at the `skills/cognitive-load-writer` subpath rather than the checkout root. When `sidecar/.venv` exists in the checkout, APM's local-directory copier rejects symlinks that escape the package root.
 
-The skill expects `sesame-street-reader` on your `PATH` (for example from `brew install`, `mise run install`, or `go install .`) to run quantitative measurements. When the CLI is absent, the skill applies qualitative guidance and never invents metric scores.
+The skill expects `sesame-street-reader` on your `PATH` to run quantitative measurements. Any install method above puts it there. When the CLI is absent, the skill applies qualitative guidance and never invents metric scores.
 
 ## 6. Prepare a Development Checkout
 
@@ -169,6 +267,17 @@ Contributor verification tasks:
 
 Optional NeoSCA/L2SCA reference comparison (`mise run setup:l2sca` and `mise run compare:l2sca`) downloads NeoSCA, the Stanford Parser, and Tregex into `.tools/l2sca/`. It requires Java 11+ on `PATH`, or installs Temurin 21 via `mise` when no Java is found. See [`docs/plans/l2sca-comparison.md`](docs/plans/l2sca-comparison.md) for details.
 
+`mise` and `lefthook` support macOS and Linux only. On Windows, call the tools directly:
+
+```powershell
+uv sync --locked --project sidecar
+uv run --locked --project sidecar python sidecar/prefetch_gliner.py
+go test -count=1 (go list ./... | Where-Object { $_ -notmatch '/features' })
+uv run --project sidecar pytest sidecar/tests
+```
+
+The Unix daemon tests skip themselves on Windows. The `windows-2025` CI job runs the same steps plus the BDD suite.
+
 For repository layout, coding conventions, and contributor rules, see [`AGENTS.md`](AGENTS.md).
 
 ## 7. Configure and Troubleshoot Local Analysis
@@ -184,17 +293,81 @@ For platform notes on Windows ARM64 sidecar wheels and CI runners, see the dated
 Under `mise`, `SESAME_SIDECAR_PYTHON` points automatically to the repo-local `sidecar/.venv/bin/python`. Outside `mise`, the CLI checks three places in order:
 
 1. `SESAME_SIDECAR_PYTHON`.
-2. The packaged Sidecar, such as the Homebrew one. Its models sit beside it, so `SESAME_MODEL_CACHE` defaults to its `models` folder.
-3. `<data dir>/sesame-street-reader/sidecar/.venv/bin/python`.
+2. The packaged Sidecar, such as the Homebrew one. Its models sit beside it, so `SESAME_MODEL_CACHE` defaults to its `models` folder. Windows skips this step.
+3. `<data dir>/sesame-street-reader/sidecar/.venv`. On Windows, its models sit beside it.
+
+Venv layouts differ by OS:
+
+| OS | Interpreter inside the venv |
+| --- | --- |
+| macOS and Linux | `.venv/bin/python` |
+| Windows | `.venv\Scripts\python.exe` |
 
 | Variable | Purpose | Default / condition |
 | --- | --- | --- |
 | `SESAME_SIDECAR_PYTHON` | Overrides the Python interpreter for the Sidecar | Repo-local venv under `mise`; user-level venv outside `mise` |
-| `SESAME_MODEL_CACHE` | Sets the Sidecar model cache root (`<path>/hub`), overriding ambient Hugging Face cache variables | `<root>/models` for a packaged Sidecar such as Homebrew; else the default Hugging Face cache. Use an absolute shared path such as `$HOME/.cache/sesame-street-reader/models` because relative paths resolve against each command's working directory |
+| `SESAME_MODEL_CACHE` | Sets the Sidecar model cache root (`<path>/hub`), overriding ambient Hugging Face cache variables | `<root>/models` for a packaged Sidecar such as Homebrew, and for the Windows user Sidecar; else the default Hugging Face cache. No default applies when `SESAME_SIDECAR_PYTHON` is set. Use an absolute shared path such as `$HOME/.cache/sesame-street-reader/models` because relative paths resolve against each command's working directory |
 | `INSTALL_DIR` | Overrides the binary install directory for `mise run install` | `$HOME/.local/bin` |
 | `SIDECAR_ROOT` | Overrides the standalone Sidecar folder for `mise run install`; the venv is `<SIDECAR_ROOT>/sidecar/.venv` | `<data dir>/sesame-street-reader` |
 
+#### Installing With `--dir`
+
+`sidecar install --dir <path>` builds the venv in `<path>/sidecar/.venv`. Where the models go depends on the OS:
+
+| OS | Models from `sidecar install --dir <path>` |
+| --- | --- |
+| Windows | `<path>\models`, unless `SESAME_MODEL_CACHE` is set |
+| macOS and Linux | `SESAME_MODEL_CACHE` if set; else the default Hugging Face cache. A `--dir` equal to the packaged root uses `<path>/models`. |
+
+`--dir` changes only where the install writes. At runtime, the CLI still searches the places listed above. For a Sidecar in another folder, set both variables yourself:
+
+- `SESAME_SIDECAR_PYTHON` to the venv interpreter.
+- `SESAME_MODEL_CACHE` to the folder that holds the models.
+
+### Windows Sidecar Provisioning
+
+On Windows, `sidecar install` adds these rules:
+
+| Rule | Behavior |
+| --- | --- |
+| `<root>` | `--dir`, else `<data dir>\sesame-street-reader`. The data dir is an absolute `XDG_DATA_HOME`, else `%LOCALAPPDATA%`. |
+| `uv` lookup | Uses the bundled `uv\uv.exe` beside `sesame-street-reader.exe` first. Falls back to `uv` on `PATH`. |
+| `UV_MANAGED_PYTHON` | Always `1`. uv installs its own CPython under `<root>\python`. |
+| `UV_CACHE_DIR` | `<root>\uv-cache` when unset. Wheels stay inside the Sidecar root. |
+| `SESAME_MODEL_CACHE` | `<root>\models` when unset. |
+
+GLiNER loads from a staging folder of linked model files. Windows can refuse those links. The CLI then copies the files and prints `copying them instead (slower)`. The `<model cache>\sesame-street-reader-staging` folder stays on purpose.
+
+### Windows Latency
+
+Windows has no background Sidecar daemon. Each `cogload` run starts Python and loads the models again.
+
+| Run | Typical time |
+| --- | --- |
+| First run after install | Up to ~11 s |
+| Later runs | ~5–8 s |
+
+The seven pure-Go metrics do not wait for the models.
+
+### Smart App Control
+
+Smart App Control (SAC) on Windows 11 blocks unsigned programs. The CLI, `uv`, and the Sidecar's Python wheels are all unsigned.
+
+| SAC state | Support | What you see |
+| --- | --- | --- |
+| Off | Supported | Normal runs. |
+| Evaluation | Supported | The Install Script notes that Windows may turn SAC on later. |
+| On | Not supported | The Install Script warns and still runs every step. `sidecar install` adds a hint that links here when it fails. |
+
+To fix a block, turn Smart App Control off in Windows Security under **App & browser control**. Then run `sesame-street-reader sidecar install` again.
+
+Installing python.org's signed Python does not help. The wheels stay unsigned and blocked.
+
+When SAC blocks only the Sidecar, `cogload` still runs. Six metrics report `unavailable` with the reason, and the seven pure-Go metrics keep working.
+
 ### Background Sidecar Daemon
+
+This section applies to macOS and Linux only. Windows ignores `SESAME_SIDECAR_NO_DAEMON` and `SESAME_SIDECAR_IDLE_TIMEOUT` without a warning.
 
 On supported Unix platforms, `cogload` automatically launches and reuses a per-user background Sidecar daemon over a local `0600` Unix socket. Reuse avoids Python and model startup latency across repeated commands. If socket setup is unavailable, `cogload` falls back transparently to a direct stdio subprocess.
 
@@ -211,9 +384,12 @@ Each XDG variable takes effect only when set to an absolute path.
 
 | Variable | Purpose | Default / condition |
 | --- | --- | --- |
-| `XDG_CONFIG_HOME` | Base directory for user Vocabulary Sets (`<dir>/sesame-street-reader/vocabulary/`) and User Preferences (`<dir>/sesame-street-reader/cogload-preferences.toml`) | OS user config directory |
-| `XDG_DATA_HOME` | Base directory for the installed standalone Sidecar (`<dir>/sesame-street-reader/sidecar/.venv`) | `$HOME/.local/share` |
-| `XDG_RUNTIME_DIR` | Base directory for the Sidecar daemon socket (`<dir>/sesame-street-reader/s-*.sock`) | `/tmp/ssr-<uid>/s-*.sock` unless `XDG_RUNTIME_DIR` is absolute and the resulting socket path fits within 95 bytes |
+| `XDG_CONFIG_HOME` | Base directory for user Vocabulary Sets (`<dir>/sesame-street-reader/vocabulary/`) and User Preferences (`<dir>/sesame-street-reader/cogload-preferences.toml`) | OS user config directory (`%APPDATA%` on Windows) |
+| `XDG_DATA_HOME` | Base directory for the installed standalone Sidecar (`<dir>/sesame-street-reader/sidecar/.venv`) | `$HOME/.local/share`; `%LOCALAPPDATA%` on Windows |
+| `XDG_CACHE_HOME` | Base directory for the Sidecar script cache (`<dir>/sesame-street-reader/sidecar-script/tunits-<hash>.py`) | OS user cache directory (`%LOCALAPPDATA%` on Windows) |
+| `XDG_RUNTIME_DIR` | Base directory for the Sidecar daemon socket (`<dir>/sesame-street-reader/s-*.sock`); Unix only | `/tmp/ssr-<uid>/s-*.sock` unless `XDG_RUNTIME_DIR` is absolute and the resulting socket path fits within 95 bytes |
+
+The CLI keeps one script cache file per Sidecar script version and never prunes old ones. Each is about 100 KB. On Windows, `install.ps1 -Uninstall` removes the folder.
 
 ### Stopping a Running Sidecar Daemon Early
 

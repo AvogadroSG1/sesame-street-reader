@@ -75,3 +75,35 @@ flowchart LR
 - `docs/research/code-signing-and-corporate-install-trust.md`
 - `Formula/sesame-street-reader.rb`
 - `docs/releasing.md`
+
+## Amendment (2026-12-05)
+
+Windows x64 keeps this decision. The binary still runs `uv sync --locked --no-dev` itself. Windows ships no prebuilt **Sidecar**. See `docs/plans/windows-x64-distribution.md`.
+
+Windows changes these rules:
+
+| Rule | Windows behavior |
+| --- | --- |
+| **Install root** | `--dir`, else `<data dir>\sesame-street-reader`. The data dir is an absolute `$XDG_DATA_HOME`, else `%LOCALAPPDATA%`. |
+| **Packaged root** | None. Windows builds leave `cmd.sidecarRoot` unset, and Windows ignores it. |
+| **Interpreter lookup** | `SESAME_SIDECAR_PYTHON`, then the user root. |
+| **Interpreter path** | `.venv\Scripts\python.exe`. One GOOS-selected helper picks the layout and never probes both. |
+| **Requirement** | `uv` is no longer required on `PATH`. The CLI uses `uv\uv.exe` beside the executable first. |
+| **Model cache** | `sidecar install` and the user-root lookup both set `SESAME_MODEL_CACHE` to `<root>\models` when unset. The lookup skips this when `SESAME_SIDECAR_PYTHON` is set. |
+| **Python location** | `sidecar install` sets `UV_MANAGED_PYTHON=1`, so uv's own CPython under `<root>\python` always wins. |
+| **uv cache** | `sidecar install` sets `UV_CACHE_DIR` to `<root>\uv-cache` when unset. Wheels stay inside the root. |
+
+Two Windows channels run `sidecar install` for the user:
+
+| Channel | How it runs `sidecar install` |
+| --- | --- |
+| `install.ps1` (**Install Script**) | After the binary checks pass, unless `-NoSidecar` is set. A failure only warns. |
+| Scoop `post_install` | On every install and update. A failure only warns. A `--global` install skips it. |
+
+With Smart App Control on, a failed `sidecar install` adds a hint.
+
+Consequences:
+
+- **Positive:** One command installs all 13 metrics on Windows too.
+- **Negative:** The files are unsigned. Smart App Control "On" is not supported.
+- **Negative:** The Scoop bucket is another repo. Release needs the `SCOOP_BUCKET_TOKEN` secret.
