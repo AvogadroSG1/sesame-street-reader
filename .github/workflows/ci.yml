@@ -11,5 +11,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
       - run: mise run setup
+      - run: sh scripts/fma-guard.sh
       - run: mise run ci
       - run: mise run test:sidecar

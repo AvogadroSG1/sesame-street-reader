@@ -47,7 +47,7 @@ func fleschReadingEase(d *doc) float64 {
 	if sentenceLength == 0 || syllables == 0 {
 		return 0
 	}
-	return 206.835 - 1.015*sentenceLength - 84.6*syllables
+	return 206.835 - float64(1.015*sentenceLength) - float64(84.6*syllables)
 }
 
 func fleschKincaidGrade(d *doc) float64 {
@@ -56,7 +56,7 @@ func fleschKincaidGrade(d *doc) float64 {
 	if sentenceLength == 0 || syllables == 0 {
 		return 0
 	}
-	return (0.39 * sentenceLength) + (11.8 * syllables) - 15.59
+	return float64(0.39*sentenceLength) + float64(11.8*syllables) - 15.59
 }
 
 func gunningFog(d *doc) float64 {
@@ -65,7 +65,7 @@ func gunningFog(d *doc) float64 {
 	if d.wordCount() == 0 {
 		return 0
 	}
-	return 0.4 * (d.wordsPerSentence() + perDifficult)
+	return float64(0.4 * (d.wordsPerSentence() + perDifficult))
 }
 
 func smogIndex(d *doc) float64 {
@@ -73,7 +73,7 @@ func smogIndex(d *doc) float64 {
 		return 0
 	}
 	poly := float64(d.polysyllableCount())
-	return (1.043 * math.Pow(30*(poly/float64(d.sentences)), 0.5)) + 3.1291
+	return float64(1.043*math.Pow(30*(poly/float64(d.sentences)), 0.5)) + 3.1291
 }
 
 func colemanLiauIndex(d *doc) float64 {
@@ -82,7 +82,7 @@ func colemanLiauIndex(d *doc) float64 {
 	if letters == 0 || sentences == 0 {
 		return 0
 	}
-	return (0.058 * letters) - (0.296 * sentences) - 15.8
+	return float64(0.058*letters) - float64(0.296*sentences) - 15.8
 }
 
 func automatedReadabilityIndex(d *doc) float64 {
@@ -91,7 +91,7 @@ func automatedReadabilityIndex(d *doc) float64 {
 	if a == 0 || b == 0 {
 		return 0
 	}
-	return (4.71 * a) + (0.5 * b) - 21.43
+	return float64(4.71*a) + float64(0.5*b) - 21.43
 }
 
 func daleChallReadabilityScore(d *doc) float64 {
@@ -101,7 +101,7 @@ func daleChallReadabilityScore(d *doc) float64 {
 	}
 	hard := d.difficultCount(0)
 	perDifficult := 100 * float64(hard) / float64(words)
-	score := (0.1579 * perDifficult) + (0.0496 * d.wordsPerSentence())
+	score := float64(0.1579*perDifficult) + float64(0.0496*d.wordsPerSentence())
 	if perDifficult > 5 {
 		score += 3.6365
 	}
@@ -115,7 +115,7 @@ func spacheReadability(d *doc) float64 {
 		return 0
 	}
 	perDifficult := 100 * float64(d.difficultCount(2)) / float64(words)
-	return (0.141 * asl) + (0.086 * perDifficult) + 0.839
+	return float64(0.141*asl) + float64(0.086*perDifficult) + 0.839
 }
 
 // linsearWriteFormula ports the strict_lower=False, strict_upper=True call that

@@ -57,7 +57,7 @@ func fleschKincaidGrade(words, sentences, syllables, proseWords int) float64 {
 	}
 	asl := float64(words) / float64(sentences)
 	asw := float64(syllables) / float64(proseWords)
-	return fkASLWeight*asl + fkASWWeight*asw - fkOffset
+	return float64(fkASLWeight*asl) + float64(fkASWWeight*asw) - fkOffset
 }
 
 // countSentenceSyllables returns the total syllables and prose Word count across

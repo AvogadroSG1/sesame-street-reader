@@ -6,7 +6,7 @@
 # Wrapping each product in an explicit float64(...) prevents fusion.
 set -eu
 
-packages="./internal/cogload ./internal/textstat"
+packages="./..."
 pattern='FMADDD|FMSUBD|FNMADDD|FNMSUBD|VFMADD|VFMSUB|VFNMADD|VFNMSUB'
 status=0
 
