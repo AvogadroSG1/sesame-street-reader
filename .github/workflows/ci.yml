@@ -68,6 +68,21 @@ jobs:
           pkgs=$(go list ./... | grep -v /features)
           test -n "$pkgs"
           go test -count=1 $pkgs
+      # Fast local Install Script tests: a real exe stamped with a test version,
+      # a fake uv, and a local HttpListener via -BaseUrl. No Sidecar download.
+      - name: Install Script tests (local HttpListener)
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'install-tests'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $env:CGO_ENABLED = '0'
+          go build -trimpath -ldflags "-s -w -X github.com/AvogadroSG1/sesame-street-reader/cmd.version=0.42.7" -o "$out\sesame-street-reader.exe" .
+          if ($LASTEXITCODE -ne 0) { throw "go build sesame-street-reader failed ($LASTEXITCODE)" }
+          go build -o "$out\fakeuv.exe" ./scripts/install-tests/fakeuv
+          if ($LASTEXITCODE -ne 0) { throw "go build fakeuv failed ($LASTEXITCODE)" }
+          pwsh -NoProfile -File scripts/install.tests.ps1 -Exe "$out\sesame-street-reader.exe" -FakeUv "$out\fakeuv.exe" -Version 0.42.7
+          if ($LASTEXITCODE -ne 0) { throw "install.tests.ps1 failed ($LASTEXITCODE)" }
       - name: Sidecar pytest
         run: uv run --project sidecar pytest sidecar/tests
       - name: BDD (all .feature files; skips the calibration benchmark)
