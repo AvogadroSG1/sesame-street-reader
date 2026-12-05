@@ -136,6 +136,11 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^I run the parity tool with "([^"]*)"$`, w.iRunParityTool)
 	sc.Step(`^the parity tool printed between (\d+) and (\d+) documents$`, w.parityToolPrintedDocuments)
 	sc.Step(`^the captured table "([^"]*)" has one digit changed$`, w.capturedTableDigitChanged)
+	sc.Step(`^I run the repository tool "([^"]*)" with "([^"]*)"$`, w.iRunRepositoryTool)
+	sc.Step(`^the repository file "([^"]*)" exists$`, w.repositoryFileExists)
+	sc.Step(`^the JSON file "([^"]*)" at "([^"]*)" is "([^"]*)"$`, w.jsonFileString)
+	sc.Step(`^the JSON file "([^"]*)" at "([^"]*)" does not exist$`, w.jsonFileAbsent)
+	sc.Step(`^the JSON file "([^"]*)" at "([^"]*)" contains "([^"]*)"$`, w.jsonFileContains)
 	sc.Step(`^the JSON at "([^"]*)" is (-?\d+(?:\.\d+)?)$`, w.jsonNumber)
 	sc.Step(`^the JSON at "([^"]*)" is about (-?\d+(?:\.\d+)?)$`, w.jsonAbout)
 	sc.Step(`^the JSON at "([^"]*)" is "([^"]*)"$`, w.jsonString)
@@ -803,4 +808,84 @@ func (w *world) capturedTableDigitChanged(template string) error {
 		}
 	}
 	return fmt.Errorf("no digit after the header in %s", path)
+}
+
+// iRunRepositoryTool runs `go run ./scripts/<tool>` from the repository root
+// with {root} expanded in its arguments.
+func (w *world) iRunRepositoryTool(tool, args string) error {
+	expanded := strings.ReplaceAll(args, "{root}", filepath.Dir(w.work))
+	cmd := exec.Command("go", append([]string{"run", "./scripts/" + tool}, strings.Fields(expanded)...)...)
+	cmd.Dir = ".."
+	cmd.Env = append(os.Environ(), w.env...)
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	w.stdout, w.stderr, w.exitCode = out.String(), errOut.String(), 0
+	var exit *exec.ExitError
+	switch {
+	case errors.As(err, &exit):
+		w.exitCode = exit.ExitCode()
+	case err != nil:
+		return err
+	}
+	return nil
+}
+
+func (w *world) repositoryFileExists(name string) error {
+	_, err := os.Stat(filepath.Join("..", filepath.FromSlash(name)))
+	return err
+}
+
+func (w *world) jsonFileAt(template, path string) (gjson.Result, error) {
+	data, err := os.ReadFile(strings.ReplaceAll(template, "{root}", filepath.Dir(w.work)))
+	if err != nil {
+		return gjson.Result{}, err
+	}
+	if !gjson.ValidBytes(data) {
+		return gjson.Result{}, fmt.Errorf("%s is not valid JSON", template)
+	}
+	return gjson.GetBytes(data, path), nil
+}
+
+func (w *world) jsonFileString(template, path, want string) error {
+	got, err := w.jsonFileAt(template, path)
+	if err != nil {
+		return err
+	}
+	if got.Type != gjson.String || got.String() != want {
+		return fmt.Errorf("%s at %q is %s, want %q", template, path, got.Raw, want)
+	}
+	return nil
+}
+
+func (w *world) jsonFileAbsent(template, path string) error {
+	got, err := w.jsonFileAt(template, path)
+	if err != nil {
+		return err
+	}
+	if got.Exists() {
+		return fmt.Errorf("%s at %q exists: %s", template, path, got.Raw)
+	}
+	return nil
+}
+
+// jsonFileContains matches a string value, or any line of a string array
+// (Scoop scripts and notes may be either).
+func (w *world) jsonFileContains(template, path, want string) error {
+	got, err := w.jsonFileAt(template, path)
+	if err != nil {
+		return err
+	}
+	text := got.String()
+	if got.IsArray() {
+		var lines []string
+		for _, line := range got.Array() {
+			lines = append(lines, line.String())
+		}
+		text = strings.Join(lines, "\n")
+	}
+	if !got.Exists() || !strings.Contains(text, want) {
+		return fmt.Errorf("%s at %q does not contain %q: %s", template, path, want, got.Raw)
+	}
+	return nil
 }
