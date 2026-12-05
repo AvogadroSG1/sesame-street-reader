@@ -39,7 +39,7 @@ One dense architecture doc, rewritten with the `cognitive-load-writer` skill:
 
 ## Quick start
 
-Install with [Homebrew](https://brew.sh/):
+On macOS, use [Homebrew](https://brew.sh/):
 
 ```bash
 brew tap avogadrosg1/sesame-street-reader
@@ -47,7 +47,21 @@ brew install sesame-street-reader
 sesame-street-reader --version
 ```
 
-The install builds the CLI, then downloads the local language models. Expect several GB and a few minutes. No Homebrew, or need custom paths? See the [Setup Guide](SETUP.md).
+On Windows x64, use the **Install Script** in PowerShell 7+:
+
+```powershell
+irm https://github.com/AvogadroSG1/sesame-street-reader/releases/latest/download/install.ps1 | iex
+sesame-street-reader --version
+```
+
+Both install the CLI, then download the local models. Expect several GB and a few minutes. Need more? See the [Setup Guide](SETUP.md):
+
+| Need | Setup Guide section |
+| --- | --- |
+| Scoop, a pinned version, `-Uninstall`, or `gh attestation verify` | [Windows install](SETUP.md#on-windows-x64-with-the-install-script) |
+| Smart App Control blocks | [Smart App Control](SETUP.md#smart-app-control) |
+| Windows run times | [Windows Latency](SETUP.md#windows-latency) |
+| No Homebrew, or custom paths | [Configure and Troubleshoot](SETUP.md#7-configure-and-troubleshoot-local-analysis) |
 
 Then measure any Markdown file:
 

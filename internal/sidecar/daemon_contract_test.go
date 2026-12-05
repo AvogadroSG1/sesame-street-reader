@@ -26,7 +26,7 @@ func shortSocketDir(t *testing.T) string {
 	return dir
 }
 
-// writeFakeDaemonPython creates an executable script that mimics python -c <script>
+// writeFakeDaemonPython creates an executable script that mimics python <cached tunits.py>
 // in both stdio mode and --serve-unix mode, reporting its own PID in capabilities.spacy.reason
 // and recording every spawn PID into spawnLog.
 func writeFakeDaemonPython(t *testing.T, spawnLog string) string {
@@ -44,9 +44,9 @@ with open(log_path, "a", encoding="utf-8") as f:
     f.write(f"{os.getpid()}\n")
 
 args = sys.argv[1:]
-# Skip -c <embedded_script>
-if len(args) >= 2 and args[0] == "-c":
-    args = args[2:]
+# Skip the cached tunits-<hash>.py path
+if args and args[0].endswith(".py"):
+    args = args[1:]
 
 pid_str = str(os.getpid())
 mode = "daemon" if "--serve-unix" in args else "stdio"

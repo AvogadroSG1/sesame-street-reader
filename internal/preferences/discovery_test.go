@@ -17,7 +17,7 @@ func isolatedHome(t *testing.T) (string, string) {
 	t.Helper()
 	home := t.TempDir()
 	config := filepath.Join(home, "config")
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", config)
 	return home, config
 }
@@ -280,7 +280,7 @@ func TestHomeAndUserFileIdentityAcrossAliases(t *testing.T) {
 	if err := os.Symlink(home, alias); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", alias)
+	setHome(t, alias)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(alias, "config"))
 	writeFile(t, filepath.Join(home, filename), "targets.mean_sentence_length = 42\n")
 	writeFile(t, projectPath(home), "targets.max_sentence_length = 50\n")
@@ -313,7 +313,7 @@ func TestHomeAndUserFileIdentityAcrossAliases(t *testing.T) {
 func TestOutsideHomePrefixFallsBackToLocalOnly(t *testing.T) {
 	base := t.TempDir()
 	home := filepath.Join(base, "home")
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	writeFile(t, filepath.Join(base, filename), "targets.mtld = 8\n")
 	localDir := filepath.Join(base, "home2")
@@ -359,7 +359,7 @@ func TestProjectSymlinkToUserFileOverridesParent(t *testing.T) {
 func TestHomeCeilingUsesLexicalLocation(t *testing.T) {
 	base := t.TempDir()
 	home := filepath.Join(base, "home")
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	doc := writeFile(t, filepath.Join(home, "doc.md"), "text")
 	site := filepath.Join(base, "site")
@@ -380,7 +380,7 @@ func TestHomeCeilingDoesNotResolveDocumentAncestors(t *testing.T) {
 	base := t.TempDir()
 	real := filepath.Join(base, "real")
 	home := filepath.Join(real, "home")
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	writeFile(t, filepath.Join(home, "doc.md"), "text")
 	site := filepath.Join(base, "site")
@@ -400,7 +400,7 @@ func TestHomeCeilingDoesNotResolveDocumentAncestors(t *testing.T) {
 func TestUserFileDirectoryIdentityAcrossCaseAliases(t *testing.T) {
 	home := t.TempDir()
 	config := filepath.Join(home, "Config")
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", config)
 	user := writeFile(t, userPath(config), "targets.mtld = 80\n")
 	alias := filepath.Join(home, "config")
@@ -424,7 +424,7 @@ func TestUserFileDirectoryIdentityAcrossCaseAliases(t *testing.T) {
 func TestGitAboveHomeDoesNotBypassHomeCeiling(t *testing.T) {
 	base := t.TempDir()
 	home := filepath.Join(base, "home")
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	writeFile(t, filepath.Join(base, ".git"), "gitdir: /tmp/git\n")
 	writeFile(t, filepath.Join(home, filename), "targets.mtld = 100\n")
@@ -520,7 +520,7 @@ func TestSymlinksUseLexicalDocumentPathAndFollowConfigFiles(t *testing.T) {
 
 func TestConfigDirAndUserFileXDG(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	absolute := filepath.Join(home, "custom")
 	t.Setenv("XDG_CONFIG_HOME", absolute)
 	got, err := preferences.ConfigDir()
@@ -562,7 +562,7 @@ func TestHomeCeilingHonorsAlternateCasingOnCaseInsensitiveFS(t *testing.T) {
 	if err != nil || !os.SameFile(infoUpper, infoLower) {
 		t.Skip("filesystem is case-sensitive")
 	}
-	t.Setenv("HOME", homeUpper)
+	setHome(t, homeUpper)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "xdg"))
 	writeFile(t, filepath.Join(homeUpper, filename), "targets.mtld = 80\n")
 	doc := writeFile(t, filepath.Join(homeLower, "work", "doc.md"), "text")
@@ -574,4 +574,12 @@ func TestHomeCeilingHonorsAlternateCasingOnCaseInsensitiveFS(t *testing.T) {
 	if len(got.Files) != 0 || len(got.Targets) != 0 {
 		t.Fatalf("expected HOME config to be skipped via case-insensitive ceiling, got %#v", got)
 	}
+}
+
+// setHome points the home directory at home on every OS: HOME on Unix and
+// USERPROFILE, which os.UserHomeDir reads, on Windows.
+func setHome(t *testing.T, home string) {
+	t.Helper()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 }

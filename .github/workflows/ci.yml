@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
@@ -11,5 +14,83 @@ jobs:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
       - run: mise run setup
+      - run: sh scripts/fma-guard.sh
       - run: mise run ci
       - run: mise run test:sidecar
+
+  # Windows x64 verification (docs/plans/windows-x64-distribution.md, "PR and
+  # Push CI"). mise and lefthook stay macOS/Linux-only, so this job calls Go and
+  # uv directly. gofmt, golangci-lint, govulncheck, and gremlins stay on the
+  # ubuntu `ci` job.
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Check out LF line endings like macOS and Linux; parity.yml covers CRLF input.
+      - name: Disable CRLF conversion on checkout
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: sidecar/uv.lock
+      - name: Point the Hugging Face cache at the runner temp directory
+        shell: pwsh
+        run: '"HF_HOME=$env:RUNNER_TEMP\huggingface" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8'
+      - name: Restore the pinned model cache
+        id: models
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}\huggingface
+          key: hf-models-${{ runner.os }}-${{ hashFiles('sidecar/uv.lock', 'sidecar/prefetch_gliner.py') }}
+      # Mirrors mise.toml's `setup` task.
+      - name: Install the Sidecar environment and prefetch models
+        run: |
+          go mod download
+          uv sync --locked --project sidecar
+          uv run --locked --project sidecar python sidecar/prefetch_gliner.py
+      - name: Save the pinned model cache
+        if: steps.models.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}\huggingface
+          key: hf-models-${{ runner.os }}-${{ hashFiles('sidecar/uv.lock', 'sidecar/prefetch_gliner.py') }}
+      - name: Go unit tests (excluding features/)
+        run: |
+          set -euo pipefail
+          pkgs=$(go list ./... | grep -v /features)
+          test -n "$pkgs"
+          go test -count=1 $pkgs
+      # Fast local Install Script tests: a real exe stamped with a test version,
+      # a fake uv, and a local HttpListener via -BaseUrl. No Sidecar download.
+      - name: Install Script tests (local HttpListener)
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'install-tests'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $env:CGO_ENABLED = '0'
+          go build -trimpath -ldflags "-s -w -X github.com/AvogadroSG1/sesame-street-reader/cmd.version=0.42.7" -o "$out\sesame-street-reader.exe" .
+          if ($LASTEXITCODE -ne 0) { throw "go build sesame-street-reader failed ($LASTEXITCODE)" }
+          go build -o "$out\fakeuv.exe" ./scripts/install-tests/fakeuv
+          if ($LASTEXITCODE -ne 0) { throw "go build fakeuv failed ($LASTEXITCODE)" }
+          pwsh -NoProfile -File scripts/install.tests.ps1 -Exe "$out\sesame-street-reader.exe" -FakeUv "$out\fakeuv.exe" -Version 0.42.7
+          if ($LASTEXITCODE -ne 0) { throw "install.tests.ps1 failed ($LASTEXITCODE)" }
+      - name: Sidecar pytest
+        run: uv run --project sidecar pytest sidecar/tests
+      - name: BDD (all .feature files; skips the calibration benchmark)
+        env:
+          SESAME_SIDECAR_PYTHON: ${{ github.workspace }}\sidecar\.venv\Scripts\python.exe
+        # Windows has no warm Sidecar daemon, so every Sidecar scenario cold-starts
+        # the models; raise go test's 10m default.
+        run: go test -count=1 -timeout 100m -run TestFeatures ./features/
+      - name: Scoop post_install checks
+        shell: pwsh
+        run: pwsh -NoProfile -File packaging/windows/scoop/test-post-install.ps1

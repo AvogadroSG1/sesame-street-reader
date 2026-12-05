@@ -1,0 +1,2 @@
+# Parity fixture: a user-layer set that appends to the built-in engineering set.
+immutable = ["line ending", "byte order mark"]

@@ -265,9 +265,7 @@ func TestVocabularyInitKeepsASymlinkAtTheTargetPath(t *testing.T) {
 	}
 	target := writeVocabularySet(t, t.TempDir(), "elsewhere.toml", "identifiers = [\"Order Service\"]\n")
 	link := filepath.Join(dir, "engineering.toml")
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatal(err)
-	}
+	symlinkOrSkip(t, target, link)
 
 	_, stderr, err := executeVocabulary(t, "init")
 	if err != nil {

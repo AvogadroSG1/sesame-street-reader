@@ -9,6 +9,7 @@ import errno
 import importlib.util
 import io
 import json
+import os
 import select
 import signal
 import socket
@@ -34,6 +35,21 @@ except ImportError:
     HAVE_MODEL = False
 
 needs_model = pytest.mark.skipif(not HAVE_MODEL, reason="en_core_web_trf is not installed")
+
+# The --serve-unix daemon binds an AF_UNIX socket under /tmp, selects on its
+# stdout pipe, and handles SIGTERM/SIGINT; Windows runs the Sidecar only in stdio mode.
+unix_daemon_only = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Unix-socket Sidecar daemon (--serve-unix) is Unix-only; Windows uses stdio mode",
+)
+# serve(conn=...) notices a vanished peer through kqueue or poll, which Windows
+# lacks; only the Unix-socket daemon passes a connection. This goes beyond the
+# spec's --serve-unix skip list because _is_peer_disconnected has no kqueue/poll
+# path on Windows and always reports the peer as connected there.
+needs_peer_hangup_detection = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="peer-disconnect detection uses kqueue/poll (absent on Windows) and serves only the Unix-socket daemon",
+)
 
 
 def load_script():
@@ -414,6 +430,7 @@ def connect_daemon(socket_path, ready_line):
             yield conn, incoming
 
 
+@unix_daemon_only
 def test_daemon_serves_sequential_clients_and_removes_socket_on_idle_exit(daemon_socket_path):
     sock_path = daemon_socket_path
     sock_path.write_text("stale", encoding="utf-8")
@@ -462,6 +479,7 @@ def test_daemon_serves_sequential_clients_and_removes_socket_on_idle_exit(daemon
         assert not sock_path.exists()
 
 
+@unix_daemon_only
 def test_daemon_recovers_gliner_for_subsequent_connections(daemon_socket_path):
     before_main = """
 model = object()
@@ -523,6 +541,7 @@ def test_protocol_times_out_waiting_for_parser(tunits, monkeypatch):
 
 
 @pytest.mark.parametrize("pipelined", [False, True])
+@needs_peer_hangup_detection
 def test_protocol_discards_disconnected_queued_request(tunits, monkeypatch, pipelined):
     parse_lock = threading.Lock()
     waiting = threading.Event()
@@ -603,6 +622,7 @@ def test_protocol_replies_when_kqueue_allocation_fails(tunits, monkeypatch, erro
 
 
 @pytest.mark.parametrize("cancel", ["shutdown", "disconnect"])
+@unix_daemon_only
 def test_daemon_skips_cancelled_queued_gliner_retries(daemon_socket_path, tmp_path, cancel):
     loading = tmp_path / "loading"
     queued = tmp_path / "queued"
@@ -676,6 +696,7 @@ tunits.load_gliner = load_gliner
     assert not retried.exists()
 
 
+@unix_daemon_only
 def test_daemon_serves_with_huge_idle_timeout(daemon_socket_path):
     with run_daemon(daemon_socket_path, idle_timeout="9223372036.854776") as (proc, ready_line):
         assert json.loads(ready_line)["ready"] is True
@@ -687,6 +708,7 @@ def test_daemon_serves_with_huge_idle_timeout(daemon_socket_path):
 
 
 @pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGINT])
+@unix_daemon_only
 def test_daemon_signal_interrupts_clients_with_pending_reads(daemon_socket_path, signum):
     sock_path = daemon_socket_path
     with run_daemon(sock_path) as (proc, ready_line):
@@ -700,6 +722,7 @@ def test_daemon_signal_interrupts_clients_with_pending_reads(daemon_socket_path,
         assert not sock_path.exists()
 
 
+@unix_daemon_only
 def test_daemon_idle_exit_preserves_replacement_symlink(daemon_socket_path):
     sock_path = daemon_socket_path
     with run_daemon(sock_path, idle_timeout="0.5") as (proc, ready_line):
@@ -711,6 +734,7 @@ def test_daemon_idle_exit_preserves_replacement_symlink(daemon_socket_path):
         assert sock_path.readlink() == original
 
 
+@unix_daemon_only
 def test_daemon_binds_socket_with_private_mode_without_chmodding_replacement(daemon_socket_path):
     before_main = """
 import socket
@@ -760,6 +784,7 @@ def assert_daemon_rejects_connection(sock_path):
         assert conn.recv(1) == b""
 
 
+@unix_daemon_only
 def test_daemon_rejects_connections_above_worker_limit(daemon_socket_path):
     sock_path = daemon_socket_path
     with run_daemon(sock_path, before_main="tunits.MAX_DAEMON_WORKERS = 1") as (proc, ready_line):
@@ -772,6 +797,7 @@ def test_daemon_rejects_connections_above_worker_limit(daemon_socket_path):
         assert proc.wait(timeout=3) == 0
 
 
+@unix_daemon_only
 def test_daemon_isolates_worker_start_failures(daemon_socket_path):
     before_main = """
 import threading
@@ -827,6 +853,7 @@ def test_protocol_stops_before_inference_on_shutdown(tunits, shutdown_before_rea
     assert not parse_lock.locked()
 
 
+@unix_daemon_only
 def test_daemon_idle_timer_does_not_expire_while_clients_are_connected(daemon_socket_path):
     sock_path = daemon_socket_path
     with run_daemon(sock_path, idle_timeout="0.5") as (proc, ready_line):
@@ -1130,12 +1157,16 @@ def test_apply_model_cache_env_overrides_huggingface_cache_variables(tunits):
 
 
 def test_apply_model_cache_env_expands_home_relative_path(tunits, monkeypatch, tmp_path):
+    # Windows expands "~" from USERPROFILE and keeps the "/" separators after it.
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     env = {"SESAME_MODEL_CACHE": "~/.cache/model-cache"}
 
     expected = str(tmp_path / ".cache" / "model-cache")
-    assert tunits._apply_model_cache_env(env) == expected
-    assert env["HF_HOME"] == expected
+    # Normalize only on Windows; elsewhere the expansion must match exactly.
+    normalize = os.path.normpath if sys.platform == "win32" else (lambda path: path)
+    assert normalize(tunits._apply_model_cache_env(env)) == expected
+    assert normalize(env["HF_HOME"]) == expected
 
 
 def test_apply_model_cache_env_preserves_huggingface_cache_variables_when_unset(tunits):

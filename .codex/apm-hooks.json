@@ -1,17 +1,4 @@
 {
-  "PostToolUse": [
-    {
-      "matcher": "Read|Skill|Bash",
-      "hooks": [
-        {
-          "type": "command",
-          "command": "python3 .codex/hooks/go-skills/go_skills_hook.py",
-          "timeout": 5
-        }
-      ],
-      "_apm_source": "_local/go-skills"
-    }
-  ],
   "SessionStart": [
     {
       "matcher": "startup|resume|compact",
@@ -22,7 +9,42 @@
           "timeout": 5
         }
       ],
-      "_apm_source": "_local/go-skills"
+      "_apm_source": "avogadrosg1/go-skills"
+    },
+    {
+      "matcher": "startup|resume|compact",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 .codex/hooks/python-skills/python_skills_hook.py",
+          "timeout": 5
+        }
+      ],
+      "_apm_source": "avogadrosg1/python-skills"
+    }
+  ],
+  "PostToolUse": [
+    {
+      "matcher": "Read|Skill|Bash",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 .codex/hooks/go-skills/go_skills_hook.py",
+          "timeout": 5
+        }
+      ],
+      "_apm_source": "avogadrosg1/go-skills"
+    },
+    {
+      "matcher": "Read|Skill|Bash",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 .codex/hooks/python-skills/python_skills_hook.py",
+          "timeout": 5
+        }
+      ],
+      "_apm_source": "avogadrosg1/python-skills"
     }
   ],
   "PreToolUse": [
@@ -35,7 +57,18 @@
           "timeout": 5
         }
       ],
-      "_apm_source": "_local/go-skills"
+      "_apm_source": "avogadrosg1/go-skills"
+    },
+    {
+      "matcher": "Read|Edit|Write|Bash|apply_patch",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 .codex/hooks/python-skills/python_skills_hook.py",
+          "timeout": 5
+        }
+      ],
+      "_apm_source": "avogadrosg1/python-skills"
     }
   ]
 }

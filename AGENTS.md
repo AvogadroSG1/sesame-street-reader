@@ -29,6 +29,7 @@ This repository was scaffolded by `forge`.
 | `docs/plans/cognitive-load-new-metrics.md`, `docs/plans/prose-comparison-density.md`, `docs/plans/diagrammable-prose-density.md` | Implementation plans covering the remaining implemented metrics (thirteen total). |
 | `docs/releasing.md` | Label-driven release flow (`release:patch`, `release:minor`, `release:major`). |
 | `docs/plans/metric-preferences.md` | Decision-complete specification for layered TOML metric preferences, `cogload` target/diff output, `preferences` CLI, and `cognitive-load-writer` integration. |
+| `docs/plans/windows-x64-distribution.md` | Decision-complete specification for Windows x64 distribution parity, **Release Artifact**, **Install Script**, Scoop bucket, CI/parity gates, and implementation slices. |
 
 ### Package Map
 
@@ -41,12 +42,20 @@ This repository was scaffolded by `forge`.
 | `internal/cogload/` | Markdown Prose Block parser, seven Go-computed Cognitive Load Metrics, and syntax-parser interface. |
 | `internal/vocabulary/` | 3-layer TOML Vocabulary Set loader and cross-file conflict checks. |
 | `internal/preferences/` | 15-key TOML schema, strict parser, layered XDG and folder cascade, atomic writer, and unrounded diff formatting. |
-| `internal/sidecar/` | Embedded `tunits.py` JSON-lines client and auto-managed per-user Unix-socket daemon (with automatic stdio subprocess fallback) for spaCy `en_core_web_trf` and offline-pinned GLiNER. |
+| `internal/sidecar/` | Embedded `tunits.py` JSON-lines client and auto-managed per-user Unix-socket daemon (with automatic stdio subprocess fallback) for spaCy `en_core_web_trf` and offline-pinned GLiNER. Windows is stdio-only. Every OS runs `tunits.py` from a hashed script cache file. |
+| `packaging/windows/` | Bundled `uv` pin (`uv.env`), vendored `uv` licences, and the Scoop manifest template (`scoop/sesame-street-reader.json`). |
+| `scripts/install.ps1` | The Windows **Install Script**. Each release uploads it unchanged as `install.ps1`. |
+| `scripts/release-windows/` | Go tool that checks the `uv` pin, assembles and verifies the Windows **Release Artifact**, and renders the Scoop manifest. |
+| `scripts/parity/` | Go tool that captures and compares the cross-OS parity corpus for `parity.yml`. |
 
 ### Established Patterns
 
 - **Exit codes & errors**: `cmd/exit.go` maps `usageError` → exit `2` and all other errors → exit `1`. Cobra suppresses duplicate usage/error output, and `main.go` owns final stderr printing.
 - **Releases**: A merged pull request with one release label cuts a release. `release-prepare.yml` sets the Formula tag before merge, and `release.yml` tags after merge. Agents MUST NOT create tags or edit the Formula `tag:` by hand.
+  - `release.yml` also attests and uploads the Windows **Release Artifact** and **Install Script**.
+  - It then pushes the Scoop manifest to `AvogadroSG1/scoop-sesame-street-reader` and dispatches `windows-release.yml` and `parity.yml`.
+  - Agents MUST NOT edit the Scoop bucket by hand. Bundled `uv` bumps change all three `packaging/windows/` files in one pull request. See `docs/releasing.md`.
+  - Releases are immutable. Fix a broken release by cutting a new version.
 - **Sidecar degradation**: The Sidecar reports availability independently per model (`spacy` and `gliner`). A missing or failing model MUST mark only its dependent metrics `unavailable` with a reason (no silent heuristic fallback) and NEVER fail the seven pure-Go Cognitive Load Metrics.
 - **Verification**:
   - `mise run ci`: runs `gofmt`, `golangci-lint`, `go test -cover ./...`, `govulncheck`, and `mise run gremlins`.
@@ -54,6 +63,9 @@ This repository was scaffolded by `forge`.
   - `mise run test:sidecar`: runs pytest against `en_core_web_trf`.
   - `mise run gremlins`: mutation-tests `cmd`, `internal/textstat`, and `internal/vocabulary`, lists surviving mutants, and fails under 80% efficacy. Pass a package path to target another package (`./internal/cogload` takes over an hour).
   - `lefthook.yml`: configures pre-commit and pre-push hooks.
+  - `mise` and `lefthook` are macOS/Linux-only. On Windows, run `go test` and `uv run --project sidecar pytest sidecar/tests` directly.
+  - `ci.yml` runs a required `windows-2025` job beside `ubuntu-latest`. It runs the unit and BDD suites without `mise`, plus `scripts/install.tests.ps1` (a local HttpListener `pwsh` suite for `install.ps1`).
+  - `parity.yml` MUST show byte-identical `cogload` output on `macos-15` and `windows-2025`.
 - **Beads**: `.beads/` may not be initialized locally until `bd init` is run.
 
 <!-- BEGIN FORGE CONVENTIONS -->

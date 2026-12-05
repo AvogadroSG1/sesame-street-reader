@@ -263,10 +263,10 @@ func (w *walker) measureProseComparison() {
 		}
 
 		c := counts[bi]
-		raw := comparisonMarkerWeight*float64(c.markers) +
-			repeatedAttributeSlotWeight*float64(c.slots) +
-			specTokenWeight*float64(c.specs)
-		score := raw * factor
+		raw := float64(comparisonMarkerWeight*float64(c.markers)) +
+			float64(repeatedAttributeSlotWeight*float64(c.slots)) +
+			float64(specTokenWeight*float64(c.specs))
+		score := float64(raw * factor)
 		density := 0.0
 		if block.Words > 0 {
 			density = (score / float64(block.Words)) * 100

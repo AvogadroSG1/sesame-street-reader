@@ -147,7 +147,8 @@ def is_go_skills_root(directory: Path) -> bool:
     if not skill_md.is_file():
         return False
     try:
-        head = skill_md.read_text(encoding="utf-8", errors="ignore")[:512]
+        with skill_md.open("rb") as fh:
+            head = fh.read(512).decode("utf-8", errors="ignore")
         return bool(re.search(r"^name:\s*['\"]?go-skills['\"]?\s*$", head, re.M))
     except OSError:
         return False
