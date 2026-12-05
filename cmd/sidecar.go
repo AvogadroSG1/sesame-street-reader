@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -118,49 +117,19 @@ func sidecarIdleTimeout() time.Duration {
 }
 
 // resolveSidecarPython returns the sidecar Python interpreter. It prefers
-// SESAME_SIDECAR_PYTHON, then the sidecar a packaged build installed, then the
-// user-level sidecar. A packaged sidecar keeps its models beside it, so
-// choosing it also points SESAME_MODEL_CACHE there unless that is already set.
+// SESAME_SIDECAR_PYTHON, then the sidecar a packaged build installed (never on
+// Windows), then the user-level sidecar. A packaged sidecar keeps its models
+// beside it, and so does the user sidecar on Windows, so choosing one also
+// points SESAME_MODEL_CACHE there unless that is already set.
 func resolveSidecarPython() string {
-	if python := os.Getenv(sidecarPythonEnv); python != "" {
-		return python
-	}
-	if python := installedSidecarPython(sidecarRoot); python != "" {
-		if os.Getenv(sidecarModelCacheEnv) == "" {
-			_ = os.Setenv(sidecarModelCacheEnv, filepath.Join(sidecarRoot, "models"))
-		}
-		return python
-	}
-	return installedSidecarPython(userSidecarRoot())
+	return resolveSidecarPythonFor(sidecarGOOS, os.Getenv, os.Setenv, sidecarRoot, userSidecarRoot())
 }
 
 // userSidecarRoot returns <data dir>/sesame-street-reader, or "" when there is
-// no home directory. The data dir is $XDG_DATA_HOME when set to an absolute
-// path, and ~/.local/share otherwise.
+// no data dir. The data dir is $XDG_DATA_HOME when set to an absolute path, and
+// otherwise %LOCALAPPDATA% on Windows and ~/.local/share elsewhere.
 func userSidecarRoot() string {
-	base := os.Getenv(sidecarDataDirEnv)
-	if !filepath.IsAbs(base) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		base = filepath.Join(home, ".local", "share")
-	}
-	return filepath.Join(base, "sesame-street-reader")
-}
-
-// installedSidecarPython returns <root>/sidecar/.venv/bin/python if it exists
-// as a non-directory file, or "" otherwise.
-func installedSidecarPython(root string) string {
-	if root == "" {
-		return ""
-	}
-	candidate := filepath.Join(root, "sidecar", ".venv", "bin", "python")
-	info, err := os.Stat(candidate)
-	if err != nil || info.IsDir() {
-		return ""
-	}
-	return candidate
+	return userSidecarRootFor(sidecarGOOS, os.Getenv, os.UserHomeDir)
 }
 
 // syntaxSidecarClient is the sidecar client surface used by lazySidecar.

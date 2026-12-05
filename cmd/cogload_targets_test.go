@@ -201,7 +201,7 @@ func assertSpanRecordedError(t *testing.T, spans tracetest.SpanStubs, name strin
 
 func TestCogloadTargetsConfigAndExit(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("SESAME_SIDECAR_NO_DAEMON", "1")
 	t.Setenv("SESAME_SIDECAR_PYTHON", filepath.Join(home, "nonexistent-python"))
 	exporter := tracetest.NewInMemoryExporter()
