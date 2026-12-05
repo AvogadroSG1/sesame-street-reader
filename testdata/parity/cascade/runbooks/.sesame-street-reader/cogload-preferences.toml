@@ -1,0 +1,8 @@
+# Parity fixture: inner Project Config (cascade level 2, hidden file).
+[targets]
+mean_sentence_length = 11.0
+flesch_kincaid_grade = 8.5
+diagrammable_prose = 0.25
+
+[targets.entity_layer_churn]
+transition_rate = 0.4
