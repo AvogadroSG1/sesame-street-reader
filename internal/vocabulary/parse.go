@@ -49,7 +49,7 @@ func readLayer(layer Layer) ([]Set, error) {
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read vocabulary set %s: %w", filepath.Join(layer.Display, name), err)
+			return nil, fmt.Errorf("read vocabulary set %s: %w", displayPath(layer, name), err)
 		}
 		if !info.Mode().IsRegular() {
 			continue
@@ -63,10 +63,26 @@ func readLayer(layer Layer) ([]Set, error) {
 	return sets, nil
 }
 
+// displayPath names a set file for listings and error messages.
+func displayPath(layer Layer, name string) string {
+	return joinDisplay(layer, name, filepath.Join)
+}
+
+// joinDisplay joins a layer's display path and a set file name. A built-in
+// layer is a virtual embedded path, so it always joins with a forward slash
+// on every OS. A layer on disk joins with nativeJoin, which keeps the
+// OS-native separator. Tests pass a stand-in to check Windows on any OS.
+func joinDisplay(layer Layer, name string, nativeJoin func(...string) string) string {
+	if layer.Source == SourceBuiltin {
+		return path.Join(layer.Display, name)
+	}
+	return nativeJoin(layer.Display, name)
+}
+
 // readSet parses one Vocabulary Set file. The file is read from the layer's
 // FS, and an error names it by its display path.
 func readSet(layer Layer, file, name string) (Set, error) {
-	display := filepath.Join(layer.Display, name)
+	display := displayPath(layer, name)
 	data, err := fs.ReadFile(layer.FS, file)
 	if err != nil {
 		return Set{}, fmt.Errorf("read vocabulary set %s: %w", display, err)

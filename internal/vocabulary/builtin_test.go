@@ -1,7 +1,9 @@
 package vocabulary
 
 import (
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -49,5 +51,45 @@ func TestBuiltinLayerIsReplacedByAnOverrideSet(t *testing.T) {
 	}
 	if got, want := setNames(v), []string{"engineering:user"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("sets = %v, want %v", got, want)
+	}
+}
+
+// windowsJoin stands in for filepath.Join on Windows, so the separator choice
+// is checked on every OS.
+func windowsJoin(elem ...string) string {
+	return strings.Join(elem, `\`)
+}
+
+func TestJoinDisplayUsesAForwardSlashForTheBuiltinLayer(t *testing.T) {
+	t.Parallel()
+	got := joinDisplay(BuiltinLayer(), "engineering.toml", windowsJoin)
+	if got != "built-in/engineering.toml" {
+		t.Fatalf("joinDisplay(built-in) = %q, want built-in/engineering.toml", got)
+	}
+	if strings.Contains(got, `\`) {
+		t.Fatalf("joinDisplay(built-in) = %q, want no backslash", got)
+	}
+}
+
+func TestJoinDisplayUsesTheNativeJoinForALayerOnDisk(t *testing.T) {
+	t.Parallel()
+	for _, source := range []Source{SourceUser, SourceRepo} {
+		layer := Layer{Source: source, Display: `C:\Users\me\vocabulary`}
+		got := joinDisplay(layer, "engineering.toml", windowsJoin)
+		if want := `C:\Users\me\vocabulary\engineering.toml`; got != want {
+			t.Fatalf("joinDisplay(%s) = %q, want %q", source, got, want)
+		}
+	}
+}
+
+func TestDisplayPathJoinsALayerOnDiskWithFilepathJoin(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join("home", "me", "vocabulary")
+	got := displayPath(DirLayer(SourceUser, dir), "engineering.toml")
+	if want := filepath.Join(dir, "engineering.toml"); got != want {
+		t.Fatalf("displayPath(user) = %q, want %q", got, want)
+	}
+	if got := displayPath(BuiltinLayer(), "engineering.toml"); got != "built-in/engineering.toml" {
+		t.Fatalf("displayPath(built-in) = %q, want built-in/engineering.toml", got)
 	}
 }
