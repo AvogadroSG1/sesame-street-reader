@@ -133,6 +133,9 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the recorded uv environment has "([^"]*)" set to "([^"]*)"$`, w.recordedUVEnvIs)
 	sc.Step(`^the recorded uv environment has "([^"]*)" set to the path "([^"]*)"$`, w.recordedUVEnvIsPath)
 	sc.Step(`^the recorded uv environment does not set "([^"]*)"$`, w.recordedUVEnvUnset)
+	sc.Step(`^I run the parity tool with "([^"]*)"$`, w.iRunParityTool)
+	sc.Step(`^the parity tool printed between (\d+) and (\d+) documents$`, w.parityToolPrintedDocuments)
+	sc.Step(`^the captured table "([^"]*)" has one digit changed$`, w.capturedTableDigitChanged)
 	sc.Step(`^the JSON at "([^"]*)" is (-?\d+(?:\.\d+)?)$`, w.jsonNumber)
 	sc.Step(`^the JSON at "([^"]*)" is about (-?\d+(?:\.\d+)?)$`, w.jsonAbout)
 	sc.Step(`^the JSON at "([^"]*)" is "([^"]*)"$`, w.jsonString)
@@ -747,4 +750,57 @@ func (w *world) baseEnv() []string {
 		}
 	}
 	return env
+}
+
+// iRunParityTool runs `go run ./scripts/parity` from the repository root with
+// {root} and {binary} expanded in its arguments.
+func (w *world) iRunParityTool(args string) error {
+	expanded := strings.ReplaceAll(args, "{binary}", binary)
+	expanded = strings.ReplaceAll(expanded, "{root}", filepath.Dir(w.work))
+	cmd := exec.Command("go", append([]string{"run", "./scripts/parity"}, strings.Fields(expanded)...)...)
+	cmd.Dir = ".."
+	cmd.Env = append(os.Environ(), w.env...)
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	w.stdout, w.stderr, w.exitCode = out.String(), errOut.String(), 0
+	var exit *exec.ExitError
+	switch {
+	case errors.As(err, &exit):
+		w.exitCode = exit.ExitCode()
+	case err != nil:
+		return err
+	}
+	return nil
+}
+
+func (w *world) parityToolPrintedDocuments(lowest, highest int) error {
+	count := 0
+	for _, line := range strings.Split(w.stdout, "\n") {
+		if strings.HasSuffix(strings.TrimSpace(line), ".md") {
+			count++
+		}
+	}
+	if count < lowest || count > highest {
+		return fmt.Errorf("the parity tool listed %d documents, want %d to %d:\n%s", count, lowest, highest, w.stdout)
+	}
+	return nil
+}
+
+// capturedTableDigitChanged bumps the first digit in the first table row after
+// the header, so the table differs by exactly one character.
+func (w *world) capturedTableDigitChanged(template string) error {
+	path := strings.ReplaceAll(template, "{root}", filepath.Dir(w.work))
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	header := bytes.IndexByte(data, '\n')
+	for i := header + 1; header >= 0 && i < len(data); i++ {
+		if data[i] >= '0' && data[i] <= '9' {
+			data[i] = '0' + (data[i]-'0'+1)%10
+			return os.WriteFile(path, data, 0o644)
+		}
+	}
+	return fmt.Errorf("no digit after the header in %s", path)
 }
