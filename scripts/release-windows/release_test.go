@@ -1,13 +1,19 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -466,6 +472,12 @@ func TestRunUsage(t *testing.T) {
 	if code, _, errOut := runTool(t); code != 2 || !strings.Contains(errOut, "check-uv-pin") || !strings.Contains(errOut, "render-scoop") {
 		t.Errorf("no args: exit %d stderr %q", code, errOut)
 	}
+	_, _, errOut := runTool(t)
+	for _, name := range []string{"assemble-zip", "verify-zip", "verify-uv-zip", "extract-uv"} {
+		if !strings.Contains(errOut, name) {
+			t.Errorf("usage lacks %s: %q", name, errOut)
+		}
+	}
 	if code, _, errOut := runTool(t, "nope"); code != 2 || !strings.Contains(errOut, `unknown subcommand "nope"`) {
 		t.Errorf("unknown: exit %d stderr %q", code, errOut)
 	}
@@ -474,5 +486,395 @@ func TestRunUsage(t *testing.T) {
 	}
 	if code, _, _ := runTool(t, "render-scoop", "--version", "latest", "--sha256", testHash, "--out", filepath.Join(t.TempDir(), "x")); code != 1 {
 		t.Errorf("bad version: exit %d, want 1", code)
+	}
+}
+
+// --- release zip ------------------------------------------------------------
+
+// zipInputs writes a fake exe and uv.exe and returns their paths.
+func zipInputs(t *testing.T) (exe, uvExe string) {
+	t.Helper()
+	dir := t.TempDir()
+	exe = filepath.Join(dir, "sesame-street-reader.exe")
+	uvExe = filepath.Join(dir, "uv.exe")
+	if err := os.WriteFile(exe, []byte("fake exe"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(uvExe, []byte("fake uv"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return exe, uvExe
+}
+
+func assembleZip(t *testing.T) (zipPath string) {
+	t.Helper()
+	exe, uvExe := zipInputs(t)
+	out := t.TempDir()
+	code, stdout, errOut := runTool(t, "assemble-zip", "--root", "../..", "--exe", exe, "--uv-exe", uvExe, "--out", out)
+	if code != 0 {
+		t.Fatalf("exit %d stderr %q", code, errOut)
+	}
+	if !strings.Contains(stdout, "6 entries") {
+		t.Errorf("stdout %q", stdout)
+	}
+	assertOnlyEntries(t, out, releaseZipName, releaseZipName+".sha256")
+	return filepath.Join(out, releaseZipName)
+}
+
+func TestAssembleZipContents(t *testing.T) {
+	zipPath := assembleZip(t)
+	zr, err := zip.OpenReader(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = zr.Close() }()
+	want := map[string]string{
+		"sesame-street-reader.exe": "",
+		"LICENSE":                  "../../LICENSE",
+		"NOTICE":                   "../../NOTICE",
+		"uv/uv.exe":                "",
+		"uv/LICENSE-MIT":           "../../packaging/windows/LICENSE-MIT",
+		"uv/LICENSE-APACHE":        "../../packaging/windows/LICENSE-APACHE",
+	}
+	var names []string
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+		if !f.Modified.Equal(zipModTime) {
+			t.Errorf("%s modified %v, want %v", f.Name, f.Modified, zipModTime)
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch f.Name {
+		case "sesame-street-reader.exe":
+			if string(got) != "fake exe" {
+				t.Errorf("exe = %q", got)
+			}
+		case "uv/uv.exe":
+			if string(got) != "fake uv" {
+				t.Errorf("uv.exe = %q", got)
+			}
+		default:
+			src, ok := want[f.Name]
+			if !ok {
+				t.Fatalf("unexpected entry %s", f.Name)
+			}
+			wantBody, err := os.ReadFile(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, wantBody) {
+				t.Errorf("%s differs from %s", f.Name, src)
+			}
+		}
+	}
+	wantOrder := "sesame-street-reader.exe,LICENSE,NOTICE,uv/uv.exe,uv/LICENSE-MIT,uv/LICENSE-APACHE"
+	if strings.Join(names, ",") != wantOrder {
+		t.Fatalf("entries %v, want %s", names, wantOrder)
+	}
+	data, err := os.ReadFile(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum, err := os.ReadFile(zipPath + ".sha256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(data)
+	if wantSum := hex.EncodeToString(h[:]) + "  " + releaseZipName + "\n"; string(sum) != wantSum {
+		t.Fatalf("sha256 file %q, want %q", sum, wantSum)
+	}
+}
+
+func TestAssembleZipIsDeterministic(t *testing.T) {
+	exe, uvExe := zipInputs(t)
+	var zips [2][]byte
+	for i := range zips {
+		out := t.TempDir()
+		if code, _, errOut := runTool(t, "assemble-zip", "--root", "../..", "--exe", exe, "--uv-exe", uvExe, "--out", out); code != 0 {
+			t.Fatalf("exit %d stderr %q", code, errOut)
+		}
+		data, err := os.ReadFile(filepath.Join(out, releaseZipName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		zips[i] = data
+		// A later modtime on the inputs must not change the zip.
+		later := time.Now().Add(time.Hour)
+		if err := os.Chtimes(exe, later, later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !bytes.Equal(zips[0], zips[1]) {
+		t.Fatal("two assemblies of the same inputs differ")
+	}
+}
+
+func TestAssembleZipFailures(t *testing.T) {
+	exe, uvExe := zipInputs(t)
+	empty := filepath.Join(t.TempDir(), "empty.exe")
+	if err := os.WriteFile(empty, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]struct {
+		args []string
+		code int
+	}{
+		"no exe":      {[]string{"--uv-exe", uvExe}, 2},
+		"no uv":       {[]string{"--exe", exe}, 2},
+		"stray arg":   {[]string{"--exe", exe, "--uv-exe", uvExe, "extra"}, 2},
+		"missing exe": {[]string{"--exe", exe + ".missing", "--uv-exe", uvExe}, 1},
+		"empty uv":    {[]string{"--exe", exe, "--uv-exe", empty}, 1},
+		"exe is dir":  {[]string{"--exe", t.TempDir(), "--uv-exe", uvExe}, 1},
+		"bad root":    {[]string{"--exe", exe, "--uv-exe", uvExe, "--root", t.TempDir()}, 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			out := t.TempDir()
+			args := append([]string{"assemble-zip", "--out", out}, tc.args...)
+			if !containsFlag(tc.args, "--root") {
+				args = append(args, "--root", "../..")
+			}
+			code, _, errOut := runTool(t, args...)
+			if code != tc.code {
+				t.Fatalf("exit %d, want %d (stderr %q)", code, tc.code, errOut)
+			}
+			if errOut == "" {
+				t.Error("want an error message on stderr")
+			}
+			assertOnlyEntries(t, out)
+		})
+	}
+	if code, _, _ := runTool(t, "assemble-zip", "--exe", exe, "--uv-exe", uvExe); code != 2 {
+		t.Errorf("no --out: exit %d, want 2", code)
+	}
+}
+
+func TestVerifyZipAcceptsAssembledZip(t *testing.T) {
+	zipPath := assembleZip(t)
+	code, stdout, errOut := runTool(t, "verify-zip", "--zip", zipPath)
+	if code != 0 {
+		t.Fatalf("exit %d stderr %q", code, errOut)
+	}
+	if !strings.Contains(stdout, "6 entries") {
+		t.Errorf("stdout %q", stdout)
+	}
+}
+
+// writeTestZip writes a zip holding names (each entry holds its own name)
+// and a correct sha256sum file beside it.
+func writeTestZip(t *testing.T, names ...string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, name := range names {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(name, "/") {
+			continue // a directory entry holds no data
+		}
+		if _, err := w.Write([]byte(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	zipPath := filepath.Join(t.TempDir(), releaseZipName)
+	if err := os.WriteFile(zipPath, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(zipPath+".sha256", []byte(sha256Line(buf.Bytes(), releaseZipName)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return zipPath
+}
+
+func TestVerifyZipEntryProblems(t *testing.T) {
+	six := []string{"sesame-street-reader.exe", "LICENSE", "NOTICE", "uv/uv.exe", "uv/LICENSE-MIT", "uv/LICENSE-APACHE"}
+	cases := map[string]struct {
+		names []string
+		want  []string
+	}{
+		"extra uvx":      {append(append([]string(nil), six...), "uv/uvx.exe"), []string{"unexpected entry uv/uvx.exe"}},
+		"missing notice": {[]string{"sesame-street-reader.exe", "LICENSE", "uv/uv.exe", "uv/LICENSE-MIT", "uv/LICENSE-APACHE"}, []string{"missing entry NOTICE"}},
+		"duplicate":      {append(append([]string(nil), six...), "LICENSE"), []string{"duplicate entry LICENSE"}},
+		"backslash":      {[]string{"sesame-street-reader.exe", "LICENSE", "NOTICE", `uv\uv.exe`, "uv/LICENSE-MIT", "uv/LICENSE-APACHE"}, []string{`unexpected entry uv\uv.exe`, "missing entry uv/uv.exe"}},
+		"directory":      {append([]string{"uv/"}, six...), []string{"unexpected entry uv/"}},
+		"flat uv":        {[]string{"sesame-street-reader.exe", "LICENSE", "NOTICE", "uv.exe", "uv/LICENSE-MIT", "uv/LICENSE-APACHE"}, []string{"unexpected entry uv.exe", "missing entry uv/uv.exe"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			zipPath := writeTestZip(t, tc.names...)
+			code, stdout, errOut := runTool(t, "verify-zip", "--zip", zipPath)
+			if code != 1 {
+				t.Fatalf("exit %d, want 1 (stdout %q)", code, stdout)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(errOut, w) {
+					t.Errorf("stderr %q lacks %q", errOut, w)
+				}
+			}
+		})
+	}
+}
+
+func TestVerifyZipChecksumProblems(t *testing.T) {
+	cases := map[string]func(t *testing.T, zipPath string){
+		"tampered hash": func(t *testing.T, zipPath string) {
+			writeFile(t, zipPath+".sha256", testHash+"  "+releaseZipName+"\n")
+		},
+		"wrong name": func(t *testing.T, zipPath string) {
+			data, _ := os.ReadFile(zipPath)
+			writeFile(t, zipPath+".sha256", sha256Line(data, "other.zip"))
+		},
+		"missing sum": func(t *testing.T, zipPath string) {
+			if err := os.Remove(zipPath + ".sha256"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"tampered zip": func(t *testing.T, zipPath string) {
+			f, err := os.OpenFile(zipPath, os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = f.Write([]byte("x"))
+			_ = f.Close()
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			zipPath := assembleZip(t)
+			mutate(t, zipPath)
+			code, _, errOut := runTool(t, "verify-zip", "--zip", zipPath)
+			if code != 1 || !strings.Contains(errOut, "sha256") {
+				t.Fatalf("exit %d stderr %q, want exit 1 naming sha256", code, errOut)
+			}
+		})
+	}
+}
+
+func TestVerifyZipUsageAndBadInput(t *testing.T) {
+	if code, _, _ := runTool(t, "verify-zip"); code != 2 {
+		t.Errorf("no --zip: exit %d, want 2", code)
+	}
+	notZip := filepath.Join(t.TempDir(), releaseZipName)
+	writeFile(t, notZip, "not a zip")
+	writeFile(t, notZip+".sha256", sha256Line([]byte("not a zip"), releaseZipName))
+	if code, _, errOut := runTool(t, "verify-zip", "--zip", notZip); code != 1 || !strings.Contains(errOut, "not a valid zip") {
+		t.Errorf("not a zip: exit %d stderr %q", code, errOut)
+	}
+	if code, _, _ := runTool(t, "verify-zip", "--zip", notZip+".missing"); code != 1 {
+		t.Errorf("missing zip: exit %d, want 1", code)
+	}
+}
+
+func writeFile(t *testing.T, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(name, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// --- uv zip -----------------------------------------------------------------
+
+func TestVerifyUVZip(t *testing.T) {
+	body := "pretend uv release zip"
+	env := writePinDir(t, "UV_VERSION=0.6.8\nUV_ZIP_SHA256="+sha256Hex([]byte(body))+"\n", goodLicences)
+	good := filepath.Join(t.TempDir(), uvZipName)
+	writeFile(t, good, body)
+	code, stdout, errOut := runTool(t, "verify-uv-zip", "--env", env, "--zip", good)
+	if code != 0 || !strings.Contains(stdout, "0.6.8") {
+		t.Fatalf("exit %d stdout %q stderr %q", code, stdout, errOut)
+	}
+	bad := filepath.Join(t.TempDir(), uvZipName)
+	writeFile(t, bad, body+"!")
+	if code, _, errOut := runTool(t, "verify-uv-zip", "--env", env, "--zip", bad); code != 1 || !strings.Contains(errOut, "UV_ZIP_SHA256") {
+		t.Errorf("mismatch: exit %d stderr %q", code, errOut)
+	}
+	if code, _, errOut := runTool(t, "verify-uv-zip", "--zip", bad, "--env", repoUVEnv); code != 1 || !strings.Contains(errOut, "UV_ZIP_SHA256") {
+		t.Errorf("repository pin: exit %d stderr %q", code, errOut)
+	}
+	if code, _, _ := runTool(t, "verify-uv-zip", "--env", env); code != 2 {
+		t.Errorf("no --zip: exit %d, want 2", code)
+	}
+	if code, _, _ := runTool(t, "verify-uv-zip", "--env", env, "--zip", bad+".missing"); code != 1 {
+		t.Errorf("missing zip: exit %d, want 1", code)
+	}
+}
+
+func uvZip(t *testing.T, entries map[string]string) string {
+	t.Helper()
+	names := make([]string, 0, len(entries))
+	for name := range entries {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, name := range names {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(name, "/") {
+			continue // a directory entry holds no data
+		}
+		if _, err := w.Write([]byte(entries[name])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), uvZipName)
+	if err := os.WriteFile(p, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestExtractUV(t *testing.T) {
+	ok := map[string]map[string]string{
+		"top level": {"uv.exe": "UV", "uvx.exe": "UVX", "uvw.exe": "UVW"},
+		"nested":    {"uv-x86_64-pc-windows-msvc/": "", "uv-x86_64-pc-windows-msvc/uv.exe": "UV", "uv-x86_64-pc-windows-msvc/uvx.exe": "UVX"},
+	}
+	for name, entries := range ok {
+		t.Run(name, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "uv.exe")
+			code, _, errOut := runTool(t, "extract-uv", "--zip", uvZip(t, entries), "--out", out)
+			if code != 0 {
+				t.Fatalf("exit %d stderr %q", code, errOut)
+			}
+			if got, _ := os.ReadFile(out); string(got) != "UV" {
+				t.Fatalf("uv.exe = %q", got)
+			}
+		})
+	}
+	bad := map[string]map[string]string{
+		"none":  {"uvx.exe": "UVX"},
+		"two":   {"a/uv.exe": "A", "b/uv.exe": "B"},
+		"empty": {"uv.exe": ""},
+	}
+	for name, entries := range bad {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			code, _, errOut := runTool(t, "extract-uv", "--zip", uvZip(t, entries), "--out", filepath.Join(dir, "uv.exe"))
+			if code != 1 || errOut == "" {
+				t.Fatalf("exit %d stderr %q, want 1", code, errOut)
+			}
+			assertOnlyEntries(t, dir)
+		})
+	}
+	if code, _, _ := runTool(t, "extract-uv", "--zip", "x.zip"); code != 2 {
+		t.Errorf("no --out: exit %d, want 2", code)
 	}
 }

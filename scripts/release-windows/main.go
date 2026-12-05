@@ -1,10 +1,15 @@
 // Command release-windows prepares and checks the Windows release inputs:
-// the bundled uv pin (packaging/windows/uv.env) and the Scoop manifest
-// rendered from packaging/windows/scoop/sesame-street-reader.json.
+// the bundled uv pin (packaging/windows/uv.env), the Release Artifact zip and
+// its .sha256, and the Scoop manifest rendered from
+// packaging/windows/scoop/sesame-street-reader.json.
 //
 // Run it from the repository root:
 //
 //	go run ./scripts/release-windows check-uv-pin [--env <file>]
+//	go run ./scripts/release-windows verify-uv-zip --zip <uv zip> [--env <file>]
+//	go run ./scripts/release-windows extract-uv --zip <uv zip> --out <uv.exe>
+//	go run ./scripts/release-windows assemble-zip --exe <exe> --uv-exe <uv.exe> --out <dir> [--root <repo>]
+//	go run ./scripts/release-windows verify-zip --zip <zip>
 //	go run ./scripts/release-windows render-scoop --version <vX.Y.Z|X.Y.Z> (--sha256 <hex> | --sha256-file <file>) [--template <file>] --out <file>
 //
 // Exit codes: 0 on success, 1 when a check or render fails, and 2 on a usage
@@ -21,16 +26,20 @@ import (
 	"strings"
 )
 
-// subcommand is one entry of the dispatch table. New release steps (for
-// example assemble-zip and verify-zip) register here.
+// subcommand is one entry of the dispatch table. New release steps register
+// here.
 type subcommand struct {
 	summary string
 	run     func(args []string, stdout io.Writer) error
 }
 
 var subcommands = map[string]subcommand{
-	"check-uv-pin": {summary: "validate the bundled uv pin and its vendored licences", run: runCheckUVPin},
-	"render-scoop": {summary: "render the Scoop manifest for a release", run: runRenderScoop},
+	"assemble-zip":  {summary: "build the Release Artifact zip and its .sha256", run: runAssembleZip},
+	"check-uv-pin":  {summary: "validate the bundled uv pin and its vendored licences", run: runCheckUVPin},
+	"extract-uv":    {summary: "extract uv.exe from the official uv zip", run: runExtractUV},
+	"render-scoop":  {summary: "render the Scoop manifest for a release", run: runRenderScoop},
+	"verify-uv-zip": {summary: "check a downloaded uv zip against UV_ZIP_SHA256", run: runVerifyUVZip},
+	"verify-zip":    {summary: "check the Release Artifact entries and .sha256", run: runVerifyZip},
 }
 
 // errUsage marks a command-line mistake (exit 2) rather than a failed check.
