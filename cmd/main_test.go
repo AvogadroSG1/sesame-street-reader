@@ -22,9 +22,18 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	cacheDir, err := os.MkdirTemp("", "ssr-cmd-cache")
+	if err != nil {
+		_ = os.RemoveAll(configDir)
+		_ = os.RemoveAll(dataDir)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	_ = os.Setenv(sidecarDataDirEnv, dataDir)
 	_ = os.Setenv("XDG_CONFIG_HOME", configDir)
+	_ = os.Setenv("XDG_CACHE_HOME", cacheDir)
 	code := m.Run()
+	_ = os.RemoveAll(cacheDir)
 	_ = os.RemoveAll(configDir)
 	_ = os.RemoveAll(dataDir)
 	os.Exit(code)

@@ -41,17 +41,57 @@ func startSyntax(ctx context.Context) (cogload.Option, func()) {
 	if python == "" {
 		return cogload.WithSyntaxUnavailable(sidecarMissingReason), func() {}
 	}
-	cfg := sidecar.Config{Python: python, UseDaemon: useSidecarDaemon(), IdleTimeout: sidecarIdleTimeout()}
+	cfg := sidecarConfig(python, honorSidecarDaemonEnv)
 	parser := prestartSidecar(ctx, func(ctx context.Context) (syntaxSidecarClient, error) {
 		ctx, span := tracer().Start(ctx, "cogload.syntax.start")
 		defer span.End()
-		client, err := sidecar.Connect(ctx, cfg)
+		client, err := connectSidecar(ctx, cfg)
 		if err != nil {
 			return nil, failed(span, err)
 		}
+		recordJobFallback(span, client)
 		return client, nil
 	})
 	return cogload.WithSyntaxParser(parser), parser.stop
+}
+
+// connectSidecar starts or reuses the sidecar. Tests replace it.
+var connectSidecar = func(ctx context.Context, cfg sidecar.Config) (syntaxSidecarClient, error) {
+	client, err := sidecar.Connect(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
+}
+
+// jobFallbackReporter is the part of *sidecar.Client that says whether the
+// Windows Job Object could be set up.
+type jobFallbackReporter interface {
+	JobFallbackErr() error
+}
+
+// recordJobFallback records on span why the sidecar runs without a Windows Job
+// Object. The sidecar still works, so the span keeps its status.
+func recordJobFallback(span trace.Span, client syntaxSidecarClient) {
+	reporter, ok := client.(jobFallbackReporter)
+	if !ok {
+		return
+	}
+	if err := reporter.JobFallbackErr(); err != nil {
+		span.RecordError(err, trace.WithAttributes(attribute.Bool("cogload.syntax.job_fallback", true)))
+	}
+}
+
+// sidecarConfig builds the sidecar configuration. Only when honorDaemonEnv is
+// set do SESAME_SIDECAR_NO_DAEMON and SESAME_SIDECAR_IDLE_TIMEOUT apply;
+// otherwise they are not read at all, and the sidecar runs over stdio.
+func sidecarConfig(python string, honorDaemonEnv bool) sidecar.Config {
+	cfg := sidecar.Config{Python: python}
+	if honorDaemonEnv {
+		cfg.UseDaemon = useSidecarDaemon()
+		cfg.IdleTimeout = sidecarIdleTimeout()
+	}
+	return cfg
 }
 
 func useSidecarDaemon() bool {
