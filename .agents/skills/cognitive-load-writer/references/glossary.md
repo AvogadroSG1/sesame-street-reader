@@ -100,9 +100,9 @@ One main Clause plus every Clause attached to or embedded in it. Parts of a Sent
 
 ### Sidecar
 
-The local Python process that parses Sentences for the syntax- and entity-based Cognitive Load Metrics over JSON lines. On Unix, it runs by default as an auto-managed per-user background daemon over a local `AF_UNIX` socket. It uses a 10-minute idle timeout, supports `SESAME_SIDECAR_NO_DAEMON=1` opt-out, and falls back transparently to a direct stdio subprocess.
+The local Python process that parses Sentences for the syntax- and entity-based Cognitive Load Metrics over JSON lines. On Unix, it runs by default as an auto-managed per-user background daemon over a local `AF_UNIX` socket. It uses a 10-minute idle timeout, supports `SESAME_SIDECAR_NO_DAEMON=1` opt-out, and falls back transparently to a direct stdio subprocess. On Windows, it runs directly over stdio per invocation with no background daemon.
 
-When a required model is absent, the metrics that depend on it report as unavailable while the remaining metrics still run. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`, `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`, and `docs/adr/0003-sidecar-unix-socket-daemon.md`.
+When a required model is absent, the metrics that depend on it report as unavailable while the remaining metrics still run. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`, `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`, `docs/adr/0003-sidecar-unix-socket-daemon.md`, and `docs/adr/0006-self-provisioning-sidecar-and-homebrew-formula.md`.
 
 ### Nominalization
 
@@ -186,3 +186,13 @@ _Avoid_: repo preferences, folder profile
 
 An optional numeric goal for one Cognitive Load Reading and Writing Metric (or composite sub-metric) set in User Preferences or Project Config. Target Values are purely diagnostic, with zero built-in defaults and no pass/fail exit gating. Each configured target reports a signed `Measured - Target` difference and its winning source. See `docs/adr/0005-layered-toml-metric-preferences.md`.
 _Avoid_: threshold, limit, gate, rule, budget
+
+### Release Artifact
+
+The prebuilt archive attached to a GitHub Release containing the compiled CLI binary and its required runtime companions (for example, `sesame-street-reader_windows_amd64.zip`). Distinct from companion release assets such as checksum files, build-provenance attestations, and an Install Script.
+_Avoid_: release asset, installer zip, binary archive
+
+### Install Script
+
+A user-facing release-asset script that downloads, verifies, and installs the Release Artifact and provisions the Sidecar (such as `scripts/install.ps1` on Windows x64). Distinct from local source-checkout scripts such as `scripts/install.sh`.
+_Avoid_: bootstrap script, setup script

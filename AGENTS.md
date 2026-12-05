@@ -29,6 +29,7 @@ This repository was scaffolded by `forge`.
 | `docs/plans/cognitive-load-new-metrics.md`, `docs/plans/prose-comparison-density.md`, `docs/plans/diagrammable-prose-density.md` | Implementation plans covering the remaining implemented metrics (thirteen total). |
 | `docs/releasing.md` | Label-driven release flow (`release:patch`, `release:minor`, `release:major`). |
 | `docs/plans/metric-preferences.md` | Decision-complete specification for layered TOML metric preferences, `cogload` target/diff output, `preferences` CLI, and `cognitive-load-writer` integration. |
+| `docs/plans/windows-x64-distribution.md` | Decision-complete specification for Windows x64 distribution parity, **Release Artifact**, **Install Script**, Scoop bucket, CI/parity gates, and implementation slices. |
 
 ### Package Map
 

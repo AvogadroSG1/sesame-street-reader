@@ -1,0 +1,8 @@
+name: python-skills
+version: 0.1.0
+targets:
+  - codex
+  - claude
+dependencies:
+  apm: []
+  mcp: []
