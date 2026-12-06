@@ -77,12 +77,69 @@ The pre-publish checks fail the job before upload. They check these things:
 
 `release-prepare.yml` commits the formula with a GitHub App token. That commit starts `ci` and the release check.
 
+A `github.token` commit cannot do this. Its `pull_request` runs wait for someone to approve them.
+
 | Item | Detail |
 | --- | --- |
-| App permission | `Contents: read and write` on this repository only |
-| Variable | `RELEASE_APP_ID`: the App ID |
-| Secret | `RELEASE_APP_PRIVATE_KEY`: the App's private key |
-| Not set | The bot commits with `github.token` and warns. Its `ci` and release check runs wait for approval in the Actions tab. |
+| Owner | The `AvogadroSG1` personal account |
+| Repository permission | `Contents: Read and write`. `Metadata: Read-only` is added on its own. Nothing else. |
+| Installed on | `sesame-street-reader` only |
+| Variable | `RELEASE_APP_CLIENT_ID`: the App's **Client ID** (starts `Iv`), not its numeric App ID |
+| Secret | `RELEASE_APP_PRIVATE_KEY`: the whole `.pem` file, `BEGIN` and `END` lines included |
+| Token | `actions/create-github-app-token@v3` mints a one-hour token with `contents: write` only |
+| Not set | The bot commits with `github.token` and warns. Approve its runs by hand. |
+
+### Register the App
+
+1. Open **Settings → Developer settings → GitHub Apps → New GitHub App**.
+2. Fill in the form:
+
+| Field | Value |
+| --- | --- |
+| GitHub App name | A unique name, 34 characters at most, such as `sesame-street-reader-release` |
+| Homepage URL | `https://github.com/AvogadroSG1/sesame-street-reader` |
+| Callback URL, user authorization, Device Flow, Setup URL | Leave empty or unticked |
+| Webhook **Active** | Untick it. The App only mints tokens. |
+| Repository permissions | `Contents`: **Read and write** |
+| Where can this App be installed? | **Only on this account** |
+
+3. Click **Create GitHub App**.
+4. Copy the **Client ID** from the App's **General** page.
+
+### Make a Private Key
+
+1. On the App's settings, open the private keys section and generate a key.
+2. Your browser downloads a `.pem` file. GitHub keeps only the public half.
+3. Optional: compare its fingerprint with the one GitHub shows:
+
+```bash
+openssl rsa -in key.pem -pubout -outform DER | openssl sha256 -binary | openssl base64
+```
+
+### Install the App
+
+1. On the App's settings, click **Install App**.
+2. Click **Install** next to `AvogadroSG1`.
+3. Pick **Only select repositories**, then `sesame-street-reader`.
+4. Click **Install**.
+
+### Store the Credentials
+
+```bash
+gh variable set RELEASE_APP_CLIENT_ID -R AvogadroSG1/sesame-street-reader --body "<client-id>"
+gh secret set RELEASE_APP_PRIVATE_KEY -R AvogadroSG1/sesame-street-reader < key.pem
+```
+
+Then move `key.pem` into a password manager, or delete it. Private keys never expire. Revoke a leaked key: make a new key first, then delete the old one.
+
+### Check the Setup
+
+1. Swap the release label on an open release pull request.
+2. The `release-prepare` log shows no `RELEASE_APP_CLIENT_ID` warning.
+3. The bot commit's author is `<app-name>[bot]`, and GitHub marks it **Verified**.
+4. `ci` and the release `check` start on that commit with no approval banner.
+
+Merge release pull requests with **Create a merge commit** or **Squash and merge**. **Rebase and merge** drops commit signatures, and the ruleset on `main` requires them.
 
 ## The Tap Repo
 

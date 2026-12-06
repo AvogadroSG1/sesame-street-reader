@@ -347,7 +347,7 @@ Complete these one-time repository settings before merging the first labelled Wi
 2. Create a fine-grained PAT (`contents: write` on `AvogadroSG1/scoop-sesame-street-reader` only) and save it as `SCOOP_BUCKET_TOKEN` in this repository's Actions secrets.
 3. Enable **Immutable releases** in this repository's GitHub settings.
 4. Add the `windows-2025` CI job to branch protection required status checks once Slice 2 lands.
-5. Create a GitHub App with `Contents: read and write` on this repository only. Save its ID as the `RELEASE_APP_ID` variable and its private key as the `RELEASE_APP_PRIVATE_KEY` secret. See `docs/releasing.md#the-release-app`.
+5. Create a GitHub App with only `Contents: Read and write`, installed on this repository only. Save its Client ID as the `RELEASE_APP_CLIENT_ID` variable and its private key as the `RELEASE_APP_PRIVATE_KEY` secret. See `docs/releasing.md#the-release-app`.
 
 ### First Windows Release
 
