@@ -16,7 +16,9 @@
 
         irm https://github.com/AvogadroSG1/sesame-street-reader/releases/latest/download/install.ps1 | iex
 
-    Pass parameters through a script block:
+    `irm | iex` takes no parameters. It also resets $Version, $InstallDir,
+    $NoSidecar, $BaseUrl, $Uninstall, and $KeepSidecar in your session. Pass
+    parameters through a script block instead:
 
         & ([scriptblock]::Create((irm https://github.com/AvogadroSG1/sesame-street-reader/releases/latest/download/install.ps1))) -Version v1.2.3 -NoSidecar
         & ([scriptblock]::Create((irm https://github.com/AvogadroSG1/sesame-street-reader/releases/latest/download/install.ps1))) -Uninstall
@@ -267,7 +269,8 @@ param(
         }
         $trimmed = $PathList.TrimEnd(';')
         if ($trimmed.Trim() -eq '') { return $Dir }
-        return "$trimmed;$Dir"
+        $trailing = if ($PathList.EndsWith(';')) { ';' } else { '' }
+        return "$trimmed;$Dir$trailing"
     }
 
     # Returns PathList without Dir, or $null when Dir is not there.
@@ -275,8 +278,7 @@ param(
         $kept = [System.Collections.Generic.List[string]]::new()
         $found = $false
         foreach ($entry in ($PathList -split ';')) {
-            if ($entry.Trim() -eq '') { continue }
-            if (Test-SamePath $entry $Dir) { $found = $true } else { $kept.Add($entry) }
+            if ($entry.Trim() -ne '' -and (Test-SamePath $entry $Dir)) { $found = $true } else { $kept.Add($entry) }
         }
         if (-not $found) { return $null }
         return ($kept -join ';')
@@ -675,9 +677,9 @@ param(
             Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
         }
 
-        Add-InstallDirToPath $dir
         $exe = Join-Path $dir $ExeName
         Assert-InstalledVersion $exe $tag.Substring(1)
+        Add-InstallDirToPath $dir
         Write-ShadowWarning $exe
 
         if ($NoSidecar) {

@@ -460,6 +460,7 @@ try {
         $ctx = Get-Context 'mismatch'
         $r = Invoke-Installer $ctx -Params @{ BaseUrl = $base; Version = '9.9.9'; NoSidecar = $true }
         Assert-Threw $r "*not 'sesame-street-reader version 9.9.9'*" '--version mismatch'
+        Assert-True ((Get-TestUserPath $ctx).Value -eq '') 'failed version check left the user PATH entry'
     }
 
     Invoke-TestCase 'install-latest-nosidecar-path' {
@@ -507,6 +508,20 @@ try {
         $r = Invoke-Installer $ctx -Params @{ BaseUrl = $base; Version = $tag; NoSidecar = $true }
         Assert-Ok $r 'vX.Y.Z re-install'
         Assert-True ((Get-TestUserPath $ctx).Value -eq $variant) "variant-cased entry was duplicated: $((Get-TestUserPath $ctx).Value)"
+    }
+
+    # Uninstall must hand back the user PATH byte-for-byte, trailing ';' included.
+    Invoke-TestCase 'uninstall-restores-user-path-bytes' {
+        $ctx = Get-Context 'trailing'
+        $seed = 'C:\ssr-test-trail;'
+        Set-TestUserPath $ctx $seed
+        $dir = $ctx.DefaultDir
+        $r = Invoke-Installer $ctx -Params @{ BaseUrl = $base; Version = $tag; NoSidecar = $true }
+        Assert-Ok $r 'install over a trailing-separator PATH'
+        Assert-True ((Get-MatchingEntryCount (Get-TestUserPath $ctx).Value $dir) -eq 1) "install did not add $dir once: $((Get-TestUserPath $ctx).Value)"
+        $r = Invoke-Installer $ctx -Params @{ Uninstall = $true }
+        Assert-Ok $r 'uninstall'
+        Assert-True ((Get-TestUserPath $ctx).Value -ceq $seed) "uninstall left the user PATH as '$((Get-TestUserPath $ctx).Value)', want '$seed'"
     }
 
     # The post-release smoke workflow's call: -Version vX.Y.Z -InstallDir <dir>.
