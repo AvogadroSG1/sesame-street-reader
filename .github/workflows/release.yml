@@ -1,24 +1,52 @@
 name: release
 
-# When a pull request with a release label merges, tag the merge commit and
-# publish a GitHub release. See docs/releasing.md.
+# On a labelled pull request, the check job proves the release build before
+# merge. When it merges, the release job tags the merge commit and publishes a
+# GitHub release. See docs/releasing.md.
 on:
   pull_request:
     branches: [main]
-    types: [closed]
+    types: [opened, synchronize, reopened, labeled, closed]
 
-permissions:
-  contents: write
-  actions: write
-  # actions/attest-build-provenance signs the Windows zip and install.ps1.
-  id-token: write
-  attestations: write
-
-concurrency:
-  group: release
-  cancel-in-progress: false
+# Each job declares its own permissions.
+permissions: {}
 
 jobs:
+  check:
+    # Builds and checks exactly what the release job would, but publishes
+    # nothing. Read-only, and outside the release concurrency group so it never
+    # queues behind a publish.
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (contains(github.event.pull_request.labels.*.name, 'release:patch') ||
+       contains(github.event.pull_request.labels.*.name, 'release:minor') ||
+       contains(github.event.pull_request.labels.*.name, 'release:major'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: release-check-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      # The default ref is the pull request's merge ref.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the version
+        id: plan
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -eu
+          tag="$(sh scripts/release-version.sh "$LABELS")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build, test, and check the Windows release artifact
+        run: bash scripts/release-build.sh "${{ steps.plan.outputs.tag }}" "$RUNNER_TEMP"
+
   release:
     if: >-
       github.event.pull_request.merged == true &&
@@ -27,6 +55,15 @@ jobs:
        contains(github.event.pull_request.labels.*.name, 'release:minor') ||
        contains(github.event.pull_request.labels.*.name, 'release:major'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+      # actions/attest-build-provenance signs the Windows zip and install.ps1.
+      id-token: write
+      attestations: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
     env:
       MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
     steps:
@@ -40,58 +77,16 @@ jobs:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
           set -eu
-          expected="$(scripts/release-plan.sh "$LABELS")"
-          formula="$(sed -n 's/.*tag: "\(v[0-9.]*\)".*/\1/p' Formula/sesame-street-reader.rb)"
-          if [ "$formula" != "$expected" ]; then
-            echo "::error::The formula names '$formula' but this release is $expected. Another release merged first. Open a new labelled pull request."
-            exit 1
-          fi
-          if git rev-parse -q --verify "refs/tags/$expected" >/dev/null; then
-            echo "::error::The tag $expected already exists."
-            exit 1
-          fi
-          echo "tag=$expected" >> "$GITHUB_OUTPUT"
+          tag="$(sh scripts/release-version.sh "$LABELS")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Build and test
-        env:
-          TAG: ${{ steps.plan.outputs.tag }}
-        run: |
-          set -eu
-          go build -ldflags "-X github.com/AvogadroSG1/sesame-street-reader/cmd.version=${TAG#v}" -o "$RUNNER_TEMP/sesame-street-reader" .
-          "$RUNNER_TEMP/sesame-street-reader" --version | grep -F "${TAG#v}"
-          go vet ./...
-          # The features package needs the Python sidecar; ci covers it.
-          go test -count=1 $(go list ./... | grep -v '/features$')
       # Windows Release Artifact (docs/plans/windows-x64-distribution.md,
       # "Release Artifact and Release Pipeline"). Everything is checked before
       # anything is published.
-      - name: Build the Windows release artifact
-        env:
-          TAG: ${{ steps.plan.outputs.tag }}
-        run: |
-          set -euo pipefail
-          win="$RUNNER_TEMP/windows"
-          dist="$win/dist"
-          zip="$dist/sesame-street-reader_windows_amd64.zip"
-          mkdir -p "$win/uv" "$dist" "$win/scoop"
-          # Default GOAMD64; cmd.sidecarRoot stays unset on Windows.
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
-            -ldflags "-s -w -X github.com/AvogadroSG1/sesame-street-reader/cmd.version=${TAG#v}" \
-            -o "$win/sesame-street-reader.exe" .
-          # The pinned uv: verify the hash before anything is extracted.
-          . packaging/windows/uv.env
-          curl -fsSL --retry 3 -o "$win/uv/uv-x86_64-pc-windows-msvc.zip" \
-            "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-pc-windows-msvc.zip"
-          go run ./scripts/release-windows verify-uv-zip --zip "$win/uv/uv-x86_64-pc-windows-msvc.zip"
-          go run ./scripts/release-windows extract-uv --zip "$win/uv/uv-x86_64-pc-windows-msvc.zip" --out "$win/uv/uv.exe"
-          go run ./scripts/release-windows assemble-zip --exe "$win/sesame-street-reader.exe" --uv-exe "$win/uv/uv.exe" --out "$dist"
-          # Pre-publish checks: exactly 6 entries, matching .sha256, Scoop render.
-          go run ./scripts/release-windows verify-zip --zip "$zip"
-          go run ./scripts/release-windows render-scoop --version "$TAG" --sha256-file "$zip.sha256" \
-            --out "$win/scoop/sesame-street-reader.json"
-          test -s scripts/install.ps1
+      - name: Build, test, and check the Windows release artifact
+        run: bash scripts/release-build.sh "${{ steps.plan.outputs.tag }}" "$RUNNER_TEMP"
       - name: Attest the Windows artifact and install.ps1
         uses: actions/attest-build-provenance@v2
         with:

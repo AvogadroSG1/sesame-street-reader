@@ -277,7 +277,8 @@ Existing Unix-only Go build tags (`features/daemon_contract_test.go`, `features/
 | Gate Property | Specification |
 | --- | --- |
 | Matrix | `macos-15` (`arm64`) and `windows-2025` (`amd64`). |
-| Triggers | Push to `main`, `release.yml` dispatch (with tag), and `workflow_dispatch` (optional `tag`, `full_corpus: false`). |
+| Triggers | Push to `main`, `release.yml` dispatch (with tag), and `workflow_dispatch` (optional `tag`, `full_corpus: false`). Pull requests to `main` run it when they change Go code, `go.mod`, `go.sum`, `sidecar/`, `internal/`, `testdata/parity/`, `scripts/parity/`, or the workflow. |
+| ARM64 golden | The `macos-15` leg fails unless `runner.arch` is `ARM64`. It then runs `go test ./internal/textstat` (the `ssr-z9y` golden) before capture. |
 | Prerequisites | Bug fixes `ssr-z9y` (FMA float drift) and `ssr-4tq` (`path.Join` for built-in vocabulary) MUST land first. |
 | Corpus | Checked-in manifest of ~8–10 docs covering all 13 metrics, diagrammable prose, `.xx5` rounding (such as `SETUP.md`), and a synthetic 2-level folder cascade (**User Preferences**, **Project Config**, all three **Vocabulary Set** layers). On `windows-2025`, also run a CRLF copy against LF. `full_corpus: true` runs the ~91-doc corpus on demand. |
 | Strict diff | Every doc MUST report `status == "ok"` for all 13 metrics on both OSes. Both `--json` and human tables MUST be byte-identical after normalizing only host user/project config directory prefixes. Built-in `built-in/<name>.toml` paths, floats, and table digits are never normalized. |
@@ -346,6 +347,7 @@ Complete these one-time repository settings before merging the first labelled Wi
 2. Create a fine-grained PAT (`contents: write` on `AvogadroSG1/scoop-sesame-street-reader` only) and save it as `SCOOP_BUCKET_TOKEN` in this repository's Actions secrets.
 3. Enable **Immutable releases** in this repository's GitHub settings.
 4. Add the `windows-2025` CI job to branch protection required status checks once Slice 2 lands.
+5. Create a GitHub App with `Contents: read and write` on this repository only. Save its ID as the `RELEASE_APP_ID` variable and its private key as the `RELEASE_APP_PRIVATE_KEY` secret. See `docs/releasing.md#the-release-app`.
 
 ### First Windows Release
 
@@ -362,8 +364,8 @@ Gates before the release PR merges:
 1. The External Setup Checklist above, including immutable releases.
 2. Smart App Control states `1` and `2` on a real Windows x64 machine.
 3. The `ci` Install Script job passes on `windows-2025`.
-4. A `release.yml` dry run on a test ref.
-5. A `parity.yml` dispatch on the branch passes, macOS against Windows, including the `ssr-z9y` golden.
+4. The `release.yml` `check` job passes on the release PR after release-prepare's formula commit.
+5. The PR's `parity.yml` run passes, macOS against Windows, including the `ssr-z9y` golden on ARM64.
 
 Checks on `v0.2.0` after it publishes:
 

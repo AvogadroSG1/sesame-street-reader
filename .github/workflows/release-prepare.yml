@@ -29,9 +29,19 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 0
+      # A commit made with github.token starts ci and the release check only
+      # after someone approves the runs. A GitHub App's commit starts them.
+      - name: Mint the release App token
+        id: app
+        if: vars.RELEASE_APP_ID != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - name: Set the formula to the next version
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          HAS_APP: ${{ steps.app.outputs.token != '' }}
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
@@ -42,6 +52,9 @@ jobs:
           if [ "$current" = "$next" ]; then
             echo "The formula already names $next."
             exit 0
+          fi
+          if [ "$HAS_APP" != true ]; then
+            echo "::warning::RELEASE_APP_ID is not set. The bot commit's ci and release check runs wait for approval."
           fi
           sed -i "s/tag: \"v[0-9.]*\"/tag: \"$next\"/" "$file"
           grep -q "tag: \"$next\"" "$file"

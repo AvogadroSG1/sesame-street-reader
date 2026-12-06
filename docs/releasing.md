@@ -22,7 +22,8 @@ A release is a merged pull request that carries one release label. No one tags b
 flowchart TD
     A[Add a release label] --> B[release-prepare runs]
     B --> C[Bot sets the formula tag on your branch]
-    C --> D[Review, approve, merge]
+    C --> CK[release check builds and tests]
+    CK --> D[Review, approve, merge]
     D --> E[release runs]
     E --> F{Formula version is the expected one?}
     F -- no --> G[Job fails. Nothing is released.]
@@ -42,6 +43,8 @@ flowchart TD
 | Step | Workflow | Result |
 | --- | --- | --- |
 | Before merge | `release-prepare.yml` | A signed bot commit sets `tag:` in `Formula/sesame-street-reader.rb` |
+| Before merge | `release.yml` (`check`) | Builds, tests, and checks the Windows **Release Artifact**. Publishes nothing. |
+| Before merge | `parity.yml` | Compares all 13 metrics on macOS and Windows when the pull request changes code |
 | After merge | `release.yml` | Builds the Windows **Release Artifact** and checks it before anything is published |
 | After merge | `release.yml` | Attests the zip and `install.ps1` with `actions/attest-build-provenance` |
 | After merge | `release.yml` | The merge commit gets the tag and a release with generated notes |
@@ -69,6 +72,17 @@ The pre-publish checks fail the job before upload. They check these things:
 - The zip holds exactly six entries.
 - The `.sha256` matches the zip.
 - The Scoop manifest renders.
+
+## The Release App
+
+`release-prepare.yml` commits the formula with a GitHub App token. That commit starts `ci` and the release check.
+
+| Item | Detail |
+| --- | --- |
+| App permission | `Contents: read and write` on this repository only |
+| Variable | `RELEASE_APP_ID`: the App ID |
+| Secret | `RELEASE_APP_PRIVATE_KEY`: the App's private key |
+| Not set | The bot commits with `github.token` and warns. Its `ci` and release check runs wait for approval in the Actions tab. |
 
 ## The Tap Repo
 
@@ -116,7 +130,7 @@ go run ./scripts/release-windows check-uv-pin
 
 ## Good to Know
 
-- **The bot commit does not re-run `ci`.** It changes one line of the formula.
+- **The bot commit starts checks only through the release App.** Without it, approve the waiting runs by hand.
 - **Fork pull requests cannot release.** The bot cannot write to a fork. Release from a branch in this repository.
 - **Changed your mind?** Swap the label. The bot sets the formula again.
 - **`plugin.json` and `apm.yml` keep their own version.** A release does not change them.

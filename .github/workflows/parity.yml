@@ -7,6 +7,18 @@ name: parity
 on:
   push:
     branches: [main]
+  # Only changes that can move metric output start a pull request run.
+  pull_request:
+    branches: [main]
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - "sidecar/**"
+      - "internal/**"
+      - "testdata/parity/**"
+      - "scripts/parity/**"
+      - .github/workflows/parity.yml
   workflow_dispatch:
     inputs:
       tag:
@@ -33,9 +45,11 @@ on:
 permissions:
   contents: read
 
+# On a pull request, github.ref is refs/pull/<n>/merge: one group per pull
+# request, and a new push cancels the superseded run.
 concurrency:
   group: parity-${{ inputs.tag || github.ref }}-${{ inputs.full_corpus || false }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   capture:
@@ -55,6 +69,8 @@ jobs:
       # LF checkout on every runner; the --crlf capture covers CRLF input.
       - name: Disable CRLF conversion on checkout
         run: git config --global core.autocrlf false
+      # An empty tag checks out the triggering ref: the merge ref on a pull
+      # request.
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag }}
@@ -62,6 +78,15 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      # The ssr-z9y FMA golden only proves anything on arm64.
+      - name: Run the textstat golden on ARM64
+        if: runner.os == 'macOS'
+        run: |
+          if [ "$RUNNER_ARCH" != ARM64 ]; then
+            echo "::error::The macos-15 leg runs on $RUNNER_ARCH, not ARM64."
+            exit 1
+          fi
+          go test -count=1 -v ./internal/textstat
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
