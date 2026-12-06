@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -125,7 +126,8 @@ func runVocabularyInit(cmd *cobra.Command) error {
 // the entry that is there, read without following symbolic links.
 func writeTemplate(path, text string) (written bool, existing fs.FileInfo, err error) {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if errors.Is(err, fs.ErrExist) {
+	// Windows reports an existing directory as EISDIR, not ErrExist, when it is opened exclusively.
+	if errors.Is(err, fs.ErrExist) || errors.Is(err, syscall.EISDIR) {
 		info, statErr := os.Lstat(path)
 		if statErr != nil {
 			return false, nil, fmt.Errorf("inspect %s: %w", path, statErr)

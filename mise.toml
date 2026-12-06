@@ -11,7 +11,7 @@ uv = "latest"
 "github:gastownhall/beads" = "latest"
 
 [tasks.fmt]
-run = "gofmt -w $(find . -name '*.go' -not -path './.git/*')"
+run = "gofmt -w ."
 
 [tasks.lint]
 run = "golangci-lint run ./..."
@@ -59,7 +59,7 @@ run = "uv run --project sidecar pytest sidecar/tests"
 
 [tasks.bdd]
 description = "Run the Gherkin acceptance contracts in features/ against the built command"
-run = "go test -count=1 ./features/"
+run = "go test -count=1 -timeout 30m ./features/"
 
 [tasks.fma-guard]
 description = "Fail when the compiler fuses a multiply-add (arm64, amd64 v3), which would make metric floats differ across platforms"

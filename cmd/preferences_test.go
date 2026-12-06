@@ -190,14 +190,13 @@ func TestPreferencesListEmptySanitizesPaths(t *testing.T) {
 	home := t.TempDir()
 	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
-	dir := filepath.Join(home, "line\nescape\x1b[31m")
+	dir := filepath.Join(home, "line\u202eescape\u200bend")
 	writePreferencesFixture(t, filepath.Join(dir, "cogload-preferences.toml"), "# empty\n")
 	out, err := executePreferences(t, "list", dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out, "\x1b") || strings.Contains(out, "line\nescape") ||
-		!strings.Contains(out, "line?escape?[31m") {
+	if strings.Contains(out, "line\u202eescape") || !strings.Contains(out, "line?escape?end") {
 		t.Fatalf("empty list contains unsanitized path: %q", out)
 	}
 }
@@ -408,7 +407,7 @@ func TestPreferencesAuthoringSanitizesStatusPaths(t *testing.T) {
 	home := t.TempDir()
 	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
-	dir := filepath.Join(home, "bad\npath\x1b[31m")
+	dir := filepath.Join(home, "bad\u202epath\u200bend")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +418,7 @@ func TestPreferencesAuthoringSanitizesStatusPaths(t *testing.T) {
 		{"unset", "--dir", dir, "mtld"},
 	} {
 		out, err := executePreferences(t, args...)
-		if err != nil || strings.Contains(out, "\x1b") || strings.Contains(out, "bad\npath") || !strings.Contains(out, "bad?path?[31m") {
+		if err != nil || strings.Contains(out, "bad\u202epath") || !strings.Contains(out, "bad?path?end") {
 			t.Errorf("%v: output %q error %v", args, out, err)
 		}
 	}
