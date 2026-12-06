@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,17 +40,57 @@ func startSyntax(ctx context.Context) (cogload.Option, func()) {
 	if python == "" {
 		return cogload.WithSyntaxUnavailable(sidecarMissingReason), func() {}
 	}
-	cfg := sidecar.Config{Python: python, UseDaemon: useSidecarDaemon(), IdleTimeout: sidecarIdleTimeout()}
+	cfg := sidecarConfig(python, honorSidecarDaemonEnv)
 	parser := prestartSidecar(ctx, func(ctx context.Context) (syntaxSidecarClient, error) {
 		ctx, span := tracer().Start(ctx, "cogload.syntax.start")
 		defer span.End()
-		client, err := sidecar.Connect(ctx, cfg)
+		client, err := connectSidecar(ctx, cfg)
 		if err != nil {
 			return nil, failed(span, err)
 		}
+		recordJobFallback(span, client)
 		return client, nil
 	})
 	return cogload.WithSyntaxParser(parser), parser.stop
+}
+
+// connectSidecar starts or reuses the sidecar. Tests replace it.
+var connectSidecar = func(ctx context.Context, cfg sidecar.Config) (syntaxSidecarClient, error) {
+	client, err := sidecar.Connect(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
+}
+
+// jobFallbackReporter is the part of *sidecar.Client that says whether the
+// Windows Job Object could be set up.
+type jobFallbackReporter interface {
+	JobFallbackErr() error
+}
+
+// recordJobFallback records on span why the sidecar runs without a Windows Job
+// Object. The sidecar still works, so the span keeps its status.
+func recordJobFallback(span trace.Span, client syntaxSidecarClient) {
+	reporter, ok := client.(jobFallbackReporter)
+	if !ok {
+		return
+	}
+	if err := reporter.JobFallbackErr(); err != nil {
+		span.RecordError(err, trace.WithAttributes(attribute.Bool("cogload.syntax.job_fallback", true)))
+	}
+}
+
+// sidecarConfig builds the sidecar configuration. Only when honorDaemonEnv is
+// set do SESAME_SIDECAR_NO_DAEMON and SESAME_SIDECAR_IDLE_TIMEOUT apply;
+// otherwise they are not read at all, and the sidecar runs over stdio.
+func sidecarConfig(python string, honorDaemonEnv bool) sidecar.Config {
+	cfg := sidecar.Config{Python: python}
+	if honorDaemonEnv {
+		cfg.UseDaemon = useSidecarDaemon()
+		cfg.IdleTimeout = sidecarIdleTimeout()
+	}
+	return cfg
 }
 
 func useSidecarDaemon() bool {
@@ -78,49 +117,19 @@ func sidecarIdleTimeout() time.Duration {
 }
 
 // resolveSidecarPython returns the sidecar Python interpreter. It prefers
-// SESAME_SIDECAR_PYTHON, then the sidecar a packaged build installed, then the
-// user-level sidecar. A packaged sidecar keeps its models beside it, so
-// choosing it also points SESAME_MODEL_CACHE there unless that is already set.
+// SESAME_SIDECAR_PYTHON, then the sidecar a packaged build installed (never on
+// Windows), then the user-level sidecar. A packaged sidecar keeps its models
+// beside it, and so does the user sidecar on Windows, so choosing one also
+// points SESAME_MODEL_CACHE there unless that is already set.
 func resolveSidecarPython() string {
-	if python := os.Getenv(sidecarPythonEnv); python != "" {
-		return python
-	}
-	if python := installedSidecarPython(sidecarRoot); python != "" {
-		if os.Getenv(sidecarModelCacheEnv) == "" {
-			_ = os.Setenv(sidecarModelCacheEnv, filepath.Join(sidecarRoot, "models"))
-		}
-		return python
-	}
-	return installedSidecarPython(userSidecarRoot())
+	return resolveSidecarPythonFor(sidecarGOOS, os.Getenv, os.Setenv, sidecarRoot, userSidecarRoot())
 }
 
 // userSidecarRoot returns <data dir>/sesame-street-reader, or "" when there is
-// no home directory. The data dir is $XDG_DATA_HOME when set to an absolute
-// path, and ~/.local/share otherwise.
+// no data dir. The data dir is $XDG_DATA_HOME when set to an absolute path, and
+// otherwise %LOCALAPPDATA% on Windows and ~/.local/share elsewhere.
 func userSidecarRoot() string {
-	base := os.Getenv(sidecarDataDirEnv)
-	if !filepath.IsAbs(base) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		base = filepath.Join(home, ".local", "share")
-	}
-	return filepath.Join(base, "sesame-street-reader")
-}
-
-// installedSidecarPython returns <root>/sidecar/.venv/bin/python if it exists
-// as a non-directory file, or "" otherwise.
-func installedSidecarPython(root string) string {
-	if root == "" {
-		return ""
-	}
-	candidate := filepath.Join(root, "sidecar", ".venv", "bin", "python")
-	info, err := os.Stat(candidate)
-	if err != nil || info.IsDir() {
-		return ""
-	}
-	return candidate
+	return userSidecarRootFor(sidecarGOOS, os.Getenv, os.UserHomeDir)
 }
 
 // syntaxSidecarClient is the sidecar client surface used by lazySidecar.

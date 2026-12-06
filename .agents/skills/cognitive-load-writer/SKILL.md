@@ -91,7 +91,7 @@ The JSON outputs include each set's `path`, not the term lists themselves. For e
 Follow these rules when tools or models are missing:
 
 - **Metric returns `"status": "unavailable"`:** Never fabricate or estimate its score. Report its `reason` verbatim, use available metrics quantitatively, and apply qualitative principles from `references/metrics-reference.md` for unavailable dimensions.
-- **`sesame-street-reader` is missing from `PATH`:** Tell the user clearly (mentioning `brew install`, `mise run install`, or `go install` if relevant). Offer to apply qualitative UDL and cognitive-load editing principles without tool scores.
+- **`sesame-street-reader` is missing from `PATH`:** Tell the user clearly (mentioning `brew install`, Windows `install.ps1` or Scoop, `mise run install`, or `go install` if relevant). Offer to apply qualitative UDL and cognitive-load editing principles without tool scores.
 - **Classic readability formulas:** Omit `sesame-street-reader analyze` (Simple Readability Metrics) unless the user explicitly asks for `textstat` formulas.
 
 **Done when:** You have read active `user`/`repo` vocabulary TOMLs and captured baseline measurements and destination targets, or noted missing CLI availability.

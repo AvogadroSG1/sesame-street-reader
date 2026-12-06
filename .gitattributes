@@ -1,0 +1,4 @@
+# Shell-sourced files must keep LF endings on every checkout (including
+# Windows core.autocrlf), so `source` and the Go parser always agree.
+packaging/windows/uv.env text eol=lf
+*.sh text eol=lf

@@ -23,7 +23,16 @@ func TestMain(m *testing.M) {
 		runFake(mode)
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	// Keep the sidecar script cache out of the user's real cache directory.
+	cacheDir, err := os.MkdirTemp("", "ssr-sidecar-cache")
+	if err != nil {
+		_, _ = os.Stderr.WriteString(err.Error() + "\n")
+		os.Exit(1)
+	}
+	_ = os.Setenv("XDG_CACHE_HOME", cacheDir)
+	code := m.Run()
+	_ = os.RemoveAll(cacheDir)
+	os.Exit(code)
 }
 
 // runFake plays the sidecar protocol in one of several broken or working ways.
@@ -93,6 +102,29 @@ func runFake(mode string) {
 		readRequest(stdin)
 		_, _ = os.Stdout.WriteString(`{"id": null, "error": "malformed request: nope"}` + "\n")
 		_, _ = io.Copy(io.Discard, stdin)
+	case "report-script":
+		// Reports the program it was asked to run as its model.
+		script := ""
+		if len(os.Args) > 1 {
+			script = os.Args[1]
+		}
+		model, _ := json.Marshal(script)
+		_, _ = os.Stdout.WriteString(`{"ready": true, "model": ` + string(model) + "}\n")
+		_, _ = io.Copy(io.Discard, stdin)
+	case "tree":
+		// Reports its PID as its model. Only on the first request, which comes
+		// after Start has set up the process, does it start a grandchild, whose
+		// PID it reports as the action units. Then it ignores stdin, so only a
+		// kill stops it.
+		_, _ = os.Stdout.WriteString(`{"ready": true, "model": "` + itoa(os.Getpid()) + `"}` + "\n")
+		id, _ := readRequest(stdin)
+		grandchild := spawnGrandchild()
+		_, _ = os.Stdout.WriteString(`{"id": ` + itoa(id) + `, "results": [{"fragment": true, "t_units": [], "action_units": ` + itoa(grandchild) + `}]}` + "\n")
+		time.Sleep(time.Hour)
+	case "ignore-stdin":
+		// Ignores stdin closing, so Close has to kill it.
+		ready()
+		time.Sleep(time.Hour)
 	case "sleep-forever":
 		// The grandchild that other modes start. It holds the pipes and never exits.
 		time.Sleep(time.Hour)
@@ -116,8 +148,9 @@ func runFake(mode string) {
 	}
 }
 
-// spawnGrandchild starts this binary in the sleep-forever mode, with the pipes inherited.
-func spawnGrandchild() {
+// spawnGrandchild starts this binary in the sleep-forever mode, with the pipes
+// inherited, and returns its PID.
+func spawnGrandchild() int {
 	exe, err := os.Executable()
 	if err != nil {
 		os.Exit(7)
@@ -134,6 +167,7 @@ func spawnGrandchild() {
 	if err := cmd.Start(); err != nil {
 		os.Exit(7)
 	}
+	return cmd.Process.Pid
 }
 
 // serveFake answers one request. It reports false when stdin has ended.

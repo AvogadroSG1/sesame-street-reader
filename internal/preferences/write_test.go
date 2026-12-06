@@ -13,7 +13,7 @@ import (
 func authoringHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	return home
 }
@@ -682,4 +682,12 @@ func TestWriteRejectsChangedDestination(t *testing.T) {
 			}
 		})
 	}
+}
+
+// setHome points the home directory at home on every OS: HOME on Unix and
+// USERPROFILE, which os.UserHomeDir reads, on Windows.
+func setHome(t *testing.T, home string) {
+	t.Helper()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 }

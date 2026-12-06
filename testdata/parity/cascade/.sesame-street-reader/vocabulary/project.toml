@@ -1,0 +1,11 @@
+# Parity fixture: the project (repo) layer Vocabulary Set for the cascade tree.
+immutable = ["parity corpus"]
+identifiers = ["parity.yml", "windows-2025", "macos-15"]
+
+[canonical]
+"Release Artifact" = ["release bundle", "release archive"]
+
+[entities]
+"Parity Gate" = ["parity gate", "parity workflow"]
+Runner = ["runner", "build runner"]
+"Release Artifact" = ["release artifact", "zip archive"]

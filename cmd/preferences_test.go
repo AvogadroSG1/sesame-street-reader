@@ -39,7 +39,7 @@ func writePreferencesFixture(t *testing.T, path, contents string) {
 
 func TestPreferencesListCascadeAndUserOnly(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	config := filepath.Join(home, "config")
 	t.Setenv("XDG_CONFIG_HOME", config)
 	user := filepath.Join(config, "sesame-street-reader", "cogload-preferences.toml")
@@ -138,7 +138,7 @@ func TestPreferencesListCascadeAndUserOnly(t *testing.T) {
 
 func TestPreferencesListEmptyAndErrors(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	out, err := executePreferences(t, "list", "--user", "--json")
 	if err != nil {
@@ -188,7 +188,7 @@ func TestPreferencesListEmptyAndErrors(t *testing.T) {
 
 func TestPreferencesListEmptySanitizesPaths(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	dir := filepath.Join(home, "line\nescape\x1b[31m")
 	writePreferencesFixture(t, filepath.Join(dir, "cogload-preferences.toml"), "# empty\n")
@@ -240,7 +240,7 @@ func assertSpanOutcome(t *testing.T, span tracetest.SpanStub, wantErr bool) {
 
 func TestPreferencesListExportsSpanOnSuccessAndFailure(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	exporter := installTestExporter(t)
 
@@ -297,7 +297,7 @@ func TestPreferencesListExportsSpanOnSuccessAndFailure(t *testing.T) {
 
 func TestPreferencesAuthoringCLI(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	dir := filepath.Join(home, "project")
 	if err := os.Mkdir(dir, 0o755); err != nil {
@@ -341,7 +341,7 @@ func TestPreferencesAuthoringCLI(t *testing.T) {
 
 func TestPreferencesAuthoringSpans(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	exporter := tracetest.NewInMemoryExporter()
 	shutdown, err := setupTelemetry(context.Background(), telemetryOptions{
@@ -406,7 +406,7 @@ func TestPreferencesAuthoringSpans(t *testing.T) {
 
 func TestPreferencesAuthoringSanitizesStatusPaths(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	dir := filepath.Join(home, "bad\npath\x1b[31m")
 	if err := os.Mkdir(dir, 0o755); err != nil {

@@ -1,0 +1,224 @@
+# Post-release Windows smoke checks (docs/plans/windows-x64-distribution.md,
+# "Post-Release Smoke Verification"). release.yml dispatches this after each
+# release; run it by hand from the Actions tab to recheck a release. Each job
+# installs the published release on a clean windows-2025 runner, provisions the
+# Sidecar (several GB) and requires all 13 metrics to report "ok".
+name: windows-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to check (vX.Y.Z), or latest
+        type: string
+        required: false
+        default: latest
+      skip_scoop:
+        description: Skip the Scoop bucket check
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  REPO: AvogadroSG1/sesame-street-reader
+  TAG_INPUT: ${{ inputs.tag }}
+  # Shared PowerShell helpers, loaded in each step with
+  # `. ([scriptblock]::Create($env:SMOKE_HELPERS))`.
+  SMOKE_HELPERS: |
+    $ErrorActionPreference = 'Stop'
+    function Resolve-ReleaseTag {
+      $tag = $env:TAG_INPUT
+      if ([string]::IsNullOrWhiteSpace($tag) -or $tag -eq 'latest') {
+        $tag = gh release view --repo $env:REPO --json tagName --jq .tagName
+        if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the latest release.' }
+      } elseif ($tag -notmatch '^v') {
+        $tag = "v$tag"
+      }
+      if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "Not a release tag: '$tag'" }
+      Write-Host "Checking release $tag"
+      "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      "VERSION=$($tag.Substring(1))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+    }
+    function Assert-Version([string] $Exe) {
+      $got = (& $Exe --version | Out-String).Trim()
+      if ($LASTEXITCODE -ne 0) { throw "$Exe --version exited $LASTEXITCODE" }
+      $want = "sesame-street-reader version $env:VERSION"
+      if ($got -cne $want) { throw "$Exe --version printed '$got', want '$want'" }
+      Write-Host $got
+    }
+    function Assert-Metrics([string] $Exe) {
+      # The 13 Cognitive Load Metrics (scripts/parity/capture.go metricKeys).
+      # Each must be present; one that carries a status must report "ok".
+      $keys = @(
+        'mean_sentence_length', 'flesch_kincaid_grade', 'max_sentence_length',
+        'paragraph_length', 'mtld', 'nominalization_density', 'mean_t_unit_length',
+        'clauses_per_t_unit', 'requirement_action_density', 'list_as_prose',
+        'entity_layer_churn', 'prose_comparison', 'diagrammable_prose')
+      $json = & $Exe cogload --json README.md | Out-String
+      if ($LASTEXITCODE -ne 0) { throw "cogload --json README.md exited $LASTEXITCODE" }
+      $doc = ($json | ConvertFrom-Json).document
+      if ($null -eq $doc) { throw 'cogload --json printed no document object' }
+      $problems = @()
+      foreach ($key in $keys) {
+        $prop = $doc.PSObject.Properties[$key]
+        if ($null -eq $prop) { $problems += "${key}: missing"; continue }
+        $metric = $prop.Value
+        if ($metric -is [System.Management.Automation.PSCustomObject] -and $null -ne $metric.PSObject.Properties['status']) {
+          if ($metric.status -cne 'ok') { $problems += "${key}: status '$($metric.status)' $($metric.reason)" }
+        }
+      }
+      if ($problems.Count -gt 0) { throw "Not 13/13 metrics ok:`n$($problems -join "`n")" }
+      Write-Host "13/13 metrics ok"
+    }
+    function Get-UserPathEntries {
+      ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') |
+        Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\', '/') }
+    }
+
+jobs:
+  artifact:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Resolve the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ([scriptblock]::Create($env:SMOKE_HELPERS))
+          Resolve-ReleaseTag
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Download and verify the release zip
+        run: |
+          . ([scriptblock]::Create($env:SMOKE_HELPERS))
+          $name = 'sesame-street-reader_windows_amd64.zip'
+          $dl = Join-Path $env:RUNNER_TEMP 'download'
+          New-Item -ItemType Directory -Force -Path $dl | Out-Null
+          $base = "https://github.com/$env:REPO/releases/download/$env:TAG"
+          Invoke-WebRequest -Uri "$base/$name" -OutFile (Join-Path $dl $name)
+          Invoke-WebRequest -Uri "$base/$name.sha256" -OutFile (Join-Path $dl "$name.sha256")
+          $fields = (Get-Content -Raw (Join-Path $dl "$name.sha256")).Trim() -split '\s+'
+          if ($fields.Count -ne 2 -or $fields[1].TrimStart('*') -cne $name) { throw "Malformed $name.sha256" }
+          # Get-FileHash returns uppercase hex; the .sha256 file is lowercase.
+          $got = (Get-FileHash -Algorithm SHA256 (Join-Path $dl $name)).Hash.ToLowerInvariant()
+          if ($got -cne $fields[0]) { throw "sha256 mismatch: got $got, .sha256 names $($fields[0])" }
+          Write-Host "sha256 $got ok"
+          $dir = Join-Path $env:RUNNER_TEMP 'sesame-street-reader'
+          Expand-Archive -Path (Join-Path $dl $name) -DestinationPath $dir
+          $files = @(Get-ChildItem -Recurse -File $dir | ForEach-Object {
+              [System.IO.Path]::GetRelativePath($dir, $_.FullName).Replace('\', '/') } | Sort-Object)
+          $want = @('LICENSE', 'NOTICE', 'sesame-street-reader.exe', 'uv/LICENSE-APACHE', 'uv/LICENSE-MIT', 'uv/uv.exe')
+          if (($files -join ',') -cne ($want -join ',')) { throw "Zip holds $($files -join ', '), want $($want -join ', ')" }
+          "SSR_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Check the versions
+        run: |
+          . ([scriptblock]::Create($env:SMOKE_HELPERS))
+          Assert-Version (Join-Path $env:SSR_DIR 'sesame-street-reader.exe')
+          $uvOut = (& (Join-Path $env:SSR_DIR 'uv\uv.exe') --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { throw "uv --version exited $LASTEXITCODE" }
+          if ($uvOut -notmatch '^uv (\d+\.\d+\.\d+)') { throw "Unexpected uv --version output '$uvOut'" }
+          if ([version]$Matches[1] -lt [version]'0.6.8') { throw "Bundled uv $($Matches[1]) is older than 0.6.8" }
+          Write-Host "bundled $uvOut"
+      - name: Install the Sidecar with only the bundled uv and run cogload
+        run: |
+          . ([scriptblock]::Create($env:SMOKE_HELPERS))
+          # Strip any preinstalled uv so sidecar install must use uv\uv.exe.
+          $env:Path = ($env:Path -split ';' | Where-Object {
+              $_ -and -not (Test-Path -LiteralPath (Join-Path $_ 'uv.exe'))
+            }) -join ';'
+          if (Get-Command uv -ErrorAction SilentlyContinue) { throw 'uv is still on PATH' }
+          $exe = Join-Path $env:SSR_DIR 'sesame-street-reader.exe'
+          & $exe sidecar install
+          if ($LASTEXITCODE -ne 0) { throw "sidecar install exited $LASTEXITCODE" }
+          Assert-Metrics $exe
+
+  install-script:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Resolve the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ([scriptblock]::Create($env:SMOKE_HELPERS))
+          Resolve-ReleaseTag
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Run the published install.ps1 and check the install
+        run: |
+          . ([scriptblock]::Create($env:SMOKE_HELPERS))
+          $installDir = Join-Path $env:RUNNER_TEMP 'ssr-install'
+          # The documented pinned install: in memory, without -NoSidecar.
+          $script = Invoke-RestMethod -Uri "https://github.com/$env:REPO/releases/download/$env:TAG/install.ps1"
+          & ([scriptblock]::Create($script)) -Version $env:TAG -InstallDir $installDir
+          $entries = @(Get-UserPathEntries)
+          if ($entries -notcontains $installDir.TrimEnd('\')) { throw "User PATH lacks $installDir" }
+          $uvDir = (Join-Path $installDir 'uv').TrimEnd('\')
+          if ($entries -contains $uvDir) { throw "User PATH contains $uvDir" }
+          if (@($env:Path -split ';' | ForEach-Object { $_.TrimEnd('\', '/') }) -contains $uvDir) { throw "PATH contains $uvDir" }
+          Assert-Version (Join-Path $installDir 'sesame-street-reader.exe')
+          $onPath = (Get-Command sesame-street-reader -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+          if (-not $onPath) { throw 'install.ps1 did not put sesame-street-reader on this session PATH' }
+          Write-Host "sesame-street-reader on PATH: $onPath"
+          Assert-Version $onPath
+          Assert-Metrics $onPath
+
+  scoop:
+    if: ${{ !inputs.skip_scoop }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Resolve the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ([scriptblock]::Create($env:SMOKE_HELPERS))
+          Resolve-ReleaseTag
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Install Scoop
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
+          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile $installer
+          # Hosted runners are elevated; Scoop refuses that without -RunAsAdmin.
+          & $installer -RunAsAdmin
+          Join-Path $env:USERPROFILE 'scoop\shims' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Install from the bucket and check the shim
+        run: |
+          . ([scriptblock]::Create($env:SMOKE_HELPERS))
+          scoop bucket add sesame-street-reader https://github.com/AvogadroSG1/scoop-sesame-street-reader
+          if ($LASTEXITCODE -ne 0) { throw "scoop bucket add failed with exit code $LASTEXITCODE" }
+          scoop install sesame-street-reader
+          if ($LASTEXITCODE -ne 0) { throw "scoop install failed with exit code $LASTEXITCODE" }
+          $shim = (Get-Command sesame-street-reader -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+          if (-not $shim) { throw 'sesame-street-reader is not on PATH after scoop install' }
+          $shims = Join-Path $env:USERPROFILE 'scoop\shims'
+          if (-not $shim.StartsWith($shims, [System.StringComparison]::OrdinalIgnoreCase)) { throw "sesame-street-reader resolves to $shim, not a Scoop shim" }
+          Assert-Version $shim
+      - name: Check that post_install provisioned the Sidecar
+        run: |
+          . ([scriptblock]::Create($env:SMOKE_HELPERS))
+          $python = Join-Path $env:LOCALAPPDATA 'sesame-street-reader\sidecar\.venv\Scripts\python.exe'
+          if (-not (Test-Path -LiteralPath $python)) { throw "post_install left no Sidecar at $python" }
+          # No sidecar install here: cogload must find what post_install built.
+          Assert-Metrics 'sesame-street-reader'
