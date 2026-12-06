@@ -32,10 +32,13 @@ func (j *fakeJob) Close() error {
 	return j.onClose()
 }
 
-// withFakeJob swaps the client's Job Object, if any, for job.
-func withFakeJob(c *Client, job *fakeJob) {
+// withFakeJob swaps the client's Job Object, if any, for job. The real Job
+// Object is closed at cleanup, not now: closing it here kills the sidecar
+// before the test's Close runs.
+func withFakeJob(t *testing.T, c *Client, job *fakeJob) {
 	if c.job != nil {
-		_ = c.job.Close()
+		real := c.job
+		t.Cleanup(func() { _ = real.Close() })
 	}
 	c.job = job
 }
@@ -58,7 +61,7 @@ func TestCloseKillsASidecarThatIgnoresStdin(t *testing.T) {
 	cfg := fakeConfig(t, "ignore-stdin")
 	cfg.CloseTimeout = 300 * time.Millisecond
 	c := startWith(t, cfg)
-	withoutJob(c)
+	withoutJob(t, c)
 	if err := c.Close(); err != nil {
 		t.Fatalf("Close() error = %v, want nil", err)
 	}
@@ -75,7 +78,7 @@ func TestCloseLetsTheJobObjectKillARunningSidecar(t *testing.T) {
 	cfg.CloseTimeout = 300 * time.Millisecond
 	c := startWith(t, cfg)
 	job := &fakeJob{onClose: func() error { return killProcess(c.cmd) }}
-	withFakeJob(c, job)
+	withFakeJob(t, c, job)
 	if err := c.Close(); err != nil {
 		t.Fatalf("Close() error = %v, want nil", err)
 	}
@@ -91,7 +94,7 @@ func TestCloseKillsTheSidecarWhenTheJobObjectFailsToClose(t *testing.T) {
 	c := startWith(t, cfg)
 	closeErr := errors.New("close failed")
 	job := &fakeJob{onClose: func() error { return closeErr }}
-	withFakeJob(c, job)
+	withFakeJob(t, c, job)
 	if err := c.Close(); !errors.Is(err, closeErr) {
 		t.Fatalf("Close() error = %v, want %v", err, closeErr)
 	}
@@ -106,7 +109,7 @@ func TestCloseClosesTheJobObjectAfterTheSidecarExits(t *testing.T) {
 	calls := countKills(t, killProcess)
 	c := startFake(t, "ok")
 	job := &fakeJob{onClose: func() error { return nil }}
-	withFakeJob(c, job)
+	withFakeJob(t, c, job)
 	if err := c.Close(); err != nil {
 		t.Fatalf("Close() error = %v, want nil", err)
 	}
@@ -121,7 +124,7 @@ func TestCloseClosesTheJobObjectAfterTheSidecarExits(t *testing.T) {
 func TestCloseReportsAJobObjectThatFailsToCloseAfterExit(t *testing.T) {
 	c := startFake(t, "ok")
 	closeErr := errors.New("close failed")
-	withFakeJob(c, &fakeJob{onClose: func() error { return closeErr }})
+	withFakeJob(t, c, &fakeJob{onClose: func() error { return closeErr }})
 	if err := c.Close(); !errors.Is(err, closeErr) {
 		t.Fatalf("Close() error = %v, want %v", err, closeErr)
 	}
@@ -137,10 +140,12 @@ func startWith(t *testing.T, cfg Config) *Client {
 	return c
 }
 
-// withoutJob runs the client as if its Job Object could not be set up.
-func withoutJob(c *Client) {
+// withoutJob runs the client as if its Job Object could not be set up. The
+// real Job Object is closed at cleanup, for the same reason as withFakeJob.
+func withoutJob(t *testing.T, c *Client) {
 	if c.job != nil {
-		_ = c.job.Close()
+		real := c.job
+		t.Cleanup(func() { _ = real.Close() })
 	}
 	c.job = nil
 }

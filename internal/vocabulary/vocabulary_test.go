@@ -703,7 +703,7 @@ func TestLoadReadsBuiltinFileSystemLayer(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 	sets := v.Sets()
-	if len(sets) != 1 || sets[0].Source != SourceBuiltin || sets[0].Path != filepath.Join("built-in", "engineering.toml") {
+	if len(sets) != 1 || sets[0].Source != SourceBuiltin || sets[0].Path != "built-in/engineering.toml" {
 		t.Fatalf("Sets() = %+v, want one built-in set shown at built-in/engineering.toml", sets)
 	}
 	if len(v.Canonicals()) != 2 {
