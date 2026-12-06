@@ -65,7 +65,7 @@ The script does this in order:
 
 Open a new terminal afterwards. A failed Sidecar step only warns. The seven pure-Go metrics still work.
 
-Pass parameters through a script block:
+Pass parameters through a script block. `irm | iex` cannot take them. It also resets `$Version`, `$InstallDir`, `$NoSidecar`, `$BaseUrl`, `$Uninstall`, and `$KeepSidecar` in your session.
 
 ```powershell
 $installer = [scriptblock]::Create((irm https://github.com/AvogadroSG1/sesame-street-reader/releases/latest/download/install.ps1))
@@ -75,7 +75,7 @@ $installer = [scriptblock]::Create((irm https://github.com/AvogadroSG1/sesame-st
 
 | Parameter | Default | Effect |
 | --- | --- | --- |
-| `-Version` | `latest` | Installs `latest`, `vX.Y.Z`, or `X.Y.Z`. |
+| `-Version` | `latest` | Installs `latest`, `vX.Y.Z`, or `X.Y.Z`. Windows builds start at `v0.2.0`. |
 | `-InstallDir` | `%LOCALAPPDATA%\Programs\sesame-street-reader` | Sets the binary folder. Only this folder goes on `PATH`. |
 | `-NoSidecar` | Off | Skips `sidecar install`. Use it on metered links. |
 | `-BaseUrl` | `https://github.com/AvogadroSG1/sesame-street-reader/releases` | Downloads from a mirror or proxy. |

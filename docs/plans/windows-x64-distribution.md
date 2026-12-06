@@ -160,7 +160,9 @@ Users run the **Install Script** from PowerShell 7+:
 irm https://github.com/AvogadroSG1/sesame-street-reader/releases/latest/download/install.ps1 | iex
 ```
 
-Pinned installs and uninstalls pass arguments via `[scriptblock]::Create(...)` or a saved file. `install.ps1` is never stamped per release and never saved inside `-InstallDir`.
+- **Parameters:** Pass them through `[scriptblock]::Create(...)` or a saved file. `irm | iex` takes none. No environment-variable overrides exist.
+- **Session side effect:** Under `iex`, the param block resets `$Version`, `$InstallDir`, `$NoSidecar`, `$BaseUrl`, `$Uninstall`, and `$KeepSidecar` in the caller's session. The script-block form leaves them alone.
+- **No stamping:** `install.ps1` is never stamped per release and never saved inside `-InstallDir`.
 
 ### Parameter Sets
 
@@ -344,3 +346,26 @@ Complete these one-time repository settings before merging the first labelled Wi
 2. Create a fine-grained PAT (`contents: write` on `AvogadroSG1/scoop-sesame-street-reader` only) and save it as `SCOOP_BUCKET_TOKEN` in this repository's Actions secrets.
 3. Enable **Immutable releases** in this repository's GitHub settings.
 4. Add the `windows-2025` CI job to branch protection required status checks once Slice 2 lands.
+
+### First Windows Release
+
+`v0.1.0` has no Windows assets, and it stays that way. GitHub would still let us upload to it, but its tag predates the Windows code. A zip added now would not match the tagged source, and `release.yml` could not attest it.
+
+| Decision | Choice |
+| --- | --- |
+| Version | `release:minor`. The first Windows release is `v0.2.0`. |
+| Vehicle | The PR that merges the Windows work carries the label. It never merges to `main` unlabelled, because README's `irm \| iex` would return 404 until a release ships. |
+| Failure after release | Cut `v0.2.1`. Never edit `v0.2.0`. |
+
+Gates before the release PR merges:
+
+1. The External Setup Checklist above, including immutable releases.
+2. Smart App Control states `1` and `2` on a real Windows x64 machine.
+3. The `ci` Install Script job passes on `windows-2025`.
+4. A `release.yml` dry run on a test ref.
+5. A `parity.yml` dispatch on the branch passes, macOS against Windows, including the `ssr-z9y` golden.
+
+Checks on `v0.2.0` after it publishes:
+
+- `windows-release.yml` passes all three jobs.
+- The Scoop shim prints the right `--version`.
