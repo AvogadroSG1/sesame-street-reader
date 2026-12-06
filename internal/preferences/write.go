@@ -248,7 +248,7 @@ func Init(scope WriteScope) (path string, created bool, err error) {
 		return path, false, err
 	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if errors.Is(err, os.ErrExist) {
+	if err != nil && (errors.Is(err, os.ErrExist) || isDirectory(path)) {
 		return path, false, nil
 	}
 	if err != nil {
@@ -268,6 +268,13 @@ func Init(scope WriteScope) (path string, created bool, err error) {
 		return path, false, err
 	}
 	return path, true, nil
+}
+
+// isDirectory reports whether path already exists as a directory. Windows
+// reports O_EXCL on an existing directory as a plain open error, not os.ErrExist.
+func isDirectory(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir()
 }
 
 func parseAssignments(args []string) (map[string]any, error) {
