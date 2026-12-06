@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -332,6 +333,9 @@ func TestWriteAtomicFailureAndSymlink(t *testing.T) {
 }
 
 func TestWritePermissionsAndUmask(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX file modes and umask do not apply on Windows")
+	}
 	if os.Getenv("PREFERENCES_UMASK_CHILD") == "1" {
 		authoringHome(t)
 		path, err := Set(WriteScope{}, []string{"mtld=1"})
@@ -656,6 +660,12 @@ func TestWriteRejectsChangedDestination(t *testing.T) {
 				info, err = os.Stat(path)
 				if err != nil {
 					t.Fatal(err)
+				}
+				// Capture the file ID while the old file exists; Windows loads it lazily.
+				_ = os.SameFile(info, info)
+				if runtime.GOOS == "windows" {
+					// Windows cannot remove a file that is still open.
+					_ = old.Close()
 				}
 				if err := os.Remove(path); err != nil {
 					t.Fatal(err)
