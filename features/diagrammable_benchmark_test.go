@@ -78,9 +78,14 @@ func TestDiagrammableBenchmarkHardGatesAndCalibration(t *testing.T) {
 		cmd := exec.Command(binary, "cogload", "--json", mdPath)
 		cmd.Dir = workDir
 		cmd.Env = append(os.Environ(), "XDG_CONFIG_HOME="+configDir)
-		out, err := cmd.CombinedOutput()
+		// Parse stdout alone: stderr carries telemetry exporter errors (under
+		// mise the OTLP endpoint is set with no collector), and a line written
+		// before the JSON hides the whole document from gjson.
+		var stderr strings.Builder
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("%s: cogload --json failed: %v\n%s", row.ID, err, string(out))
+			t.Fatalf("%s: cogload --json failed: %v\nstdout: %s\nstderr: %s", row.ID, err, out, stderr.String())
 		}
 		doc := gjson.GetBytes(out, "document")
 		dp := doc.Get("diagrammable_prose")
