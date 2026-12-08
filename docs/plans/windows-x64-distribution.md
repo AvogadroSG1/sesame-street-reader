@@ -211,7 +211,7 @@ Locked executable swap on upgrade (re-running `install.ps1` upgrades in place):
 2. Extract the verified zip into a temporary directory.
 3. For each existing exe (`sesame-street-reader.exe`, `uv\uv.exe`), rename it to `<name>.old` (or `<name>.<8hex>.old` if locked).
 4. Copy the staged exe into place. Restore `.old` before throwing on copy failure.
-5. Best-effort delete `.old` and overwrite the four licence files normally.
+5. Overwrite the four licence files normally. Keep `.old` until `--version` passes, then best-effort delete it. A failed check restores `.old`.
 
 Post-install verification and error handling:
 

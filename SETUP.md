@@ -93,7 +93,7 @@ $installer = [scriptblock]::Create((irm https://github.com/AvogadroSG1/sesame-st
 
 Run the same command again. The script replaces the files in place.
 
-A running `sesame-street-reader.exe` or `uv\uv.exe` cannot be overwritten. The script renames it to a `.old` file first. The next run deletes leftover `.old` files.
+A running `sesame-street-reader.exe` or `uv\uv.exe` cannot be overwritten. The script renames it to a `.old` file first. The next run deletes leftover `.old` files. If the new version fails its `--version` check, the script restores the previous files.
 
 #### Verify Where the Zip Came From
 

@@ -461,6 +461,29 @@ try {
         $r = Invoke-Installer $ctx -Params @{ BaseUrl = $base; Version = '9.9.9'; NoSidecar = $true }
         Assert-Threw $r "*not 'sesame-street-reader version 9.9.9'*" '--version mismatch'
         Assert-True ((Get-TestUserPath $ctx).Value -eq '') 'failed version check left the user PATH entry'
+        Assert-True ($r.Message -like '*The new executables were removed.*') "fresh-install failure does not say the exes were removed: $($r.Message)"
+        Assert-True (-not (Test-Path (Join-Path $ctx.DefaultDir 'sesame-street-reader.exe'))) 'failed version check left an unusable sesame-street-reader.exe'
+        Assert-True (-not (Test-Path (Join-Path $ctx.DefaultDir 'uv\uv.exe'))) 'failed version check left the new uv.exe'
+    }
+
+    Invoke-TestCase 'version-mismatch-upgrade-restores-previous' {
+        $ctx = Get-Context 'mismatch-upgrade'
+        $dir = Join-Path $ctx.Root 'app'
+        $r = Invoke-Installer $ctx -Params @{ BaseUrl = $base; Version = $tag; InstallDir = $dir; NoSidecar = $true }
+        Assert-Ok $r 'first install'
+        $pathBefore = (Get-TestUserPath $ctx).Value
+
+        # The v9.9.9 zip holds an exe that reports $Version, so its check fails.
+        $r = Invoke-Installer $ctx -Params @{ BaseUrl = $base; Version = '9.9.9'; InstallDir = $dir; NoSidecar = $true }
+        Assert-Threw $r "*not 'sesame-street-reader version 9.9.9'*The previous files were restored.*" 'failed version check on upgrade'
+        Assert-Installed $dir 'after the failed upgrade'
+        Assert-True ((Get-OldFiles $dir).Count -eq 0) "failed upgrade left *.old files: $((Get-OldFiles $dir) -join ', ')"
+        Assert-True ((Get-TestUserPath $ctx).Value -eq $pathBefore) 'failed upgrade changed the user PATH'
+
+        # The restored install still runs and still upgrades.
+        $r = Invoke-Installer $ctx -Params @{ BaseUrl = $base; Version = $tag; InstallDir = $dir; NoSidecar = $true }
+        Assert-Ok $r 'install after the failed upgrade'
+        Assert-True ($r.Lines -contains "sesame-street-reader version $Version") 'restored exe does not run'
     }
 
     Invoke-TestCase 'install-latest-nosidecar-path' {

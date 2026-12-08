@@ -395,9 +395,35 @@ param(
         return [guid]::NewGuid().ToString('N').Substring(0, 8)
     }
 
+    # Undoes a swap, newest first: deletes each new exe and moves its .old copy
+    # back. Returns one line per file that could not be restored.
+    function Restore-SwappedFiles([object[]]$Swapped) {
+        $problems = [System.Collections.Generic.List[string]]::new()
+        for ($i = $Swapped.Count - 1; $i -ge 0; $i--) {
+            $item = $Swapped[$i]
+            try {
+                if (Test-Path -LiteralPath $item.Dest) { Remove-Item -LiteralPath $item.Dest -Force }
+                if ($null -ne $item.Old) { Move-Item -LiteralPath $item.Old -Destination $item.Dest }
+            } catch {
+                $problems.Add("$($item.Dest): $($_.Exception.Message)")
+            }
+        }
+        return $problems.ToArray()
+    }
+
+    # Deletes the .old copies of a swap that is known to be good. A copy that a
+    # running process still holds stays for the next run to sweep.
+    function Remove-SwappedOld([object[]]$Swapped) {
+        foreach ($item in $Swapped) {
+            if ($null -ne $item.Old) { Remove-Item -LiteralPath $item.Old -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
     # Moves each existing exe aside to <name>.old (or <name>.<8hex>.old when a
     # locked .old is still there), copies the staged exe into place, and puts
-    # every moved exe back if any step fails.
+    # every moved exe back if any step fails. Returns the swapped files. Their
+    # .old copies stay until the caller has checked the new exe, so a bad
+    # release can still be undone (Restore-SwappedFiles, Remove-SwappedOld).
     function Install-ReleaseFiles([string]$Stage, [string]$Dir) {
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $Dir 'uv')
         $swapped = [System.Collections.Generic.List[object]]::new()
@@ -419,27 +445,16 @@ param(
             }
         } catch {
             $reason = $_.Exception.Message
-            $problems = [System.Collections.Generic.List[string]]::new()
-            for ($i = $swapped.Count - 1; $i -ge 0; $i--) {
-                $item = $swapped[$i]
-                try {
-                    if (Test-Path -LiteralPath $item.Dest) { Remove-Item -LiteralPath $item.Dest -Force }
-                    if ($null -ne $item.Old) { Move-Item -LiteralPath $item.Old -Destination $item.Dest }
-                } catch {
-                    $problems.Add("$($item.Dest): $($_.Exception.Message)")
-                }
-            }
+            $problems = @(Restore-SwappedFiles ($swapped.ToArray()))
             if ($problems.Count -gt 0) {
                 throw "Could not install into ${Dir}: $reason. Restoring the previous files also failed: $($problems -join '; ')"
             }
             throw "Could not install into ${Dir}: $reason. The previous files were restored."
         }
-        foreach ($item in $swapped) {
-            if ($null -ne $item.Old) { Remove-Item -LiteralPath $item.Old -Force -ErrorAction SilentlyContinue }
-        }
         foreach ($rel in $LicenceFiles) {
             Copy-Item -LiteralPath (Join-Path $Stage $rel) -Destination (Join-Path $Dir $rel) -Force
         }
+        return $swapped.ToArray()
     }
 
     # --- Verify the installed binary ---------------------------------------
@@ -672,13 +687,27 @@ param(
 
             Remove-StaleOld $dir
             Remove-StaleOld (Join-Path $dir 'uv')
-            Install-ReleaseFiles $stage $dir
+            $swapped = @(Install-ReleaseFiles $stage $dir)
         } finally {
             Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
         }
 
+        # The previous exes stay as .old files until the new exe proves it runs
+        # and reports this version. A failed check puts them back.
         $exe = Join-Path $dir $ExeName
-        Assert-InstalledVersion $exe $tag.Substring(1)
+        try {
+            Assert-InstalledVersion $exe $tag.Substring(1)
+        } catch {
+            $reason = $_.Exception.Message
+            $hadPrevious = @($swapped | Where-Object { $null -ne $_.Old }).Count -gt 0
+            $problems = @(Restore-SwappedFiles $swapped)
+            if ($problems.Count -gt 0) {
+                throw "$reason Undoing the install also failed: $($problems -join '; ')"
+            }
+            if ($hadPrevious) { throw "$reason The previous files were restored." }
+            throw "$reason The new executables were removed."
+        }
+        Remove-SwappedOld $swapped
         Add-InstallDirToPath $dir
         Write-ShadowWarning $exe
 
