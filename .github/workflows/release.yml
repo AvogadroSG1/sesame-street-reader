@@ -16,8 +16,11 @@ jobs:
     # Builds and checks exactly what the release job would, but publishes
     # nothing. Read-only, and outside the release concurrency group so it never
     # queues behind a publish.
+    # A label added to a closed pull request also fires this workflow, so the
+    # pull request must still be open.
     if: >-
       github.event.action != 'closed' &&
+      github.event.pull_request.state == 'open' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       (contains(github.event.pull_request.labels.*.name, 'release:patch') ||
        contains(github.event.pull_request.labels.*.name, 'release:minor') ||
@@ -48,7 +51,10 @@ jobs:
         run: bash scripts/release-build.sh "${{ steps.plan.outputs.tag }}" "$RUNNER_TEMP"
 
   release:
+    # Only the merge itself releases. A label change on an already merged pull
+    # request also has merged == true, and must never publish.
     if: >-
+      github.event.action == 'closed' &&
       github.event.pull_request.merged == true &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       (contains(github.event.pull_request.labels.*.name, 'release:patch') ||
