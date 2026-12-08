@@ -176,24 +176,7 @@ func textStandardGrade(d *doc) int {
 
 	appendRounded(fleschKincaidGrade(d))
 
-	switch score := fleschReadingEase(d); {
-	case score < 100 && score >= 90:
-		grades = append(grades, 5)
-	case score < 90 && score >= 80:
-		grades = append(grades, 6)
-	case score < 80 && score >= 70:
-		grades = append(grades, 7)
-	case score < 70 && score >= 60:
-		grades = append(grades, 8, 9)
-	case score < 60 && score >= 50:
-		grades = append(grades, 10)
-	case score < 50 && score >= 40:
-		grades = append(grades, 11)
-	case score < 40 && score >= 30:
-		grades = append(grades, 12)
-	default:
-		grades = append(grades, 13)
-	}
+	grades = appendReadingEaseGrades(grades, fleschReadingEase(d))
 
 	appendRounded(smogIndex(d))
 	appendRounded(colemanLiauIndex(d))
@@ -203,6 +186,30 @@ func textStandardGrade(d *doc) int {
 	appendRounded(gunningFog(d))
 
 	return mode(grades)
+}
+
+// appendReadingEaseGrades appends the grades textstat's text_standard adds for a
+// Flesch Reading Ease score: one grade per ten-point band from 90 down to 30,
+// 8 and 9 for the 60s, and 13 for everything else, including 100 and above.
+func appendReadingEaseGrades(grades []int, score float64) []int {
+	switch {
+	case score < 100 && score >= 90:
+		return append(grades, 5)
+	case score < 90 && score >= 80:
+		return append(grades, 6)
+	case score < 80 && score >= 70:
+		return append(grades, 7)
+	case score < 70 && score >= 60:
+		return append(grades, 8, 9)
+	case score < 60 && score >= 50:
+		return append(grades, 10)
+	case score < 50 && score >= 40:
+		return append(grades, 11)
+	case score < 40 && score >= 30:
+		return append(grades, 12)
+	default:
+		return append(grades, 13)
+	}
 }
 
 // mode returns the most frequent value. On a tie it returns whichever value
