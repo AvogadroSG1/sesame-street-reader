@@ -2294,14 +2294,20 @@ def _inference_mode():
 _STAGING_COPY_NOTED = False
 # Staging dirs older than this are leftovers from a crashed or locked-out load.
 _STAGING_STALE_SECONDS = 3600
+# Only Windows stages beside the model cache: without symlink privilege it needs
+# same-volume hardlinks. Elsewhere symlinks work from the default temp dir.
+_STAGE_BESIDE_CACHE = sys.platform == "win32"
 
 
 def _staging_root(snapshot_dir):
     """Returns the staging dir on the snapshot's volume, or None to use the default temp dir.
 
     The dir sits beside the hub cache (snapshots/<rev> -> repo -> hub -> parent), so
-    hardlinks into it stay on one volume and HF cache scans never see it.
+    hardlinks into it stay on one volume and HF cache scans never see it. Off
+    Windows it returns None, so nothing is left beside the cache.
     """
+    if not _STAGE_BESIDE_CACHE:
+        return None
     hub_parent = os.path.dirname(
         os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(snapshot_dir))))
     )

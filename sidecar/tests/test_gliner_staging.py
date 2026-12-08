@@ -94,6 +94,25 @@ def test_stage_entry_copies_files_and_directories_when_links_are_refused(tmp_pat
     assert err.count("\n") == 1 and "cop" in err.lower(), f"expected one copy note on stderr, got {err!r}"
 
 
+@pytest.fixture(autouse=True)
+def stage_beside_cache(monkeypatch):
+    """Runs every test with Windows-style staging beside the cache, on any OS."""
+    monkeypatch.setattr(tunits, "_STAGE_BESIDE_CACHE", True)
+
+
+def test_staging_stays_in_the_default_temp_dir_off_windows(tmp_path, monkeypatch):
+    monkeypatch.setattr(tunits, "_STAGE_BESIDE_CACHE", False)
+    snapshot, _, _, _ = fake_snapshot(tmp_path)
+    default_tmp = tmp_path / "default-tmp"
+    default_tmp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(default_tmp))
+
+    assert tunits._staging_root(str(snapshot)) is None
+    with tunits._staging_dir(str(snapshot)) as staged:
+        assert Path(staged).parent == default_tmp
+    assert not (tmp_path / "sesame-street-reader-staging").exists(), "nothing may be left beside the cache"
+
+
 def test_staging_root_sits_on_the_snapshot_volume(tmp_path):
     snapshot, _, _, _ = fake_snapshot(tmp_path)
     root = tunits._staging_root(str(snapshot))
