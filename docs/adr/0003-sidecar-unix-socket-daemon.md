@@ -101,7 +101,7 @@ Windows x64 support adds a second platform. This amendment records how this deci
 | **75% target** | The 75% wallclock target applies to Unix only. Windows cold-starts each run (~5–8 s, up to ~11 s on the first run). CI never gates this latency. |
 | **Daemon env vars** | Windows ignores `SESAME_SIDECAR_NO_DAEMON` and `SESAME_SIDECAR_IDLE_TIMEOUT` without a warning. |
 | **Process cleanup** | Windows puts the child in a Job Object that kills it when the handle closes. If that fails, the client kills the direct child. **Sidecar** metrics never fail for this reason. |
-| **Script cache** | Every OS now runs `tunits.py` from a cached file, not `python -c`. The ~103 KB script is longer than Windows's 32,767-character command-line limit. |
+| **Script cache** | Every OS now runs `tunits.py` from a cached file, not `python -c`. The ~103 KB script is longer than Windows's 32,767-character command-line limit. macOS and Linux fall back to `python -c` when the cache is unusable. |
 
 The script cache works the same way for stdio and daemon launches:
 

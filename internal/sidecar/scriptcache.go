@@ -71,6 +71,26 @@ func cachedScript() (string, error) {
 	return ensureScriptFile(dir, []byte(script))
 }
 
+// scriptArgs returns the interpreter arguments that run the sidecar program:
+// the cached script's path. When the cache cannot be used, macOS and Linux fall
+// back to `-c <program>`, so a missing or read-only cache directory never costs
+// the Sidecar metrics. Windows returns the error, because the program is longer
+// than its command line allows.
+func scriptArgs() ([]string, error) {
+	path, err := cachedScript()
+	return launchArgs(path, err, runtime.GOOS)
+}
+
+func launchArgs(path string, cacheErr error, goos string) ([]string, error) {
+	if cacheErr == nil {
+		return []string{path}, nil
+	}
+	if goos == "windows" {
+		return nil, cacheErr
+	}
+	return []string{"-c", script}, nil
+}
+
 // ensureScriptFile writes body to dir/tunits-<hash>.py unless that file already
 // holds exactly body. A missing or different file is replaced atomically: body
 // goes to a temporary file in dir, which is then renamed over the target, so a

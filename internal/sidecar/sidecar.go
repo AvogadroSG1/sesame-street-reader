@@ -25,7 +25,8 @@ import (
 )
 
 // script is the sidecar program. It runs from a copy in the per-user cache (see
-// cachedScript), as `python <cached file>`.
+// cachedScript), as `python <cached file>`. Where that cache is unusable, macOS
+// and Linux run it as `python -c script` instead (see scriptArgs).
 //
 //go:embed tunits.py
 var script string
@@ -258,11 +259,11 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 	}
 	cfg = withDefaults(cfg)
 
-	scriptPath, err := cachedScript()
+	args, err := scriptArgs()
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(cfg.Python, scriptPath)
+	cmd := exec.Command(cfg.Python, args...)
 	configureProcess(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

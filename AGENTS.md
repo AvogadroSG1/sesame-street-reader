@@ -42,7 +42,7 @@ This repository was scaffolded by `forge`.
 | `internal/cogload/` | Markdown Prose Block parser, seven Go-computed Cognitive Load Metrics, and syntax-parser interface. |
 | `internal/vocabulary/` | 3-layer TOML Vocabulary Set loader and cross-file conflict checks. |
 | `internal/preferences/` | 15-key TOML schema, strict parser, layered XDG and folder cascade, atomic writer, and unrounded diff formatting. |
-| `internal/sidecar/` | Embedded `tunits.py` JSON-lines client and auto-managed per-user Unix-socket daemon (with automatic stdio subprocess fallback) for spaCy `en_core_web_trf` and offline-pinned GLiNER. Windows is stdio-only. Every OS runs `tunits.py` from a hashed script cache file. |
+| `internal/sidecar/` | Embedded `tunits.py` JSON-lines client and auto-managed per-user Unix-socket daemon (with automatic stdio subprocess fallback) for spaCy `en_core_web_trf` and offline-pinned GLiNER. Windows is stdio-only. Every OS runs `tunits.py` from a hashed script cache file. macOS and Linux fall back to `python -c` when that cache is unusable. |
 | `packaging/windows/` | Bundled `uv` pin (`uv.env`), vendored `uv` licences, and the Scoop manifest template (`scoop/sesame-street-reader.json`). |
 | `scripts/install.ps1` | The Windows **Install Script**. Each release uploads it unchanged as `install.ps1`. |
 | `scripts/release-windows/` | Go tool that checks the `uv` pin, assembles and verifies the Windows **Release Artifact**, and renders the Scoop manifest. |

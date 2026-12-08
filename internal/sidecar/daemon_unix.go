@@ -243,7 +243,7 @@ func startDaemon(ctx context.Context, sockPath string, cfg Config) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	scriptPath, err := cachedScript()
+	args, err := scriptArgs()
 	if err != nil {
 		return err
 	}
@@ -259,7 +259,7 @@ func startDaemon(ctx context.Context, sockPath string, cfg Config) (err error) {
 	}
 
 	idle := strconv.FormatFloat(cfg.IdleTimeout.Seconds(), 'f', -1, 64)
-	cmd := exec.Command(cfg.Python, scriptPath, "--serve-unix", sockPath, "--idle-timeout", idle)
+	cmd := exec.Command(cfg.Python, append(args, "--serve-unix", sockPath, "--idle-timeout", idle)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Stdout = stdoutW
 	cmd.Stderr = stderrW

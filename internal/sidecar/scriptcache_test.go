@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -249,13 +250,22 @@ func TestStartRunsTheCachedScript(t *testing.T) {
 	}
 }
 
-func TestStartReportsAnUnusableScriptCache(t *testing.T) {
+// unusableScriptCache points XDG_CACHE_HOME at a regular file.
+func unusableScriptCache(t *testing.T) {
+	t.Helper()
 	blocker := filepath.Join(t.TempDir(), "not-a-dir")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg := fakeConfig(t, "ok")
 	t.Setenv("XDG_CACHE_HOME", blocker)
+}
+
+func TestStartReportsAnUnusableScriptCacheOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("macOS and Linux fall back to python -c")
+	}
+	cfg := fakeConfig(t, "ok")
+	unusableScriptCache(t)
 	c, err := Start(context.Background(), cfg)
 	if err == nil {
 		_ = c.Close()
@@ -263,6 +273,35 @@ func TestStartReportsAnUnusableScriptCache(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "sidecar script cache") {
 		t.Fatalf("Start() error = %v, want the script cache named", err)
+	}
+}
+
+func TestStartFallsBackToInlineScriptWhenTheCacheIsUnusable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the program is longer than the Windows command line allows")
+	}
+	cfg := fakeConfig(t, "report-script")
+	unusableScriptCache(t)
+	c, err := Start(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Start() error = %v, want the python -c fallback", err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	if got := c.Capabilities().Spacy.Model; got != "-c" {
+		t.Fatalf("the sidecar's first argument = %q, want -c", got)
+	}
+}
+
+func TestLaunchArgs(t *testing.T) {
+	cacheErr := errors.New("no cache")
+	if got, err := launchArgs("p.py", nil, "windows"); err != nil || len(got) != 1 || got[0] != "p.py" {
+		t.Fatalf("launchArgs(usable cache) = %v, %v, want [p.py]", got, err)
+	}
+	if got, err := launchArgs("", cacheErr, "linux"); err != nil || len(got) != 2 || got[0] != "-c" || got[1] != script {
+		t.Fatalf("launchArgs(linux, unusable cache) = %d args, %v, want -c and the program", len(got), err)
+	}
+	if got, err := launchArgs("", cacheErr, "windows"); !errors.Is(err, cacheErr) || got != nil {
+		t.Fatalf("launchArgs(windows, unusable cache) = %v, %v, want the cache error", got, err)
 	}
 }
 
