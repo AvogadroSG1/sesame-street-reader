@@ -133,6 +133,7 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the local app data directory is "([^"]*)"$`, w.localAppDataIs)
 	sc.Step(`^the environment variable "([^"]*)" is the path "([^"]*)"$`, w.setEnvPath)
 	sc.Step(`^stderr contains the path "([^"]*)"$`, w.stderrContainsPath)
+	sc.Step(`^stdout contains the path "([^"]*)"$`, w.stdoutContainsPath)
 	sc.Step(`^the recorded uv environment has "([^"]*)" set to "([^"]*)"$`, w.recordedUVEnvIs)
 	sc.Step(`^the recorded uv environment has "([^"]*)" set to the path "([^"]*)"$`, w.recordedUVEnvIsPath)
 	sc.Step(`^the recorded uv environment does not set "([^"]*)"$`, w.recordedUVEnvUnset)
@@ -667,6 +668,10 @@ func (w *world) setEnvPath(key, template string) error {
 
 func (w *world) stderrContainsPath(template string) error {
 	return w.stderrContains(w.scenarioPath(template))
+}
+
+func (w *world) stdoutContainsPath(template string) error {
+	return w.stdoutContains(w.scenarioPath(template))
 }
 
 // recordedUVEnv reads the environment the fake uv saw. Windows `set` and Unix

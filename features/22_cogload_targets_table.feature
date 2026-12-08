@@ -228,9 +228,9 @@ Feature: cogload Document summary table with Target Value, Diff, and Source
     And stdout contains "3.00"
     And stdout does not contain "TARGET VALUE"
     And stderr contains "warning: ignoring metric preferences:"
-    And stderr contains ".sesame-street-reader/cogload-preferences.toml"
+    And stderr contains the path ".sesame-street-reader/cogload-preferences.toml"
     And stderr contains "cogload-preferences.toml"
     When I run "preferences list doc.md"
     Then the exit code is 1
-    And stderr contains ".sesame-street-reader/cogload-preferences.toml"
+    And stderr contains the path ".sesame-street-reader/cogload-preferences.toml"
     And stderr contains "cogload-preferences.toml"

@@ -17,7 +17,9 @@ run = "gofmt -w ."
 run = "golangci-lint run ./..."
 
 [tasks.test]
-run = "go test -count=1 -cover ./..."
+# features/ runs every Gherkin contract, including the parity corpus; it
+# outgrew go test's 10m default (see the bdd task).
+run = "go test -count=1 -timeout 30m -cover ./..."
 
 [tasks.gremlins]
 description = "Mutation-test Go packages with gremlins and fail under 80% efficacy (default: the fast packages; pass paths to choose, e.g. `mise run gremlins ./internal/cogload`, which takes over an hour)"
