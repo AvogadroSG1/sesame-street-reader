@@ -7,8 +7,8 @@ includes: auto
 dependencies:
   apm: []
   mcp: []
-target:
-  - agent-skills
+targets:
+  - codex
 devDependencies:
   apm:
     - ./skills/cognitive-load-writer
@@ -17,6 +17,11 @@ devDependencies:
     - ./skills/mermaid-preview-refinement
     - ./skills/mermaid-publishing
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/herdr
-    - /Users/poconnor/peter_code/go-skills
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
     - /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
+    - git: https://github.com/avogadrosg1/sesame-street-reader.git
+      ref: 7d8232c8c78aa1fec19d63da5d270f9dc170d1c1
+    - git: https://github.com/avogadrosg1/python-skills.git
+      ref: 39c8f5eab66ec50324c3efb1e473612c6d4a9545
+    - git: https://github.com/avogadrosg1/go-skills.git
+      ref: 26b727abaa774afc74834eb165d00121b154166e

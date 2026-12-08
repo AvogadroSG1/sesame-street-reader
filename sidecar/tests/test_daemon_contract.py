@@ -17,6 +17,13 @@ from pathlib import Path
 
 import pytest
 
+# The --serve-unix daemon binds an AF_UNIX socket under /tmp, selects on pipes,
+# and handles SIGTERM/SIGINT; Windows runs the Sidecar only in stdio mode.
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Unix-socket Sidecar daemon (--serve-unix) is Unix-only; Windows uses stdio mode",
+)
+
 TUNITS = Path(__file__).resolve().parents[2] / "internal" / "sidecar" / "tunits.py"
 
 

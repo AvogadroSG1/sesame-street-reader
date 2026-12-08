@@ -1,0 +1,47 @@
+# Full parity corpus (workflow_dispatch full_corpus: true): every Markdown
+# document from the ssr-rx6.4 Sidecar measurement (research/measure-docs.txt on
+# research/windows-sidecar-measure), plus the synthetic cascade documents.
+# One repo-relative, forward-slash path per line.
+#
+# Left out: testdata/diagrammable_benchmark.json and
+# testdata/action_units_benchmark.json. They are JSON case lists, not Markdown
+# documents; the research harness measured their cases in-process.
+CONTEXT.md
+README.md
+SETUP.md
+# docs/adr/0000-template.md: left out; an empty ADR template is too short for MTLD (status "too_short"), so it can never reach 13/13 ok.
+docs/adr/0001-python-sidecar-for-syntax-metrics.md
+docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md
+docs/adr/0003-sidecar-unix-socket-daemon.md
+docs/adr/0004-bundle-mermaid-skills-in-package.md
+docs/adr/0005-layered-toml-metric-preferences.md
+docs/adr/0006-self-provisioning-sidecar-and-homebrew-formula.md
+docs/cognitive-load-metrics-reference.md
+docs/documentation-quality.md
+docs/legacy_examples/always_bad.md
+docs/legacy_examples/better_still_dense.md
+docs/legacy_examples/ctpo.md
+docs/legacy_examples/good.md
+docs/legacy_examples/pmm.md
+docs/legacy_examples/support.md
+docs/plans/cognitive-load-metrics.md
+docs/plans/cognitive-load-new-metrics.md
+docs/plans/diagrammable-prose-density.md
+docs/plans/l2sca-comparison.md
+docs/plans/metric-preferences.md
+docs/plans/prose-comparison-density.md
+docs/plans/textstat-go-cli.md
+docs/releasing.md
+docs/research/code-signing-and-corporate-install-trust.md
+docs/research/codex-desktop-skills-and-bootstrap.md
+docs/research/linguistic-nlp-signals-diagrammable-prose.md
+docs/research/prior-art-diagram-readiness-detection.md
+docs/research/udl-cogload-prose-vs-diagram.md
+docs/research/windows-arm64-sidecar-and-ci-runners.md
+docs/usage.md
+testdata/l2sca/01-architecture-decision.md
+testdata/l2sca/02-database-failover-incident.md
+testdata/l2sca/03-quarterly-planning-memo.md
+testdata/parity/cascade/overview.md
+testdata/parity/cascade/runbooks/release-day.md
+testdata/parity/cascade/runbooks/rollback.md

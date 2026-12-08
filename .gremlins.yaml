@@ -6,6 +6,12 @@ unleash:
   # under load, which would hide mutants from the efficacy figure.
   workers: 2
   timeout-coefficient: 40
+  # Some mutants turn a loop into one that allocates forever (for example
+  # internal/textstat's sentenceFragments and parsePatternTags). With the long
+  # timeout above they exhausted ubuntu-latest's memory and the runner SIGTERMed
+  # the job (exit 143). Capped, they end as ERRORED, which counts toward
+  # neither efficacy nor coverage. Enforced on Linux and macOS only.
+  test-memory-limit: 2G
   threshold:
     # Percent of covered mutants that the tests must kill, per package.
     efficacy: 80

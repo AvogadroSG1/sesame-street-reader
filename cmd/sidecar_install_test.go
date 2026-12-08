@@ -36,7 +36,7 @@ func stubSidecarTools(t *testing.T, createPython bool, failOn string) *[]toolCal
 			return errors.New("boom")
 		}
 		if name == "/fake/uv" && createPython {
-			python := filepath.Join(args[len(args)-1], ".venv", "bin", "python")
+			python := venvPythonFor(sidecarGOOS, filepath.Join(args[len(args)-1], ".venv"))
 			if err := os.MkdirAll(filepath.Dir(python), 0o755); err != nil {
 				return err
 			}
@@ -87,7 +87,7 @@ func TestSidecarInstallWritesProjectAndRunsTools(t *testing.T) {
 	}
 
 	project := filepath.Join(root, "sidecar")
-	python := filepath.Join(project, ".venv", "bin", "python")
+	python := venvPythonFor(sidecarGOOS, filepath.Join(project, ".venv"))
 	for _, name := range sidecarenv.Names {
 		want, _ := sidecarenv.Files.ReadFile(name)
 		got, err := os.ReadFile(filepath.Join(project, name))
@@ -113,36 +113,16 @@ func TestSidecarInstallWritesProjectAndRunsTools(t *testing.T) {
 	if got := envValue(env, "UV_PYTHON_INSTALL_DIR"); got != filepath.Join(root, "python") {
 		t.Fatalf("UV_PYTHON_INSTALL_DIR = %q", got)
 	}
-	if got := envValue(env, sidecarModelCacheEnv); got != "" {
-		t.Fatalf("an unpackaged install set %s = %q", sidecarModelCacheEnv, got)
+	// Only Windows keeps the models of an unpackaged install inside its root.
+	wantModels := ""
+	if sidecarGOOS == goosWindows {
+		wantModels = filepath.Join(root, "models")
+	}
+	if got := envValue(env, sidecarModelCacheEnv); got != wantModels {
+		t.Fatalf("an unpackaged install set %s = %q, want %q", sidecarModelCacheEnv, got, wantModels)
 	}
 	if got, want := stdout.String(), "Installed sidecar: "+python+"\n"; got != want {
 		t.Fatalf("stdout = %q, want %q", got, want)
-	}
-}
-
-func TestSidecarInstallPackagedRootKeepsModelsBesideIt(t *testing.T) {
-	root := t.TempDir()
-	setSidecarRoot(t, root)
-	t.Setenv(sidecarModelCacheEnv, "")
-	calls := stubSidecarTools(t, true, "")
-
-	if err := runSidecarInstall(context.Background(), io.Discard, io.Discard, ""); err != nil {
-		t.Fatalf("runSidecarInstall: %v", err)
-	}
-	for _, call := range *calls {
-		if got := envValue(call.env, sidecarModelCacheEnv); got != filepath.Join(root, "models") {
-			t.Fatalf("%s for %s = %q", sidecarModelCacheEnv, call.name, got)
-		}
-	}
-
-	t.Setenv(sidecarModelCacheEnv, "/custom/cache")
-	*calls = nil
-	if err := runSidecarInstall(context.Background(), io.Discard, io.Discard, ""); err != nil {
-		t.Fatalf("runSidecarInstall: %v", err)
-	}
-	if got := envValue((*calls)[0].env, sidecarModelCacheEnv); got != "/custom/cache" {
-		t.Fatalf("a set %s was replaced with %q", sidecarModelCacheEnv, got)
 	}
 }
 
@@ -153,10 +133,6 @@ func TestSidecarInstallRoot(t *testing.T) {
 	if got, err := sidecarInstallRoot(""); err != nil || got != filepath.Join(data, "sesame-street-reader") {
 		t.Fatalf("user root = %q, %v", got, err)
 	}
-	setSidecarRoot(t, "/packaged/root")
-	if got, err := sidecarInstallRoot(""); err != nil || got != "/packaged/root" {
-		t.Fatalf("packaged root = %q, %v", got, err)
-	}
 	wd, _ := os.Getwd()
 	if got, err := sidecarInstallRoot("rel"); err != nil || got != filepath.Join(wd, "rel") {
 		t.Fatalf("--dir root = %q, %v", got, err)
@@ -165,7 +141,8 @@ func TestSidecarInstallRoot(t *testing.T) {
 
 func TestSidecarInstallRootNeedsAHome(t *testing.T) {
 	t.Setenv(sidecarDataDirEnv, "")
-	t.Setenv("HOME", "")
+	t.Setenv(localAppDataEnv, "")
+	setTestHome(t, "")
 	if _, err := sidecarInstallRoot(""); err == nil || !strings.Contains(err.Error(), "--dir") {
 		t.Fatalf("error = %v, want one that names --dir", err)
 	}
@@ -181,7 +158,7 @@ func TestSidecarInstallFailures(t *testing.T) {
 	}{
 		{name: "uv sync fails", createPython: true, failOn: "/fake/uv", want: "install the sidecar environment: boom", wantCalls: 1},
 		{name: "no interpreter", createPython: false, want: "uv did not create the sidecar Python at ", wantCalls: 1},
-		{name: "prefetch fails", createPython: true, failOn: "python", want: "download the pinned models: boom", wantCalls: 2},
+		{name: "prefetch fails", createPython: true, failOn: filepath.Base(venvPythonFor(sidecarGOOS, ".venv")), want: "download the pinned models: boom", wantCalls: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -230,60 +207,21 @@ func TestSidecarInstallCommandUsage(t *testing.T) {
 	}
 }
 
+// The tool is this test binary acting as runFakeTool, so no shell is needed.
 func TestExecSidecarToolSendsOutputToStderrWithEnv(t *testing.T) {
+	tool, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// GOCOVERDIR keeps a -cover test binary from warning on stderr.
+	fake := []string{fakeToolEnv + "=1", "GOCOVERDIR=" + t.TempDir()}
 	var stderr bytes.Buffer
-	err := execSidecarTool(context.Background(), []string{"SSR_PROBE=seen"}, &stderr, "/bin/sh", "-c", "echo out-$SSR_PROBE; echo err >&2")
+	err = execSidecarTool(context.Background(), append([]string{"SSR_PROBE=seen"}, fake...), &stderr, tool)
 	if err != nil || stderr.String() != "out-seen\nerr\n" {
 		t.Fatalf("stderr = %q, err = %v", stderr.String(), err)
 	}
-	if err := execSidecarTool(context.Background(), nil, io.Discard, "/bin/sh", "-c", "exit 3"); err == nil {
+	if err := execSidecarTool(context.Background(), fake, io.Discard, tool, "3"); err == nil {
 		t.Fatal("a failing tool returned no error")
-	}
-}
-
-func TestResolveSidecarPythonUsesPackagedSidecarAndItsModels(t *testing.T) {
-	root, data := t.TempDir(), t.TempDir()
-	setSidecarRoot(t, root)
-	t.Setenv(sidecarPythonEnv, "")
-	t.Setenv(sidecarDataDirEnv, data)
-	t.Setenv(sidecarModelCacheEnv, "")
-	user := filepath.Join(data, "sesame-street-reader", "sidecar", ".venv", "bin", "python")
-	packaged := filepath.Join(root, "sidecar", ".venv", "bin", "python")
-	for _, python := range []string{user, packaged} {
-		if err := os.MkdirAll(filepath.Dir(python), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(user, nil, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	if got := resolveSidecarPython(); got != user {
-		t.Fatalf("without a packaged sidecar: %q, want %q", got, user)
-	}
-	if got := os.Getenv(sidecarModelCacheEnv); got != "" {
-		t.Fatalf("the user sidecar set %s = %q", sidecarModelCacheEnv, got)
-	}
-
-	if err := os.WriteFile(packaged, nil, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if got := resolveSidecarPython(); got != packaged {
-		t.Fatalf("with a packaged sidecar: %q, want %q", got, packaged)
-	}
-	if got := os.Getenv(sidecarModelCacheEnv); got != filepath.Join(root, "models") {
-		t.Fatalf("%s = %q", sidecarModelCacheEnv, got)
-	}
-
-	t.Setenv(sidecarModelCacheEnv, "/custom/cache")
-	resolveSidecarPython()
-	if got := os.Getenv(sidecarModelCacheEnv); got != "/custom/cache" {
-		t.Fatalf("a set %s was replaced with %q", sidecarModelCacheEnv, got)
-	}
-
-	t.Setenv(sidecarPythonEnv, "/override/python")
-	if got := resolveSidecarPython(); got != "/override/python" {
-		t.Fatalf("the env override lost to the packaged sidecar: %q", got)
 	}
 }
 

@@ -1,0 +1,169 @@
+# Cross-OS parity gate (docs/plans/windows-x64-distribution.md, "Cross-Platform
+# Parity Gate"). Every corpus document must report all 13 metrics as "ok" on
+# both runners, and the --json and table outputs must be byte-identical after
+# normalizing only the host config and project root prefixes.
+name: parity
+
+on:
+  push:
+    branches: [main]
+  # Only changes that can move metric output start a pull request run.
+  pull_request:
+    branches: [main]
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - "sidecar/**"
+      - "internal/**"
+      - "testdata/parity/**"
+      - "scripts/parity/**"
+      - .github/workflows/parity.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to check out (empty for the triggering ref)
+        type: string
+        required: false
+        default: ""
+      full_corpus:
+        description: Run the full corpus (testdata/parity/full-manifest.txt)
+        type: boolean
+        required: false
+        default: false
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: false
+        default: ""
+      full_corpus:
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+# On a pull request, github.ref is refs/pull/<n>/merge: one group per pull
+# request, and a new push cancels the superseded run.
+concurrency:
+  group: parity-${{ inputs.tag || github.ref }}-${{ inputs.full_corpus || false }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  capture:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      UV_MANAGED_PYTHON: "1"
+      PARITY_FULL: ${{ inputs.full_corpus && '--full' || '' }}
+    steps:
+      # LF checkout on every runner; the --crlf capture covers CRLF input.
+      - name: Disable CRLF conversion on checkout
+        run: git config --global core.autocrlf false
+      # An empty tag checks out the triggering ref: the merge ref on a pull
+      # request.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      # The ssr-z9y FMA golden only proves anything on arm64.
+      - name: Run the textstat golden on ARM64
+        if: runner.os == 'macOS'
+        run: |
+          if [ "$RUNNER_ARCH" != ARM64 ]; then
+            echo "::error::The macos-15 leg runs on $RUNNER_ARCH, not ARM64."
+            exit 1
+          fi
+          go test -count=1 -v ./internal/textstat
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: sidecar/uv.lock
+      - name: Point the model cache at the runner temp directory
+        run: |
+          echo "SESAME_MODEL_CACHE=$RUNNER_TEMP/sesame-models" >> "$GITHUB_ENV"
+          echo "PARITY_OUT=$RUNNER_TEMP/parity" >> "$GITHUB_ENV"
+      - name: Restore the pinned model cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sesame-models
+          key: parity-models-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('sidecar/uv.lock', 'sidecar/prefetch_gliner.py') }}
+      # Mirrors mise.toml's `setup` task.
+      - name: Install the Sidecar environment and prefetch models
+        run: |
+          go mod download
+          uv sync --locked --project sidecar
+          uv run --locked --project sidecar python sidecar/prefetch_gliner.py
+      - name: Point cogload at the Sidecar
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            python="$GITHUB_WORKSPACE\\sidecar\\.venv\\Scripts\\python.exe"
+          else
+            python="$GITHUB_WORKSPACE/sidecar/.venv/bin/python"
+          fi
+          test -f "$python"
+          echo "SESAME_SIDECAR_PYTHON=$python" >> "$GITHUB_ENV"
+      - name: Build the CLI
+        run: |
+          exe=""; [ "$RUNNER_OS" = Windows ] && exe=".exe"
+          go build -o "$RUNNER_TEMP/bin/sesame-street-reader$exe" .
+          echo "SSR=$RUNNER_TEMP/bin/sesame-street-reader$exe" >> "$GITHUB_ENV"
+      - name: Capture the corpus (LF)
+        run: go run ./scripts/parity capture --binary "$SSR" --out "$PARITY_OUT/lf" $PARITY_FULL
+      - name: Capture the corpus (CRLF copies)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: go run ./scripts/parity capture --binary "$SSR" --out "$PARITY_OUT/crlf" --crlf $PARITY_FULL
+      - name: Compare CRLF against LF
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: go run ./scripts/parity compare "$PARITY_OUT/lf" "$PARITY_OUT/crlf"
+      - name: Upload the LF capture
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-${{ matrix.os }}
+          path: ${{ runner.temp }}/parity/lf
+          if-no-files-found: error
+      - name: Upload the CRLF capture
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-${{ matrix.os }}-crlf
+          path: ${{ runner.temp }}/parity/crlf
+          if-no-files-found: error
+
+  compare:
+    needs: capture
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: parity-macos-15
+          path: macos
+      - uses: actions/download-artifact@v4
+        with:
+          name: parity-windows-2025
+          path: windows
+      - name: Compare macOS against Windows
+        run: go run ./scripts/parity compare macos windows | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash -o pipefail {0}

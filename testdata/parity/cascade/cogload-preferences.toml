@@ -1,0 +1,8 @@
+# Parity fixture: outer Project Config (cascade level 1, visible file).
+[targets]
+mean_sentence_length = 14.0
+max_sentence_length = 28
+list_as_prose = 10.0
+
+[targets.paragraph_length]
+mean = 18.0

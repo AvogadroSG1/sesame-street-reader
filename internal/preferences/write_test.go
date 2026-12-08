@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -13,7 +14,7 @@ import (
 func authoringHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	return home
 }
@@ -332,6 +333,9 @@ func TestWriteAtomicFailureAndSymlink(t *testing.T) {
 }
 
 func TestWritePermissionsAndUmask(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX file modes and umask do not apply on Windows")
+	}
 	if os.Getenv("PREFERENCES_UMASK_CHILD") == "1" {
 		authoringHome(t)
 		path, err := Set(WriteScope{}, []string{"mtld=1"})
@@ -657,6 +661,12 @@ func TestWriteRejectsChangedDestination(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				// Capture the file ID while the old file exists; Windows loads it lazily.
+				_ = os.SameFile(info, info)
+				if runtime.GOOS == "windows" {
+					// Windows cannot remove a file that is still open.
+					_ = old.Close()
+				}
 				if err := os.Remove(path); err != nil {
 					t.Fatal(err)
 				}
@@ -682,4 +692,12 @@ func TestWriteRejectsChangedDestination(t *testing.T) {
 			}
 		})
 	}
+}
+
+// setHome points the home directory at home on every OS: HOME on Unix and
+// USERPROFILE, which os.UserHomeDir reads, on Windows.
+func setHome(t *testing.T, home string) {
+	t.Helper()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 }

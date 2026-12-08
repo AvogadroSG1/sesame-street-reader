@@ -205,7 +205,8 @@ def test_sesame_model_cache_overrides_ambient_hf_cache(tmp_path):
     staged_hub.mkdir(parents=True)
     for snap in (gliner_snap, deberta_snap):
         repo_dir = snap.resolve().parents[1]
-        (staged_hub / repo_dir.name).symlink_to(repo_dir)
+        # Windows needs to know a symlink targets a directory; POSIX ignores the flag.
+        (staged_hub / repo_dir.name).symlink_to(repo_dir, target_is_directory=True)
 
     proc2, ready2 = start_sidecar(
         {

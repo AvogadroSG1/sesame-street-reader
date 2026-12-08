@@ -1,29 +1,75 @@
 name: release
 
-# When a pull request with a release label merges, tag the merge commit and
-# publish a GitHub release. See docs/releasing.md.
+# On a labelled pull request, the check job proves the release build before
+# merge. When it merges, the release job tags the merge commit and publishes a
+# GitHub release. See docs/releasing.md.
 on:
   pull_request:
     branches: [main]
-    types: [closed]
+    types: [opened, synchronize, reopened, labeled, closed]
 
-permissions:
-  contents: write
-  actions: write
-
-concurrency:
-  group: release
-  cancel-in-progress: false
+# Each job declares its own permissions.
+permissions: {}
 
 jobs:
-  release:
+  check:
+    # Builds and checks exactly what the release job would, but publishes
+    # nothing. Read-only, and outside the release concurrency group so it never
+    # queues behind a publish.
+    # A label added to a closed pull request also fires this workflow, so the
+    # pull request must still be open.
     if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (contains(github.event.pull_request.labels.*.name, 'release:patch') ||
+       contains(github.event.pull_request.labels.*.name, 'release:minor') ||
+       contains(github.event.pull_request.labels.*.name, 'release:major'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: release-check-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      # The default ref is the pull request's merge ref.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the version
+        id: plan
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -eu
+          tag="$(sh scripts/release-version.sh "$LABELS")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build, test, and check the Windows release artifact
+        run: bash scripts/release-build.sh "${{ steps.plan.outputs.tag }}" "$RUNNER_TEMP"
+
+  release:
+    # Only the merge itself releases. A label change on an already merged pull
+    # request also has merged == true, and must never publish.
+    if: >-
+      github.event.action == 'closed' &&
       github.event.pull_request.merged == true &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       (contains(github.event.pull_request.labels.*.name, 'release:patch') ||
        contains(github.event.pull_request.labels.*.name, 'release:minor') ||
        contains(github.event.pull_request.labels.*.name, 'release:major'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+      # actions/attest-build-provenance signs the Windows zip and install.ps1.
+      id-token: write
+      attestations: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
     env:
       MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
     steps:
@@ -37,35 +83,34 @@ jobs:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
           set -eu
-          expected="$(scripts/release-plan.sh "$LABELS")"
-          formula="$(sed -n 's/.*tag: "\(v[0-9.]*\)".*/\1/p' Formula/sesame-street-reader.rb)"
-          if [ "$formula" != "$expected" ]; then
-            echo "::error::The formula names '$formula' but this release is $expected. Another release merged first. Open a new labelled pull request."
-            exit 1
-          fi
-          if git rev-parse -q --verify "refs/tags/$expected" >/dev/null; then
-            echo "::error::The tag $expected already exists."
-            exit 1
-          fi
-          echo "tag=$expected" >> "$GITHUB_OUTPUT"
+          tag="$(sh scripts/release-version.sh "$LABELS")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Build and test
-        env:
-          TAG: ${{ steps.plan.outputs.tag }}
-        run: |
-          set -eu
-          go build -ldflags "-X github.com/AvogadroSG1/sesame-street-reader/cmd.version=${TAG#v}" -o "$RUNNER_TEMP/sesame-street-reader" .
-          "$RUNNER_TEMP/sesame-street-reader" --version | grep -F "${TAG#v}"
-          go vet ./...
-          # The features package needs the Python sidecar; ci covers it.
-          go test -count=1 $(go list ./... | grep -v '/features$')
+      # Windows Release Artifact (docs/plans/windows-x64-distribution.md,
+      # "Release Artifact and Release Pipeline"). Everything is checked before
+      # anything is published.
+      - name: Build, test, and check the Windows release artifact
+        run: bash scripts/release-build.sh "${{ steps.plan.outputs.tag }}" "$RUNNER_TEMP"
+      - name: Attest the Windows artifact and install.ps1
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/windows/dist/sesame-street-reader_windows_amd64.zip
+            scripts/install.ps1
       - name: Publish the release
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.plan.outputs.tag }}
-        run: gh release create "$TAG" --target "$MERGE_SHA" --title "$TAG" --generate-notes
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/windows/dist"
+          gh release create "$TAG" --target "$MERGE_SHA" --title "$TAG" --generate-notes \
+            "$dist/sesame-street-reader_windows_amd64.zip" \
+            "$dist/sesame-street-reader_windows_amd64.zip.sha256" \
+            scripts/install.ps1
       - name: Update the Homebrew tap
         # Copies the formula to the tap repo, so that
         # `brew tap avogadrosg1/sesame-street-reader` needs no URL.
@@ -94,3 +139,52 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run brew.yml --ref main
+      - name: Update the Scoop bucket
+        # The last publishing step, after the brew.yml dispatch, so Scoop never
+        # blocks the macOS check. Any API error other than a first-publish 404
+        # fails the job.
+        id: scoop
+        env:
+          GH_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          BUCKET: AvogadroSG1/scoop-sesame-street-reader
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::SCOOP_BUCKET_TOKEN is not set. The bucket $BUCKET was not updated."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          file=bucket/sesame-street-reader.json
+          manifest="$RUNNER_TEMP/windows/scoop/sesame-street-reader.json"
+          errlog="$RUNNER_TEMP/windows/scoop/get-sha.err"
+          if sha="$(gh api "repos/$BUCKET/contents/$file" --jq .sha 2>"$errlog")"; then
+            :
+          elif grep -q "HTTP 404" "$errlog"; then
+            sha=""
+          else
+            cat "$errlog" >&2
+            echo "::error::Could not read $file from $BUCKET."
+            exit 1
+          fi
+          set -- -X PUT "repos/$BUCKET/contents/$file" \
+            -f message="sesame-street-reader $TAG" \
+            -f content="$(base64 -w0 "$manifest")"
+          if [ -n "$sha" ]; then
+            set -- "$@" -f sha="$sha"
+          fi
+          gh api "$@" --jq .commit.sha
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "Published $TAG to $BUCKET."
+      - name: Dispatch the Windows smoke and parity checks
+        # Fire-and-forget. A Scoop push that was skipped or failed skips the
+        # Scoop smoke job, so the zip and install.ps1 checks still run.
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SKIP_SCOOP: ${{ steps.scoop.outputs.pushed == 'true' && 'false' || 'true' }}
+        run: |
+          set -euo pipefail
+          gh workflow run windows-release.yml --ref main -f tag="$TAG" -f skip_scoop="$SKIP_SCOOP"
+          gh workflow run parity.yml --ref main -f tag="$TAG"

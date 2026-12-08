@@ -205,11 +205,11 @@ func sentenceControlFlowCounts(cf ControlFlow) (units, primaryUnits, whenClauses
 	primaryUnits = cf.CondClauses + cf.ElseBranches + cf.RetryLoops + cf.ParallelOps
 	units = primaryUnits + nesting
 	whenClauses = cf.WhenClauses
-	score = cfCondBranchWeight*float64(cf.CondClauses) +
-		cfCondNestingWeight*float64(nesting) +
-		cfElseBranchWeight*float64(cf.ElseBranches) +
-		cfRetryLoopWeight*float64(cf.RetryLoops) +
-		cfParallelOpWeight*float64(cf.ParallelOps)
+	score = float64(cfCondBranchWeight*float64(cf.CondClauses)) +
+		float64(cfCondNestingWeight*float64(nesting)) +
+		float64(cfElseBranchWeight*float64(cf.ElseBranches)) +
+		float64(cfRetryLoopWeight*float64(cf.RetryLoops)) +
+		float64(cfParallelOpWeight*float64(cf.ParallelOps))
 	return units, primaryUnits, whenClauses, score
 }
 
@@ -1231,7 +1231,7 @@ func (w *walker) measureDiagrammableProse() {
 
 		c := gatedCounts[bi]
 		raw := c.rawScore()
-		score := raw * factor
+		score := float64(raw * factor)
 		density := 0.0
 		if block.Words > 0 {
 			density = (score / float64(block.Words)) * 100

@@ -50,7 +50,7 @@ Feature: Non-interactive preferences init, set, and unset CLI
     And the file "hidden-dir/cogload-preferences.toml" does not exist
     When I run "preferences init --dir hidden-dir --visible"
     Then the exit code is 1
-    And stderr contains ".sesame-street-reader/cogload-preferences.toml"
+    And stderr contains the path ".sesame-street-reader/cogload-preferences.toml"
     And the file "hidden-dir/cogload-preferences.toml" does not exist
     When I run "preferences init --dir visible-dir --visible"
     Then the exit code is 0
@@ -135,11 +135,11 @@ Feature: Non-interactive preferences init, set, and unset CLI
       """
     When I run "preferences set --dir both mtld=70"
     Then the exit code is 1
-    And stderr contains ".sesame-street-reader/cogload-preferences.toml"
+    And stderr contains the path ".sesame-street-reader/cogload-preferences.toml"
     And stderr contains "cogload-preferences.toml"
     When I run "preferences set --dir hidden-only --visible mtld=70"
     Then the exit code is 1
-    And stderr contains ".sesame-street-reader/cogload-preferences.toml"
+    And stderr contains the path ".sesame-street-reader/cogload-preferences.toml"
     And the file "hidden-only/cogload-preferences.toml" does not exist
 
   Scenario: preferences unset removes leaves, composite parents, and --all while keeping empty file

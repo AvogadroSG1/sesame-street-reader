@@ -8,7 +8,7 @@
 class SesameStreetReader < Formula
   desc "Cognitive load and readability metrics for Markdown and English text"
   homepage "https://github.com/AvogadroSG1/sesame-street-reader"
-  url "https://github.com/AvogadroSG1/sesame-street-reader.git", tag: "v0.1.0"
+  url "https://github.com/AvogadroSG1/sesame-street-reader.git", tag: "v0.2.0"
   license "MIT"
   head "https://github.com/AvogadroSG1/sesame-street-reader.git", branch: "main"
 

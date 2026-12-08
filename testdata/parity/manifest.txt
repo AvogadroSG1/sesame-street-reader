@@ -1,0 +1,15 @@
+# Parity corpus: one repo-relative, forward-slash Markdown path per line.
+# Together these documents report all 13 Cognitive Load Metrics with
+# status "ok" on every supported OS. See .github/workflows/parity.yml.
+SETUP.md # .xx5 FKGL edges: sections at lines 1 (13.275), 182 (6.185), 218 (4.215)
+README.md
+docs/legacy_examples/ctpo.md
+testdata/l2sca/01-architecture-decision.md
+testdata/l2sca/02-database-failover-incident.md
+testdata/l2sca/03-quarterly-planning-memo.md
+# Synthetic 2-level folder cascade: User Preferences (user-config fixture),
+# Project Config at cascade/ (visible) and cascade/runbooks/ (hidden), and the
+# user, repo and built-in Vocabulary Set layers.
+testdata/parity/cascade/overview.md
+testdata/parity/cascade/runbooks/release-day.md
+testdata/parity/cascade/runbooks/rollback.md

@@ -47,7 +47,7 @@ func fleschReadingEase(d *doc) float64 {
 	if sentenceLength == 0 || syllables == 0 {
 		return 0
 	}
-	return 206.835 - 1.015*sentenceLength - 84.6*syllables
+	return 206.835 - float64(1.015*sentenceLength) - float64(84.6*syllables)
 }
 
 func fleschKincaidGrade(d *doc) float64 {
@@ -56,7 +56,7 @@ func fleschKincaidGrade(d *doc) float64 {
 	if sentenceLength == 0 || syllables == 0 {
 		return 0
 	}
-	return (0.39 * sentenceLength) + (11.8 * syllables) - 15.59
+	return float64(0.39*sentenceLength) + float64(11.8*syllables) - 15.59
 }
 
 func gunningFog(d *doc) float64 {
@@ -65,7 +65,7 @@ func gunningFog(d *doc) float64 {
 	if d.wordCount() == 0 {
 		return 0
 	}
-	return 0.4 * (d.wordsPerSentence() + perDifficult)
+	return float64(0.4 * (d.wordsPerSentence() + perDifficult))
 }
 
 func smogIndex(d *doc) float64 {
@@ -73,7 +73,7 @@ func smogIndex(d *doc) float64 {
 		return 0
 	}
 	poly := float64(d.polysyllableCount())
-	return (1.043 * math.Pow(30*(poly/float64(d.sentences)), 0.5)) + 3.1291
+	return float64(1.043*math.Pow(30*(poly/float64(d.sentences)), 0.5)) + 3.1291
 }
 
 func colemanLiauIndex(d *doc) float64 {
@@ -82,7 +82,7 @@ func colemanLiauIndex(d *doc) float64 {
 	if letters == 0 || sentences == 0 {
 		return 0
 	}
-	return (0.058 * letters) - (0.296 * sentences) - 15.8
+	return float64(0.058*letters) - float64(0.296*sentences) - 15.8
 }
 
 func automatedReadabilityIndex(d *doc) float64 {
@@ -91,7 +91,7 @@ func automatedReadabilityIndex(d *doc) float64 {
 	if a == 0 || b == 0 {
 		return 0
 	}
-	return (4.71 * a) + (0.5 * b) - 21.43
+	return float64(4.71*a) + float64(0.5*b) - 21.43
 }
 
 func daleChallReadabilityScore(d *doc) float64 {
@@ -101,7 +101,7 @@ func daleChallReadabilityScore(d *doc) float64 {
 	}
 	hard := d.difficultCount(0)
 	perDifficult := 100 * float64(hard) / float64(words)
-	score := (0.1579 * perDifficult) + (0.0496 * d.wordsPerSentence())
+	score := float64(0.1579*perDifficult) + float64(0.0496*d.wordsPerSentence())
 	if perDifficult > 5 {
 		score += 3.6365
 	}
@@ -115,7 +115,7 @@ func spacheReadability(d *doc) float64 {
 		return 0
 	}
 	perDifficult := 100 * float64(d.difficultCount(2)) / float64(words)
-	return (0.141 * asl) + (0.086 * perDifficult) + 0.839
+	return float64(0.141*asl) + float64(0.086*perDifficult) + 0.839
 }
 
 // linsearWriteFormula ports the strict_lower=False, strict_upper=True call that
@@ -176,24 +176,7 @@ func textStandardGrade(d *doc) int {
 
 	appendRounded(fleschKincaidGrade(d))
 
-	switch score := fleschReadingEase(d); {
-	case score < 100 && score >= 90:
-		grades = append(grades, 5)
-	case score < 90 && score >= 80:
-		grades = append(grades, 6)
-	case score < 80 && score >= 70:
-		grades = append(grades, 7)
-	case score < 70 && score >= 60:
-		grades = append(grades, 8, 9)
-	case score < 60 && score >= 50:
-		grades = append(grades, 10)
-	case score < 50 && score >= 40:
-		grades = append(grades, 11)
-	case score < 40 && score >= 30:
-		grades = append(grades, 12)
-	default:
-		grades = append(grades, 13)
-	}
+	grades = appendReadingEaseGrades(grades, fleschReadingEase(d))
 
 	appendRounded(smogIndex(d))
 	appendRounded(colemanLiauIndex(d))
@@ -203,6 +186,30 @@ func textStandardGrade(d *doc) int {
 	appendRounded(gunningFog(d))
 
 	return mode(grades)
+}
+
+// appendReadingEaseGrades appends the grades textstat's text_standard adds for a
+// Flesch Reading Ease score: one grade per ten-point band from 90 down to 30,
+// 8 and 9 for the 60s, and 13 for everything else, including 100 and above.
+func appendReadingEaseGrades(grades []int, score float64) []int {
+	switch {
+	case score < 100 && score >= 90:
+		return append(grades, 5)
+	case score < 90 && score >= 80:
+		return append(grades, 6)
+	case score < 80 && score >= 70:
+		return append(grades, 7)
+	case score < 70 && score >= 60:
+		return append(grades, 8, 9)
+	case score < 60 && score >= 50:
+		return append(grades, 10)
+	case score < 50 && score >= 40:
+		return append(grades, 11)
+	case score < 40 && score >= 30:
+		return append(grades, 12)
+	default:
+		return append(grades, 13)
+	}
 }
 
 // mode returns the most frequent value. On a tie it returns whichever value

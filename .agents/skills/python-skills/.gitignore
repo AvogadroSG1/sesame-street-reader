@@ -1,0 +1,10 @@
+# APM & harness local state
+apm_modules/
+.agents/
+.codex/
+.instill.lock
+
+# OS & Python
+.DS_Store
+__pycache__/
+*.pyc

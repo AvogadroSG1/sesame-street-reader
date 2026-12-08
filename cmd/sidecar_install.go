@@ -16,7 +16,8 @@ import (
 
 // sidecarRoot is the directory a packaged build keeps its sidecar in. It is
 // empty in a plain build and set with -ldflags -X by a package such as the
-// Homebrew formula.
+// Homebrew formula. Windows builds never set it, and Windows ignores it: the
+// Sidecar there always lives in the user root.
 var sidecarRoot = ""
 
 // sidecarModelCacheEnv names the variable that gives the sidecar's model cache.
@@ -61,7 +62,12 @@ writes the locked uv project into <dir>/sidecar, builds the environment in
 
 Without --dir the directory is the one this build was packaged with, and
 otherwise <data dir>/sesame-street-reader, where the data dir is $XDG_DATA_HOME
-when set to an absolute path and ~/.local/share otherwise.`,
+when set to an absolute path and ~/.local/share otherwise.
+
+On Windows the data dir falls back to %LOCALAPPDATA% instead, a uv\uv.exe
+beside the executable is used before uv on PATH, uv always uses its managed
+Python, and the uv cache (UV_CACHE_DIR) and the models (SESAME_MODEL_CACHE)
+default to <dir>\uv-cache and <dir>\models.`,
 		Example: `  sesame-street-reader sidecar install
   sesame-street-reader sidecar install --dir /opt/sesame`,
 		Args: func(_ *cobra.Command, args []string) error {
@@ -74,7 +80,7 @@ when set to an absolute path and ~/.local/share otherwise.`,
 			ctx, span := tracer().Start(commandContext(cmd), "sidecar.install")
 			defer span.End()
 			if err := runSidecarInstall(ctx, cmd.OutOrStdout(), cmd.ErrOrStderr(), dir); err != nil {
-				return failed(span, err)
+				return failed(span, withSmartAppControlHint(sidecarGOOS, err, smartAppControlState))
 			}
 			return nil
 		},
@@ -84,14 +90,21 @@ when set to an absolute path and ~/.local/share otherwise.`,
 	return command
 }
 
-// runSidecarInstall provisions the sidecar under the resolved root. It is the
-// only code path that downloads the environment or the models.
+// runSidecarInstall provisions the sidecar under the resolved root with this
+// build's OS rules. It is the only code path that downloads the environment or
+// the models.
 func runSidecarInstall(ctx context.Context, stdout, stderr io.Writer, dir string) error {
-	root, err := sidecarInstallRoot(dir)
+	return runSidecarInstallFor(ctx, sidecarGOOS, stdout, stderr, dir)
+}
+
+// runSidecarInstallFor provisions the sidecar with goos's rules for the root,
+// the uv lookup, the uv environment and the venv layout.
+func runSidecarInstallFor(ctx context.Context, goos string, stdout, stderr io.Writer, dir string) error {
+	root, err := sidecarInstallRootFor(goos, dir)
 	if err != nil {
 		return err
 	}
-	uv, err := lookPath("uv")
+	uv, err := findUVFor(goos)
 	if err != nil {
 		return errors.New("uv is not on PATH: install it (https://docs.astral.sh/uv/) and run this command again")
 	}
@@ -99,20 +112,13 @@ func runSidecarInstall(ctx context.Context, stdout, stderr io.Writer, dir string
 	if err := writeSidecarProject(project); err != nil {
 		return err
 	}
-	venv := filepath.Join(project, ".venv")
-	env := append(os.Environ(),
-		"UV_PROJECT_ENVIRONMENT="+venv,
-		"UV_PYTHON_INSTALL_DIR="+filepath.Join(root, "python"),
-	)
-	if root == sidecarRoot && os.Getenv(sidecarModelCacheEnv) == "" {
-		env = append(env, sidecarModelCacheEnv+"="+filepath.Join(root, "models"))
-	}
+	env := append(os.Environ(), sidecarInstallEnvFor(goos, os.Getenv, root, sidecarRoot)...)
 	if err := runSidecarTool(ctx, env, stderr, uv, "sync", "--locked", "--no-dev", "--project", project); err != nil {
 		return fmt.Errorf("install the sidecar environment: %w", err)
 	}
-	python := installedSidecarPython(root)
+	python := installedSidecarPythonFor(goos, root)
 	if python == "" {
-		return fmt.Errorf("uv did not create the sidecar Python at %s", filepath.Join(venv, "bin", "python"))
+		return fmt.Errorf("uv did not create the sidecar Python at %s", venvPythonFor(goos, filepath.Join(project, ".venv")))
 	}
 	if err := runSidecarTool(ctx, env, stderr, python, filepath.Join(project, sidecarenv.PrefetchScript)); err != nil {
 		return fmt.Errorf("download the pinned models: %w", err)
@@ -124,6 +130,11 @@ func runSidecarInstall(ctx context.Context, stdout, stderr io.Writer, dir string
 // sidecarInstallRoot returns the absolute directory to install into: dir when
 // given, else the packaged root, else the user-level root.
 func sidecarInstallRoot(dir string) (string, error) {
+	return sidecarInstallRootFor(sidecarGOOS, dir)
+}
+
+// sidecarInstallRootFor is sidecarInstallRoot with goos's rules.
+func sidecarInstallRootFor(goos, dir string) (string, error) {
 	if dir != "" {
 		root, err := filepath.Abs(dir)
 		if err != nil {
@@ -131,13 +142,22 @@ func sidecarInstallRoot(dir string) (string, error) {
 		}
 		return root, nil
 	}
-	if sidecarRoot != "" {
-		return sidecarRoot, nil
+	if packaged := packagedSidecarRootFor(goos, sidecarRoot); packaged != "" {
+		return packaged, nil
 	}
-	if root := userSidecarRoot(); root != "" {
+	if root := userSidecarRootFor(goos, os.Getenv, os.UserHomeDir); root != "" {
 		return root, nil
 	}
-	return "", errors.New("no home directory is set: pass --dir")
+	return "", noSidecarRootErrorFor(goos)
+}
+
+// noSidecarRootErrorFor says which variable is missing when goos has no user
+// Sidecar root.
+func noSidecarRootErrorFor(goos string) error {
+	if goos == goosWindows {
+		return errors.New("LOCALAPPDATA is not set to an absolute path: pass --dir")
+	}
+	return errors.New("no home directory is set: pass --dir")
 }
 
 // writeSidecarProject writes the embedded uv project into project.

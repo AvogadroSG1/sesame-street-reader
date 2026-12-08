@@ -2,6 +2,8 @@
 
 Optional deterministic hooks for **Claude Code** and **OpenAI Codex** backed by one stdlib-only Python 3 script (`go_skills_hook.py`).
 
+> **Using OMP or Pi?** See [`extensions/README.md`](../extensions/README.md) for the native TypeScript extension and package install (`omp plugin install` / `pi install`).
+
 ## What It Does
 
 1. **`SessionStart`** — Detects Go workspaces (`go.mod`, `go.work`, or `*.go` in `cwd`) at startup/resume/compaction and injects a one-line `additionalContext` nudge pointing to `index.md` and `golang.md`.

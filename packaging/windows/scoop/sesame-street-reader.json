@@ -1,0 +1,36 @@
+{
+    "version": "{{VERSION}}",
+    "description": "Find the lines that make your technical docs hard to read: Cognitive Load Metrics for Markdown prose.",
+    "homepage": "https://github.com/AvogadroSG1/sesame-street-reader",
+    "license": "MIT",
+    "notes": [
+        "Run 'sesame-street-reader sidecar install' once if the Sidecar setup was skipped or failed.",
+        "'scoop uninstall sesame-street-reader' leaves the Sidecar environment in %LOCALAPPDATA%\\sesame-street-reader.",
+        "Remove it with: Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\sesame-street-reader\""
+    ],
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/AvogadroSG1/sesame-street-reader/releases/download/v{{VERSION}}/sesame-street-reader_windows_amd64.zip",
+            "hash": "{{SHA256}}"
+        }
+    },
+    "bin": "sesame-street-reader.exe",
+    "post_install": [
+        "if ($global) {",
+        "    Write-Host 'Global install: skipping the Sidecar setup. Each user must run this once: sesame-street-reader sidecar install'",
+        "} else {",
+        "    $sidecarExit = 1",
+        "    try {",
+        "        & \"$dir\\sesame-street-reader.exe\" sidecar install",
+        "        $sidecarExit = $LASTEXITCODE",
+        "    } catch {",
+        "        if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { $sidecarExit = $LASTEXITCODE }",
+        "        Write-Warning \"Could not run sesame-street-reader: $($_.Exception.Message)\"",
+        "    }",
+        "    if ($sidecarExit -ne 0) {",
+        "        Write-Warning \"Sidecar setup failed (exit code $sidecarExit). sesame-street-reader is installed; retry with: sesame-street-reader sidecar install\"",
+        "        Write-Warning 'If Smart App Control blocked it, see https://github.com/AvogadroSG1/sesame-street-reader/blob/main/SETUP.md#smart-app-control'",
+        "    }",
+        "}"
+    ]
+}

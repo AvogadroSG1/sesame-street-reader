@@ -90,3 +90,24 @@ flowchart TD
 - `docs/adr/0001-python-sidecar-for-syntax-metrics.md`
 - `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`
 - `CONTEXT.md`
+
+## Amendment (2026-12-05)
+
+Windows x64 support adds a second platform. This amendment records how this decision applies there. See `docs/plans/windows-x64-distribution.md`.
+
+| Topic | Rule |
+| --- | --- |
+| **Windows transport** | Windows v1 runs the **Sidecar** over stdio only, one process per `cogload` run. It uses the `internal/sidecar/daemon_other.go` fallback. |
+| **75% target** | The 75% wallclock target applies to Unix only. Windows cold-starts each run (~5–8 s, up to ~11 s on the first run). CI never gates this latency. |
+| **Daemon env vars** | Windows ignores `SESAME_SIDECAR_NO_DAEMON` and `SESAME_SIDECAR_IDLE_TIMEOUT` without a warning. |
+| **Process cleanup** | Windows puts the child in a Job Object that kills it when the handle closes. If that fails, the client kills the direct child. **Sidecar** metrics never fail for this reason. |
+| **Script cache** | Every OS now runs `tunits.py` from a cached file, not `python -c`. The ~103 KB script is longer than Windows's 32,767-character command-line limit. macOS and Linux fall back to `python -c` when the cache is unusable. |
+
+The script cache works the same way for stdio and daemon launches:
+
+- The path is `<cache>/sesame-street-reader/sidecar-script/tunits-<sha256[:12]>.py`.
+- `<cache>` is an absolute `$XDG_CACHE_HOME`, else `os.UserCacheDir()`. It is never a shared temp folder.
+- Before each launch, the client compares the file with the embedded script. A missing or different file is replaced by an atomic rename.
+- Old files are never pruned, so a running older binary keeps its copy.
+
+A warm Windows daemon stays out of scope. Future work would start from a Go relay daemon over `go-winio`.

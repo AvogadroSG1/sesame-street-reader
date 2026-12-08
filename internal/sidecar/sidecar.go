@@ -24,7 +24,9 @@ import (
 	"unicode/utf8"
 )
 
-// script is the sidecar program. It is run as `python -c script`.
+// script is the sidecar program. It runs from a copy in the per-user cache (see
+// cachedScript), as `python <cached file>`. Where that cache is unusable, macOS
+// and Linux run it as `python -c script` instead (see scriptArgs).
 //
 //go:embed tunits.py
 var script string
@@ -212,10 +214,25 @@ type Client struct {
 	waitErr error         // written before exited is closed
 	quit    chan struct{} // closed by Close
 
+	// job is the Windows Job Object that holds the sidecar's process tree. It
+	// is nil on other platforms, for a daemon connection, and when jobErr is set.
+	job io.Closer
+	// jobErr says why the Job Object could not be set up. Close then kills
+	// only the direct child.
+	jobErr error
+
 	nextID    int
 	broken    error
 	closeOnce sync.Once
 	closeErr  error
+}
+
+// JobFallbackErr reports why the sidecar could not be put in a Windows Job
+// Object, in which case Close kills only the direct child. It is nil when the
+// Job Object works, on other platforms, and for a daemon connection. The
+// sidecar runs normally either way.
+func (c *Client) JobFallbackErr() error {
+	return c.jobErr
 }
 
 // Connect reuses or launches a daemon when requested and supported. Otherwise,
@@ -242,7 +259,11 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 	}
 	cfg = withDefaults(cfg)
 
-	cmd := exec.Command(cfg.Python, "-c", script)
+	args, err := scriptArgs()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(cfg.Python, args...)
 	configureProcess(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -262,8 +283,13 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 		_ = stdoutR.Close()
 		return nil, fmt.Errorf("start %s: %w", cfg.Python, err)
 	}
+	// A Job Object failure never fails the sidecar: Close falls back to killing
+	// the direct child, and the caller can report JobFallbackErr.
+	job, jobErr := attachJob(cmd)
 
 	c := &Client{
+		job:     job,
+		jobErr:  jobErr,
 		cfg:     cfg,
 		cmd:     cmd,
 		stdin:   stdin,
@@ -432,9 +458,11 @@ func (c *Client) parseBatch(ctx context.Context, sentences []string, immutableSp
 }
 
 // Close disconnects from a daemon without stopping it. For a subprocess it
-// closes stdin and kills the process group if it has not exited within
-// CloseTimeout. Any grandchild holding the pipes is killed too. It is safe to
-// call more than once.
+// closes stdin and kills the process tree if it has not exited within
+// CloseTimeout. Any grandchild holding the pipes is killed too: on Unix through
+// the process group, and on Windows by closing the Job Object. Without a Job
+// Object (see JobFallbackErr) only the direct child is killed on Windows. It is
+// safe to call more than once.
 func (c *Client) Close() error {
 	c.closeOnce.Do(func() {
 		close(c.quit)
@@ -448,15 +476,54 @@ func (c *Client) Close() error {
 		select {
 		case <-c.exited:
 		case <-time.After(c.cfg.CloseTimeout):
-			c.closeErr = killGroup(c.cmd)
+			c.closeErr = c.killTree()
 			<-c.exited
 		}
-		// Kill the group once more, so a grandchild that outlived the sidecar is not left behind.
-		if err := killGroup(c.cmd); err != nil && c.closeErr == nil {
+		// The sidecar has been waited for. Kill only what it left behind, so a
+		// grandchild that outlived it is not left running.
+		if err := c.killDescendants(); err != nil && c.closeErr == nil {
 			c.closeErr = err
 		}
 	})
 	return c.closeErr
+}
+
+// killChild kills the direct child. Tests replace it to observe when Close
+// kills the sidecar itself.
+var killChild = killProcess
+
+// killTree stops a sidecar that is still running, with any grandchild. Closing
+// the Job Object, if there is one, kills every process in it, so the direct
+// child is not killed separately: on Windows that would race the job's own kill.
+// Without a Job Object, or when closing it fails, it kills the process group
+// (on Unix) and the direct child.
+func (c *Client) killTree() error {
+	var err error
+	if c.job != nil {
+		job := c.job
+		c.job = nil
+		if err = job.Close(); err == nil {
+			return nil
+		}
+	}
+	killGroupMembers(c.cmd)
+	if killErr := killChild(c.cmd); err == nil {
+		err = killErr
+	}
+	return err
+}
+
+// killDescendants runs once the sidecar has been waited for. It closes the Job
+// Object, if one is still open, or kills the process group, and never touches
+// the direct child, whose process handle Wait has released.
+func (c *Client) killDescendants() error {
+	if c.job != nil {
+		job := c.job
+		c.job = nil
+		return job.Close()
+	}
+	killGroupMembers(c.cmd)
+	return nil
 }
 
 // fail marks the Client as broken, stops the process and returns err.

@@ -2291,13 +2291,124 @@ def _inference_mode():
     return contextlib.nullcontext()
 
 
+_STAGING_COPY_NOTED = False
+# Staging dirs older than this are leftovers from a crashed or locked-out load.
+_STAGING_STALE_SECONDS = 3600
+# Only Windows stages beside the model cache: without symlink privilege it needs
+# same-volume hardlinks. Elsewhere symlinks work from the default temp dir.
+_STAGE_BESIDE_CACHE = sys.platform == "win32"
+
+
+def _staging_root(snapshot_dir):
+    """Returns the staging dir on the snapshot's volume, or None to use the default temp dir.
+
+    The dir sits beside the hub cache (snapshots/<rev> -> repo -> hub -> parent), so
+    hardlinks into it stay on one volume and HF cache scans never see it. Off
+    Windows it returns None, so nothing is left beside the cache.
+    """
+    if not _STAGE_BESIDE_CACHE:
+        return None
+    hub_parent = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(snapshot_dir))))
+    )
+    # The <cache>/sesame-street-reader-staging folder persists on purpose: it keeps staging on the blobs' volume for hardlinks.
+    root = os.path.join(hub_parent, "sesame-street-reader-staging")
+    try:
+        os.makedirs(root, exist_ok=True)
+    except OSError:
+        return None
+    return root
+
+
+def _sweep_stale_staging(root):
+    """Best-effort removal of tmp* staging dirs older than _STAGING_STALE_SECONDS."""
+    import shutil
+
+    cutoff = time.time() - _STAGING_STALE_SECONDS
+    try:
+        with os.scandir(root) as entries:
+            stale = [
+                entry.path
+                for entry in entries
+                if entry.name.startswith("tmp")
+                and entry.is_dir(follow_symlinks=False)
+                and entry.stat(follow_symlinks=False).st_mtime < cutoff
+            ]
+    except OSError:
+        return
+    for path in stale:
+        try:
+            shutil.rmtree(path, ignore_errors=True)
+        except OSError:
+            pass
+
+
+@contextlib.contextmanager
+def _staging_dir(snapshot_dir):
+    """Yields a fresh staging dir, beside the cache when possible, and never fails on cleanup.
+
+    A Windows sharing violation or antivirus lock on a staged file must not
+    discard a model that already loaded, so cleanup errors are ignored.
+    """
+    import shutil
+    import tempfile
+
+    path = None
+    root = _staging_root(snapshot_dir)
+    if root:
+        _sweep_stale_staging(root)
+        try:
+            path = tempfile.mkdtemp(dir=root)
+        except OSError:
+            path = None
+    if path is None:
+        path = tempfile.mkdtemp()
+    try:
+        yield path
+    finally:
+        try:
+            shutil.rmtree(path, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def _stage_entry(src, dst):
+    """Places one snapshot entry at dst: symlink, else hardlink, else copy."""
+    global _STAGING_COPY_NOTED
+    try:
+        os.symlink(src, dst)
+        return
+    except (OSError, NotImplementedError):
+        pass
+    # HF snapshot entries are symlinks into ../../blobs; link the resolved blob,
+    # never the symlink itself (Windows links the reparse point, not its target).
+    real = os.path.realpath(src)
+    if not os.path.isdir(real):
+        try:
+            os.link(real, dst)
+            return
+        except (OSError, NotImplementedError):
+            pass
+    import shutil
+
+    if not _STAGING_COPY_NOTED:
+        _STAGING_COPY_NOTED = True
+        print(
+            "sidecar: cannot link GLiNER model files; copying them instead (slower)",
+            file=sys.stderr,
+            flush=True,
+        )
+    if os.path.isdir(real):
+        shutil.copytree(real, dst)
+    else:
+        shutil.copy2(real, dst)
+
+
 def load_gliner():
     """Loads the pinned GLiNER and DeBERTa snapshots only from the local cache."""
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     try:
-        import tempfile
-
         cache_dir = _apply_model_cache_env()
         from huggingface_hub import snapshot_download
 
@@ -2319,12 +2430,12 @@ def load_gliner():
         )
         from gliner import GLiNER
 
-        with tempfile.TemporaryDirectory() as model_dir:
+        with _staging_dir(gliner_dir) as model_dir:
             with os.scandir(gliner_dir) as entries:
                 for entry in entries:
                     if entry.name == "gliner_config.json":
                         continue
-                    os.symlink(entry.path, os.path.join(model_dir, entry.name))
+                    _stage_entry(entry.path, os.path.join(model_dir, entry.name))
             with open(
                 os.path.join(gliner_dir, "gliner_config.json"),
                 encoding="utf-8",

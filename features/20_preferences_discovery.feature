@@ -117,7 +117,7 @@ Feature: Layered metric preferences discovery, validation, and listing
     And stdout contains "paragraph_length.max"
     And stdout contains "user preferences"
     And stdout contains "project config"
-    And stdout contains "docs/guides/cogload-preferences.toml"
+    And stdout contains the path "docs/guides/cogload-preferences.toml"
     When I run "preferences list --user --json"
     Then the exit code is 0
     And the JSON at "files" has 1 item
@@ -208,6 +208,7 @@ Feature: Layered metric preferences discovery, validation, and listing
       Outside HOME and Git.
       """
     And the environment variable "HOME" is "/nonexistent-home"
+    And the environment variable "USERPROFILE" is "/nonexistent-home"
     When I run "preferences list --json outer/sub/doc.md"
     Then the exit code is 0
     And the JSON at "files" has 2 items
@@ -247,7 +248,7 @@ Feature: Layered metric preferences discovery, validation, and listing
       """
     When I run "preferences list"
     Then the exit code is 1
-    And stderr contains ".sesame-street-reader/cogload-preferences.toml"
+    And stderr contains the path ".sesame-street-reader/cogload-preferences.toml"
     And stderr contains "cogload-preferences.toml"
 
   Scenario Outline: Strict TOML validation rejects invalid keys, types, and bounds

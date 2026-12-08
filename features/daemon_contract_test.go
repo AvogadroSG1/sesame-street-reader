@@ -152,6 +152,13 @@ exec %q "$@"
 	median := sorted[len(sorted)/2]
 	t.Logf("01-architecture-decision.md: NO_DAEMON=%v, daemon-spawn=%v, daemon-warm samples=%v, median=%v", smallCold, smallSpawn, samples, median)
 	t.Logf("cognitive-load-metrics-reference.md: NO_DAEMON=%v, daemon-warm=%v", largeCold, largeWarm)
+	// ADR 0003's amendment: CI never gates this latency. Shared runners are
+	// slower than the hardware the 2.08s target was measured on, so CI keeps
+	// the parity and daemon-reuse checks above and only logs the timings.
+	if os.Getenv("CI") != "" {
+		t.Logf("CI is set: not gating the warm median against %v", maxWarmDuration)
+		return
+	}
 	if median > maxWarmDuration {
 		t.Fatalf("median warm daemon cogload took %v over %d samples %v, want <= %v (cold NO_DAEMON=%v, daemon-spawn=%v)",
 			median, warmSamples, samples, maxWarmDuration, smallCold, smallSpawn)

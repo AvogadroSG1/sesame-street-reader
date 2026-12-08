@@ -8,22 +8,25 @@ golangci-lint = "latest"
 lefthook = "latest"
 "go:github.com/go-gremlins/gremlins/cmd/gremlins" = "latest"
 uv = "latest"
+"github:gastownhall/beads" = "latest"
 
 [tasks.fmt]
-run = "gofmt -w $(find . -name '*.go' -not -path './.git/*')"
+run = "gofmt -w ."
 
 [tasks.lint]
 run = "golangci-lint run ./..."
 
 [tasks.test]
-run = "go test -count=1 -cover ./..."
+# features/ runs every Gherkin contract, including the parity corpus; it
+# outgrew go test's 10m default (see the bdd task).
+run = "go test -count=1 -timeout 30m -cover ./..."
 
 [tasks.gremlins]
 description = "Mutation-test Go packages with gremlins and fail under 80% efficacy (default: the fast packages; pass paths to choose, e.g. `mise run gremlins ./internal/cogload`, which takes over an hour)"
 run = "sh scripts/gremlins.sh"
 
 [tasks.ci]
-run = "mise run fmt && mise run lint && mise run test && govulncheck ./... && mise run gremlins"
+run = "mise run fmt && mise run lint && mise run test && govulncheck ./... && mise run fma-guard && mise run gremlins"
 
 [tasks.setup]
 description = "Install everything needed to run the tool and its tests"
@@ -58,4 +61,35 @@ run = "uv run --project sidecar pytest sidecar/tests"
 
 [tasks.bdd]
 description = "Run the Gherkin acceptance contracts in features/ against the built command"
-run = "go test -count=1 ./features/"
+run = "go test -count=1 -timeout 30m ./features/"
+
+[tasks.fma-guard]
+description = "Fail when the compiler fuses a multiply-add (arm64, amd64 v3), which would make metric floats differ across platforms"
+run = "sh scripts/fma-guard.sh"
+
+[tasks."beads:install"]
+description = "Install the pinned beads CLI (bd) through mise and print its version"
+run = """
+set -eu
+mise install "github:gastownhall/beads"
+mise exec -- bd version
+"""
+
+[tasks."beads:list"]
+description = "List beads issues (bd list)"
+run = "mise exec -- bd list"
+
+[tasks."beads:show"]
+description = "Show one beads issue (bd show <id>)"
+usage = 'arg "<id>"'
+shell = "sh -c"
+run = 'mise exec -- bd show "${usage_id?}"'
+
+[tasks."beads:close"]
+description = "Close one beads issue with a reason (bd close <id> --reason <reason>)"
+usage = '''
+arg "<id>"
+arg "<reason>"
+'''
+shell = "sh -c"
+run = 'mise exec -- bd close "${usage_id?}" --reason "${usage_reason?}"'

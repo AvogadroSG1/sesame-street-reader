@@ -39,7 +39,7 @@ func writePreferencesFixture(t *testing.T, path, contents string) {
 
 func TestPreferencesListCascadeAndUserOnly(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	config := filepath.Join(home, "config")
 	t.Setenv("XDG_CONFIG_HOME", config)
 	user := filepath.Join(config, "sesame-street-reader", "cogload-preferences.toml")
@@ -138,7 +138,7 @@ func TestPreferencesListCascadeAndUserOnly(t *testing.T) {
 
 func TestPreferencesListEmptyAndErrors(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	out, err := executePreferences(t, "list", "--user", "--json")
 	if err != nil {
@@ -188,16 +188,15 @@ func TestPreferencesListEmptyAndErrors(t *testing.T) {
 
 func TestPreferencesListEmptySanitizesPaths(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
-	dir := filepath.Join(home, "line\nescape\x1b[31m")
+	dir := filepath.Join(home, "line\u202eescape\u200bend")
 	writePreferencesFixture(t, filepath.Join(dir, "cogload-preferences.toml"), "# empty\n")
 	out, err := executePreferences(t, "list", dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out, "\x1b") || strings.Contains(out, "line\nescape") ||
-		!strings.Contains(out, "line?escape?[31m") {
+	if strings.Contains(out, "line\u202eescape") || !strings.Contains(out, "line?escape?end") {
 		t.Fatalf("empty list contains unsanitized path: %q", out)
 	}
 }
@@ -240,7 +239,7 @@ func assertSpanOutcome(t *testing.T, span tracetest.SpanStub, wantErr bool) {
 
 func TestPreferencesListExportsSpanOnSuccessAndFailure(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	exporter := installTestExporter(t)
 
@@ -297,7 +296,7 @@ func TestPreferencesListExportsSpanOnSuccessAndFailure(t *testing.T) {
 
 func TestPreferencesAuthoringCLI(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	dir := filepath.Join(home, "project")
 	if err := os.Mkdir(dir, 0o755); err != nil {
@@ -341,7 +340,7 @@ func TestPreferencesAuthoringCLI(t *testing.T) {
 
 func TestPreferencesAuthoringSpans(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	exporter := tracetest.NewInMemoryExporter()
 	shutdown, err := setupTelemetry(context.Background(), telemetryOptions{
@@ -406,9 +405,9 @@ func TestPreferencesAuthoringSpans(t *testing.T) {
 
 func TestPreferencesAuthoringSanitizesStatusPaths(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setTestHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
-	dir := filepath.Join(home, "bad\npath\x1b[31m")
+	dir := filepath.Join(home, "bad\u202epath\u200bend")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +418,7 @@ func TestPreferencesAuthoringSanitizesStatusPaths(t *testing.T) {
 		{"unset", "--dir", dir, "mtld"},
 	} {
 		out, err := executePreferences(t, args...)
-		if err != nil || strings.Contains(out, "\x1b") || strings.Contains(out, "bad\npath") || !strings.Contains(out, "bad?path?[31m") {
+		if err != nil || strings.Contains(out, "bad\u202epath") || !strings.Contains(out, "bad?path?end") {
 			t.Errorf("%v: output %q error %v", args, out, err)
 		}
 	}
