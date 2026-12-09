@@ -1,6 +1,7 @@
 """Cache the pinned GLiNER model and its transformer backbone for offline use."""
 
 import os
+import sys
 
 GLINER_MODEL = "urchade/gliner_medium-v2.1"
 GLINER_REVISION = "40ec419335d09393f298636f471328b722c6da9e"
@@ -46,18 +47,24 @@ def main():
     truststore.inject_into_ssl()
     from huggingface_hub import snapshot_download
 
-    cache_kwargs = {"cache_dir": os.path.join(cache_dir, "hub")} if cache_dir else {}
+    download_options = {"cache_dir": os.path.join(cache_dir, "hub")} if cache_dir else {}
+    if sys.platform == "win32":
+        # huggingface_hub 0.36.2 caches a positive symlink result before the
+        # probe finishes. A second worker can see it and hit WinError 1314.
+        # Serial downloads let the probe finish and select the file fallback.
+        download_options["max_workers"] = 1
+
     snapshot_download(
         repo_id=GLINER_MODEL,
         revision=GLINER_REVISION,
         allow_patterns=GLINER_FILES,
-        **cache_kwargs,
+        **download_options,
     )
     snapshot_download(
         repo_id=DEBERTA_MODEL,
         revision=DEBERTA_REVISION,
         allow_patterns=DEBERTA_FILES,
-        **cache_kwargs,
+        **download_options,
     )
 
 
