@@ -7,16 +7,42 @@ import json
 import ast
 import os
 import re
+import runpy
 import subprocess
 import sys
 from pathlib import Path
 
 TUNITS = Path(__file__).resolve().parents[2] / "internal" / "sidecar" / "tunits.py"
+PREFETCH = Path(__file__).resolve().parents[1] / "prefetch_gliner.py"
 EXPECTED_MODEL = "urchade/gliner_medium-v2.1"
 EXPECTED_REVISION = "40ec419335d09393f298636f471328b722c6da9e"
 
 
 PIN_NAMES = {"MODEL", "GLINER_MODEL", "GLINER_REVISION", "DEBERTA_MODEL", "DEBERTA_REVISION"}
+
+
+def test_prefetch_serializes_snapshot_downloads_on_windows(monkeypatch, tmp_path):
+    import huggingface_hub
+    import truststore
+
+    downloads = []
+    monkeypatch.setenv("SESAME_MODEL_CACHE", str(tmp_path))
+    # Restore HF_HOME and the aliases that the prefetch entry point changes.
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "original"))
+    monkeypatch.delenv("HF_HUB_CACHE", raising=False)
+    monkeypatch.delenv("HUGGINGFACE_HUB_CACHE", raising=False)
+    monkeypatch.setattr(truststore, "inject_into_ssl", lambda: None)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda **options: downloads.append(options))
+
+    runpy.run_path(str(PREFETCH), run_name="__main__")
+
+    assert len(downloads) == 2
+    for options in downloads:
+        assert options["cache_dir"] == str(tmp_path / "hub")
+        if sys.platform == "win32":
+            assert options["max_workers"] == 1
+        else:
+            assert "max_workers" not in options
 
 
 def model_pins(source):
