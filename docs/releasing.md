@@ -188,7 +188,7 @@ go run ./scripts/release-windows check-uv-pin
 ## Good to Know
 
 - **The bot commit starts checks only through the release App.** Without it, approve the waiting runs by hand.
-- **Fork pull requests cannot release.** The bot cannot write to a fork. Release from a branch in this repository.
+- **Fork pull requests cannot release.** The bot cannot write to a fork. The `fork` job in `release.yml` fails on a labelled fork pull request.
 - **Changed your mind?** Swap the label. The bot sets the formula again.
 - **`plugin.json` and `apm.yml` keep their own version.** A release does not change them.
 - **Releases are immutable.** You cannot replace an asset after publishing.
@@ -200,6 +200,16 @@ The usual cause: another release merged first, so your formula names a version t
 The failure is safe. `main` still names a tag that exists, so `brew install` keeps working.
 
 To recover:
+
+1. Open a new pull request from a branch in this repository.
+2. Add the release label.
+3. Merge it once the bot has set the formula.
+
+### A Fork Pull Request Was Merged
+
+A labelled fork pull request releases nothing. Its `check` and `release` jobs skip, and its `fork` job fails.
+
+To release the merged change:
 
 1. Open a new pull request from a branch in this repository.
 2. Add the release label.

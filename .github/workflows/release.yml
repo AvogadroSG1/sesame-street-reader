@@ -50,6 +50,29 @@ jobs:
       - name: Build, test, and check the Windows release artifact
         run: bash scripts/release-build.sh "${{ steps.plan.outputs.tag }}" "$RUNNER_TEMP"
 
+  fork:
+    # A fork pull request skips check and release, and a skip looks like a
+    # pass. This job fails instead, so the label never fails silently.
+    if: >-
+      github.event.pull_request.head.repo.full_name != github.repository &&
+      (github.event.pull_request.state == 'open' ||
+       (github.event.action == 'closed' && github.event.pull_request.merged == true)) &&
+      (contains(github.event.pull_request.labels.*.name, 'release:patch') ||
+       contains(github.event.pull_request.labels.*.name, 'release:minor') ||
+       contains(github.event.pull_request.labels.*.name, 'release:major'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Say that a fork pull request cannot release
+        env:
+          MERGED: ${{ github.event.pull_request.merged }}
+        run: |
+          if [ "$MERGED" = true ]; then
+            echo "::error::This pull request came from a fork, so its merge released nothing. Open a labelled pull request from a branch in this repository. See docs/releasing.md#a-fork-pull-request-was-merged."
+          else
+            echo "::error::A fork pull request cannot release. Remove the release label, merge, then release from a branch in this repository. See docs/releasing.md#a-fork-pull-request-was-merged."
+          fi
+          exit 1
+
   release:
     # Only the merge itself releases. A label change on an already merged pull
     # request also has merged == true, and must never publish.
