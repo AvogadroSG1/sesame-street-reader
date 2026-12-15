@@ -54,13 +54,14 @@ flowchart TD
     T04[04 Long-running operations]:::done
     T05[05 Tool-design guidance]:::done
     T06[06 Stdout audit]:::done
-    T07[07 Workflow tool list]:::ready
+    T07[07 Workflow tool list]:::done
     T09[09 Fallback without the Skills extension]:::ready
     T10[10 Auto-install consent]:::ready
     T11[11 Release channels]:::ready
-    T08[08 Served skill: tools or CLI]
+    T08[08 Served skill: tools or CLI]:::ready
     T12[12 Draft descriptions and instructions]
-    T13[13 Verification]
+    T13[13 Verification]:::ready
+    T14[14 File access boundary]:::ready
     T05 --> T07
     T06 --> T07
     T01 --> T09
@@ -71,6 +72,7 @@ flowchart TD
     T07 --> T12
     T09 --> T12
     T07 --> T13
+    T07 --> T14
     classDef done fill:#e5e7eb,stroke:#6b7280,color:#111
     classDef ready fill:#dcfce7,stroke:#15803d,color:#111
 ```
@@ -85,13 +87,13 @@ Grey tickets are resolved. Green tickets are the frontier.
 - [Long-running operations in MCP 2026-07-28](issues/04-long-running-operations.md): Three install designs are viable. A stdio server dies with its host.
 - [Tool-design guidance in the mcp-server-dev skills](issues/05-tool-design-guidance.md): One tool per action. Descriptions are contracts. Ordering hints go in server instructions.
 - [Stdout writes on the code paths the server will reuse](issues/06-stdout-audit.md): Stdout is clean below Cobra. The JSON payload builders need extracting from `cmd/`.
+- [Workflow tool list and input shape](issues/07-workflow-tool-list.md): Five tools. Two measure a Document by `path` or `text`, two list configuration, and one writes Target Values.
 
 ## Not yet specified
 
 - **MCP Registry listing.** Whether and how the server is published there. Waits on the release ticket.
 - **Telemetry.** How tool calls map onto the shared tracer and meter in a long-lived server.
 - **Windows.** The Sidecar is stdio-only on Windows. The effect on a long-lived server and the parity gate is unclear.
-- **File access boundary.** Which paths the server may read, and whether it honours client roots.
 - **Mermaid scripts.** How the validation script behaves when a host declines code execution.
 - **Skill versioning.** How served skill content stays in step with the binary and the `apm` copy.
 - **Sidecar daemon lifetime.** How the daemon's idle TTL interacts with a server that stays up all session.
