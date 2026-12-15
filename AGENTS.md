@@ -11,6 +11,10 @@ This repository was scaffolded by `forge`.
 - Treat `CLAUDE.md` as a symlink to this file so Claude Code and Codex share one instruction source.
 - After writing or editing Markdown docs, agents MUST run `sesame-street-reader cogload` and apply `cognitive-load-writer` before finishing. Target clean, crisp, visually scannable prose suited to a visual reader with ADHD (short sentences, concise blocks, tables for comparisons, and diagrams when relational structure earns one). See `docs/usage.md#agent-documentation-workflow`.
 
+## Agent skills
+
+- Issue tracker adapter (Beads CRUD, Wayfinding, and `kandev:ready` Execution Handoff): [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md)
+
 ## Repository Map & Patterns
 
 ### Context & Specs
