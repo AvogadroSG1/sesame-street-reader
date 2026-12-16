@@ -69,6 +69,8 @@ This repository was scaffolded by `forge`.
   - `lefthook.yml`: configures pre-commit and pre-push hooks.
   - `mise` and `lefthook` are macOS/Linux-only. On Windows, run `go test` and `uv run --project sidecar pytest sidecar/tests` directly.
   - `ci.yml` runs a required `windows-2025` job beside `ubuntu-latest`. It runs the unit and BDD suites without `mise`, plus `scripts/install.tests.ps1` (a local HttpListener `pwsh` suite for `install.ps1`).
+  - `ci.yml` runs on pull requests and on pushes to `main`.
+  - Docs-only pull requests skip the `ci` and `windows` jobs. The `changes` job in `ci.yml` lists the Markdown folders that qualify.
   - `parity.yml` MUST show byte-identical `cogload` output on `macos-15` and `windows-2025`.
 - **Beads**: `.beads/` may not be initialized locally until `bd init` is run.
 

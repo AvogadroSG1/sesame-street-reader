@@ -153,7 +153,7 @@ git clone https://github.com/AvogadroSG1/sesame-street-reader.git
 cd sesame-street-reader
 ```
 
-2. Install [`mise`](https://mise.jdx.dev/) if you do not already have it. `mise` manages Go `1.26.11`, `uv`, and the repository's helper tools.
+2. Install [`mise`](https://mise.jdx.dev/) if you do not already have it. `mise` manages Go `1.26.12`, `uv`, and the repository's helper tools.
 
 3. Build and install the per-user binary, standalone Sidecar, and offline-pinned local models:
 
@@ -180,7 +180,7 @@ The installer prints a warning instead of editing your shell profile automatical
 
 ## 3. Use the Go-Only CLI
 
-If you already have Go `1.26.11` and do not want Python or local models, build or run the CLI directly from the checkout:
+If you already have Go `1.26.12` and do not want Python or local models, build or run the CLI directly from the checkout:
 
 ```bash
 go build .                  # builds ./sesame-street-reader
@@ -250,12 +250,12 @@ mise run setup
 
 `mise run setup` prepares a local checkout without installing the `sesame-street-reader` binary into `$HOME/.local/bin`:
 
-- Installs `mise`-managed tools (`go` `1.26.11`, `golangci-lint`, `govulncheck`, `lefthook`, `gremlins`, and `uv`).
+- Installs `mise`-managed tools (`go` `1.26.12`, `golangci-lint`, `govulncheck`, `lefthook`, `gremlins`, and `uv`).
 - Downloads Go modules.
 - Creates the repo-local Python Sidecar at `sidecar/.venv`.
 - Pre-fetches the offline-pinned GLiNER model (~2.3 GB estimate).
 
-If you set up without `mise`, install Go `1.26.11`, `uv`, and Python `>=3.11,<3.14` for the optional Sidecar. To refresh only the pre-fetched GLiNER cache inside a checkout, run `mise run setup:gliner`.
+If you set up without `mise`, install Go `1.26.12`, `uv`, and Python `>=3.11,<3.14` for the optional Sidecar. To refresh only the pre-fetched GLiNER cache inside a checkout, run `mise run setup:gliner`.
 
 Contributor verification tasks:
 
