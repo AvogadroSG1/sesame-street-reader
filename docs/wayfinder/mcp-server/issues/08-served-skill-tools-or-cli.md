@@ -36,7 +36,7 @@ flowchart TD
 | File | Holds |
 | --- | --- |
 | `SKILL.md` and the unsynced shared references | Neutral verbs only, such as "measure the Document" and "list Target Values". |
-| `references/measure-with-mcp.md` | The five tool names and their workflow. |
+| `references/measure-with-mcp.md` | All six tool names and their workflow. |
 | `references/measure-with-cli.md` | The `cogload`, `preferences`, `vocabulary`, and `analyze` commands. |
 
 - The front-matter description keeps its CLI trigger words and gains the tool names.
@@ -71,5 +71,6 @@ flowchart TD
 
 - It fails when `measure-with-mcp.md` names a tool the server does not register, or omits one.
 - It fails when `measure-with-cli.md` names a command that Cobra does not register.
+- It covers [`read_workflow`](09-fallback-without-skills-extension.md) alongside the five measurement and configuration tools.
 - It checks subcommands too, such as `vocabulary init` and `preferences set`.
 - It also covers the tool names in the front-matter description and the gap commands in `measure-with-mcp.md`.

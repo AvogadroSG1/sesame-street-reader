@@ -1,4 +1,4 @@
-# How we prove the server and its prompts work
+# How we prove the server and its tools work
 
 - Type: grilling
 - Status: open

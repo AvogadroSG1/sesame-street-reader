@@ -11,7 +11,7 @@ Which workflow tools does the server expose, and what does each take and return?
 
 ## Answer
 
-The server exposes five tools. Decided with Peter on 2026-12-15.
+Peter chose five tools for measurement and configuration on 2026-12-15. [Workflow delivery to clients without the Skills extension](09-fallback-without-skills-extension.md) adds a sixth.
 
 | Tool | Kind | Returns |
 | --- | --- | --- |
