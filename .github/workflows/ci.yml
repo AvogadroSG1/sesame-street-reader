@@ -1,14 +1,47 @@
 name: ci
 
+# Pull requests run on `pull_request`; `push` covers only `main`, so a branch
+# with an open pull request does not run twice.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
+  # Decides whether a pull request can skip the heavy jobs. A pull request that
+  # touches only Markdown in the docs folders below (which no test reads) skips
+  # `ci` and `windows`. Skipped jobs still satisfy required status checks.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          code=true
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            # HEAD is the merge commit; its first parent is the base branch.
+            files=$(git diff --name-only HEAD^1 HEAD)
+            echo "$files"
+            docs_only='^docs/(adr|agents|HANDOFFS|plans|research|wayfinder)/.*\.md$'
+            if [ -n "$files" ] && ! grep -qvE "$docs_only" <<<"$files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   ci:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +55,8 @@ jobs:
   # uv directly. gofmt, golangci-lint, govulncheck, and gremlins stay on the
   # ubuntu `ci` job.
   windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-2025
     timeout-minutes: 150
     defaults:
