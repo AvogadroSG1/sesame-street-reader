@@ -58,7 +58,7 @@ flowchart TD
     T09[09 Fallback without the Skills extension]:::ready
     T10[10 Auto-install consent]:::ready
     T11[11 Release channels]:::ready
-    T08[08 Served skill: tools or CLI]:::ready
+    T08[08 Served skill: tools or CLI]:::done
     T12[12 Draft descriptions and instructions]
     T13[13 Verification]:::ready
     T14[14 File access boundary]:::ready
@@ -88,6 +88,7 @@ Grey tickets are resolved. Green tickets are the frontier.
 - [Tool-design guidance in the mcp-server-dev skills](issues/05-tool-design-guidance.md): One tool per action. Descriptions are contracts. Ordering hints go in server instructions.
 - [Stdout writes on the code paths the server will reuse](issues/06-stdout-audit.md): Stdout is clean below Cobra. The JSON payload builders need extracting from `cmd/`.
 - [Workflow tool list and input shape](issues/07-workflow-tool-list.md): Five tools. Two measure a Document by `path` or `text`, two list configuration, and one writes Target Values.
+- [Does the served writer skill call tools or the CLI](issues/08-served-skill-tools-or-cli.md): One byte-identical skill. It prefers the tools and falls back to the CLI.
 
 ## Not yet specified
 
@@ -95,7 +96,7 @@ Grey tickets are resolved. Green tickets are the frontier.
 - **Telemetry.** How tool calls map onto the shared tracer and meter in a long-lived server.
 - **Windows.** The Sidecar is stdio-only on Windows. The effect on a long-lived server and the parity gate is unclear.
 - **Mermaid scripts.** How the validation script behaves when a host declines code execution.
-- **Skill versioning.** How served skill content stays in step with the binary and the `apm` copy.
+- **Skill versioning.** How an older `apm` copy behaves beside a newer binary. Both channels now share one source.
 - **Sidecar daemon lifetime.** How the daemon's idle TTL interacts with a server that stays up all session.
 - **macOS architecture.** MCPB switches on operating system only. The arm64 and x64 answer is open.
 - **Docs and glossary.** New `CONTEXT.md` terms, plus README and SETUP changes.
