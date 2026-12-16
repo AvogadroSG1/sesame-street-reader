@@ -24,19 +24,32 @@ Keep the Skills extension and its `skill://` resources. Omit MCP prompts. [Clien
 
 ### Reading guidance
 
-The optional `file` string selects one entry in an index of bundled Markdown. Each key starts with the skill name.
+The optional `file` string MUST match an index key exactly. Each key starts with the skill name. The index lists `SKILL.md` and Markdown references for the writer and all four Mermaid skills.
 
 | Call | Result |
 | --- | --- |
-| `read_workflow()` | The writer’s `SKILL.md` and the full index. |
-| `read_workflow(file="mermaid-base/SKILL.md")` | Only the requested file, unchanged. |
-| Any unlisted key | `isError: true` with a hint to omit `file` and retry with a listed key. |
+| `read_workflow()` | `cognitive-load-writer/SKILL.md` and the full index. |
+| `read_workflow(file="mermaid-base/SKILL.md")` | The requested file without the index. |
+| Any unlisted key, including `file=""` | `isError: true` with a hint to omit `file` and retry with a listed key. |
 
-The index covers `SKILL.md` and Markdown references for `cognitive-load-writer` and all four Mermaid skills.
-The tool MUST return the same bytes as the corresponding resource. It MUST match keys exactly and MUST NOT open host files.
+The tool MUST NOT open host files, return scripts or run them.
+
+### Result format
+
+Follow the [JSON output rules](05-tool-design-guidance.md). Each success MUST return `structuredContent` matching `outputSchema` and a text copy of the same JSON.
+
+- `file` is the exact key of the returned file.
+- `content` is the Markdown string. After JSON decoding, its UTF-8 bytes MUST match `resources/read` for `skill://<file>`.
+- `index` is an array of all keys. Include it only when the caller omits `file`.
+- `mermaid_guidance` is a string with the rules below, even on direct file reads.
+
+The bundle fixes the maximum result size. The [byte cap](07-workflow-tool-list.md) does not apply. The server MUST NOT truncate the file or index.
 
 ### Mermaid validation
 
-Reading guidance grants no permissions and activates no skill. The tool MUST NOT return or run scripts.
+`mermaid_guidance` MUST convey both rules even when the host hides server instructions.
 
-Without an approved validator, the agent MUST use the quick checklist in `mermaid-base/SKILL.md`. It MUST report the manual check and say it skipped automated validation.
+- Reading Markdown grants no permissions and activates no skill. If the host lacks `mermaid-diagram-builder`, follow [Path B](../../../../skills/cognitive-load-writer/references/diagram-rewrites.md#4-path-b-mermaid-skills-are-not-available-ask-first-fallback). Ask which format to use unless the user already chose one.
+- If no validator is approved, the agent MUST use the Quick Validation Checklist in `mermaid-base/SKILL.md` for Mermaid diagrams. It MUST report the manual check and say it skipped automated validation.
+
+[Ticket 15](15-native-mermaid-validation.md) covers native hosts that never call `read_workflow`.

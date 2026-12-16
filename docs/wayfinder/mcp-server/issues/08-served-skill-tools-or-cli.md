@@ -35,11 +35,12 @@ flowchart TD
 
 | File | Holds |
 | --- | --- |
-| `SKILL.md` and the unsynced shared references | Neutral verbs only, such as "measure the Document" and "list Target Values". |
+| The body of `SKILL.md` and the unsynced shared references | Neutral verbs only, such as "measure the Document" and "list Target Values". |
 | `references/measure-with-mcp.md` | All six tool names and their workflow. |
 | `references/measure-with-cli.md` | The `cogload`, `preferences`, `vocabulary`, and `analyze` commands. |
 
-- The front-matter description keeps its CLI trigger words and gains the tool names.
+- The front-matter description keeps its CLI trigger words and adds the five measurement and configuration tools.
+- It omits [`read_workflow`](09-fallback-without-skills-extension.md). An agent reading the skill already has the entry point.
 - The existing CLI mentions move into `measure-with-cli.md`, apart from the synced mirrors below.
 - Payload paths, exit codes, stderr warnings, and flags are surface-specific too. Each surface file owns its own.
 - The preference-write steps also live in the surface files.
@@ -71,6 +72,6 @@ flowchart TD
 
 - It fails when `measure-with-mcp.md` names a tool the server does not register, or omits one.
 - It fails when `measure-with-cli.md` names a command that Cobra does not register.
-- It covers [`read_workflow`](09-fallback-without-skills-extension.md) alongside the five measurement and configuration tools.
+- It checks that the front-matter description names all five measurement and configuration tools and omits `read_workflow`.
 - It checks subcommands too, such as `vocabulary init` and `preferences set`.
-- It also covers the tool names in the front-matter description and the gap commands in `measure-with-mcp.md`.
+- It also covers the gap commands in `measure-with-mcp.md`.
