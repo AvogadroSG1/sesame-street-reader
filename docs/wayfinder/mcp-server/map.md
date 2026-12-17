@@ -56,13 +56,15 @@ flowchart TD
     T06[06 Stdout audit]:::done
     T07[07 Workflow tool list]:::done
     T09[09 Fallback without the Skills extension]:::done
-    T10[10 Auto-install consent]:::ready
-    T11[11 Release channels]:::ready
+    T10[10 Auto-install consent]:::done
+    T11[11 Release channels]:::done
     T08[08 Served skill: tools or CLI]:::done
-    T12[12 Draft descriptions and instructions]:::ready
+    T12[12 Draft descriptions and instructions]:::done
     T13[13 Verification]:::ready
     T14[14 File access boundary]:::ready
     T15[15 Native Mermaid validation]:::ready
+    T16[16 Opt-in host registration]:::ready
+    T17[17 MCP Registry listing]:::ready
     T09 --> T15
     T05 --> T07
     T06 --> T07
@@ -70,9 +72,15 @@ flowchart TD
     T02 --> T09
     T04 --> T10
     T03 --> T11
+    T11 --> T13
+    T11 --> T16
+    T11 --> T17
     T07 --> T08
     T07 --> T12
     T09 --> T12
+    T10 --> T12
+    T10 --> T13
+    T12 --> T13
     T07 --> T13
     T07 --> T14
     classDef done fill:#e5e7eb,stroke:#6b7280,color:#111
@@ -92,15 +100,16 @@ Grey tickets are resolved. Green tickets are the frontier.
 - [Workflow tool list and input shape](issues/07-workflow-tool-list.md): Five tools cover measurement and configuration. Both measure tools accept `path` or `text`.
 - [Does the served writer skill call tools or the CLI](issues/08-served-skill-tools-or-cli.md): One byte-identical skill. It prefers the tools and falls back to the CLI.
 - [Workflow delivery to clients without the Skills extension](issues/09-fallback-without-skills-extension.md) — `read_workflow` serves Markdown from all five skills on demand.
+- [Consent and failure behaviour for model auto-install](issues/10-auto-install-consent.md) — Ask by default. Return available metrics while setup runs in the background. Retry failures manually.
+- [Release channels for the MCP server](issues/11-release-channels.md) — Existing CLI installs gain opt-in registration. Each release adds macOS arm64 and Windows x64 bundles.
+- [Draft tool descriptions and server instructions](issues/12-tool-descriptions-draft.md) — All six tools have approved wording. Measurement notices vary by setup mode.
 
 ## Not yet specified
 
-- **MCP Registry listing.** Whether and how the server is published there. Waits on the release ticket.
 - **Telemetry.** How tool calls map onto the shared tracer and meter in a long-lived server.
 - **Windows.** The Sidecar is stdio-only on Windows. The effect on a long-lived server and the parity gate is unclear.
 - **Skill versioning.** How an older `apm` copy behaves beside a newer binary. Both channels now share one source.
 - **Sidecar daemon lifetime.** How the daemon's idle TTL interacts with a server that stays up all session.
-- **macOS architecture.** MCPB switches on operating system only. The arm64 and x64 answer is open.
 - **Docs and glossary.** New `CONTEXT.md` terms, plus README and SETUP changes.
 
 ## Out of scope
