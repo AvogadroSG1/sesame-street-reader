@@ -11,7 +11,7 @@ Which workflow tools does the server expose, and what does each take and return?
 
 ## Answer
 
-The server exposes five tools. Decided with Peter on 2026-12-15.
+Peter chose five tools for measurement and configuration on 2026-12-15. [Workflow delivery to clients without the Skills extension](09-fallback-without-skills-extension.md) adds a sixth.
 
 | Tool | Kind | Returns |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ flowchart LR
 - Prose Blocks carry line numbers and metrics. Sentence text appears only with `include_text: true`.
 - Model unavailability is stated once at the top, not once per metric.
 
-**Size cap.** Each result has a fixed byte budget. The spec sets the number.
+**Size cap.** Each of these five tools has a fixed byte budget per result. The spec sets the number. [`read_workflow`](09-fallback-without-skills-extension.md) serves bounded files in full.
 
 - `measure_sections` returns whole Sections in request order until the budget is spent.
 - It then lists the positions left out, as "showing N of M Sections".
