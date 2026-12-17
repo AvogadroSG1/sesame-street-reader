@@ -11,7 +11,7 @@ Which workflow tools does the server expose, and what does each take and return?
 
 ## Answer
 
-The server exposes five tools. Decided with Peter on 2026-12-15.
+Peter chose five tools on 2026-12-15. [Workflow delivery to clients without the Skills extension](09-fallback-without-skills-extension.md) adds a sixth.
 
 | Tool | Kind | Returns |
 | --- | --- | --- |
@@ -19,6 +19,7 @@ The server exposes five tools. Decided with Peter on 2026-12-15.
 | `measure_sections` | Read | Every Prose Block in the requested Sections. |
 | `list_target_values` | Read | The effective Target Values for a path, with each winning source. |
 | `list_vocabulary_sets` | Read | The active Vocabulary Sets for an explicit directory. |
+| `get_workflow` | Read | One bundled Markdown file and the available choices. |
 | `update_target_values` | Write | The Target Values after the change. |
 
 ```mermaid
