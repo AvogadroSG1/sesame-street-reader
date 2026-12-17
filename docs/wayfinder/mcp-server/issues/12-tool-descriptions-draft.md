@@ -17,7 +17,7 @@ Include the [workflow fallback](09-fallback-without-skills-extension.md). Show h
 
 ### Server instructions
 
-Use this exact `instructions` string on `server/discover`.
+The server MUST return the same `instructions` string on `server/discover` and legacy `initialize` responses.
 
 > Use read_workflow only for guidance you lack. Before drafting, check the destination with list_target_values and list_vocabulary_sets. For existing Markdown, start with measure_document. Use its Section positions with measure_sections to inspect hotspots. After editing, measure again. Treat Target Values as diagnostic. If update_target_values is unavailable, report that limitation instead of writing through the CLI.
 
@@ -41,13 +41,13 @@ For each measurement tool, join its opening, the active mode and the shared endi
 
 **Shared ending**
 
-> Returns available metrics immediately, with setup stage and reasons for gaps. Manual retry after failure or interruption uses sesame-street-reader sidecar install.
+> Leaves the Document unchanged. Returns available metrics immediately, with setup stage and reasons for gaps. Manual setup or retry uses sesame-street-reader sidecar install. The result supplies the full command when needed.
 
 **Parameters on both tools**
 
 - `path` — Markdown file to measure. Exactly one of path or text is required.
 - `text` — Inline Markdown to measure instead of a file. Exactly one of text or path is required.
-- `directory` — Optional folder for inline text only. It selects the project settings and Vocabulary Sets. Omission uses only User Preferences and the user’s Vocabulary Sets.
+- `directory` — Optional folder for inline text only. Invalid with path. It selects the project settings and Vocabulary Sets. Omission uses only User Preferences and the user’s Vocabulary Sets.
 
 **Additional parameters on `measure_sections`**
 
@@ -62,13 +62,13 @@ For each measurement tool, join its opening, the active mode and the shared endi
 
 ### `list_vocabulary_sets`
 
-> List the active Vocabulary Sets for a directory. Leaves vocabulary unchanged. read_workflow explains how to preserve locked terms.
+> List the active Vocabulary Sets for a directory. Leaves vocabulary unchanged. read_workflow explains how to preserve Immutable Terms.
 
 - `directory` — Required directory where the Document lives or will be written.
 
 ### `update_target_values`
 
-> Set or remove Target Values in one preferences file. Creates the file if missing and returns the resulting Target Values. list_target_values shows effective values without writing. read_workflow covers preference changes.
+> Set or remove Target Values in one preferences file. Creates the file if missing and returns the resulting Target Values. At least one key is required. A key cannot appear in both set and unset. list_target_values shows effective values without writing. read_workflow covers preference changes.
 
 - `scope` — Required destination. user selects User Preferences. project selects one Project Config.
 - `directory` — Directory containing the Project Config. Required for project and omitted for user.

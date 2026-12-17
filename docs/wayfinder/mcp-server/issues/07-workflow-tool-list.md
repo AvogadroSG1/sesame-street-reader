@@ -33,6 +33,7 @@ flowchart LR
 
 - Both measure tools take exactly one of `path` or `text`. Sending both, or neither, is an `isError` result.
 - With `text`, an optional `directory` picks the folder cascade. Without it, only User Preferences and the user's Vocabulary Sets apply.
+- Pairing `directory` with `path` MUST return `isError: true` before measurement or model setup.
 - The protocol is stateless. Each call re-measures, so `measure_sections` resends the same `path` or `text`.
 
 **Section index.** `measure_document` returns one short row per Section.
@@ -59,7 +60,8 @@ flowchart LR
 
 - It takes a required scope: User Preferences, or one Project Config directory.
 - It takes a map of Target Values to set and a list of keys to unset.
-- It creates the file when missing, so there is no `init` tool.
+- The tool MUST return `isError: true` with a correction hint if both collections are empty or a key appears in both.
+- Validate the whole request before writing. Only a valid request can create a missing file.
 
 **Left out.**
 

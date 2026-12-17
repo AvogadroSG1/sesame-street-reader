@@ -19,6 +19,8 @@ Setup MAY start only when a valid measurement needs missing files from a managed
 
 The host sets `SESAME_MCP_AUTO_INSTALL`. The value applies to both tools. Tool arguments cannot grant consent.
 
+An unset variable selects `ask`. Accept only the exact values below. Any other value, including an empty string, MUST select `never` for both behaviour and discovery. Warn once on stderr at startup and list the valid values.
+
 | Mode | Host supports form elicitation | Host lacks form elicitation |
 | --- | --- | --- |
 | `ask` (default) | Ask for one install attempt. | Skip setup. Explain how to set `always` or install manually. |
@@ -47,8 +49,12 @@ Both tools MUST report the install stage and each model's availability once at t
 | --- | --- | --- |
 | Setup skipped | Reason and available metrics. | Enable setup or install manually. |
 | Installing | Current stage and available metrics. | Measure again later. |
-| Failed or interrupted | Cause and available metrics. | Run `sesame-street-reader sidecar install` manually. |
+| Failed or interrupted | Cause and available metrics. | Run the manual recovery command from the result. |
 | Ready | Metrics from the models now available. | Resume normal measurement. |
+
+For skipped, failed or interrupted setup of a managed Sidecar, both tools MUST return a copyable `sesame-street-reader sidecar install` command. Use the absolute path of the running executable, including inside MCPB. A shell may lack that binary or find another installation.
+
+Quote the executable for the platform shell. On Windows, include the PowerShell call operator `&`. The command MUST target the same Sidecar root as the server. Include `--dir` with the quoted root when shell defaults could differ.
 
 Failure or interruption MUST block automatic retries, even in `always` mode. Recheck the models on later calls so a successful manual repair clears the failure.
 
@@ -56,7 +62,9 @@ Missing models alone MUST NOT produce `isError`. Mark only dependent metrics `un
 
 ### Tool annotations
 
-Both tools MUST disclose potential writes and network access by mode.
+Set `title` to “Measure Document” for `measure_document` and “Measure Sections” for `measure_sections`. Both tools MUST set `destructiveHint: false` in every mode. Neither edits the Document.
 
-- `ask` and `always` require `readOnlyHint: false` and `openWorldHint: true`.
-- `never` requires `readOnlyHint: true` and `openWorldHint: false`.
+Both tools MUST use the effective mode for the remaining hints.
+
+- `ask` and `always` require `readOnlyHint: false`, `openWorldHint: true` and `idempotentHint: false`. Calls may prompt or start setup.
+- `never` requires `readOnlyHint: true`, `openWorldHint: false` and `idempotentHint: true`.
