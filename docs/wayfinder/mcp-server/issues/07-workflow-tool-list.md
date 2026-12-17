@@ -15,8 +15,8 @@ Peter chose five tools for measurement and configuration on 2026-12-15. [Workflo
 
 | Tool | Kind | Returns |
 | --- | --- | --- |
-| `measure_document` | Read | Document-level metrics, target diffs, model availability, and a compact Section index. |
-| `measure_sections` | Read | Every Prose Block in the requested Sections. |
+| `measure_document` | Depends on install mode | Document-level metrics, target diffs, model availability, and a compact Section index. |
+| `measure_sections` | Depends on install mode | Every Prose Block in the requested Sections. |
 | `list_target_values` | Read | The effective Target Values for a path, with each winning source. |
 | `list_vocabulary_sets` | Read | The active Vocabulary Sets for an explicit directory. |
 | `update_target_values` | Write | The Target Values after the change. |
@@ -55,7 +55,7 @@ flowchart LR
 - It then lists the positions left out, as "showing N of M Sections".
 - A Section is never cut in half.
 
-**Writes.** `update_target_values` is the only write tool.
+**Writes.** Only `update_target_values` changes Target Values.
 
 - It takes a required scope: User Preferences, or one Project Config directory.
 - It takes a map of Target Values to set and a list of keys to unset.
@@ -65,6 +65,6 @@ flowchart LR
 
 - No tool serves the Simple Readability Metrics.
 - No tool writes a Vocabulary Set. Those stay hand-edited, and `vocabulary init` stays CLI-only.
-- A Sidecar install tool is left to [Consent and failure behaviour for model auto-install](10-auto-install-consent.md).
+- No separate tool installs the Sidecar. [Auto-install consent](10-auto-install-consent.md) controls when measurement can write files and use the network.
 
 **Evidence.** Full `cogload --json` output is five to nine times the Document size. `README.md` is 11 KB and yields 95 KB of JSON.

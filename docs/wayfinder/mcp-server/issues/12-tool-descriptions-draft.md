@@ -1,12 +1,88 @@
 # Draft tool descriptions and server instructions
 
 - Type: prototype
-- Status: open
-- Blocked by: 07, 09
+- Status: resolved
+- Blocked by: 07, 09, 10
 - Beads: `ssr-7yr.12`
 
 ## Question
 
 What do the tool descriptions, parameter descriptions, and server instructions say, word for word? A consuming agent must pick the right tool and follow the writer workflow. Produce a rough draft to react to.
 
+Describe [model auto-install](10-auto-install-consent.md) for both measure tools. Disclose possible downloads and disk writes in the applicable modes. Explain partial results and manual recovery.
+
 Include the [workflow fallback](09-fallback-without-skills-extension.md). Show how an agent discovers `read_workflow` when the host hides server instructions.
+
+## Answer
+
+### Server instructions
+
+Use this exact `instructions` string on `server/discover`.
+
+> Use read_workflow only for guidance you lack. Before drafting, check the destination with list_target_values and list_vocabulary_sets. For existing Markdown, start with measure_document. Use its Section positions with measure_sections to inspect hotspots. After editing, measure again. Treat Target Values as diagnostic. If update_target_values is unavailable, report that limitation instead of writing through the CLI.
+
+### Measurement descriptions
+
+For each measurement tool, join its opening, the active mode and the shared ending with one space. The field names below are literal. Each field’s description starts after the dash.
+
+**`measure_document` opening**
+
+> Measure cognitive load across a Markdown Document. Returns metrics, signed differences from Target Values and a compact Section index. measure_sections provides Prose Block detail. read_workflow explains how to interpret the results.
+
+**`measure_sections` opening**
+
+> Re-measure the supplied Markdown for selected Sections. Returns whole Sections in request order with Prose Block metrics and line numbers. Reports omitted positions when the result fills up. measure_document provides the index. read_workflow covers revision techniques.
+
+**Active mode**
+
+- `ask` — Only user approval via a host prompt allows background downloads and disk writes of several GB.
+- `always` — Setup automatically downloads and saves several GB of missing models in the background.
+- `never` — Offline measurement. Automatic setup is disabled.
+
+**Shared ending**
+
+> Returns available metrics immediately, with setup stage and reasons for gaps. Manual retry after failure or interruption uses sesame-street-reader sidecar install.
+
+**Parameters on both tools**
+
+- `path` — Markdown file to measure. Exactly one of path or text is required.
+- `text` — Inline Markdown to measure instead of a file. Exactly one of text or path is required.
+- `directory` — Optional folder for inline text only. It selects the project settings and Vocabulary Sets. Omission uses only User Preferences and the user’s Vocabulary Sets.
+
+**Additional parameters on `measure_sections`**
+
+- `sections` — Required list of zero-based positions or heading strings from the current Document. Both can appear together. Ambiguous headings return the matching positions as an error.
+- `include_text` — Include Sentence text in each Prose Block. Defaults to false.
+
+### `list_target_values`
+
+> List effective Target Values for a file or directory and the source of each value. Leaves preferences unchanged. update_target_values edits them. read_workflow explains how to interpret targets.
+
+- `path` — Required file or directory whose location determines which Target Values apply.
+
+### `list_vocabulary_sets`
+
+> List the active Vocabulary Sets for a directory. Leaves vocabulary unchanged. read_workflow explains how to preserve locked terms.
+
+- `directory` — Required directory where the Document lives or will be written.
+
+### `update_target_values`
+
+> Set or remove Target Values in one preferences file. Creates the file if missing and returns the resulting Target Values. list_target_values shows effective values without writing. read_workflow covers preference changes.
+
+- `scope` — Required destination. user selects User Preferences. project selects one Project Config.
+- `directory` — Directory containing the Project Config. Required for project and omitted for user.
+- `set` — Map of metric keys to numeric Target Values, such as mean_sentence_length set to 15. Defaults to an empty map.
+- `unset` — List of metric keys to remove from this scope. Inherited values may become effective again. Defaults to an empty list.
+
+### `read_workflow`
+
+> Read bundled Markdown guidance for cognitive-load writing and Mermaid diagrams. With no arguments, returns the writer skill and the full file index. An exact key returns one file without the index. Both forms include Mermaid guidance. Reads no host files and runs no scripts.
+
+- `file` — Optional exact index key, such as mermaid-base/SKILL.md. Omission returns cognitive-load-writer/SKILL.md and the index. Empty or unlisted keys are invalid.
+
+### Discovery with instructions hidden
+
+A host shows only the tools. An agent reviewing a draft sees `read_workflow` in the description of `measure_document`. If it lacks guidance, `read_workflow()` supplies the writer skill and index. The agent can then request `cognitive-load-writer/references/measure-with-mcp.md` by its exact key.
+
+The [workflow fallback](09-fallback-without-skills-extension.md) still applies. Reading the guidance grants no permission to run scripts.

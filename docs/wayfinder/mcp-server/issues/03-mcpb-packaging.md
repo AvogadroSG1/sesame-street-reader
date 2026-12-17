@@ -16,7 +16,7 @@ A binary-type bundle fits. The models stay outside it. Full findings: [MCPB rese
 - **Format.** An `.mcpb` file is a zip with `manifest.json` and `server.type` set to `binary`.
 - **Platforms.** Bundles switch on operating system only. macOS arm64 plus x64 needs a universal binary, two bundles, or arm64 only.
 - **Size.** No bundle limit is documented. GitHub release assets cap at 2 GiB, so models cannot ship inside.
-- **Models.** The venv and models go to the existing per-user data root. Homebrew and Scoop installs share that cache.
+- **Models.** Bundles use the per-user data root, as does Scoop. [Homebrew](../../../adr/0006-self-provisioning-sidecar-and-homebrew-formula.md) uses its own root under the brew prefix.
 - **Gap.** Bundled `uv` lookup is Windows-only today.
 - **Signing.** Optional, using PKCS#7.
 - **Updates.** Sideloaded updates look manual. This point is inferred, not confirmed.
