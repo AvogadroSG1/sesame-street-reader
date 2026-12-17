@@ -35,6 +35,10 @@ MCPB selects by operating system only. The [locked PyTorch wheels](../../../../s
 
 Each [binary bundle](03-mcpb-packaging.md) MUST launch its own executable with `mcp`. Include the matching pinned `uv` and licences. Keep models outside the archive. Expose the [auto-install setting](10-auto-install-consent.md) to the host.
 
+Bundle builds MUST verify each `uv` archive against its pinned SHA-256 before extraction. Add a macOS arm64 pin for `uv-aarch64-apple-darwin.tar.gz` alongside the [Windows pin](../../../../packaging/windows/uv.env).
+
+On macOS, both setup and manual repair MUST find `server/uv/uv` relative to the bundled executable before searching `PATH`. Preserve the Windows lookup for `server/uv/uv.exe`. GUI hosts may have no shell tools on `PATH`.
+
 ### Release checks
 
 Extend [the existing release workflow](../../../../.github/workflows/release.yml). Keep the Windows zip and its consumers unchanged.
