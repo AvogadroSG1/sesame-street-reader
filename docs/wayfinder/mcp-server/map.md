@@ -60,11 +60,12 @@ flowchart TD
     T11[11 Release channels]:::done
     T08[08 Served skill: tools or CLI]:::done
     T12[12 Draft descriptions and instructions]:::done
-    T13[13 Verification]:::ready
-    T14[14 File access boundary]:::ready
+    T13[13 Verification]:::done
+    T14[14 File access boundary]:::done
     T15[15 Native Mermaid validation]:::ready
     T16[16 Opt-in host registration]:::ready
     T17[17 MCP Registry listing]:::ready
+    T18[18 Result size limits]:::ready
     T09 --> T15
     T05 --> T07
     T06 --> T07
@@ -74,6 +75,7 @@ flowchart TD
     T03 --> T11
     T11 --> T13
     T11 --> T16
+    T14 --> T16
     T11 --> T17
     T07 --> T08
     T07 --> T12
@@ -83,6 +85,8 @@ flowchart TD
     T12 --> T13
     T07 --> T13
     T07 --> T14
+    T07 --> T18
+    T13 --> T18
     classDef done fill:#e5e7eb,stroke:#6b7280,color:#111
     classDef ready fill:#dcfce7,stroke:#15803d,color:#111
 ```
@@ -103,11 +107,13 @@ Grey tickets are resolved. Green tickets are the frontier.
 - [Consent and failure behaviour for model auto-install](issues/10-auto-install-consent.md) — Ask by default. Return available metrics while setup runs in the background. Retry failures manually.
 - [Release channels for the MCP server](issues/11-release-channels.md) — Existing CLI installs gain opt-in registration. Each release adds macOS arm64 and Windows x64 bundles.
 - [Draft tool descriptions and server instructions](issues/12-tool-descriptions-draft.md) — All six tools have approved wording. Measurement notices vary by setup mode.
+- [How we prove the server and its tools work](issues/13-verification.md) — Pull requests test stdio and shared CLI values. Both bundles must pass real setup and repair before publication.
+- [File access boundary for path arguments](issues/14-file-access-boundary.md) — The most specific folder controls project access. User Preferences stay editable. Documents may be up to 1 MiB.
 
 ## Not yet specified
 
 - **Telemetry.** How tool calls map onto the shared tracer and meter in a long-lived server.
-- **Windows.** The Sidecar is stdio-only on Windows. The effect on a long-lived server and the parity gate is unclear.
+- **Windows.** The Sidecar is stdio-only on Windows. How a long-lived server manages the Sidecar across repeated calls remains open.
 - **Skill versioning.** How an older `apm` copy behaves beside a newer binary. Both channels now share one source.
 - **Sidecar daemon lifetime.** How the daemon's idle TTL interacts with a server that stays up all session.
 - **Docs and glossary.** New `CONTEXT.md` terms, plus README and SETUP changes.
