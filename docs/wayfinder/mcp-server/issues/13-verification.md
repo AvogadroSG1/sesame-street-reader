@@ -56,6 +56,8 @@ Use a controlled installer for the [consent and failure cases](10-auto-install-c
 
 - In `ask`, only a matching, approved retry can start setup. Cover decline, cancellation, absent retries and hosts without prompts. Verify that a decline suppresses further prompts for the session.
 - Verify that `always` starts eligible setup without prompting. In `never`, verify that neither prompts nor downloads occur.
+- Point `SESAME_SIDECAR_PYTHON` at a broken interpreter. Report the override without prompting, downloading or suggesting a managed install command.
+- Simulate an inference failure with all model files present. Even in `always`, expect no download.
 - Race two hosts against one Sidecar root. Expect one install. Exit the initiating host and verify that setup continues.
 - Interrupt the installer itself. On restart, verify that even `always` waits for manual repair. Check that later calls detect recovery.
 
@@ -78,11 +80,22 @@ For all five skills, test direct `skills/get` before listing. Page through `skil
 ### Test the [file access boundary](14-file-access-boundary.md)
 
 - Launch with no lists, explicit lists and invalid entries. Verify that an invalid entry stops startup. Check stderr and keep stdout clean.
+- Supply two spellings of the same folder. Expect one grant within a list and a startup error across lists. Include case aliases on case-insensitive filesystems.
 - Test absolute and relative paths, nested grants, sibling prefixes and parent traversal. Swap a symlink after validation. Cover Windows junctions too.
 - Check reads through contained relative links. Reject absolute links, escaping links and writes through any link.
-- Test extensionless text, invalid UTF-8 and special files. Exercise both tools with files and inline text at 1 MiB and one byte over. Include multibyte text.
+- Place absolute and escaping relative links at `.sesame-street-reader/cogload-preferences.toml` and `.sesame-street-reader/vocabulary/`. Verify that neither search reads the outside target.
+- Accept extensionless text. Reject special files. Test invalid UTF-8 and otherwise valid text containing a NUL byte.
+- Exercise both tools with files and inline text at 1 MiB and one byte over. Include multibyte text and a decoded inline NUL.
 - Denied calls MUST leave files unchanged and skip model setup. Verify that a denied project edit never changes User Preferences.
 - In a read-only project, confirm that an explicit user edit still works. Use an isolated user config directory.
+
+### Check discovery at the allowed folder
+
+Allow only `/repo/docs` below a Git root. Measure `/repo/docs/sub/guide.md` with distinct Target Values in both allowed folders. Verify that both apply.
+
+- With no Vocabulary Set or Git marker inside the tree, expect both `boundary_notices` keys. Repeat with and without settings above the tree. Expect identical notices and no parent probes.
+- Add a local Vocabulary Set. Expect only `preferences`. Add a Git marker at the allowed folder and expect no notices.
+- Exercise the CLI’s earlier stops at the home directory and Unix group- or other-writable directories. Check each search independently.
 
 ### Compare shared values
 
@@ -91,15 +104,16 @@ Use the same machine, input, settings and model state for each pair. Every share
 Test a narrower search with empty User Preferences. Allow only [the runbooks folder](../../../../testdata/parity/cascade/runbooks/).
 
 - The CLI inherits `max_sentence_length` from the parent folder.
-- MCP MUST omit that target and explain the boundary.
+- MCP MUST omit that target and name the runbooks folder in `boundary_notices.preferences`.
 - Both MUST report the local `mean_sentence_length` target of 11.
 
 | Tool | CLI reference | Separate MCP checks |
 | --- | --- | --- |
 | `measure_document` | `cogload --json` | Top three per metric, ranking rule and signed differences. |
 | `measure_sections` | The same Document’s `cogload --json` | Selection, line numbers, text visibility and omissions. |
-| `list_target_values` | `preferences list --json` | Effective values and sources for the requested path. |
-| `update_target_values` | `preferences list --json` after the edit | Only the requested scope changes. |
+| `list_target_values` | `preferences list <path> --json` | Effective values and sources for the requested path. |
+| `update_target_values` (project) | `preferences list <directory> --json` after the edit | Only the requested Project Config changes. |
+| `update_target_values` (user) | `preferences list --user --json` after the edit | Exclude Project Config from the working directory. |
 | `list_vocabulary_sets` | `vocabulary list --json` in the requested directory | The server honours the supplied directory. |
 
 Keep the [cross-OS CLI checks](../../../../.github/workflows/parity.yml) unchanged. They still require all 13 metrics and byte-identical output after the existing path normalization.

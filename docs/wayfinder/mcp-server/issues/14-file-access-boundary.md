@@ -21,10 +21,11 @@ Both the CLI and MCPB bundle MUST offer separate lists of read-only and writable
 
 - With neither list configured, the startup working directory is the sole project folder. It is read-only.
 - Supplying either list replaces that default. Tool arguments cannot expand access.
-- Check that each entry names an existing, accessible directory. Reject conflicting grants for the same folder.
+- Check that each entry names an existing, accessible directory. Compare directory identity with `os.SameFile` so aliases count as one folder.
+- Deduplicate entries within each list. Reject any directory that appears in both lists.
 - On invalid configuration, report the problem on stderr and stop startup. Never fall back to a broader folder.
 
-Choose folders carefully. A host may start in the home directory. Both measure tools can read any qualifying text file there, including files without a Markdown suffix.
+Check the host’s startup directory before enabling file access. Starting in the home directory or filesystem root can expose secrets. For example, `measure_sections(include_text: true)` can return text from a credentials file.
 
 ### Resolve tool paths
 
@@ -47,18 +48,36 @@ Check directory boundaries by path component. Enforce containment during the act
 
 ### Limit Document input
 
-Both `measure_document` and `measure_sections` MUST accept regular UTF-8 text files regardless of suffix. Reject directories, devices, pipes and binary content. Treat accepted text as Markdown.
+Both `measure_document` and `measure_sections` MUST accept regular UTF-8 text files regardless of suffix. Reject directories, devices and pipes.
+
+Reject invalid UTF-8 or any NUL byte as binary content. Apply this check to files and decoded inline text. Treat accepted text as Markdown.
 
 The maximum is **1 MiB (1,048,576 bytes) per Document**, inclusive. Count file bytes or the UTF-8 bytes of decoded inline `text`. Bound the read even if the file grows. Reject oversized input without truncation.
 
-### Load settings and control writes
+### Find project settings
 
-Apply the boundary to implicit reads too. This includes Project Config and Vocabulary Set files discovered through parent folders.
+Apply the same path and link checks to implicit reads. Search from the Document’s folder or the supplied `directory`. Inline `text` without a directory skips project discovery.
 
-- Keep the CLI’s existing search rules. Stop at the most specific allowed folder or an earlier CLI stopping point. Never probe above that folder.
-- Explain when the boundary limits discovery. In the example above, the CLI may inherit settings from `/repo` that the server cannot use for `guide`.
-- For inline `text`, apply the same rules to an optional `directory`. Without one, skip project discovery.
-- Read User Preferences and user Vocabulary Sets from their standard locations by default. This grants no general access to their parent folders.
+The most specific allowed folder is an **inclusive ceiling**. Never probe its parent. Check each search’s normal stopping rules first, even at the ceiling.
+
+- **Project Config.** Keep the [CLI’s exclusions and stopping rules](../../../../internal/preferences/layers.go). Include a Git root. Exclude a non-Git home directory.
+- **Excluded directories.** Stop before a filesystem root or a Unix group- or other-writable directory. Keep only the starting folder if eligible.
+- **At an eligible ceiling.** Include its Project Config and keep all eligible folders below it. Apply them from outermost to innermost. Never discard intermediate folders just because the search hit the allowed folder.
+- **Vocabulary Sets.** Keep the [nearest-match search](../../../../internal/vocabulary/layers.go). Stop on a match, at a Git root or at the filesystem root. Otherwise, check through the allowed folder.
+
+### Explain a limited search
+
+Report each search that stops early because of the folder limit. Determine this from the stopping condition alone.
+
+- Include an optional top-level `boundary_notices` object in the tool’s output schema. Mirror it in the JSON text copy.
+- Use `preferences` and `vocabulary` as keys. Include only affected searches. Omit the object when neither search was limited.
+- Each string MUST name the stopping folder and explain that the CLI may search farther. Never claim that a parent file exists.
+
+For example, a Vocabulary Set in `/repo/docs` ends that search normally. If the folder limit alone stops Project Config discovery, return only `boundary_notices.preferences`.
+
+### Control writes
+
+Read User Preferences and user Vocabulary Sets from their standard locations by default. This grants no general access to their parent folders.
 
 Only `update_target_values` may edit preferences. It MUST validate the full request before creating or replacing a file.
 
