@@ -33,12 +33,14 @@ Use the first matching row. A prepared result wins a race with cancellation. Pre
 | --- | --- | --- |
 | `cancelled` | Cancellation stopped work before a result was ready. | Unset |
 | `protocol_error` | Dispatch returned a JSON-RPC error, including an unknown tool. | Error |
-| `size_error` | A size limit forced an error result. | Error |
+| `size_error` | A size limit prevented an otherwise valid success. | Error |
 | `tool_error` | Any other `isError: true`, including [schema validation failures](https://github.com/modelcontextprotocol/go-sdk/blob/v1.9.1/mcp/server.go#L418-L457). | Error |
 | `input_required` | The server returned `InputRequiredResult` for consent. | Unset |
 | `index_page` | A successful index has a continuation or starts above zero. This includes the final continuation page. | Unset |
 | `sections_omitted` | A successful detail result lists omitted Sections. | Unset |
 | `complete` | Every other success, including an index that fits in one response. | Unset |
+
+Shortening an existing error keeps its original category. An oversized SDK diagnostic or ambiguous-heading list stays `tool_error`. A valid edit rejected for size is `size_error`. Count only the bytes of the final replacement.
 
 Missing models or declined setup alone do not turn a measurement into an error. Classify the result returned to the caller. Use typed outcomes instead of inspecting error messages.
 
@@ -77,6 +79,11 @@ Reuse the existing OTLP/HTTP configuration and service name. `OTEL_EXPORTER_OTLP
 - With no endpoint, make no export requests and emit no telemetry diagnostics.
 
 Batch traces and export metrics periodically. Never flush per call. Telemetry setup, recording or export failures MUST leave the server and tool results usable. Allow at most one generic telemetry warning on stderr per process. Reserve stdout for JSON-RPC.
+
+Adapt or bypass the [root Cobra hooks](../../../../cmd/telemetry.go#L55-L87) for the serving command. Preserve ordinary CLI behaviour and the [existing tests](../../../../cmd/telemetry_test.go).
+
+- `PersistentPreRunE` currently returns setup errors. Continue serving with no-op telemetry if setup fails.
+- `cobra.OnFinalize` currently passes an unbounded context and prints raw shutdown errors. Give MCP one shutdown owner and share the warning allowance across setup, export and shutdown. Prevent a second flush by the default finalizer.
 
 On shutdown, stop dispatch and cancel pending calls. Let each attempt finish its accounting once. End the command span. Give both providers one shared five-second deadline to flush and shut down. Use a fresh context independent of cancelled calls. Exit when the deadline expires, even if the collector stalls.
 

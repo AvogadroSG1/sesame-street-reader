@@ -30,6 +30,12 @@ Count all notices, setup details, omission data and error fields. Include `resul
 
 [Pi 1.10.0](https://github.com/earendil-works/pi/blob/v1.10.0/packages/mcp/src/output-limit.ts#L1-L43) cuts the middle out of longer text. Other clients can impose smaller limits. The [1 MiB Document input limit](14-file-access-boundary.md#limit-document-input) is independent.
 
+### Check errors outside the handler
+
+The [SDK can reject arguments](https://github.com/modelcontextprotocol/go-sdk/blob/v1.9.1/mcp/server.go#L418-L457) before the tool handler runs. After dispatch, receiving middleware MUST check both limits on every `isError: true` `CallToolResult` for the five capped tools.
+
+If either limit fails, replace the diagnostic with a fixed short recovery hint. Omit echoed arguments and oversized structured details. Recheck the replacement with all projected SDK fields before [recording telemetry](19-tool-telemetry.md#choose-one-outcome). Preserve the original failure category. This check supplements the pre-write check for preference edits.
+
 ### Page the Section index
 
 `measure_document` accepts an optional integer `index_start`. It defaults to zero. Reject positions outside the current index with `isError: true` and a hint to restart at zero.

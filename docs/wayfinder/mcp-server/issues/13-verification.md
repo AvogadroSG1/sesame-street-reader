@@ -76,7 +76,12 @@ Exercise [Sidecar reuse across repeated measurements](20-sidecar-reuse.md) throu
 | Crash, time out or corrupt a reply | No replay or model download. Verify the available metrics and the reason for each gap. The next call reconnects. |
 | Exit with work pending | Verify cleanup and reaping, including the Windows Job Object fallback. A shared daemon and approved installer survive independently. |
 
-Test manual and automatic repair at the same path across two server processes. Check that neither starts Python against changing files. Cover a safe warm worker and the Go-only fallback. After success, verify both servers observe the new revision without restarting. Change one root and verify the other root stays warm.
+Test manual and automatic repair at the same path across two MCP processes and CLI `cogload`.
+
+1. Start with one warm Unix daemon missing GLiNER. Verify all three clients share its socket and PID.
+2. Hold setup open. Include a fourth caller with no previous connection. Expect seven Go metrics, zero new socket connections, zero GLiNER load attempts and no stdio fallback. Separately race setup with worker acquisition to verify the handshake finishes before mutation.
+3. Separately test private stdio. Allow only an existing idle child proven safe during setup. Otherwise expect Go metrics alone. Never start a new child against changing files.
+4. Complete setup. Verify the CLI and both servers select the same new socket and daemon PID. Keep the MCP servers running. Confirm the old daemon expires and another root stays warm.
 
 Check missing GLiNER with working spaCy. Reprobe a degraded unversioned child. Simulate a locked Windows file and a failed revision update. Verify the manual recovery hint, unchanged revision and suppressed automatic retry.
 
@@ -116,7 +121,7 @@ Isolate one call per size check. Compare the histogram count and sum changes wit
 
 - **Privacy.** Seed distinct markers in text, paths, settings, unknown names, request IDs, errors and cancellation reasons. Check all exported names, attributes, events and status descriptions, including child spans. Verify that incoming trace context and baggage do not cross into the new trace.
 - **Export.** With no endpoints, expect no collector traffic or telemetry diagnostics. Test the shared endpoint and each signal alone. Confirm the collector receives only enabled signals.
-- **Failure.** Simulate initialization failure and a stalled collector. Verify unchanged tool results, a single shared five-second flush budget and at most one generic stderr warning. In every case, stdout MUST contain only JSON-RPC.
+- **Failure.** Exercise the real Cobra startup and finalizer hooks. Inject setup and shutdown errors with secret markers. Verify continued service, unchanged results and at most one generic stderr warning without either marker. Stall both exporters and check one shared five-second budget with no second flush. In every case, stdout MUST contain only JSON-RPC.
 
 ### Test the [result size limits](18-result-size-limits.md)
 
@@ -132,6 +137,7 @@ Below and at the limit, return the full candidate. Above either limit, check the
 - **Index.** Move the last row to the next page. Check the continuation position and its absence on the last page. Reassemble the index with no gaps. Compare ranks and Document metrics against the full input. Test an invalid start, an oversized first row and an oversized summary.
 - **Section detail.** Return the longest fitting prefix with every omitted position. Include repeated selectors and a large Section before a small one. Test a first Section that fits only without text and one that still overflows.
 - **Errors.** Check the recovery hint for each failure. Overflow the omission list, ambiguous heading matches and a diagnostic. Verify that no list or JSON string is cut.
+- **SDK validation.** Send invalid arguments that produce an oversized diagnostic before each capped tool’s handler runs. Assert zero handler calls. Vary text and metadata independently to cross each limit. Expect a bounded `isError: true` hint with no input echo. Check `tool_error` for shortened validation and ambiguity errors. Check `size_error` for a valid result that cannot fit.
 - **Configuration.** Expect complete lists or a size error. At and below the limit, verify a valid edit and its effective values. Above either limit, check existing files byte for byte and confirm missing files stay absent. Cover both scopes.
 - **Exemption.** Return a complete `read_workflow` fixture over both limits, including its index when requested.
 
@@ -139,17 +145,29 @@ Use multibyte text, quotes, backslashes and newlines. Vary the request ID withou
 
 Compare the five descriptions to independent fixtures including the size sentence. Check `index_start` in the input schema and `next_index_start` in the output schema. Verify that `read_workflow` has no size sentence.
 
-### Test [opt-in registration](16-host-registration.md)
+### Test opt-in registration
 
-Use isolated user settings and fake host CLIs. Capture arguments and environment without touching real profiles.
+Test [host registration](16-host-registration.md) with isolated user settings and fake host CLIs. Capture arguments and environment without touching real profiles.
 
 - Exercise the supported versions, missing commands and incompatible flags. Verify manual recovery.
 - Check the saved executable across package upgrades. Reject a mismatched override.
 - Test all four folder combinations and all three consent modes. Include paths with spaces and a conflicting inherited mode.
 - Compare implicit registration grants with direct launches from another folder. Reject implicit home and root grants.
 - Check exact matches, disabled entries and conflicts. Simulate concurrent runs, a late edit and a failed readback.
-- Verify that Pi inspection starts no servers. Check that Oh My Pi prints valid JSON and leaves profiles untouched.
-- Expand both MCPB folder arrays independently. Test empty arrays and multiple paths per group.
+- Verify that Pi inspection starts no servers. For `--host omp`, parse all stdout as one JSON object. Expect exit 0, pending status and instructions on stderr, and no profile writes.
+
+Exercise the [folder parser](16-host-registration.md#folder-arguments) through both Cobra commands.
+
+| Input | Expected behaviour |
+| --- | --- |
+| Repeated groups with several paths and spaces | Append paths in order. Preserve each argument and deduplicate by folder identity. |
+| `mcp --read-only --writable "/Team Drafts"` | Grant only the writable folder. |
+| `mcp --read-only --writable` | Grant the startup directory read-only. |
+| `mcp register --host pi --read-only` | Exit 2 without invoking Pi or saving a grant. |
+| Unknown flag after a marker, empty string or `--flag=value` | Exit 2 with no side effects. |
+| `-h` or `--help` | Exit 0 with command help. Do not start a server or register a host. |
+
+Test both MCPB arrays independently with omitted defaults, explicit empty arrays and multiple folders. Repeat in Claude Desktop on macOS arm64 and Windows x64 using isolated test folders. Record the host version and capture the arguments passed to the bundled binary. Each empty array must supply zero paths while retaining its marker. If the host emits an empty string or unresolved placeholder, expect startup rejection and report the incompatibility.
 
 ### Test the [file access boundary](14-file-access-boundary.md)
 

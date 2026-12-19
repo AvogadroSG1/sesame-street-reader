@@ -44,7 +44,13 @@ Require exactly one host. Reject unknown names. Before automatic registration, c
 
 ### Folder arguments
 
-Use the same two groups on `mcp` and `mcp register`. Each marker starts a list of absolute paths. End it at the next flag or end of arguments. Pass one argument per folder, preserving spaces. No environment variable sets folder access.
+Use a dedicated argument parser for `mcp` and `mcp register`. Bypass Cobra’s normal `pflag` parsing for both commands, for example with `DisableFlagParsing`. A string flag consumes one value, while a folder marker can introduce several paths or none.
+
+- Start a group at `--read-only` or `--writable`. End it at the next flag or end of arguments. Repeating a marker appends to that list.
+- Pass each absolute path as one argument, preserving spaces. No environment variable sets folder access.
+- Accept `--host`, `--auto-install` and `--executable` only on registration. Each takes one separate value and may appear once.
+- Reject unknown flags even inside a group. Reject `--flag=value`, stray arguments and missing values with [usage exit code 2](../../../../cmd/exit.go). Perform no setup or writes.
+- `--help` or `-h` requests help for the selected command. Print help and exit 0 before starting the server or invoking a host.
 
 | Lists | Example direct launch |
 | --- | --- |
@@ -53,10 +59,12 @@ Use the same two groups on `mcp` and `mcp register`. Each marker starts a list o
 | Writable | `sesame-street-reader mcp --writable "/Team Drafts"` |
 | Both | `sesame-street-reader mcp --read-only "/Team Docs" --writable "/Team Drafts"` |
 
-Empty groups grant nothing. Reject empty strings, unresolved placeholders and relative paths. Apply the [folder checks](14-file-access-boundary.md#set-project-access-at-launch) before registration and again at startup.
+On direct and MCPB launches, an empty group contributes no paths. Thus `mcp --read-only --writable` uses the same default as `mcp`. On registration, reject any explicitly empty group with exit 2. This catches a missing path before saving an unintended grant.
+
+An empty string is an invalid argument, even for a bundle. Reject unresolved placeholders and relative paths too. Apply the [folder checks](14-file-access-boundary.md#set-project-access-at-launch) before registration and again at startup.
 
 - **Either list populated.** Use only the supplied grants. Writable folders also allow reads.
-- **Neither list populated on registration.** Save `--read-only` and the absolute registration directory. Reject an implicit home or filesystem root, including aliases. Require an explicit path for either.
+- **Both markers omitted on registration.** Save `--read-only` and the absolute registration directory. Reject an implicit home or filesystem root, including aliases. Require an explicit path for either.
 - **Neither list populated on direct or MCPB launch.** Allow reads only under the server’s startup directory. MCPB leaves that directory to the host. Check it before use.
 
 Folder grants never change the working directory. Relative tool inputs still resolve from the server’s startup directory. Use absolute tool paths when the host starts elsewhere.
@@ -100,7 +108,7 @@ Treat a missing user file as empty. Never log raw configs or host output that ma
 
 ### Guided Oh My Pi setup
 
-`--host omp` MUST print a mergeable JSON fragment and instructions. Report that setup is pending. Never write the profile or send slash commands through `omp -p`.
+`mcp register --host omp` MUST write exactly one mergeable JSON object to stdout. Send the pending status and instructions to stderr. Exit 0 when the fragment is ready. Registration still requires a manual merge. Never write the profile or send slash commands through `omp -p`.
 
 ```json
 {
@@ -115,7 +123,7 @@ Treat a missing user file as empty. Never log raw configs or host output that ma
 }
 ```
 
-Use the actual command, arguments and mode. Merge only the named entry into the active profile’s `mcp.json`. Preserve siblings. Leave an exact match alone and stop on a conflict.
+Generate the fragment with the actual command, arguments and mode. Tell the user to merge only the named entry into the active profile’s `mcp.json`. The user should preserve siblings, leave an exact match alone and stop on a conflict.
 
 The default file is `~/.omp/agent/mcp.json`. Named profiles use `~/.omp/profiles/<name>/agent/mcp.json`. Respect [profile overrides](https://github.com/can1357/oh-my-pi/blob/v19.8.2/docs/mcp-config.md#profiles). Restart that profile and run `/mcp test sesame-street-reader` interactively.
 
@@ -129,7 +137,9 @@ Both bundles launch their own binary. Declare these [user settings](../../../res
 | `writable` | `directory` | Yes | `[]` |
 | `auto_install` | `string` | No | `"ask"` |
 
-Use these fields in `server.mcp_config`. Each standalone folder placeholder expands to zero or more arguments. Keep both markers even when a list is empty.
+Use these fields in `server.mcp_config`. Keep both markers. Each standalone folder placeholder MUST expand to one argument per path. An empty array MUST contribute zero arguments.
+
+The [MCPB reference implementation](https://github.com/modelcontextprotocol/mcpb/blob/d66d732877559cc1bb2f3621803cfa7d04c3af7c/src/shared/config.ts#L43-L71) expands empty arrays this way. Claude Desktop behaviour remains unverified. Check [actual host expansion](13-verification.md#test-opt-in-registration) before claiming compatibility.
 
 ```json
 {

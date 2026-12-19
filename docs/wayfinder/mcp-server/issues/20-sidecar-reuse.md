@@ -26,7 +26,7 @@ Track the transport that [Connect](../../../../internal/sidecar/sidecar.go) actu
 
 | Transport | When work starts | When Sidecar work ends |
 | --- | --- | --- |
-| Unix daemon | Open a fresh socket for this measurement. | Close the socket on every exit path. Leave the shared daemon running. |
+| Unix daemon | Outside [active setup](#refresh-models-after-setup), open a fresh socket for this measurement. | Close the socket on every exit path. Leave the shared daemon running. |
 | Windows stdio | Lazily start one private Python child per MCP server. | Keep a healthy child for up to 10 idle minutes. |
 | Unix stdio | Use the same private-child policy on fallback or explicit daemon opt-out. | Reuse the child until retirement. On the next cold start, try the daemon if enabled. |
 
@@ -49,11 +49,18 @@ An earlier client deadline or cancellation wins. The local wait is separate from
 Keep [consent and background setup](10-auto-install-consent.md) separate from inference. Manual and automatic installers MUST share the lock and state for the effective Sidecar root.
 
 - **Before each use**, resolve the interpreter, model cache and managed install revision again. Preserve the [interpreter precedence](../../../adr/0006-self-provisioning-sidecar-and-homebrew-formula.md) and explicit overrides. Keep resolution local to the call so concurrent calls cannot change each other’s environment.
-- **During setup**, never wait for downloads. Use an immediately available worker only if its loaded models need no reads from changing files. Otherwise return Go metrics with the setup stage and reasons for gaps.
+- **During setup**, skip the local queue and never wait for downloads. Apply the transport rules below.
 - **On success**, atomically publish a new revision for that root, even for a same-path repair. Publish before reporting success. Failure to publish the revision counts as setup failure.
-- **On the next measurement**, retire the private child if the interpreter, cache or revision changed. Include the revision in the [Unix socket identity](../../../../internal/sidecar/daemon_unix.go). Existing calls may finish on the old revision. Let the old daemon expire normally.
+- **On the next measurement**, retire the private child if the interpreter, cache or revision changed. Existing calls may finish on the old revision. Let the old daemon expire normally.
 
-Never start Python against a changing installation. A fresh [daemon connection](../../../../internal/sidecar/tunits.py) can retry a missing GLiNER load. During setup, skip that connection unless it is safe. Recheck setup state when acquiring a worker so a racing install cannot expose a partial environment.
+Both CLI `cogload` and `mcp` MUST pass the same managed revision into [daemonSocketPaths](../../../../internal/sidecar/daemon_unix.go). Use the same empty revision for a legacy installation without a marker. With matching interpreter, script and cache settings, both clients share one daemon per revision.
+
+Coordinate worker acquisition with the installer across processes. Check the root before queueing and again on admission. Exclude installer mutation through the worker’s ready handshake. If setup owns the root, neither CLI nor MCP may start Python there.
+
+- **Unix daemon.** During setup, never dial the socket, even to probe an existing daemon. [The handshake](../../../../internal/sidecar/tunits.py#L2930-L2960) can call `load_gliner()` before reporting capabilities. Return the seven Go metrics without starting a fallback process.
+- **Private stdio.** Only reuse an already running, healthy, idle child whose loaded models need no reads from changing files. This includes a previously started Unix fallback child. If safe reuse is uncertain, return the seven Go metrics.
+
+Report the setup stage and reasons for unavailable metrics in MCP results. Apply the restriction only to the affected root.
 
 Read capabilities for each measurement. Keep spaCy metrics when only GLiNER is missing. A degraded private child may lack a managed revision. In that case, retire it and probe afresh on the next call. Report a repaired model as available only after the worker confirms it.
 
