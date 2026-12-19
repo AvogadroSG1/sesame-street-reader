@@ -62,10 +62,14 @@ flowchart TD
     T12[12 Draft descriptions and instructions]:::done
     T13[13 Verification]:::done
     T14[14 File access boundary]:::done
-    T15[15 Native Mermaid validation]:::ready
-    T16[16 Opt-in host registration]:::ready
-    T17[17 MCP Registry listing]:::ready
-    T18[18 Result size limits]:::ready
+    T15[15 Native Mermaid validation]:::done
+    T16[16 Opt-in host registration]:::done
+    T17[17 MCP Registry listing]:::done
+    T18[18 Result size limits]:::done
+    T19[19 Telemetry for MCP tool calls]:::done
+    T20[20 Sidecar reuse across measurements]:::done
+    T21[21 Skill version compatibility]:::ready
+    T22[22 MCP documentation and glossary]:::blocked
     T09 --> T15
     T05 --> T07
     T06 --> T07
@@ -87,11 +91,19 @@ flowchart TD
     T07 --> T14
     T07 --> T18
     T13 --> T18
+    T18 --> T19
+    T10 --> T20
+    T18 --> T20
+    T08 --> T21
+    T09 --> T21
+    T20 --> T22
+    T21 --> T22
     classDef done fill:#e5e7eb,stroke:#6b7280,color:#111
     classDef ready fill:#dcfce7,stroke:#15803d,color:#111
+    classDef blocked fill:#fef3c7,stroke:#b45309,color:#111
 ```
 
-Grey tickets are resolved. Green tickets are the frontier.
+Grey tickets are resolved. Green tickets are ready. Amber tickets await a decision.
 
 ## Decisions so far
 
@@ -109,14 +121,16 @@ Grey tickets are resolved. Green tickets are the frontier.
 - [Draft tool descriptions and server instructions](issues/12-tool-descriptions-draft.md) — All six tools have approved wording. Measurement notices vary by setup mode.
 - [How we prove the server and its tools work](issues/13-verification.md) — Pull requests test stdio and shared CLI values. Both bundles must pass real setup and repair before publication.
 - [File access boundary for path arguments](issues/14-file-access-boundary.md) — The most specific folder controls project access. User Preferences stay editable. Documents may be up to 1 MiB.
+- [Mermaid validation when a native host denies execution](issues/15-native-mermaid-validation.md) — Both the writer and server explain the manual check.
+- [Opt-in registration through host CLIs](issues/16-host-registration.md) — The register command invokes Codex or Pi. Oh My Pi users merge a JSON entry.
+- [Listing the server in the MCP Registry](issues/17-mcp-registry.md) — Defer until clients can select a compatible bundle from one listing.
+- [Result size limits for measurement and configuration tools](issues/18-result-size-limits.md) — Five tools cap results at 64 KiB and text at 20 KiB. `read_workflow` is exempt.
+- [Telemetry for MCP tool calls](issues/19-tool-telemetry.md) — Each attempt gets an independent trace. Five measurements track call volume, concurrency, duration and sizes.
+- [Sidecar reuse across repeated measurements](issues/20-sidecar-reuse.md) — Use fresh Unix sockets. Reuse private children for 10 idle minutes.
 
 ## Not yet specified
 
-- **Telemetry.** How tool calls map onto the shared tracer and meter in a long-lived server.
-- **Windows.** The Sidecar is stdio-only on Windows. How a long-lived server manages the Sidecar across repeated calls remains open.
-- **Skill versioning.** How an older `apm` copy behaves beside a newer binary. Both channels now share one source.
-- **Sidecar daemon lifetime.** How the daemon's idle TTL interacts with a server that stays up all session.
-- **Docs and glossary.** New `CONTEXT.md` terms, plus README and SETUP changes.
+All known questions now have tickets.
 
 ## Out of scope
 

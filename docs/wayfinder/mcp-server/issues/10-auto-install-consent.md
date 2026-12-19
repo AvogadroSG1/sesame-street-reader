@@ -41,6 +41,8 @@ Before prompting, check for an active install or a prior failure. Recheck under 
 - Persist the current stage and outcome across server restarts. A later call MUST distinguish an interrupted install from a live one.
 - Keep CLI measurement offline. Add no MCP install, retry or status tool.
 
+Follow [Sidecar reuse across repeated measurements](20-sidecar-reuse.md#refresh-models-after-setup) for safe reads during setup. Manual and automatic repairs publish the same kind of install revision.
+
 ### Measurement results
 
 Both tools MUST report the install stage and each model's availability once at the top level. Later measurements refresh that snapshot. Send no progress notifications after a call ends.

@@ -36,7 +36,7 @@ flowchart LR
 - Pairing `directory` with `path` MUST return `isError: true` before measurement or model setup.
 - The protocol is stateless. Each call re-measures, so `measure_sections` resends the same `path` or `text`.
 
-**Section index.** `measure_document` returns one short row per Section.
+**Section index.** `measure_document` returns one short row per Section across [index pages](18-result-size-limits.md#page-the-section-index).
 
 - Each row holds the zero-based position, the heading, and the Sentence count.
 - A row also carries a metric when the Section ranks in that metric's top three.
@@ -46,11 +46,11 @@ flowchart LR
 
 **Section detail.** `measure_sections` takes a list of positions, headings, or both.
 
-- A heading that matches several Sections is an `isError` result. It lists the matching positions.
+- A heading that matches several Sections is an `isError` result. List all matching positions if they fit. Otherwise point to numeric positions in the index.
 - Prose Blocks carry line numbers and metrics. Sentence text appears only with `include_text: true`.
 - Model unavailability is stated once at the top, not once per metric.
 
-**Size cap.** Each of these five tools has a fixed byte budget per result. The spec sets the number. [`read_workflow`](09-fallback-without-skills-extension.md) serves bounded files in full.
+**Size caps.** All five tools follow the [result size limits](18-result-size-limits.md). [`read_workflow`](09-fallback-without-skills-extension.md) serves bounded files in full.
 
 - `measure_sections` returns whole Sections in request order until the budget is spent.
 - It then lists the positions left out, as "showing N of M Sections".
@@ -61,7 +61,7 @@ flowchart LR
 - It takes a required scope: User Preferences, or one Project Config directory.
 - It takes a map of Target Values to set and a list of keys to unset.
 - The tool MUST return `isError: true` with a correction hint if both collections are empty or a key appears in both.
-- Validate the whole request before writing. Only a valid request can create a missing file.
+- Validate the whole request and check the full result size before writing. A size error leaves the file unchanged or absent.
 
 **Left out.**
 

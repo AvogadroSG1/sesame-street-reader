@@ -17,8 +17,8 @@ Ship the server in the existing CLI and as two MCPB **Release Artifacts**. This 
 
 Homebrew, Scoop and the Windows **Install Script** keep their existing install and upgrade paths. Installers MUST leave host settings untouched.
 
-- **Manual setup.** Set the host's stdio command to `sesame-street-reader` and its arguments to `["mcp"]`. Use the absolute executable path if the host cannot find it.
-- **Opt-in setup.** Run `sesame-street-reader mcp register --host <name>`. It MUST invoke the host's own CLI. [Host registration](16-host-registration.md) covers supported hosts and conflicts.
+- **Manual setup.** Use the installed executable as the stdio command. Start with `["mcp"]` and check the [folder defaults](16-host-registration.md#folder-arguments).
+- **Opt-in setup.** Run `sesame-street-reader mcp register --host <name>`. [Host registration](16-host-registration.md) uses the Codex and Pi CLIs. Oh My Pi users get a JSON entry to merge.
 
 Linux users can run the same subcommand from a source build.
 
@@ -47,4 +47,6 @@ Extend [the existing release workflow](../../../../.github/workflows/release.yml
 2. Generate a `.sha256` companion for each bundle. Attest each bundle with GitHub build provenance before publishing.
 3. Upload both bundles and checksums with the CLI in the same immutable GitHub Release.
 
-Defer certificate signing. Document that managed hosts can reject unsigned bundles even with GitHub attestations. [Registry listing](17-mcp-registry.md) remains a separate decision.
+Defer certificate signing. Document that managed hosts can reject unsigned bundles even with GitHub attestations.
+
+Use GitHub Releases for both downloads. [Listing the server in the MCP Registry](17-mcp-registry.md) is deferred until clients can select a compatible bundle.
