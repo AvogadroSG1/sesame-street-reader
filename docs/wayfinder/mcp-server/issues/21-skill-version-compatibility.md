@@ -29,9 +29,24 @@ The agent MUST check the live tool names, input parameters and result schemas. A
 | Server is older | Only the features it advertises. | Upgrade the registered CLI or replace the bundle for missing features. |
 | No MCP surface | The permitted local CLI workflow. | Report missing CLI dependencies. |
 
-On native hosts, keep each copy and its references tied to its origin. Follow the [Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) for verification and approval. A changed file set or digest invalidates previous manifest approval.
+On native hosts, keep each copy and its references tied to its origin. A changed file set or digest invalidates previous manifest approval.
+
+- **Host.** Follow the [Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) for verification and approval.
+- **Server.** Supply the sizes, digests and frontmatter. It cannot enforce host approval.
 
 On tools-only hosts, use [read_workflow](09-fallback-without-skills-extension.md#answer) on that same server for missing guidance. Use only exact keys from its index. Reading Markdown grants no permissions.
+
+### Where agents find the rules
+
+The [single writer source](08-served-skill-tools-or-cli.md#answer) carries the rules. Add no file.
+
+| Home | Carries |
+| --- | --- |
+| `SKILL.md` | Channel-neutral rules. Keep each copy with its origin. A denial stands on every channel. |
+| `references/measure-with-mcp.md` | The schema check, the mismatch steps below and the upgrade guidance. |
+| [Server instructions](12-tool-descriptions-draft.md#server-instructions) | No compatibility text. The approved wording stays unchanged. |
+
+A tools-only host reaches both files through `read_workflow`.
 
 ### Handle a mismatch
 
@@ -43,8 +58,13 @@ An explicit denial always stands. Never switch to a shell, another server or an 
 
 ### Verify behaviour
 
-Extend the [verification plan](13-verification.md#review-agent-behaviour) with matching copies and both mismatch directions. Run native and tools-only cases.
+Split the checks by who can prove them.
+
+- **Pull request checks.** Go tests cover the server. `skills/list` and `skills/get` MUST return stable byte lengths, SHA-256 digests and intact frontmatter. Changing any served file MUST change its entry. Both writer files MUST carry their rules.
+- **Manual cases.** Agent and host behaviour stays outside CI. Extend the [agent review cases](13-verification.md#review-agent-behaviour) with matching copies and both mismatch directions. Run native and tools-only cases.
+
+The manual cases cover these behaviours.
 
 - Check a missing tool, a renamed argument and a changed result schema. Test both successful refresh and persistent conflict.
-- Check that denied writes and scripts stay blocked. Verify no repeated mutation, mixed references or stale approval.
+- Check that denied writes and scripts stay blocked. Verify no repeated mutation, mixed references or stale approval on a native host.
 - Check that an unaffected measurement still works. Confirm that reconnecting after an upgrade selects the new guidance.

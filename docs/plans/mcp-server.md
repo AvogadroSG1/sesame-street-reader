@@ -68,7 +68,8 @@ Serialize automatic changes. Leave exact matches alone. Stop on conflicts. Reche
 Apply the [file access boundary](../wayfinder/mcp-server/issues/14-file-access-boundary.md#answer) during each operation. Never use host roots to enlarge access.
 
 - Use absolute folder groups after `--read-only` and `--writable`. Explicit grants replace defaults. The most specific grant wins.
-- Direct and bundle launches default to read-only access under the startup directory. Registration saves the registration directory and rejects implicit home or root grants.
+- Direct and bundle launches default to read-only access under the startup directory. An empty folder group adds no paths there.
+- When both folder flags are omitted, registration saves the registration directory as read-only. It rejects an implicit home or root grant. It also rejects any empty folder group.
 - Resolve relative tool inputs from startup. Reject escapes and linked write paths. Check implicit reads and atomic replacement too.
 - Stop each settings search at the governing folder or its usual earlier stop. Return `boundary_notices` only for searches the grant shortened.
 - Accept regular UTF-8 text or decoded inline text through 1 MiB. Reject NUL bytes. Reject invalid requests before setup or mutation.
@@ -123,6 +124,14 @@ Serve the writer and all four Mermaid skills. Embed eligible files at build time
 
 Follow the [connected server’s guidance](../wayfinder/mcp-server/issues/21-skill-version-compatibility.md#answer) for MCP and the local skill for CLI use. The agent MUST check live tool names, input parameters and result schemas. Add no workflow version field.
 
+The writer skill carries these rules. Both channels serve the same two files.
+
+| Home | Carries |
+| --- | --- |
+| `SKILL.md` | Channel-neutral rules. Keep each copy with its origin. A denial stands on every channel. |
+| `references/measure-with-mcp.md` | The schema check, the single refresh, the stop rule and the upgrade guidance. |
+| Server instructions | No compatibility text. Keep the [approved wording](../wayfinder/mcp-server/issues/12-tool-descriptions-draft.md#server-instructions) unchanged. |
+
 | Situation | Guidance to use | Recovery |
 | --- | --- | --- |
 | Both copies agree | Use the selected server’s workflow for MCP. | No upgrade or redundant read. |
@@ -137,7 +146,14 @@ Follow the [connected server’s guidance](../wayfinder/mcp-server/issues/21-ski
 
 Never guess renamed arguments, replay writes or mix reference versions.
 
-A disabled tool, denied file or declined script stays denied across channels. A host must bind native approval to the server and complete manifest. Verify file sizes, digests and frontmatter. Renew approval after any manifest file changes. Reading Markdown cannot activate another skill.
+A disabled tool, denied file or declined script stays denied across channels. Reading Markdown cannot activate another skill.
+
+Native approval is a host duty. The server cannot enforce it.
+
+| Party | Responsibility |
+| --- | --- |
+| Server | Serve each file’s byte length, SHA-256 digest and intact frontmatter. Any change to a served file changes its manifest entry. |
+| Host | Bind native approval to the server and complete manifest. Verify sizes, digests and frontmatter. Renew approval after any manifest change. |
 
 ### Start and repair models
 
@@ -192,6 +208,7 @@ Implementation MUST follow the [documentation and glossary requirements](../wayf
 | [Setup guide](../../SETUP.md) | Install, verify and recover. | Show bundle selection and upgrades, registration and removal, folder defaults, consent and manual repair. |
 | [Usage guide](../usage.md) | Run the workflow and diagnose differences. | Show all six tools, paging, permissions, partial metrics, Sidecar reuse and mismatched skill copies. |
 | [Domain glossary](../../CONTEXT.md) | Interpret the contracts. | Define MCP Host, MCP Server, MCPB Bundle and Folder Grant. Distinguish a private Sidecar from the shared daemon. |
+| [Agent instructions](../../AGENTS.md) | Find the specs and packages. | List ADR 0007 and this specification. Add the new packages to the Package Map. |
 
 Keep the writer glossary byte-identical to the domain glossary. Keep the metrics mirror identical from the metrics table header onwards. Update the canonical source and its mirror together when affected.
 
@@ -218,9 +235,20 @@ Keep the nine CLI writer evals. Live agent runs stay outside CI. When wording or
 
 ### Check skill compatibility
 
-Exercise matching copies and both mismatch directions on native and tools-only hosts. Check denied writes, a renamed parameter, a missing result field and changed manifest approval. Verify no fallback bypass or repeated mutation.
+Pull request checks cover what the server guarantees. Live agent and host behaviour stays outside CI.
 
-Test recovery after one refresh. If a conflict persists, check that unaffected steps continue. Verify a reconnect uses the upgraded server’s guidance.
+| Scope | Where it runs | Required evidence |
+| --- | --- | --- |
+| Server manifest | Pull request Go tests | `skills/list` and `skills/get` return stable byte lengths, SHA-256 digests and intact frontmatter. Changing any served file changes its entry. |
+| Served rules | Pull request Go tests | Both writer files carry their compatibility rules. The server instructions still match the approved text. |
+| Agent behaviour | Manual MCP cases | Matching copies and both mismatch directions on native and tools-only hosts. |
+| Host approval | Manual host check | A changed manifest requires new approval on a native host. |
+
+The manual rows extend the [agent review cases](../wayfinder/mcp-server/issues/13-verification.md#review-agent-behaviour). The author runs them when wording or workflows change.
+
+- Check a denied write, a missing tool, a renamed parameter and a missing result field. Verify no fallback bypass or repeated mutation.
+- Test recovery after one refresh. If a conflict persists, check that unaffected steps continue.
+- Verify that a reconnect uses the upgraded server’s guidance.
 
 ### Check documentation on pull requests
 
@@ -237,3 +265,5 @@ Test recovery after one refresh. If a conflict persists, check that unaffected s
 ## Further Notes
 
 The map ends with planning. The implementation effort owns server code, packaging, host checks and user documentation.
+
+The [Work Items](mcp-server-tickets/README.md) split that effort into 17 slices with blocking edges. Beads epic `ssr-5fa` mirrors them.

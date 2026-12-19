@@ -39,7 +39,7 @@ Users can register an installed CLI or open a platform bundle. Each bundle carri
 ## Consequences
 
 - A narrow grant can hide inherited settings. Report where discovery stopped.
-- Measurement can trigger a large download. Default to asking for one attempt. Keep available metrics useful during setup.
+- MCP measurement can trigger a large download. CLI `cogload` stays offline. Default to asking for one attempt. Keep available metrics useful during setup.
 - CLI and MCP must agree on the installed model revision. A repair can replace a warm worker even when its path stays the same.
 - A release must pass setup and repair on both supported bundle platforms. Unsigned bundles can still fail host policy.
 - Native skill support varies. The fallback adds a second delivery path that needs byte comparisons and permission checks.

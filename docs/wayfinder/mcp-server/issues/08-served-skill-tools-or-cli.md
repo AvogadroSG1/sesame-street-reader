@@ -24,7 +24,7 @@ flowchart TD
 
 - `skills/cognitive-load-writer/` stays the single source. Both channels deliver the same bytes for `SKILL.md` and `references/`.
 - Nothing is rendered or templated. No second copy exists.
-- Same-release copies agree. For differing copies, follow [Skill version compatibility](21-skill-version-compatibility.md#answer).
+- Same-release copies agree. For differing copies, follow [Skill version compatibility](21-skill-version-compatibility.md#answer). It also [assigns its rules](21-skill-version-compatibility.md#where-agents-find-the-rules) to `SKILL.md` and `measure-with-mcp.md`.
 
 **Routing.** The skill prefers the MCP tools when `measure_document` is available. Otherwise it uses the CLI.
 

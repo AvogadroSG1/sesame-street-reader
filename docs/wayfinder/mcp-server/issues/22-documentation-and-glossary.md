@@ -16,7 +16,7 @@ Which terms and user instructions must the server specification require?
 
 ## Answer
 
-The implementation MUST update four documents. Keep setup steps in one place and link to them from the other guides.
+The implementation MUST update five documents. Keep setup steps in one place and link to them from the other guides.
 
 | Document | Reader’s task | Required content |
 | --- | --- | --- |
@@ -24,6 +24,9 @@ The implementation MUST update four documents. Keep setup steps in one place and
 | [Setup guide](../../../../SETUP.md) | Connect and recover. | Cover registration, bundles, folder grants, consent, verification, removal and repair. |
 | [Usage guide](../../../usage.md) | Review a draft. | Show all six tools, partial results, Sidecar reuse and conflicting skill copies. |
 | [Glossary](../../../../CONTEXT.md) | Interpret the workflow. | Define the terms below and update the Sidecar entry. |
+| [Agent instructions](../../../../AGENTS.md) | Find the specs and packages. | List [ADR 0007](../../../adr/0007-local-mcp-server.md) and the [specification](../../../plans/mcp-server.md) under Context & Specs. Add the new packages to the Package Map. |
+
+The planning pull request leaves `AGENTS.md` alone. That keeps it within the docs-only CI filter.
 
 ### Glossary
 
