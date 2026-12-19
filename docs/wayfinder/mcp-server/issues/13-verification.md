@@ -61,6 +61,25 @@ Use a controlled installer for the [consent and failure cases](10-auto-install-c
 - Race two hosts against one Sidecar root. Expect one install. Exit the initiating host and verify that setup continues.
 - Interrupt the installer itself. On restart, verify that even `always` waits for manual repair. Check that later calls detect recovery.
 
+### Test Sidecar reuse
+
+Exercise [Sidecar reuse across repeated measurements](20-sidecar-reuse.md) through both measurement tools. Use a controlled clock and fake workers with process IDs, connection counts and recorded batches. Run stdio cases on Windows and Unix. Exercise the shared daemon and forced fallback on Unix.
+
+| Scenario | Expected evidence |
+| --- | --- |
+| Measure, request another page, then inspect Sections | All three calls measure again. Reuse one private child or open three sockets to one warm daemon. |
+| Leave the server running | Private child survives just under 10 idle minutes and retires at expiry. Other tools never reset the timer. The Unix daemon can expire after its last client leaves. |
+| Race idle expiry with a new measurement | A stale timer cannot stop a busy or replacement child. The next cold start respects daemon opt-out. |
+| Overlap calls across several batches | Go work proceeds concurrently. Sidecar work runs in arrival order with no interleaved batches or crossed replies. |
+| Hold the active turn | A waiter admitted before 25 seconds proceeds. A waiter still blocked at expiry gets seven Go metrics and a busy reason. |
+| Cancel a waiter, then cancel active I/O | The first cancellation leaves the owner alone. The second discards its client. Another daemon client remains usable. |
+| Crash, time out or corrupt a reply | No replay or model download. Verify the available metrics and the reason for each gap. The next call reconnects. |
+| Exit with work pending | Verify cleanup and reaping, including the Windows Job Object fallback. A shared daemon and approved installer survive independently. |
+
+Test manual and automatic repair at the same path across two server processes. Check that neither starts Python against changing files. Cover a safe warm worker and the Go-only fallback. After success, verify both servers observe the new revision without restarting. Change one root and verify the other root stays warm.
+
+Check missing GLiNER with working spaCy. Reprobe a degraded unversioned child. Simulate a locked Windows file and a failed revision update. Verify the manual recovery hint, unchanged revision and suppressed automatic retry.
+
 ### Check every contract
 
 Table-driven Go tests MUST cover all six tools. Include the mode, annotation, invalid input and fallback cases above. Compare discovery text with independent fixtures from the approved wording.
@@ -76,6 +95,61 @@ For all five skills, test direct `skills/get` before listing. Page through `skil
 - Compare each manifest with the eligible source files. Check the 512-file and 16 MiB limits per skill.
 - Read every file through `resources/read`. Compare its bytes with the source. Recompute its byte count and SHA-256 against the manifest.
 - Expect JSON-RPC `-32602` for unknown skill or file URIs. An invalid `read_workflow` key remains a tool error.
+
+### Test tool telemetry
+
+Keep the [existing CLI tests](../../../../cmd/telemetry_test.go). Add Go tests with in-memory sinks and a stdio scenario with a local OTLP/HTTP test collector. Use full sampling and isolate endpoint settings. Check [the five measurements and eight outcomes](19-tool-telemetry.md).
+
+| Scenario | Expected evidence |
+| --- | --- |
+| Call each tool once successfully, with no paging | Six independent server spans, six completed calls and six duration samples. Both size histograms have six samples. Active calls return to zero. |
+| Hold two calls open, then cancel one | Active calls rise to two and fall through one to zero. Only the interrupted attempt reports `cancelled`. Its sibling completes. |
+| Disconnect after a committed edit | Record the prepared outcome exactly once. Verify the saved values. |
+| Request consent and retry | Two trace IDs. The first attempt reports `input_required`. The retry has its own outcome. |
+| Request the first and last index pages, then partial detail | Two `index_page` attempts and one `sections_omitted`. Missing models alone leave span status unset. |
+| Trigger a size failure, invalid arguments and an unknown tool | Expect `size_error`, `tool_error` and `protocol_error` respectively. All three spans have Error status. The unknown name maps to `unknown`. |
+| Reject a malformed message before dispatch | No tool span or tool measurement. |
+
+Check metric deltas across collection intervals. Exclude runtime metrics and the command span from tool totals.
+
+Isolate one call per size check. Compare the histogram count and sum changes with captured stdio for both protocols. Cover escaping, SDK metadata, a replacement error and an uncapped workflow. Check that absent components produce no sample.
+
+- **Privacy.** Seed distinct markers in text, paths, settings, unknown names, request IDs, errors and cancellation reasons. Check all exported names, attributes, events and status descriptions, including child spans. Verify that incoming trace context and baggage do not cross into the new trace.
+- **Export.** With no endpoints, expect no collector traffic or telemetry diagnostics. Test the shared endpoint and each signal alone. Confirm the collector receives only enabled signals.
+- **Failure.** Simulate initialization failure and a stalled collector. Verify unchanged tool results, a single shared five-second flush budget and at most one generic stderr warning. In every case, stdout MUST contain only JSON-RPC.
+
+### Test the [result size limits](18-result-size-limits.md)
+
+Run both boundaries independently for each capped tool. Keep the other count within budget. Capture the raw JSON `result` from stdio and decode the text block once. Measure both in UTF-8.
+
+| Count | One byte below | At the limit | One byte above |
+| --- | --- | --- | --- |
+| Complete result | 65,535 passes | 65,536 passes | 65,537 triggers overflow handling |
+| Decoded text | 20,479 passes | 20,480 passes | 20,481 triggers overflow handling |
+
+Below and at the limit, return the full candidate. Above either limit, check the replacement result against both limits.
+
+- **Index.** Move the last row to the next page. Check the continuation position and its absence on the last page. Reassemble the index with no gaps. Compare ranks and Document metrics against the full input. Test an invalid start, an oversized first row and an oversized summary.
+- **Section detail.** Return the longest fitting prefix with every omitted position. Include repeated selectors and a large Section before a small one. Test a first Section that fits only without text and one that still overflows.
+- **Errors.** Check the recovery hint for each failure. Overflow the omission list, ambiguous heading matches and a diagnostic. Verify that no list or JSON string is cut.
+- **Configuration.** Expect complete lists or a size error. At and below the limit, verify a valid edit and its effective values. Above either limit, check existing files byte for byte and confirm missing files stay absent. Cover both scopes.
+- **Exemption.** Return a complete `read_workflow` fixture over both limits, including its index when requested.
+
+Use multibyte text, quotes, backslashes and newlines. Vary the request ID without changing the result size. Use test-only result metadata to vary wire bytes independently. Check modern and legacy responses after SDK annotations.
+
+Compare the five descriptions to independent fixtures including the size sentence. Check `index_start` in the input schema and `next_index_start` in the output schema. Verify that `read_workflow` has no size sentence.
+
+### Test [opt-in registration](16-host-registration.md)
+
+Use isolated user settings and fake host CLIs. Capture arguments and environment without touching real profiles.
+
+- Exercise the supported versions, missing commands and incompatible flags. Verify manual recovery.
+- Check the saved executable across package upgrades. Reject a mismatched override.
+- Test all four folder combinations and all three consent modes. Include paths with spaces and a conflicting inherited mode.
+- Compare implicit registration grants with direct launches from another folder. Reject implicit home and root grants.
+- Check exact matches, disabled entries and conflicts. Simulate concurrent runs, a late edit and a failed readback.
+- Verify that Pi inspection starts no servers. Check that Oh My Pi prints valid JSON and leaves profiles untouched.
+- Expand both MCPB folder arrays independently. Test empty arrays and multiple paths per group.
 
 ### Test the [file access boundary](14-file-access-boundary.md)
 
@@ -140,5 +214,8 @@ Keep the nine CLI writer evals. Add separate MCP cases. When wording or workflow
 
 - With both surfaces present, prefer MCP. Inspect Sections and measure again after editing.
 - With instructions hidden, find missing guidance through `read_workflow`.
+- Check [native Mermaid validation](15-native-mermaid-validation.md) without calling `read_workflow`. Test the writer with instructions hidden and `mermaid-base` alone with instructions visible.
+  - Decline the script. With no approved validator, verify the checklist and disclosure of skipped automation.
+  - Approve a different validator for one diagram. Check that approval does not carry over to the next diagram.
 - With partial results, report measured values and explain gaps.
 - With `update_target_values` disabled, report the limitation. Never bypass it through the CLI.

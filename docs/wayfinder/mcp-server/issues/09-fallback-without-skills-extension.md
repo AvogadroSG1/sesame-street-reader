@@ -52,4 +52,4 @@ The bundle fixes the maximum result size. The [byte cap](07-workflow-tool-list.m
 - Reading Markdown grants no permissions and activates no skill. If the host lacks `mermaid-diagram-builder`, follow [Path B](../../../../skills/cognitive-load-writer/references/diagram-rewrites.md#4-path-b-mermaid-skills-are-not-available-ask-first-fallback). Ask which format to use unless the user already chose one.
 - If no validator is approved, the agent MUST use the Quick Validation Checklist in `mermaid-base/SKILL.md` for Mermaid diagrams. It MUST report the manual check and say it skipped automated validation.
 
-[Ticket 15](15-native-mermaid-validation.md) covers native hosts that never call `read_workflow`.
+For native hosts that skip `read_workflow`, see [Mermaid validation when a native host denies execution](15-native-mermaid-validation.md).
