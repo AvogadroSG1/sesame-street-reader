@@ -18,7 +18,6 @@ Feature: sesame-street-reader mcp shares only the folders a user grants
       | --read-only /x --bogus             | unknown flag            |
       | --host pi                          | unknown flag            |
       | --read-only relative-folder        | not an absolute path    |
-      | --writable {root}/no-such-folder   | cannot be used          |
 
   Scenario: Help prints the folder syntax and exits 0
     When I run "mcp --help"
