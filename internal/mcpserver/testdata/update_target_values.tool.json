@@ -1,0 +1,16 @@
+{
+  "name": "update_target_values",
+  "title": "Update Target Values",
+  "description": "Set or remove Target Values in one preferences file. Creates the file if missing and returns the resulting Target Values. A size error leaves the file unchanged or absent. At least one key is required. A key cannot appear in both set and unset. list_target_values shows effective values without writing. read_workflow covers preference changes. The result limit is 64 KiB, including a text copy of at most 20 KiB.",
+  "annotations": {
+    "title": "Update Target Values",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "scope_description": "Required destination. user selects User Preferences. project selects one Project Config.",
+  "directory_description": "Directory containing the Project Config. Required for project and omitted for user.",
+  "set_description": "Map of metric keys to numeric Target Values, such as mean_sentence_length set to 15. Defaults to an empty map.",
+  "unset_description": "List of metric keys to remove from this scope. Inherited values may become effective again. Defaults to an empty list."
+}

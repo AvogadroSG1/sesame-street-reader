@@ -88,18 +88,8 @@ func (s WriteScope) target() (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	if dir == userDir {
-		return "", false, usage("directory %s is the user preferences directory; use --user instead", dir)
-	}
-	// The destination may not exist yet. Compare existing parent identities
-	// too, for alternate spellings such as macOS /var and /private/var.
-	if strings.EqualFold(filepath.Base(dir), filepath.Base(userDir)) {
-		dirParent, dirErr := os.Stat(filepath.Dir(dir))
-		userParent, userErr := os.Stat(filepath.Dir(userDir))
-		sameName := filepath.Base(dir) == filepath.Base(userDir) || caseInsensitiveDir(filepath.Dir(userDir))
-		if sameName && dirErr == nil && userErr == nil && os.SameFile(dirParent, userParent) {
-			return "", false, usage("directory %s is the user preferences directory; use --user instead", dir)
-		}
+	if err := rejectUserDirectory(dir, userDir); err != nil {
+		return "", false, err
 	}
 	info, err := os.Stat(dir)
 	if err != nil {
@@ -108,24 +98,8 @@ func (s WriteScope) target() (string, bool, error) {
 	if !info.IsDir() {
 		return "", false, fmt.Errorf("%s is not a directory", dir)
 	}
-	home, _ := s.Env.UserHomeDir()
-	if home != "" {
-		home, _ = s.Env.Abs(home)
-	}
-	resolved, _ := filepath.EvalSymlinks(home)
-	homeInfo, _ := os.Stat(home)
-	if isHomeDir(dir, home, resolved, homeInfo) {
-		git, err := isGitRoot(nil, dir)
-		if err != nil {
-			return "", false, err
-		}
-		if !git {
-			return "", false, usage("directory %s is HOME; use --user instead", dir)
-		}
-	}
-	userInfo, _ := os.Stat(userDir)
-	if userInfo != nil && os.SameFile(info, userInfo) {
-		return "", false, usage("directory %s is the user preferences directory; use --user instead", dir)
+	if err := rejectHomeOrUserDirectory(s.Env, dir, info, userDir); err != nil {
+		return "", false, err
 	}
 	hiddenDir := filepath.Join(dir, ".sesame-street-reader")
 	if err := checkManagedDir(hiddenDir); err != nil {
@@ -157,6 +131,50 @@ func (s WriteScope) target() (string, bool, error) {
 		return visible, false, nil
 	}
 	return hidden, false, nil
+}
+
+// rejectUserDirectory refuses a project directory that is the user preferences
+// directory, by name or by the identity of its existing parent.
+func rejectUserDirectory(dir, userDir string) error {
+	if dir == userDir {
+		return usage("directory %s is the user preferences directory; use --user instead", dir)
+	}
+	// The destination may not exist yet. Compare existing parent identities
+	// too, for alternate spellings such as macOS /var and /private/var.
+	if strings.EqualFold(filepath.Base(dir), filepath.Base(userDir)) {
+		dirParent, dirErr := os.Stat(filepath.Dir(dir))
+		userParent, userErr := os.Stat(filepath.Dir(userDir))
+		sameName := filepath.Base(dir) == filepath.Base(userDir) || caseInsensitiveDir(filepath.Dir(userDir))
+		if sameName && dirErr == nil && userErr == nil && os.SameFile(dirParent, userParent) {
+			return usage("directory %s is the user preferences directory; use --user instead", dir)
+		}
+	}
+	return nil
+}
+
+// rejectHomeOrUserDirectory refuses HOME (unless it is a Git root) and the user
+// preferences directory itself as a project directory.
+func rejectHomeOrUserDirectory(env hostenv.Env, dir string, info os.FileInfo, userDir string) error {
+	home, _ := env.UserHomeDir()
+	if home != "" {
+		home, _ = env.Abs(home)
+	}
+	resolved, _ := filepath.EvalSymlinks(home)
+	homeInfo, _ := os.Stat(home)
+	if isHomeDir(dir, home, resolved, homeInfo) {
+		git, err := isGitRoot(nil, dir)
+		if err != nil {
+			return err
+		}
+		if !git {
+			return usage("directory %s is HOME; use --user instead", dir)
+		}
+	}
+	userInfo, _ := os.Stat(userDir)
+	if userInfo != nil && os.SameFile(info, userInfo) {
+		return usage("directory %s is the user preferences directory; use --user instead", dir)
+	}
+	return nil
 }
 
 // Check an existing ancestor under an alternate spelling without creating probes.
@@ -515,9 +533,46 @@ func canonical(values map[string]any) string {
 	return out.String()
 }
 
+// fileOps is the file system the atomic writer works through. The CLI uses the
+// plain disk. The MCP server uses a granted folder, so the temporary file and
+// the replacement cannot leave it.
+type fileOps interface {
+	// create makes a new file exclusively.
+	create(path string, perm os.FileMode) (*os.File, error)
+	lstat(path string) (os.FileInfo, error)
+	rename(oldPath, newPath string) error
+	remove(path string) error
+}
+
+type diskOps struct{}
+
+func (diskOps) create(path string, perm os.FileMode) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, perm)
+}
+func (diskOps) lstat(path string) (os.FileInfo, error) { return os.Lstat(path) }
+func (diskOps) rename(oldPath, newPath string) error   { return os.Rename(oldPath, newPath) }
+func (diskOps) remove(path string) error               { return os.Remove(path) }
+
+// commitFault is a seam for tests of the failure paths. When set, it runs before
+// the named step of the replacement and a non-nil error fails that step as a
+// real failure would. It is nil in production.
+var commitFault func(step string) error
+
+func fault(step string) error {
+	if commitFault == nil {
+		return nil
+	}
+	return commitFault(step)
+}
+
 func writeCanonical(path string, values map[string]any, existing os.FileInfo) (os.FileInfo, error) {
+	return writeCanonicalWith(diskOps{}, path, values, existing)
+}
+
+func writeCanonicalWith(ops fileOps, path string, values map[string]any, existing os.FileInfo) (os.FileInfo, error) {
 	var file *os.File
 	var err error
+	var tmp string
 	mode := os.FileMode(0o644)
 	if existing != nil {
 		mode = 0o600
@@ -527,8 +582,8 @@ func writeCanonical(path string, values map[string]any, existing os.FileInfo) (o
 		if _, err = rand.Read(suffix[:]); err != nil {
 			return nil, fmt.Errorf("generate temporary preferences name: %w", err)
 		}
-		tmp := filepath.Join(filepath.Dir(path), ".cogload-preferences-"+hex.EncodeToString(suffix[:])+".tmp")
-		file, err = os.OpenFile(tmp, os.O_RDWR|os.O_CREATE|os.O_EXCL, mode)
+		tmp = filepath.Join(filepath.Dir(path), ".cogload-preferences-"+hex.EncodeToString(suffix[:])+".tmp")
+		file, err = ops.create(tmp, mode)
 		if !errors.Is(err, os.ErrExist) {
 			break
 		}
@@ -536,8 +591,11 @@ func writeCanonical(path string, values map[string]any, existing os.FileInfo) (o
 	if err != nil {
 		return nil, fmt.Errorf("create temporary preferences: %w", err)
 	}
-	tmp := file.Name()
-	defer func() { _ = os.Remove(tmp) }()
+	defer func() { _ = ops.remove(tmp) }()
+	if err := fault("write"); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("write preferences: %w", err)
+	}
 	if _, err := io.WriteString(file, canonical(values)); err != nil {
 		_ = file.Close()
 		return nil, fmt.Errorf("write preferences: %w", err)
@@ -560,7 +618,7 @@ func writeCanonical(path string, values map[string]any, existing os.FileInfo) (o
 	if err := file.Close(); err != nil {
 		return nil, fmt.Errorf("close preferences: %w", err)
 	}
-	current, statErr := os.Lstat(path)
+	current, statErr := ops.lstat(path)
 	if existing == nil {
 		if statErr == nil {
 			return nil, fmt.Errorf("preferences %s appeared during update", path)
@@ -571,7 +629,10 @@ func writeCanonical(path string, values map[string]any, existing os.FileInfo) (o
 	} else if statErr != nil || !current.Mode().IsRegular() || !os.SameFile(current, existing) {
 		return nil, fmt.Errorf("preferences %s changed during update", path)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := fault("rename"); err != nil {
+		return nil, fmt.Errorf("replace preferences %s: %w", path, err)
+	}
+	if err := ops.rename(tmp, path); err != nil {
 		return nil, fmt.Errorf("replace preferences %s: %w", path, err)
 	}
 	if existing == nil {

@@ -39,9 +39,11 @@ func registerMCPGrantSteps(sc *godog.ScenarioContext, w *world) {
 }
 
 // expand fills the scenario's folders into a template: {work} is the startup
-// directory and {root} the home directory above it.
+// directory, {root} the home directory above it and {deep} the long folder of
+// the size scenarios.
 func (w *world) expand(template string) string {
 	template = strings.ReplaceAll(template, "{work}", w.work)
+	template = strings.ReplaceAll(template, "{deep}", w.deepFolder())
 	return strings.ReplaceAll(template, "{root}", filepath.Dir(w.work))
 }
 

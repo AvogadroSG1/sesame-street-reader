@@ -144,11 +144,32 @@ func emptyPayload() PreferencesPayload {
 	return PreferencesPayload{Files: []File{}, Targets: map[string]any{}}
 }
 
-func (p *PreferencesPayload) load(bound *grants.Bound, file File) error {
+// overlay replaces what one file holds, or adds a file that does not exist yet,
+// so the effective values after an edit can be computed before anything is
+// written. Nil means no replacement.
+type overlay struct {
+	file File
+	// dir is the project folder the file belongs to; empty for User Preferences.
+	dir    string
+	values map[string]any
+}
+
+func (o *overlay) covers(path string) bool { return o != nil && o.file.Path == path }
+
+func (p *PreferencesPayload) load(bound *grants.Bound, file File, ov *overlay) error {
+	if ov.covers(file.Path) {
+		p.add(file, ov.values)
+		return nil
+	}
 	leaves, err := parseFileIn(bound, file.Path)
 	if err != nil {
 		return err
 	}
+	p.add(file, leaves)
+	return nil
+}
+
+func (p *PreferencesPayload) add(file File, leaves map[string]any) {
 	p.Files = append(p.Files, file)
 	for key, value := range leaves {
 		target := Target{Value: value, Source: file.Source, Path: file.Path}
@@ -164,7 +185,6 @@ func (p *PreferencesPayload) load(bound *grants.Bound, file File) error {
 		}
 		child[parts[1]] = target
 	}
-	return nil
 }
 
 // LoadUser loads only the optional User Preferences file.
@@ -174,17 +194,24 @@ func LoadUser() (PreferencesPayload, error) {
 
 // LoadUserIn is LoadUser for the environment env.
 func LoadUserIn(env hostenv.Env) (PreferencesPayload, error) {
+	return loadUser(env, nil)
+}
+
+func loadUser(env hostenv.Env, ov *overlay) (PreferencesPayload, error) {
 	payload := emptyPayload()
 	path, err := UserFileIn(env)
 	if err != nil {
 		return payload, err
 	}
-	exists, err := regularFile(path)
-	if err != nil {
-		return payload, err
+	exists := ov.covers(path)
+	if !exists {
+		exists, err = regularFile(path)
+		if err != nil {
+			return payload, err
+		}
 	}
 	if exists {
-		if err := payload.load(nil, File{Source: "user", Path: path}); err != nil {
+		if err := payload.load(nil, File{Source: "user", Path: path}, ov); err != nil {
 			return payload, err
 		}
 	}
@@ -201,7 +228,7 @@ func LoadForPath(path string) (PreferencesPayload, error) {
 // resolves against the directory of env, and the user directories come from
 // env.
 func LoadForPathIn(env hostenv.Env, path string) (PreferencesPayload, error) {
-	payload, _, err := loadForPath(env, nil, path)
+	payload, _, err := loadForPath(env, nil, path, nil)
 	return payload, err
 }
 
@@ -211,10 +238,10 @@ func LoadForPathIn(env hostenv.Env, path string) (PreferencesPayload, error) {
 // shortened is true when the folder alone ended the search: the search met no
 // earlier stopping rule at the folder, so the CLI might have gone farther.
 func LoadForPathBounded(env hostenv.Env, bound *grants.Bound, path string) (payload PreferencesPayload, shortened bool, err error) {
-	return loadForPath(env, bound, path)
+	return loadForPath(env, bound, path, nil)
 }
 
-func loadForPath(env hostenv.Env, bound *grants.Bound, path string) (PreferencesPayload, bool, error) {
+func loadForPath(env hostenv.Env, bound *grants.Bound, path string, ov *overlay) (PreferencesPayload, bool, error) {
 	payload := emptyPayload()
 	var info fs.FileInfo
 	var err error
@@ -233,7 +260,7 @@ func loadForPath(env hostenv.Env, bound *grants.Bound, path string) (Preferences
 	if !info.IsDir() {
 		dir = filepath.Dir(dir)
 	}
-	payload, err = LoadUserIn(env)
+	payload, err = loadUser(env, ov)
 	if err != nil {
 		return payload, false, err
 	}
@@ -272,12 +299,15 @@ func loadForPath(env hostenv.Env, bound *grants.Bound, path string) (Preferences
 		if findErr != nil {
 			return emptyPayload(), false, findErr
 		}
+		if file == "" && ov != nil && ov.dir == dirs[i] {
+			file = ov.file.Path
+		}
 		if file != "" && !isUserFile(file, userFile, userDirInfo) {
 			projectFiles = append(projectFiles, file)
 		}
 	}
 	for _, file := range projectFiles {
-		if err := payload.load(bound, File{Source: "project", Path: file}); err != nil {
+		if err := payload.load(bound, File{Source: "project", Path: file}, ov); err != nil {
 			return emptyPayload(), false, err
 		}
 	}

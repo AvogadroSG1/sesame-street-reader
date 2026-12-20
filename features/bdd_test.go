@@ -89,8 +89,9 @@ type world struct {
 	stdout       string
 	stderr       string
 	exitCode     int
-	mcp          *mcpSession // the running `mcp` child, when a scenario started one
-	mcpRequested []int       // the positions of the last measure_sections request
+	mcp          *mcpSession       // the running `mcp` child, when a scenario started one
+	mcpRequested []int             // the positions of the last measure_sections request
+	tree         map[string]string // a snapshot of the folder tree, for the edit scenarios
 }
 
 func initializeScenario(sc *godog.ScenarioContext) {

@@ -140,3 +140,48 @@ func (b *Bound) Sub(abs string) (fs.FS, error) {
 	}
 	return fs.Sub(b.root.FS(), filepath.ToSlash(rel))
 }
+
+// Create creates a new regular file exclusively, so it never replaces an entry.
+// The creation is contained like every other call: a link on the way that
+// leaves the folder fails with ErrEscapes.
+func (b *Bound) Create(abs string, perm fs.FileMode) (*os.File, error) {
+	rel, err := b.rel(abs)
+	if err != nil {
+		return nil, err
+	}
+	file, err := b.root.OpenFile(rel, os.O_RDWR|os.O_CREATE|os.O_EXCL, perm)
+	return file, wrap(err)
+}
+
+// Mkdir creates one folder whose parent exists.
+func (b *Bound) Mkdir(abs string, perm fs.FileMode) error {
+	rel, err := b.rel(abs)
+	if err != nil {
+		return err
+	}
+	return wrap(b.root.Mkdir(rel, perm))
+}
+
+// Rename moves oldAbs onto newAbs, replacing a file there. Both paths stay
+// inside the folder.
+func (b *Bound) Rename(oldAbs, newAbs string) error {
+	oldRel, err := b.rel(oldAbs)
+	if err != nil {
+		return err
+	}
+	newRel, err := b.rel(newAbs)
+	if err != nil {
+		return err
+	}
+	return wrap(b.root.Rename(oldRel, newRel))
+}
+
+// Remove deletes a file or an empty folder. It does not follow a link at the
+// end of the path.
+func (b *Bound) Remove(abs string) error {
+	rel, err := b.rel(abs)
+	if err != nil {
+		return err
+	}
+	return wrap(b.root.Remove(rel))
+}

@@ -76,3 +76,17 @@ const (
 
 	listVocabularySetsTitle = "List Vocabulary Sets"
 )
+
+const (
+	updateTargetValuesDescription = "Set or remove Target Values in one preferences file. Creates the file if missing and returns the resulting Target Values. A size error leaves the file unchanged or absent. At least one key is required. A key cannot appear in both set and unset. list_target_values shows effective values without writing. read_workflow covers preference changes. " + resultLimitSentence
+
+	updateScopeDescription = "Required destination. user selects User Preferences. project selects one Project Config."
+
+	updateDirectoryDescription = "Directory containing the Project Config. Required for project and omitted for user."
+
+	updateSetDescription = "Map of metric keys to numeric Target Values, such as mean_sentence_length set to 15. Defaults to an empty map."
+
+	updateUnsetDescription = "List of metric keys to remove from this scope. Inherited values may become effective again. Defaults to an empty list."
+
+	updateTargetValuesTitle = "Update Target Values"
+)

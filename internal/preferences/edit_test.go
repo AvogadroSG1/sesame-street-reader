@@ -1,0 +1,463 @@
+package preferences
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
+)
+
+// editWorld is a home folder with a user config directory and a project folder.
+type editWorld struct {
+	root, project string
+	env           hostenv.Env
+	bound         *grants.Bound
+}
+
+func newEditWorld(t *testing.T) editWorld {
+	t.Helper()
+	root := t.TempDir()
+	project := filepath.Join(root, "project")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := hostenv.New(project, map[string]string{
+		"HOME": root, "USERPROFILE": root, "XDG_CONFIG_HOME": filepath.Join(root, "config"),
+		"AppData": filepath.Join(root, "appdata"), "LocalAppData": filepath.Join(root, "localappdata"),
+	})
+	bound, err := grants.OpenBound(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(bound.Close)
+	return editWorld{root: root, project: project, env: env, bound: bound}
+}
+
+func (w editWorld) userFile(t *testing.T) string {
+	t.Helper()
+	path, err := UserFileIn(w.env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func put(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustEdit(t *testing.T, set map[string]any, unset ...string) Edit {
+	t.Helper()
+	edit, err := NewEdit(set, unset)
+	if err != nil {
+		t.Fatalf("NewEdit(%v, %v): %v", set, unset, err)
+	}
+	return edit
+}
+
+// Every rule of the request fails before anything is read, as a usage error.
+func TestNewEditValidatesTheWholeChange(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		set   map[string]any
+		unset []string
+		want  string
+	}{
+		{"empty", nil, nil, "empty"},
+		{"unknown set key", map[string]any{"mtld": 50.0, "bogus": 1.0}, nil, `unknown target "bogus"`},
+		{"composite cannot be set", map[string]any{"paragraph_length": 3.0}, nil, `unknown target "paragraph_length"`},
+		{"unknown unset key", nil, []string{"bogus"}, `unknown target "bogus"`},
+		{"string value", map[string]any{"mtld": "50"}, nil, "must be a finite number"},
+		{"negative", map[string]any{"mtld": -1.0}, nil, "outside its valid range"},
+		{"percent too large", map[string]any{"list_as_prose": 100.5}, nil, "outside its valid range"},
+		{"rate too large", map[string]any{"entity_layer_churn.transition_rate": 1.5}, nil, "outside its valid range"},
+		{"fraction for an integer", map[string]any{"max_sentence_length": 15.5}, nil, "must be a whole number"},
+		{"overlap", map[string]any{"mtld": 50.0}, []string{"mtld"}, "in both set and unset"},
+		{"composite unset overlaps a child", map[string]any{"paragraph_length.max": 40.0}, []string{"paragraph_length"}, "in both set and unset"},
+		{"duplicate unset", nil, []string{"mtld", "mtld"}, "duplicate"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := NewEdit(tc.set, tc.unset)
+			var usageErr *UsageError
+			if !errors.As(err, &usageErr) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("NewEdit error = %v, want a usage error containing %q", err, tc.want)
+			}
+		})
+	}
+	// Valid edge values: integers written as numbers, zero, a negative grade, a composite unset.
+	if _, err := NewEdit(map[string]any{"max_sentence_length": 15.0, "flesch_kincaid_grade": -2.5, "mtld": 0.0, "list_as_prose": 100.0}, []string{"paragraph_length", "entity_layer_churn"}); err != nil {
+		t.Fatalf("a valid change failed: %v", err)
+	}
+}
+
+// The file an edit writes is the file the CLI writes for the same edit.
+func TestEditWritesTheBytesTheCLIWrites(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		initial string
+		set     map[string]any
+		unset   []string
+		cliSet  []string
+		cliKeys []string
+	}{
+		{"new file", "", map[string]any{"mean_sentence_length": 15.0, "paragraph_length.max": 40.0}, nil, []string{"mean_sentence_length=15", "paragraph_length.max=40"}, nil},
+		{"set and unset", "[targets]\nmtld = 40.0\nmax_sentence_length = 28\n", map[string]any{"mean_sentence_length": 15.0}, []string{"max_sentence_length"}, []string{"mean_sentence_length=15"}, []string{"max_sentence_length"}},
+		{"composite unset", "[targets]\nmtld = 40.0\n\n[targets.paragraph_length]\nmean = 3.0\nmax = 9\n", map[string]any{"list_as_prose": 5.0}, []string{"paragraph_length"}, []string{"list_as_prose=5"}, []string{"paragraph_length"}},
+		{"unset only", "[targets]\n# a comment\nmtld = 40.0\n", nil, []string{"mtld"}, nil, []string{"mtld"}},
+		{"integer in float form", "", map[string]any{"max_sentence_length": 22.0, "flesch_kincaid_grade": -3.0}, nil, []string{"max_sentence_length=22", "flesch_kincaid_grade=-3"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newEditWorld(t)
+			viaTool := filepath.Join(w.project, "tool")
+			viaCLI := filepath.Join(w.project, "cli")
+			for _, dir := range []string{viaTool, viaCLI} {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if tc.initial != "" {
+					put(t, filepath.Join(dir, ".sesame-street-reader", filename), tc.initial)
+				}
+			}
+			pending, err := PlanProject(w.env, w.bound, viaTool, mustEdit(t, tc.set, tc.unset...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := pending.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			scope := WriteScope{Env: w.env, DirSet: true, Dir: viaCLI}
+			if len(tc.cliSet) > 0 {
+				if _, err := Set(scope, tc.cliSet); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(tc.cliKeys) > 0 {
+				if _, _, err := Unset(scope, tc.cliKeys, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := os.ReadFile(filepath.Join(viaTool, ".sesame-street-reader", filename))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := os.ReadFile(filepath.Join(viaCLI, ".sesame-street-reader", filename))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != string(want) {
+				t.Errorf("tool wrote\n%s\nCLI wrote\n%s", got, want)
+			}
+		})
+	}
+}
+
+// The user file too, through the same writer the CLI's --user uses.
+func TestEditUserWritesTheBytesTheCLIWrites(t *testing.T) {
+	tool, cli := newEditWorld(t), newEditWorld(t)
+	for _, w := range []editWorld{tool, cli} {
+		put(t, w.userFile(t), "[targets]\nmtld = 40.0\nmax_sentence_length = 28\n")
+	}
+	pending, err := PlanUser(tool.env, mustEdit(t, map[string]any{"mean_sentence_length": 15.0}, "max_sentence_length"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pending.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	scope := WriteScope{Env: cli.env, User: true}
+	if _, err := Set(scope, []string{"mean_sentence_length=15"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Unset(scope, []string{"max_sentence_length"}, false); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(tool.userFile(t))
+	want, _ := os.ReadFile(cli.userFile(t))
+	if string(got) != string(want) || len(got) == 0 {
+		t.Errorf("tool wrote\n%s\nCLI wrote\n%s", got, want)
+	}
+}
+
+// The values computed before the write are the values listed after it.
+func TestEffectiveBeforeTheWriteEqualsTheListingAfter(t *testing.T) {
+	w := newEditWorld(t)
+	put(t, w.userFile(t), "[targets]\nlist_as_prose = 5.0\nmtld = 40.0\n")
+	put(t, filepath.Join(w.project, filename), "[targets]\nmax_sentence_length = 28\nmean_sentence_length = 20.0\n")
+	inner := filepath.Join(w.project, "inner")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		dir  string // empty is User Preferences
+		edit Edit
+	}{
+		"new inner file":      {inner, mustEdit(t, map[string]any{"mean_sentence_length": 11.0, "paragraph_length.max": 30.0})},
+		"existing visible":    {w.project, mustEdit(t, map[string]any{"mtld": 99.0}, "max_sentence_length")},
+		"user":                {"", mustEdit(t, map[string]any{"list_as_prose": 9.0}, "mtld")},
+		"unset of nothing":    {inner, mustEdit(t, nil, "mtld")},
+		"unset of everything": {w.project, mustEdit(t, nil, "max_sentence_length", "mean_sentence_length")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var pending *Pending
+			var err error
+			if tc.dir == "" {
+				pending, err = PlanUser(w.env, tc.edit)
+			} else {
+				pending, err = PlanProject(w.env, w.bound, tc.dir, tc.edit)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, shortenedBefore, err := pending.Effective(w.env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := pending.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			var after PreferencesPayload
+			var shortenedAfter bool
+			if tc.dir == "" {
+				after, err = LoadUserIn(w.env)
+			} else {
+				after, shortenedAfter, err = LoadForPathBounded(w.env, w.bound, tc.dir)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(before, after) || shortenedBefore != shortenedAfter {
+				t.Errorf("computed before the write:\n%+v\nlisted after it:\n%+v", before, after)
+			}
+		})
+	}
+}
+
+// An unset of keys that are not there writes nothing and creates nothing.
+func TestUnsetOfMissingKeysCreatesNoFileOrFolder(t *testing.T) {
+	w := newEditWorld(t)
+	for _, plan := range []func() (*Pending, error){
+		func() (*Pending, error) { return PlanProject(w.env, w.bound, w.project, mustEdit(t, nil, "mtld")) },
+		func() (*Pending, error) { return PlanUser(w.env, mustEdit(t, nil, "mtld")) },
+	} {
+		pending, err := plan()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pending.Writes() {
+			t.Error("an unset of a missing file plans a write")
+		}
+		if err := pending.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, _ := os.ReadDir(w.project)
+	if len(entries) != 0 {
+		t.Errorf("the project folder gained %d entries", len(entries))
+	}
+	if _, err := os.Lstat(filepath.Dir(w.userFile(t))); !os.IsNotExist(err) {
+		t.Errorf("the user config folder exists: %v", err)
+	}
+}
+
+type snapshot map[string]string
+
+// snap records every entry below dir with its content, mode and, for a file,
+// its modification time.
+func snap(t *testing.T, dir string) snapshot {
+	t.Helper()
+	out := snapshot{}
+	_ = filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(dir, path)
+		content := ""
+		if info.Mode().IsRegular() {
+			data, _ := os.ReadFile(path)
+			content = string(data)
+		}
+		stamp := info.ModTime().Format(time.RFC3339Nano)
+		if info.IsDir() {
+			// A folder's own time moves whenever its temporary file comes and goes.
+			stamp = ""
+		}
+		out[rel] = info.Mode().String() + "|" + stamp + "|" + content
+		return nil
+	})
+	return out
+}
+
+// A failure at either step of the replacement leaves the original byte for byte,
+// removes the temporary file and removes a folder the call created. The seam is
+// the writer's own two steps, injected as the failure a full disk or a lost
+// rename would be.
+func TestFailedWriteLeavesTheOriginalIntact(t *testing.T) {
+	for _, step := range []string{"write", "rename"} {
+		for _, tc := range []struct {
+			name    string
+			initial string // empty: no file yet
+			user    bool
+		}{
+			{"project existing", "[targets]\nmtld = 40.0\n", false},
+			{"project new", "", false},
+			{"user existing", "[targets]\nmtld = 40.0\n", true},
+			{"user new", "", true},
+		} {
+			t.Run(step+"/"+tc.name, func(t *testing.T) {
+				w := newEditWorld(t)
+				file := filepath.Join(w.project, ".sesame-street-reader", filename)
+				if tc.user {
+					file = w.userFile(t)
+				}
+				if tc.initial != "" {
+					put(t, file, tc.initial)
+				}
+				before := snap(t, w.root)
+				edit := mustEdit(t, map[string]any{"mean_sentence_length": 15.0}, "mtld")
+				var pending *Pending
+				var err error
+				if tc.user {
+					pending, err = PlanUser(w.env, edit)
+				} else {
+					pending, err = PlanProject(w.env, w.bound, w.project, edit)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				injected := errors.New("disk full")
+				commitFault = func(got string) error {
+					if got == step {
+						return injected
+					}
+					return nil
+				}
+				t.Cleanup(func() { commitFault = nil })
+				if err := pending.Commit(); !errors.Is(err, injected) {
+					t.Fatalf("Commit error = %v, want the injected failure", err)
+				}
+				if after := snap(t, w.root); !reflect.DeepEqual(before, after) {
+					t.Errorf("the tree changed after a failed write\nbefore: %v\n after: %v", before, after)
+				}
+			})
+		}
+	}
+}
+
+// A link anywhere in the destination is refused and nothing outside the folder
+// is touched. The links point outside the granted folder, and one case points
+// inside it, because a write never follows any link.
+func TestPlanProjectRefusesLinkedDestinations(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("link creation needs a privilege on Windows")
+	}
+	for _, tc := range []struct {
+		name  string
+		build func(t *testing.T, w editWorld, outside string) (dir string)
+	}{
+		{"preferences file links out", func(t *testing.T, w editWorld, outside string) string {
+			put(t, filepath.Join(outside, "real.toml"), "[targets]\nmtld = 40.0\n")
+			if err := os.MkdirAll(filepath.Join(w.project, ".sesame-street-reader"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link(t, filepath.Join(outside, "real.toml"), filepath.Join(w.project, ".sesame-street-reader", filename))
+			return w.project
+		}},
+		{"visible file links out", func(t *testing.T, w editWorld, outside string) string {
+			put(t, filepath.Join(outside, "real.toml"), "[targets]\nmtld = 40.0\n")
+			link(t, filepath.Join(outside, "real.toml"), filepath.Join(w.project, filename))
+			return w.project
+		}},
+		{"preferences directory links out", func(t *testing.T, w editWorld, outside string) string {
+			link(t, outside, filepath.Join(w.project, ".sesame-street-reader"))
+			return w.project
+		}},
+		{"preferences file links inside", func(t *testing.T, w editWorld, outside string) string {
+			put(t, filepath.Join(w.project, "real.toml"), "[targets]\nmtld = 40.0\n")
+			if err := os.MkdirAll(filepath.Join(w.project, ".sesame-street-reader"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link(t, filepath.Join(w.project, "real.toml"), filepath.Join(w.project, ".sesame-street-reader", filename))
+			return w.project
+		}},
+		{"directory passes through a link", func(t *testing.T, w editWorld, outside string) string {
+			if err := os.MkdirAll(filepath.Join(w.project, "real"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link(t, filepath.Join(w.project, "real"), filepath.Join(w.project, "alias"))
+			return filepath.Join(w.project, "alias")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newEditWorld(t)
+			outside := filepath.Join(w.root, "outside")
+			if err := os.MkdirAll(outside, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			dir := tc.build(t, w, outside)
+			before := snap(t, w.root)
+			_, err := PlanProject(w.env, w.bound, dir, mustEdit(t, map[string]any{"mean_sentence_length": 15.0}))
+			if !errors.Is(err, ErrLinked) {
+				t.Fatalf("PlanProject error = %v, want ErrLinked", err)
+			}
+			if after := snap(t, w.root); !reflect.DeepEqual(before, after) {
+				t.Errorf("the tree changed\nbefore: %v\n after: %v", before, after)
+			}
+		})
+	}
+}
+
+func link(t *testing.T, target, name string) {
+	t.Helper()
+	if err := os.Symlink(target, name); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A directory outside the granted folder is an escape, and so is a missing one
+// a missing error.
+func TestPlanProjectRefusesOutsideAndMissingDirectories(t *testing.T) {
+	w := newEditWorld(t)
+	edit := mustEdit(t, map[string]any{"mtld": 50.0})
+	if _, err := PlanProject(w.env, w.bound, w.root, edit); !errors.Is(err, grants.ErrEscapes) {
+		t.Errorf("a directory above the folder: %v, want ErrEscapes", err)
+	}
+	if _, err := PlanProject(w.env, w.bound, filepath.Join(w.project, "missing"), edit); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a missing directory: %v, want not exist", err)
+	}
+	put(t, filepath.Join(w.project, "file.txt"), "x")
+	if _, err := PlanProject(w.env, w.bound, filepath.Join(w.project, "file.txt"), edit); err == nil {
+		t.Error("a file as the directory was planned")
+	}
+	if entries, _ := os.ReadDir(w.project); len(entries) != 1 {
+		t.Errorf("the project folder holds %d entries, want only file.txt", len(entries))
+	}
+}
+
+// Both files at once, or an invalid existing file, refuse the edit unchanged.
+func TestPlanProjectRefusesAConflictAndAnInvalidFile(t *testing.T) {
+	w := newEditWorld(t)
+	put(t, filepath.Join(w.project, filename), "[targets]\nmtld = 40.0\n")
+	put(t, filepath.Join(w.project, ".sesame-street-reader", filename), "[targets]\nmtld = 41.0\n")
+	edit := mustEdit(t, map[string]any{"mtld": 50.0})
+	if _, err := PlanProject(w.env, w.bound, w.project, edit); err == nil || !strings.Contains(err.Error(), "conflicting project preferences") {
+		t.Errorf("conflict error = %v", err)
+	}
+	other := filepath.Join(w.project, "other")
+	put(t, filepath.Join(other, filename), "[targets]\nbogus = 1\n")
+	if _, err := PlanProject(w.env, w.bound, other, edit); err == nil || !strings.Contains(err.Error(), "bogus") {
+		t.Errorf("invalid file error = %v", err)
+	}
+}

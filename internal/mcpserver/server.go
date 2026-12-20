@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"runtime/debug"
+	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -60,6 +61,8 @@ type Server struct {
 	mode InstallMode
 	mcp  *mcp.Server
 	impl *mcp.Implementation
+	// editMu serializes preference edits.
+	editMu sync.Mutex
 }
 
 // New builds the server and registers its tools.
@@ -100,6 +103,7 @@ func New(cfg Config) *Server {
 	s.addMeasureSections()
 	s.addListTargetValues()
 	s.addListVocabularySets()
+	s.addUpdateTargetValues()
 	return s
 }
 
