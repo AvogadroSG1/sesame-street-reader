@@ -141,7 +141,9 @@ func TestTextLimitAtJustUnderAndJustOver(t *testing.T) {
 			const sections = 40
 			h := protocolHost(t, protocol.modern, isolated(t), nil)
 			build := func(pad int) string {
-				headings := longHeadings(sections, 380)
+				// Short base headings leave slack, so the unpadded Document fits
+				// on one page on every OS. The pad then closes the gap exactly.
+				headings := longHeadings(sections, 200)
 				headings[sections-1] += strings.Repeat("y", pad)
 				return sectionsText(headings)
 			}
