@@ -1,7 +1,7 @@
 # 03: Folder Grants and inline text for measurement
 
 - Type: feature
-- Status: claimed
+- Status: done
 - Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [02](02-walking-skeleton.md)
 - Decisions: [14](../../wayfinder/mcp-server/issues/14-file-access-boundary.md#answer), [16](../../wayfinder/mcp-server/issues/16-host-registration.md#answer) (folder arguments)
@@ -25,12 +25,14 @@ Accept exactly one of `path` or `text`. Only text accepts `directory`. Omitting 
 - **Then** the call is rejected before any setup or mutation.
 - **And** a search the grant shortened returns boundary_notices.
 
-- [ ] Folder groups parse with spaces, repeats and empty groups. Bad flags exit 2 with no setup.
-- [ ] Escapes, linked paths and paths outside every grant are rejected.
-- [ ] A settings search stops at the governing folder and reports `boundary_notices` only when shortened.
-- [ ] Inline text with and without `directory` matches CLI values for the same content.
-- [ ] Oversized, non-UTF-8 and NUL inputs fail before setup or mutation.
+- [x] Folder groups parse with spaces, repeats and empty groups. Bad flags exit 2 with no setup.
+- [x] Escapes, linked paths and paths outside every grant are rejected.
+- [x] A settings search stops at the governing folder and reports `boundary_notices` only when shortened.
+- [x] Inline text with and without `directory` matches CLI values for the same content.
+- [x] Oversized, non-UTF-8 and NUL inputs fail before setup or mutation.
 
 ## Progress
 
-Nothing yet. Append dated notes here.
+- 2026-12-20: Done. `internal/grants` parses and enforces the folder groups. `features/30_mcp_folder_grants.feature` covers the real command. A hand replay confirmed denials for an outside path, a `..` escape and a link. Pull request: [#33](https://github.com/AvogadroSG1/sesame-street-reader/pull/33).
+- A host cannot deliver non-UTF-8 inline text, because JSON decoding replaces invalid bytes. The check applies to files.
+- Rejecting a home or root grant belongs to registration in Work Item 13.
