@@ -1,0 +1,32 @@
+# 11: Sidecar reuse across MCP measurements
+
+- Beads: `ssr-5fa.11`
+- Type: feature
+- Status: ready-for-agent
+- Blocked by: [09](09-model-consent-detached-setup-and-manual-repair.md)
+- Decisions: 20
+
+## What to build
+
+A frequent reviewer gets fast successive checks. A busy worker never blocks the Go metrics.
+
+- On Unix, open a fresh daemon socket per measurement.
+- On Windows or Unix private stdio, reuse one healthy child per server for ten idle minutes.
+- Coordinate installer mutation with worker startup through the ready handshake.
+- Publish a new revision atomically after each install or repair, shared by CLI and MCP in the daemon key.
+- Retire stale workers.
+- Cancel only the affected waiter.
+- Discard failed batches without replay.
+- On exit, reap owned children and leave shared daemons and installers alone.
+
+## Acceptance
+
+- **Given** successive and concurrent measurements.
+- **When** the Sidecar is warm, busy or mid-install.
+- **Then** calls reuse loaded models without caching any Document, queue one exclusive turn in arrival order, return Go metrics with a busy reason after 25 seconds.
+- **And** never dial a daemon during setup at that root.
+
+- [ ] Controlled clocks and workers cover queueing, the 25-second wait and the idle timer on both transports.
+- [ ] A repair replaces a warm worker even when its path stays the same.
+- [ ] Cancelling one call leaves other waiters intact.
+- [ ] No Document, parse or index survives a call.

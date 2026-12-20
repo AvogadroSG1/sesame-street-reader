@@ -4,7 +4,7 @@ This file is the wayfinder map. It is an index, not a store. Each decision lives
 
 ## Destination
 
-A decision-complete spec at `docs/plans/mcp-server.md` plus one ADR in `docs/adr/`. Together they let an implementer build an installable MCP server with nothing left to decide. No server code is written on this map.
+**Complete.** The [MCP server spec](../../plans/mcp-server.md) and [ADR 0007](../../adr/0007-local-mcp-server.md) cover all 22 decisions. Server implementation is a separate effort.
 
 ## Notes
 
@@ -68,14 +68,14 @@ flowchart TD
     T18[18 Result size limits]:::done
     T19[19 Telemetry for MCP tool calls]:::done
     T20[20 Sidecar reuse across measurements]:::done
-    T21[21 Skill version compatibility]:::ready
-    T22[22 MCP documentation and glossary]:::blocked
+    T21[21 Skill version compatibility]:::done
+    T22[22 MCP documentation and glossary]:::done
     T09 --> T15
-    T05 --> T07
-    T06 --> T07
-    T01 --> T09
-    T02 --> T09
-    T04 --> T10
+    T05 -.-> T07
+    T06 -.-> T07
+    T01 -.-> T09
+    T02 -.-> T09
+    T04 -.-> T10
     T03 --> T11
     T11 --> T13
     T11 --> T16
@@ -88,7 +88,7 @@ flowchart TD
     T10 --> T13
     T12 --> T13
     T07 --> T13
-    T07 --> T14
+    T07 -.-> T14
     T07 --> T18
     T13 --> T18
     T18 --> T19
@@ -99,11 +99,9 @@ flowchart TD
     T20 --> T22
     T21 --> T22
     classDef done fill:#e5e7eb,stroke:#6b7280,color:#111
-    classDef ready fill:#dcfce7,stroke:#15803d,color:#111
-    classDef blocked fill:#fef3c7,stroke:#b45309,color:#111
 ```
 
-Grey tickets are resolved. Green tickets are ready. Amber tickets await a decision.
+All tickets are resolved. Solid arrows show blockers. Dotted arrows show supporting context.
 
 ## Decisions so far
 
@@ -127,10 +125,12 @@ Grey tickets are resolved. Green tickets are ready. Amber tickets await a decisi
 - [Result size limits for measurement and configuration tools](issues/18-result-size-limits.md) — Five tools cap results at 64 KiB and text at 20 KiB. `read_workflow` is exempt.
 - [Telemetry for MCP tool calls](issues/19-tool-telemetry.md) — Each attempt gets an independent trace. Five measurements track call volume, concurrency, duration and sizes.
 - [Sidecar reuse across repeated measurements](issues/20-sidecar-reuse.md) — Use fresh Unix sockets. Reuse private children for 10 idle minutes.
+- [Skill version compatibility](issues/21-skill-version-compatibility.md) — Follow the connected server. Refresh once on conflict and stop only the unresolved step.
+- [MCP documentation and glossary](issues/22-documentation-and-glossary.md) — Separate channel choice, setup, usage and terms. Test examples and synced references.
 
 ## Not yet specified
 
-All known questions now have tickets.
+No open decisions remain.
 
 ## Out of scope
 

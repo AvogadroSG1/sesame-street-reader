@@ -1,0 +1,32 @@
+# 13: Opt-in host registration: mcp register for Codex, Pi and Oh My Pi
+
+- Beads: `ssr-5fa.13`
+- Type: feature
+- Status: ready-for-agent
+- Blocked by: [03](03-folder-grants-and-inline-text-for-measurement.md), [09](09-model-consent-detached-setup-and-manual-repair.md)
+- Decisions: 16, 11
+
+## What to build
+
+A CLI user opts into MCP for one host. Installers never touch host settings.
+
+- Check the host version and required commands before registering.
+- Save `ask` when the mode is omitted, even if the shell says otherwise.
+- When both folder flags are omitted, save the registration directory as read-only.
+- Reject an implicit home or root grant and any empty folder group.
+- Serialize runs, recheck before adding and read back afterwards.
+- Never replace or remove an entry automatically.
+- Provide manual setup and removal steps.
+
+## Acceptance
+
+- **Given** a supported host and an installed CLI.
+- **When** the user runs mcp register for that host.
+- **Then** one per-user stdio entry is saved with a verified stable executable, folder arguments and an explicit consent mode, an exact match causes no write, a conflict stops with recovery steps.
+- **And** Oh My Pi gets one mergeable JSON object on stdout.
+
+- [ ] Fake host CLIs cover absent, identical, different and disabled entries for Codex and Pi.
+- [ ] Unsupported versions and missing hosts fall back to manual instructions without claiming success.
+- [ ] Homebrew, Scoop and Install Script paths resolve to their stable spelling. `--executable` overrides.
+- [ ] Oh My Pi output is one JSON object on stdout with status on stderr and exit 0.
+- [ ] Registration never starts model setup.
