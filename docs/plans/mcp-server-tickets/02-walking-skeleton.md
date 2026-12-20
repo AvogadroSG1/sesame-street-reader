@@ -1,8 +1,8 @@
 # 02: Walking skeleton: mcp serves measure_document over stdio
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [01](01-prefactor.md)
 - Decisions: [01](../../wayfinder/mcp-server/issues/01-go-sdk-skills-extension.md#answer), [05](../../wayfinder/mcp-server/issues/05-tool-design-guidance.md#answer), [06](../../wayfinder/mcp-server/issues/06-stdout-audit.md#answer), [07](../../wayfinder/mcp-server/issues/07-workflow-tool-list.md#answer), [12](../../wayfinder/mcp-server/issues/12-tool-descriptions-draft.md#answer)
 
