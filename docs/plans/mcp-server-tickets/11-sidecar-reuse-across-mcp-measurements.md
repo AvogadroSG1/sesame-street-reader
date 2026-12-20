@@ -1,8 +1,8 @@
 # 11: Sidecar reuse across MCP measurements
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [09](09-model-consent-detached-setup-and-manual-repair.md)
 - Decisions: [20](../../wayfinder/mcp-server/issues/20-sidecar-reuse.md#answer)
 
