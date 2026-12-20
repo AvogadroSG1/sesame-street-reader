@@ -1,8 +1,8 @@
 # 07: update_target_values: atomic preference edits
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [06](06-list-target-values-and-list-vocabulary-sets.md)
 - Decisions: [07](../../wayfinder/mcp-server/issues/07-workflow-tool-list.md#answer), [14](../../wayfinder/mcp-server/issues/14-file-access-boundary.md#answer), [18](../../wayfinder/mcp-server/issues/18-result-size-limits.md#answer)
 
