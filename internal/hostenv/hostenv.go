@@ -44,6 +44,16 @@ func (e Env) Getenv(key string) string {
 	return e.vars[key]
 }
 
+// LookupEnv returns the value of key and whether it is set. An empty value that
+// is set differs from an unset variable.
+func (e Env) LookupEnv(key string) (string, bool) {
+	if !e.explicit {
+		return os.LookupEnv(key)
+	}
+	value, ok := e.vars[key]
+	return value, ok
+}
+
 // With returns a copy of e with key set to value. Copying the process
 // environment leaves the process unchanged, and the copy still resolves
 // relative paths against the process working directory.

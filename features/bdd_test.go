@@ -89,6 +89,7 @@ type world struct {
 	stdout   string
 	stderr   string
 	exitCode int
+	mcp      *mcpSession // the running `mcp` child, when a scenario started one
 }
 
 func initializeScenario(sc *godog.ScenarioContext) {
@@ -107,10 +108,12 @@ func initializeScenario(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		w.stopMCP()
 		_ = os.RemoveAll(filepath.Dir(w.work))
 		return ctx, nil
 	})
 
+	registerMCPSteps(sc, w)
 	sc.Step(`^a file "([^"]*)" containing:$`, w.aFile)
 	sc.Step(`^a user config file "([^"]*)" containing:$`, w.aUserConfigFile)
 	sc.Step(`^a home file "([^"]*)" containing:$`, w.aHomeFile)

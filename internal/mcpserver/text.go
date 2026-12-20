@@ -1,0 +1,42 @@
+package mcpserver
+
+// The approved discovery text. Decision 12 (tool descriptions and server
+// instructions) and decision 15 (Mermaid guidance) own every word. Edit these
+// only to follow a new decision, and update the fixtures in testdata with them.
+
+// instructionsOpening is the approved opening of the server instructions.
+const instructionsOpening = "Use read_workflow only for guidance you lack. Before drafting, check the destination with list_target_values and list_vocabulary_sets. For existing Markdown, start with measure_document. Use its Section positions with measure_sections to inspect hotspots. After editing, measure again. Treat Target Values as diagnostic. If update_target_values is unavailable, report that limitation instead of writing through the CLI."
+
+// mermaidGuidance is the approved Mermaid rule, appended to the opening with one
+// space.
+const mermaidGuidance = "If the user declines mermaid_validate.py, use another validator only with separate approval for this diagram. If no validator is approved, use the Quick Validation Checklist in mermaid-base/SKILL.md. Report the manual check and say you skipped automated validation."
+
+// Instructions is the server instructions string. Server discovery and legacy
+// initialization return it unchanged.
+const Instructions = instructionsOpening + " " + mermaidGuidance
+
+const (
+	measureDocumentOpening = "Measure cognitive load across a Markdown Document. Returns Document metrics, signed differences from Target Values and a page of the Section index. next_index_start gives the next page’s index_start when more rows remain. measure_sections provides Prose Block detail. read_workflow explains how to interpret the results."
+
+	measureSharedEnding = "Leaves the Document unchanged. Returns available metrics immediately, with setup stage and reasons for gaps. Manual setup or retry uses sesame-street-reader sidecar install. The result supplies the full command when needed."
+
+	resultLimitSentence = "The result limit is 64 KiB, including a text copy of at most 20 KiB."
+
+	pathDescription = "Markdown file to measure. Exactly one of path or text is required."
+
+	measureDocumentTitle = "Measure Document"
+)
+
+// modeDescription is the active-mode sentence for each install mode.
+var modeDescription = map[InstallMode]string{
+	InstallAsk:    "Only user approval via a host prompt allows background downloads and disk writes of several GB.",
+	InstallAlways: "Setup automatically downloads and saves several GB of missing models in the background.",
+	InstallNever:  "Offline measurement. Automatic setup is disabled.",
+}
+
+// MeasureDocumentDescription returns the approved description of
+// measure_document for mode: the opening, the mode sentence and the shared
+// ending joined with one space, then the result limit with one leading space.
+func MeasureDocumentDescription(mode InstallMode) string {
+	return measureDocumentOpening + " " + modeDescription[mode] + " " + measureSharedEnding + " " + resultLimitSentence
+}

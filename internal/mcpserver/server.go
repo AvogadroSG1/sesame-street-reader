@@ -1,0 +1,111 @@
+// Package mcpserver serves the sesame-street-reader tools over the Model Context
+// Protocol. A handler calls the measurement libraries directly. It never starts
+// the CLI and never touches the process streams: the JSON-RPC transport owns the
+// reader and writer it is given, and diagnostics go to the Err writer.
+package mcpserver
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"runtime/debug"
+
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecar"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/syntaxsidecar"
+)
+
+// ServerName is the implementation name reported to hosts.
+const ServerName = "sesame-street-reader"
+
+// Config says where the server runs. Every field is explicit: the server reads
+// no process state of its own.
+type Config struct {
+	// Version is the release the binary was built from.
+	Version string
+	// Env carries the environment variables and the startup directory. Relative
+	// tool paths resolve against its directory.
+	Env hostenv.Env
+	// StartDir is the absolute startup directory. Access defaults to it.
+	StartDir string
+	// PackagedRoot is the directory a packaged build keeps its Sidecar in.
+	PackagedRoot string
+	// Err receives diagnostics: warnings and contained panics. It is never the
+	// JSON-RPC stream. Nil discards them.
+	Err io.Writer
+
+	// Measure replaces the library measurement. It is a seam for Go tests of the
+	// failure paths and is not reachable from a host. Nil uses measure.Measure.
+	Measure func(context.Context, measure.Options, measure.Input) (measure.Result, error)
+	// Connect replaces the real Sidecar connection. Tests set it.
+	Connect func(context.Context, sidecar.Config) (syntaxsidecar.Client, error)
+}
+
+// Server is an MCP server for the sesame-street-reader tools.
+type Server struct {
+	cfg  Config
+	mode InstallMode
+	mcp  *mcp.Server
+}
+
+// New builds the server and registers its tools.
+func New(cfg Config) *Server {
+	if cfg.Err == nil {
+		cfg.Err = io.Discard
+	}
+	if cfg.Measure == nil {
+		cfg.Measure = measure.Measure
+	}
+	value, set := cfg.Env.LookupEnv(InstallModeEnv)
+	mode, warning := ParseInstallMode(value, set)
+	if warning != "" {
+		_, _ = fmt.Fprintln(cfg.Err, warning)
+	}
+	s := &Server{cfg: cfg, mode: mode}
+	s.mcp = mcp.NewServer(
+		&mcp.Implementation{Name: ServerName, Version: cfg.Version},
+		&mcp.ServerOptions{
+			Instructions: Instructions,
+			Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
+			Logger:       nil,
+		},
+	)
+	s.mcp.AddReceivingMiddleware(s.containPanics)
+	s.addMeasureDocument()
+	return s
+}
+
+// Mode is the effective install mode.
+func (s *Server) Mode() InstallMode { return s.mode }
+
+// Run serves JSON-RPC over in and out until the host closes in. The transport is
+// the only holder of both streams.
+func (s *Server) Run(ctx context.Context, in io.ReadCloser, out io.WriteCloser) error {
+	return s.mcp.Run(ctx, &mcp.IOTransport{Reader: in, Writer: out})
+}
+
+// MCP returns the underlying SDK server, for tests that connect in memory.
+func (s *Server) MCP() *mcp.Server { return s.mcp }
+
+// containPanics turns a panic in any method handler into a JSON-RPC error, so a
+// bug never ends the server or writes outside the stream.
+func (s *Server) containPanics(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (result mcp.Result, err error) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				s.logPanic(method, recovered)
+				result = nil
+				err = &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "internal error while handling " + method + "; the server is still running"}
+			}
+		}()
+		return next(ctx, method, req)
+	}
+}
+
+func (s *Server) logPanic(where string, recovered any) {
+	_, _ = fmt.Fprintf(s.cfg.Err, "panic contained in %s: %v\n%s", where, recovered, debug.Stack())
+}

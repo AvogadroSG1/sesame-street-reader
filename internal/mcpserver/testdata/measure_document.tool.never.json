@@ -1,0 +1,13 @@
+{
+  "name": "measure_document",
+  "title": "Measure Document",
+  "description": "Measure cognitive load across a Markdown Document. Returns Document metrics, signed differences from Target Values and a page of the Section index. next_index_start gives the next page’s index_start when more rows remain. measure_sections provides Prose Block detail. read_workflow explains how to interpret the results. Offline measurement. Automatic setup is disabled. Leaves the Document unchanged. Returns available metrics immediately, with setup stage and reasons for gaps. Manual setup or retry uses sesame-street-reader sidecar install. The result supplies the full command when needed. The result limit is 64 KiB, including a text copy of at most 20 KiB.",
+  "annotations": {
+    "title": "Measure Document",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "path_description": "Markdown file to measure. Exactly one of path or text is required."
+}

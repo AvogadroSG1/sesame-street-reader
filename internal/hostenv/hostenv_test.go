@@ -107,3 +107,27 @@ func TestZeroValueIsTheProcessEnvironment(t *testing.T) {
 		t.Fatalf("Path(rel) = %q, want it untouched", got)
 	}
 }
+
+func TestLookupEnvSeparatesEmptyFromUnset(t *testing.T) {
+	t.Setenv("HOSTENV_EMPTY", "")
+	explicit := hostenv.New("", map[string]string{"SET_EMPTY": "", "SET_VALUE": "v"})
+	process := hostenv.Env{}
+	for _, tc := range []struct {
+		name    string
+		env     hostenv.Env
+		key     string
+		value   string
+		present bool
+	}{
+		{"explicit empty", explicit, "SET_EMPTY", "", true},
+		{"explicit value", explicit, "SET_VALUE", "v", true},
+		{"explicit unset", explicit, "NOT_SET", "", false},
+		{"process empty", process, "HOSTENV_EMPTY", "", true},
+		{"process unset", process, "HOSTENV_NEVER_SET_ANYWHERE", "", false},
+	} {
+		value, present := tc.env.LookupEnv(tc.key)
+		if value != tc.value || present != tc.present {
+			t.Errorf("%s: LookupEnv = %q, %v, want %q, %v", tc.name, value, present, tc.value, tc.present)
+		}
+	}
+}
