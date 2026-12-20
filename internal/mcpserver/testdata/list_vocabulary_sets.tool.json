@@ -1,0 +1,13 @@
+{
+  "name": "list_vocabulary_sets",
+  "title": "List Vocabulary Sets",
+  "description": "List the active Vocabulary Sets for a directory. Returns the complete list or a size error. Leaves vocabulary unchanged. read_workflow explains how to preserve Immutable Terms. The result limit is 64 KiB, including a text copy of at most 20 KiB.",
+  "annotations": {
+    "title": "List Vocabulary Sets",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "directory_description": "Required directory where the Document lives or will be written."
+}

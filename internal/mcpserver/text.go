@@ -62,3 +62,17 @@ const (
 func MeasureSectionsDescription(mode InstallMode) string {
 	return measureSectionsOpening + " " + modeDescription[mode] + " " + measureSharedEnding + " " + resultLimitSentence
 }
+
+const (
+	listTargetValuesDescription = "List effective Target Values for a file or directory and the source of each value. Returns the complete list or a size error. Leaves preferences unchanged. update_target_values edits them. read_workflow explains how to interpret targets. " + resultLimitSentence
+
+	listVocabularySetsDescription = "List the active Vocabulary Sets for a directory. Returns the complete list or a size error. Leaves vocabulary unchanged. read_workflow explains how to preserve Immutable Terms. " + resultLimitSentence
+
+	listPathDescription = "Required file or directory whose location determines which Target Values apply."
+
+	listDirectoryDescription = "Required directory where the Document lives or will be written."
+
+	listTargetValuesTitle = "List Target Values"
+
+	listVocabularySetsTitle = "List Vocabulary Sets"
+)

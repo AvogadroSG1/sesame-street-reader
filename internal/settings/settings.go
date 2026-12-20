@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/preferences"
@@ -22,6 +23,14 @@ func TargetValues(env hostenv.Env, path string, userOnly bool) (preferences.Pref
 		return preferences.LoadUserIn(env)
 	}
 	return preferences.LoadForPathIn(env, path)
+}
+
+// TargetValuesBounded is TargetValues inside a granted folder. path is absolute
+// and lies inside bound. The search never looks above the folder and reads only
+// through it. shortened is true when the folder alone ended the search, so the
+// CLI might have found more.
+func TargetValuesBounded(env hostenv.Env, bound *grants.Bound, path string) (payload preferences.PreferencesPayload, shortened bool, err error) {
+	return preferences.LoadForPathBounded(env, bound, path)
 }
 
 // WriteTargetValuesJSON writes payload as the indented JSON `preferences list
@@ -56,6 +65,17 @@ func VocabularySets(env hostenv.Env, dir string) ([]VocabularySet, error) {
 		return nil, err
 	}
 	return Summarize(vocab.Sets()), nil
+}
+
+// VocabularySetsBounded is VocabularySets inside a granted folder. dir is
+// absolute and lies inside bound. shortened is true when the folder alone ended
+// the repo search.
+func VocabularySetsBounded(env hostenv.Env, bound *grants.Bound, dir string) (sets []VocabularySet, shortened bool, err error) {
+	vocab, shortened, err := measure.LoadVocabularyBounded(env, bound, dir)
+	if err != nil {
+		return nil, false, err
+	}
+	return Summarize(vocab.Sets()), shortened, nil
 }
 
 // Summarize lists each set with the size of its lists.

@@ -223,7 +223,8 @@ Feature: sesame-street-reader mcp serves measure_document over stdio
     And the tool result text contains "measure_document hit an internal error."
     And the tool result text contains "The server is still running."
     When the host lists the tools
-    Then the JSON at "result.tools.0.name" is "measure_document"
+    # The server lists tools by name: both list_ tools come before measure_document.
+    Then the JSON at "result.tools.2.name" is "measure_document"
     And the server stops cleanly when the host closes stdin
     And stderr contains "panic contained in measure_document"
     And every line the server wrote to stdout is a JSON-RPC message

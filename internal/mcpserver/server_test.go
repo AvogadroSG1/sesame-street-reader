@@ -58,8 +58,8 @@ func TestInstructionsAndToolTextOnBothDiscoveryPaths(t *testing.T) {
 				t.Errorf("instructions = %q, want fixture %q", got, want)
 			}
 			tools := h.call("tools/list", `{}`, !tc.legacy)
-			if got := gjson.Get(tools, "result.tools.#").Int(); got != 2 {
-				t.Errorf("tools listed = %d, want 2 in this slice", got)
+			if got := gjson.Get(tools, "result.tools.#").Int(); got != 4 {
+				t.Errorf("tools listed = %d, want 4 in this slice", got)
 			}
 			// Both discovery paths list measure_sections with the fixture text.
 			fixture, err := os.ReadFile(filepath.Join("testdata", "measure_sections.tool.ask.json"))

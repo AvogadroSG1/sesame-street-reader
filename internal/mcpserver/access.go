@@ -34,6 +34,12 @@ func denied(what string, set *grants.Set) *toolError {
 	if what == "directory" {
 		hint = "Pass a directory inside a folder the server may read, or omit directory."
 	}
+	return deniedWith(what, hint, set)
+}
+
+// deniedWith is denied with the tool's own first sentence of advice. The
+// listing tools take no inline text and no optional directory.
+func deniedWith(what, hint string, set *grants.Set) *toolError {
 	if dirs := set.Dirs(); len(dirs) > 0 {
 		hint += " Readable folders: " + display(strings.Join(dirs, ", ")) + "."
 	}
@@ -42,14 +48,14 @@ func denied(what string, set *grants.Set) *toolError {
 
 // resolveInside returns the Folder Grant that governs path. A relative path
 // resolves from the startup directory. Nothing is opened or measured yet.
-func resolveInside(env hostenv.Env, set *grants.Set, what, path string) (grants.Resolved, *toolError) {
+func resolveInside(env hostenv.Env, set *grants.Set, what, path string, deny func() *toolError) (grants.Resolved, *toolError) {
 	abs, err := env.Abs(path)
 	if err != nil {
 		return grants.Resolved{}, newToolError(what+" cannot be resolved.", "Pass an absolute "+what+" or one relative to the folder the server started in.")
 	}
 	resolved, err := set.Resolve(abs)
 	if err != nil {
-		return grants.Resolved{}, denied(what, set)
+		return grants.Resolved{}, deny()
 	}
 	return resolved, nil
 }
@@ -63,7 +69,7 @@ func readDocument(env hostenv.Env, set *grants.Set, path string) (grants.Resolve
 	if strings.TrimSpace(path) == "" {
 		return grants.Resolved{}, nil, newToolError("path is empty.", "Pass the Markdown file to measure as path.")
 	}
-	resolved, terr := resolveInside(env, set, "path", path)
+	resolved, terr := resolveInside(env, set, "path", path, func() *toolError { return denied("path", set) })
 	if terr != nil {
 		return grants.Resolved{}, nil, terr
 	}
@@ -103,31 +109,63 @@ func checkText(text string) error {
 	return nil
 }
 
+// dirWords are the recovery hints around a directory argument. They differ by
+// tool: the measure tools take an optional directory for inline text, the
+// listing tools take a required one.
+type dirWords struct {
+	empty, denied, notFound, unreadable, notDir string
+}
+
+var (
+	// measureDirWords belong to the optional directory of inline text.
+	measureDirWords = dirWords{
+		empty:      "Pass a folder, or omit directory to skip project settings.",
+		denied:     "Pass a directory inside a folder the server may read, or omit directory.",
+		notFound:   "Check the folder, or omit directory to skip project settings.",
+		unreadable: "Check the folder and permissions, then call measure_document again.",
+		notDir:     "Pass the folder the Document lives in, not a file.",
+	}
+	// listDirWords belong to the required directory of list_vocabulary_sets.
+	listDirWords = dirWords{
+		empty:      "Pass the folder where the Document lives or will be written.",
+		denied:     "Pass a directory inside a folder the server may read.",
+		notFound:   "Check the folder, then call list_vocabulary_sets again.",
+		unreadable: "Check the folder and permissions, then call list_vocabulary_sets again.",
+		notDir:     "Pass the folder where the Document lives or will be written, not a file.",
+	}
+)
+
 // readDirectory resolves the folder that selects project settings for inline
 // text. It must be an existing directory inside a Folder Grant.
 func readDirectory(env hostenv.Env, set *grants.Set, dir string) (grants.Resolved, error) {
+	return readDirectoryWith(env, set, dir, measureDirWords)
+}
+
+// readDirectoryWith is readDirectory with the recovery hints of one tool.
+func readDirectoryWith(env hostenv.Env, set *grants.Set, dir string, words dirWords) (grants.Resolved, error) {
 	if strings.TrimSpace(dir) == "" {
-		return grants.Resolved{}, newToolError("directory is empty.", "Pass a folder, or omit directory to skip project settings.")
+		return grants.Resolved{}, newToolError("directory is empty.", words.empty)
 	}
-	resolved, terr := resolveInside(env, set, "directory", dir)
+	deny := func() *toolError { return deniedWith("directory", words.denied, set) }
+	resolved, terr := resolveInside(env, set, "directory", dir, deny)
 	if terr != nil {
 		return grants.Resolved{}, terr
 	}
 	bound, err := resolved.Open()
 	if err != nil {
-		return grants.Resolved{}, newToolError(fmt.Sprintf("directory cannot be read: %s.", display(dir)), "Check the folder and permissions, then call measure_document again.")
+		return grants.Resolved{}, newToolError(fmt.Sprintf("directory cannot be read: %s.", display(dir)), words.unreadable)
 	}
 	defer bound.Close()
 	info, err := bound.Stat(resolved.Abs)
 	switch {
 	case errors.Is(err, grants.ErrEscapes):
-		return grants.Resolved{}, denied("directory", set)
+		return grants.Resolved{}, deny()
 	case errors.Is(err, os.ErrNotExist):
-		return grants.Resolved{}, newToolError(fmt.Sprintf("directory not found: %s.", display(dir)), "Check the folder, or omit directory to skip project settings.")
+		return grants.Resolved{}, newToolError(fmt.Sprintf("directory not found: %s.", display(dir)), words.notFound)
 	case err != nil:
-		return grants.Resolved{}, newToolError(fmt.Sprintf("directory cannot be read: %s.", display(dir)), "Check the folder and permissions, then call measure_document again.")
+		return grants.Resolved{}, newToolError(fmt.Sprintf("directory cannot be read: %s.", display(dir)), words.unreadable)
 	case !info.IsDir():
-		return grants.Resolved{}, newToolError(fmt.Sprintf("not a directory: %s.", display(dir)), "Pass the folder the Document lives in, not a file.")
+		return grants.Resolved{}, newToolError(fmt.Sprintf("not a directory: %s.", display(dir)), words.notDir)
 	}
 	return resolved, nil
 }

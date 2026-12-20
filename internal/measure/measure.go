@@ -139,6 +139,14 @@ func LoadVocabularyFor(env hostenv.Env, dir string) (*vocabulary.Vocabulary, err
 	return loadVocabularyLayers(env, repo)
 }
 
+// LoadVocabularyBounded is LoadVocabularyFor inside a granted folder. dir is
+// absolute and lies inside bound. The repo search never looks above the folder
+// and reads only through it. shortened is true when the folder alone ended the
+// search, so the CLI might have searched farther.
+func LoadVocabularyBounded(env hostenv.Env, bound *grants.Bound, dir string) (*vocabulary.Vocabulary, bool, error) {
+	return loadVocabularyIn(env, bound, Input{Dir: dir})
+}
+
 // loadPreferences loads the Preferences that apply to in. It reads the project
 // layers only when the input names a place for them.
 func loadPreferences(env hostenv.Env, bound *grants.Bound, in Input) (preferences.PreferencesPayload, bool, error) {

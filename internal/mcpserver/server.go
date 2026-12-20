@@ -98,6 +98,8 @@ func New(cfg Config) *Server {
 	s.mcp.AddReceivingMiddleware(s.boundResults)
 	s.addMeasureDocument()
 	s.addMeasureSections()
+	s.addListTargetValues()
+	s.addListVocabularySets()
 	return s
 }
 

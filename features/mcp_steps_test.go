@@ -75,6 +75,7 @@ func registerMCPSteps(sc *godog.ScenarioContext, w *world) {
 	registerMCPGrantSteps(sc, w)
 	registerMCPPagingSteps(sc, w)
 	registerMCPSectionSteps(sc, w)
+	registerMCPSettingsSteps(sc, w)
 	sc.Step(`^the MCP server built with the "([^"]*)" tag is running$`, w.startTaggedMCP)
 	sc.Step(`^the host sends the request:$`, w.hostSendsRequest)
 	sc.Step(`^the host sends the notification:$`, w.hostSendsNotification)
@@ -374,9 +375,6 @@ func (w *world) toolMatchesFixture(tool, name string) error {
 	}{
 		{"title", want.Title},
 		{"description", want.Description},
-		{"inputSchema.properties.path.description", want.PathDescription},
-		{"inputSchema.properties.text.description", want.TextDescription},
-		{"inputSchema.properties.directory.description", want.DirectoryDescription},
 		{"annotations.title", want.Annotations.Title},
 		{"annotations.readOnlyHint", want.Annotations.ReadOnlyHint},
 		{"annotations.destructiveHint", want.Annotations.DestructiveHint},
@@ -391,6 +389,9 @@ func (w *world) toolMatchesFixture(tool, name string) error {
 		}{"inputSchema.properties.index_start.description", want.IndexStartDescription})
 	}
 	for _, extra := range []struct{ field, want string }{
+		{"inputSchema.properties.path.description", want.PathDescription},
+		{"inputSchema.properties.text.description", want.TextDescription},
+		{"inputSchema.properties.directory.description", want.DirectoryDescription},
 		{"inputSchema.properties.sections.description", want.SectionsDescription},
 		{"inputSchema.properties.include_text.description", want.IncludeTextDescription},
 	} {

@@ -214,8 +214,14 @@ func (w *world) setEnv(key, value string) error {
 }
 
 func (w *world) iRun(command string) error {
-	cmd := exec.Command(binary, strings.Fields(command)...)
-	cmd.Dir = w.work
+	return w.runCLI(w.work, strings.Fields(command))
+}
+
+// runCLI runs the command in dir with the arguments, as iRun does. The
+// arguments are not split, so a path may hold spaces.
+func (w *world) runCLI(dir string, args []string) error {
+	cmd := exec.Command(binary, args...)
+	cmd.Dir = dir
 	cmd.Env = w.baseEnv()
 	for _, key := range []string{"XDG_RUNTIME_DIR", "SESAME_SIDECAR_IDLE_TIMEOUT"} {
 		if value := os.Getenv(key); value != "" {
