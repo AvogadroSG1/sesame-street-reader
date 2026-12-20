@@ -93,6 +93,7 @@ type world struct {
 	mcpOthers    []*mcpSession     // servers a scenario set aside to start another
 	cleanups     []func()          // run before the scenario's folders are removed
 	mcpRequested []int             // the positions of the last measure_sections request
+	skillPages   []string          // every skills/list page the host walked
 	tree         map[string]string // a snapshot of the folder tree, for the edit scenarios
 }
 

@@ -85,6 +85,7 @@ func registerMCPSteps(sc *godog.ScenarioContext, w *world) {
 	registerMCPUpdateSteps(sc, w)
 	registerMCPWorkflowSteps(sc, w)
 	registerMCPConsentSteps(sc, w)
+	registerMCPSkillSteps(sc, w)
 	sc.Step(`^the MCP server built with the "([^"]*)" tag is running$`, w.startTaggedMCP)
 	sc.Step(`^the host sends the request:$`, w.hostSendsRequest)
 	sc.Step(`^the host sends the notification:$`, w.hostSendsNotification)

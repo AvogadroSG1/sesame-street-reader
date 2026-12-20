@@ -105,11 +105,13 @@ func New(cfg Config) *Server {
 		_, _ = fmt.Fprintln(cfg.Err, warning)
 	}
 	s := &Server{cfg: cfg, mode: mode, nonce: newNonce(), impl: &mcp.Implementation{Name: ServerName, Version: cfg.Version}}
+	caps := &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}
+	declareSkills(caps)
 	s.mcp = mcp.NewServer(
 		s.impl,
 		&mcp.ServerOptions{
 			Instructions: Instructions,
-			Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
+			Capabilities: caps,
 			Logger:       nil,
 		},
 	)
@@ -122,6 +124,7 @@ func New(cfg Config) *Server {
 	s.addListVocabularySets()
 	s.addUpdateTargetValues()
 	s.addReadWorkflow()
+	s.addNativeSkills()
 	return s
 }
 
