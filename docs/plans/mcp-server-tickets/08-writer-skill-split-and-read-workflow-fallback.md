@@ -1,10 +1,10 @@
 # 08: Writer skill split and read_workflow fallback
 
-- Beads: `ssr-5fa.8`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [05](05-measure-sections.md), [07](07-update-target-values.md)
-- Decisions: 08, 09, 15, 21 (where agents find the rules)
+- Decisions: [08](../../wayfinder/mcp-server/issues/08-served-skill-tools-or-cli.md#answer), [09](../../wayfinder/mcp-server/issues/09-fallback-without-skills-extension.md#answer), [15](../../wayfinder/mcp-server/issues/15-native-mermaid-validation.md#answer), [21](../../wayfinder/mcp-server/issues/21-skill-version-compatibility.md#answer) (where agents find the rules)
 
 ## What to build
 
@@ -31,3 +31,7 @@ Embed eligible files at build time and exclude evals. Register `read_workflow`, 
 - [ ] Both writer files carry their compatibility rules. The instructions fixture still matches the approved text.
 - [ ] Indexed reads return bytes identical to the skill source. Unknown keys return a bounded error.
 - [ ] The synced glossary and metrics mirrors still pass the reference sync tests.
+
+## Progress
+
+Nothing yet. Append dated notes here.

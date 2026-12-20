@@ -1,10 +1,10 @@
 # 06: list_target_values and list_vocabulary_sets
 
-- Beads: `ssr-5fa.6`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [03](03-folder-grants-and-inline-text-for-measurement.md)
-- Decisions: 07, 14
+- Decisions: [07](../../wayfinder/mcp-server/issues/07-workflow-tool-list.md#answer), [14](../../wayfinder/mcp-server/issues/14-file-access-boundary.md#answer)
 
 ## What to build
 
@@ -22,3 +22,7 @@ Register both read-only tools with their approved text. `list_target_values` tak
 - [ ] Narrow grants report where discovery stopped.
 - [ ] Inputs outside the grants are rejected.
 - [ ] Both results respect the byte limits.
+
+## Progress
+
+Nothing yet. Append dated notes here.

@@ -1,10 +1,10 @@
 # 17: Manual agent and host compatibility evals
 
-- Beads: `ssr-5fa.17`
 - Type: task
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [10](10-native-skills-extension.md)
-- Decisions: 13 (review agent behaviour), 21
+- Decisions: [13](../../wayfinder/mcp-server/issues/13-verification.md#answer) (review agent behaviour), [21](../../wayfinder/mcp-server/issues/21-skill-version-compatibility.md#answer)
 
 ## What to build
 
@@ -27,3 +27,7 @@ Proof that a live agent follows the served guidance. These runs stay outside CI 
 - [ ] Traces for every case are shared for review.
 - [ ] An unaffected measurement still works during a persistent conflict.
 - [ ] A reconnect after an upgrade uses the new guidance.
+
+## Progress
+
+Nothing yet. Append dated notes here.

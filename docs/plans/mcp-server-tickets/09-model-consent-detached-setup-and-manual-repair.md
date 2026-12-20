@@ -1,10 +1,10 @@
 # 09: Model consent, detached setup and manual repair
 
-- Beads: `ssr-5fa.9`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [02](02-walking-skeleton.md)
-- Decisions: 10, 04
+- Decisions: [10](../../wayfinder/mcp-server/issues/10-auto-install-consent.md#answer), [04](../../wayfinder/mcp-server/issues/04-long-running-operations.md#answer)
 
 ## What to build
 
@@ -35,3 +35,7 @@ A first-time user approves the model download. An offline user keeps writing wit
 - [ ] Results during setup keep all Go metrics and any working model results, with reasons for gaps.
 - [ ] Concurrent calls at one root start at most one install.
 - [ ] A later call after repair returns all thirteen metrics.
+
+## Progress
+
+Nothing yet. Append dated notes here.

@@ -1,10 +1,10 @@
 # 02: Walking skeleton: mcp serves measure_document over stdio
 
-- Beads: `ssr-5fa.2`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [01](01-prefactor.md)
-- Decisions: 01, 05, 06, 07, 12
+- Decisions: [01](../../wayfinder/mcp-server/issues/01-go-sdk-skills-extension.md#answer), [05](../../wayfinder/mcp-server/issues/05-tool-design-guidance.md#answer), [06](../../wayfinder/mcp-server/issues/06-stdout-audit.md#answer), [07](../../wayfinder/mcp-server/issues/07-workflow-tool-list.md#answer), [12](../../wayfinder/mcp-server/issues/12-tool-descriptions-draft.md#answer)
 
 ## What to build
 
@@ -31,3 +31,7 @@ This slice may return the whole Section index. Paging and byte limits land in sl
 - [ ] Shared values equal CLI JSON for identical input, settings and model state.
 - [ ] Raw stdout holds only JSON-RPC on success, failure and a handler panic.
 - [ ] Ordinary CLI output and exit codes are unchanged.
+
+## Progress
+
+Nothing yet. Append dated notes here.

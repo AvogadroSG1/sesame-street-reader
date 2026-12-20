@@ -1,10 +1,10 @@
 # 14: MCPB Bundles for macOS arm64 and Windows x64 with pull request validation
 
-- Beads: `ssr-5fa.14`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [03](03-folder-grants-and-inline-text-for-measurement.md), [09](09-model-consent-detached-setup-and-manual-repair.md)
-- Decisions: 03, 11, 16 (MCPB settings)
+- Decisions: [03](../../wayfinder/mcp-server/issues/03-mcpb-packaging.md#answer), [11](../../wayfinder/mcp-server/issues/11-release-channels.md#answer), [16](../../wayfinder/mcp-server/issues/16-host-registration.md#answer) (MCPB settings)
 
 ## What to build
 
@@ -27,3 +27,7 @@ A desktop user opens one bundle for their platform. Setup works without shell to
 - [ ] Manifest settings expand to one argument per path, with and without each list.
 - [ ] Controlled setup and repair succeed without a CLI or `uv` on PATH.
 - [ ] Bundled `uv` bumps stay in step with the existing Windows pin files.
+
+## Progress
+
+Nothing yet. Append dated notes here.

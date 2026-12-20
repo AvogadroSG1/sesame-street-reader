@@ -266,4 +266,4 @@ The manual rows extend the [agent review cases](../wayfinder/mcp-server/issues/1
 
 The map ends with planning. The implementation effort owns server code, packaging, host checks and user documentation.
 
-The [Work Items](mcp-server-tickets/README.md) split that effort into 17 slices with blocking edges. Beads epic `ssr-5fa` mirrors them.
+The [Work Items](mcp-server-tickets/README.md) split that effort into 17 slices with blocking edges. That folder is the tracker of record. It needs no Beads access.

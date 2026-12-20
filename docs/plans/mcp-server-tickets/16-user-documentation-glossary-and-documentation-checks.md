@@ -1,10 +1,10 @@
 # 16: User documentation, glossary and documentation checks
 
-- Beads: `ssr-5fa.16`
 - Type: task
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [10](10-native-skills-extension.md), [11](11-sidecar-reuse-across-mcp-measurements.md), [13](13-opt-in-host-registration.md), [14](14-mcpb-bundles-for-macos-arm64-and-windows-x64-with-pull-request-validation.md)
-- Decisions: 22
+- Decisions: [22](../../wayfinder/mcp-server/issues/22-documentation-and-glossary.md#answer)
 
 ## What to build
 
@@ -28,3 +28,7 @@ A new user follows a tested example to a first measurement and knows how to reco
 - [ ] Launch and registration examples run in isolated folders, including spaces, missing models and a rejected grant.
 - [ ] Reference sync tests and local link checks pass.
 - [ ] Every edited Markdown file passes `cogload` and `cognitive-load-writer`.
+
+## Progress
+
+Nothing yet. Append dated notes here.

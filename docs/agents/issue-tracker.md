@@ -32,3 +32,10 @@ Beads tracks issues; GitHub hosts code and pull requests. A PR is not a separate
 ## Execution Handoff
 
 When a map reaches its destination, offer `/to-spec` → `/to-tickets`. Once an Execution Epic and its child Work Items are published, explicitly ask the user before adding `kandev:ready` to the epic. A standalone parentless Work Item with Given/When/Then `--acceptance` may also be dispatched after asking the user. `ready-for-agent` is automatic and distinct; it does not authorize KanDev dispatch.
+
+## Markdown trackers
+
+Some efforts keep their tracker in Markdown. An agent without Beads access can then do the work.
+
+- The [MCP server Work Items](../plans/mcp-server-tickets/README.md) are one such tracker. Follow the operations in that file.
+- For such an effort, the Markdown folder is the record. Do not mirror it into Beads.

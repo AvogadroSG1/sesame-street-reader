@@ -10,7 +10,9 @@ This file is the wayfinder map. It is an index, not a store. Each decision lives
 
 **Domain.** Use the terms in `CONTEXT.md`. Any Markdown this effort writes MUST pass `sesame-street-reader cogload` and the `cognitive-load-writer` skill.
 
-**Tracker.** This folder is the tracker of record for this map. Beads holds a copy as epic `ssr-7yr`, but that copy never reached the Beads remote.
+**Tracker.** This folder is the tracker of record for this map. It needs no Beads access. The `Beads` line in each issue file is history. Ignore it.
+
+**Next.** The [Work Items](../../plans/mcp-server-tickets/README.md) track the implementation.
 
 | Operation | How |
 | --- | --- |
