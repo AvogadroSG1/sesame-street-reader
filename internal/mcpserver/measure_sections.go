@@ -67,6 +67,8 @@ type SectionDetail struct {
 
 // MeasureSectionsResult is the measure_sections result.
 type MeasureSectionsResult struct {
+	// Setup is the install stage and the availability of each model.
+	Setup *SetupBlock `json:"setup"`
 	// SectionCount is the number of Sections in the Document.
 	SectionCount int             `json:"section_count"`
 	Sections     []SectionDetail `json:"sections"`
@@ -114,9 +116,10 @@ func measureSectionsInputSchema() *jsonschema.Schema {
 }
 
 func measureSectionsOutputSchema() *jsonschema.Schema {
-	const text = `{
+	text := `{
   "type": "object",
   "properties": {
+    "setup": ` + setupSchema + `,
     "section_count": {"type": "integer", "minimum": 0},
     "sections": {
       "type": "array",
@@ -143,7 +146,7 @@ func measureSectionsOutputSchema() *jsonschema.Schema {
       "additionalProperties": false
     }
   },
-  "required": ["section_count", "sections"],
+  "required": ["setup", "section_count", "sections"],
   "additionalProperties": false
 }`
 	var schema jsonschema.Schema
@@ -177,10 +180,14 @@ func (s *Server) measureSections(ctx context.Context, req *mcp.CallToolRequest, 
 	if len(in.Sections) == 0 {
 		return nil, nil, newToolError("sections is empty.", "Pass at least one position or heading in sections. measure_document lists the positions.")
 	}
-	measured, ceiling, err := s.measureSource(ctx, "measure_sections", source)
+	measured, err := s.measureSource(ctx, req, "measure_sections", source)
 	if err != nil {
 		return nil, nil, err
 	}
+	if measured.prompt != nil {
+		return measured.prompt, nil, nil
+	}
+	ceiling := measured.ceiling
 	payload := measure.BuildPayload(measured.Report, measured.Sets, measured.Preferences)
 	sh := s.shapeOf(req)
 	positions, err := resolveSelectors(sh, payload, in.Sections)
@@ -192,7 +199,7 @@ func (s *Server) measureSections(ctx context.Context, req *mcp.CallToolRequest, 
 	if err != nil {
 		return nil, nil, err
 	}
-	out := MeasureSectionsResult{SectionCount: len(payload.Sections)}
+	out := MeasureSectionsResult{Setup: measured.setup, SectionCount: len(payload.Sections)}
 	if measured.PreferencesErr != nil {
 		out.Notices = append(out.Notices, "ignored metric preferences: "+display(measured.PreferencesErr.Error()))
 	}

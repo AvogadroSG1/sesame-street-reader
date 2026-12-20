@@ -36,16 +36,22 @@ var (
 // mcpSession is one `sesame-street-reader mcp` child process and the raw bytes
 // it wrote to stdout.
 type mcpSession struct {
-	cmd      *exec.Cmd
-	stdin    io.WriteCloser
-	stderr   *syncBuffer
-	lines    chan string
-	raw      syncBuffer
-	exited   chan struct{}
-	exitErr  error
-	nextID   int
-	modern   bool // calls carry the 2026-07-28 _meta
-	response string
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	stderr  *syncBuffer
+	lines   chan string
+	raw     syncBuffer
+	exited  chan struct{}
+	exitErr error
+	nextID  int
+	modern  bool // calls carry the 2026-07-28 _meta
+	// caps is the JSON of the client capabilities a 2026-07-28 call declares.
+	caps string
+	// lastParams are the params of the last call, before any _meta was added.
+	lastParams string
+	// elicitations are the server's elicitation/create requests, as received.
+	elicitations []string
+	response     string
 	// pages and cli hold a walk of the Section index and the CLI
 	// output it is compared with.
 	pages []string
@@ -78,6 +84,7 @@ func registerMCPSteps(sc *godog.ScenarioContext, w *world) {
 	registerMCPSettingsSteps(sc, w)
 	registerMCPUpdateSteps(sc, w)
 	registerMCPWorkflowSteps(sc, w)
+	registerMCPConsentSteps(sc, w)
 	sc.Step(`^the MCP server built with the "([^"]*)" tag is running$`, w.startTaggedMCP)
 	sc.Step(`^the host sends the request:$`, w.hostSendsRequest)
 	sc.Step(`^the host sends the notification:$`, w.hostSendsNotification)
@@ -130,6 +137,7 @@ func (w *world) startMCP(exe string, args ...string) error {
 	cmd := exec.Command(exe, append([]string{"mcp"}, args...)...)
 	cmd.Dir = w.work
 	cmd.Env = w.mcpEnv()
+	hostProcessGroup(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -230,8 +238,9 @@ func (w *world) call(method string, params string) (string, error) {
 	}
 	session.nextID++
 	id := session.nextID
+	session.lastParams = params
 	if session.modern {
-		params = withModernMeta(params)
+		params = withModernMeta(params, session.caps)
 	}
 	message := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":%q,"params":%s}`, id, method, params)
 	if err := session.send(message); err != nil {
@@ -245,9 +254,13 @@ func (w *world) call(method string, params string) (string, error) {
 	return response, nil
 }
 
-// withModernMeta adds the 2026-07-28 per-request _meta to a params object.
-func withModernMeta(params string) string {
-	const meta = `{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
+// withModernMeta adds the 2026-07-28 per-request _meta to a params object. caps
+// is the JSON of the client capabilities, and empty means none.
+func withModernMeta(params, caps string) string {
+	if caps == "" {
+		caps = "{}"
+	}
+	meta := `{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":` + caps + `}`
 	if params == "" || params == "{}" {
 		return `{"_meta":` + meta + `}`
 	}
@@ -550,6 +563,7 @@ func checkJSONRPCStream(raw string) error {
 			JSONRPC string          `json:"jsonrpc"`
 			Method  *string         `json:"method"`
 			ID      json.RawMessage `json:"id"`
+			Params  json.RawMessage `json:"params"`
 			Result  json.RawMessage `json:"result"`
 			Error   json.RawMessage `json:"error"`
 		}

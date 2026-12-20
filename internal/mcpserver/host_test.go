@@ -98,13 +98,23 @@ func (w *lockedWriter) Write(p []byte) (int, error) {
 // call sends one request and returns its response line.
 func (h *host) call(method, params string, modern bool) string {
 	h.t.Helper()
-	h.nextID++
 	if modern {
+		return h.callMeta(method, params, modernMeta)
+	}
+	return h.callMeta(method, params, "")
+}
+
+// callMeta is call with the per-request _meta of a 2026-07-28 host, which says
+// what the host supports. An empty meta sends none.
+func (h *host) callMeta(method, params, meta string) string {
+	h.t.Helper()
+	h.nextID++
+	if meta != "" {
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(params), &fields); err != nil {
 			h.t.Fatal(err)
 		}
-		fields["_meta"] = json.RawMessage(modernMeta)
+		fields["_meta"] = json.RawMessage(meta)
 		encoded, err := json.Marshal(fields)
 		if err != nil {
 			h.t.Fatal(err)

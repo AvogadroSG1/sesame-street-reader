@@ -10,6 +10,7 @@ import (
 	"io"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,6 +19,7 @@ import (
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecar"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecarsetup"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/syntaxsidecar"
 )
 
@@ -49,6 +51,16 @@ type Config struct {
 	Measure func(context.Context, measure.Options, measure.Input) (measure.Result, error)
 	// Connect replaces the real Sidecar connection. Tests set it.
 	Connect func(context.Context, sidecar.Config) (syntaxsidecar.Client, error)
+	// Launch starts an approved installer without waiting for it. Nil starts a
+	// detached `sidecar install` of the running executable. It is a seam for Go
+	// tests, which supply a controlled installer; a host cannot reach it.
+	Launch sidecarsetup.Launcher
+	// Executable is the absolute path of the running executable, which the
+	// installer and the repair command use. Empty uses os.Executable.
+	Executable string
+	// ShellGOOS is the GOOS whose shell quotes the repair command. Empty uses the
+	// build's. It is a seam for tests of the quoting.
+	ShellGOOS string
 	// ResultMeta is added to the `_meta` of every capped tool result. It is a
 	// seam for Go tests that must vary the encoded size of a result without
 	// changing its text. It is not reachable from a host. Nil adds nothing.
@@ -63,6 +75,11 @@ type Server struct {
 	impl *mcp.Implementation
 	// editMu serializes preference edits.
 	editMu sync.Mutex
+	// suppressed is set when the host declined or cancelled the setup prompt. It
+	// lasts for the life of this server.
+	suppressed atomic.Bool
+	// nonce makes the state a retry echoes specific to this server.
+	nonce string
 }
 
 // New builds the server and registers its tools.
@@ -87,7 +104,7 @@ func New(cfg Config) *Server {
 	if warning != "" {
 		_, _ = fmt.Fprintln(cfg.Err, warning)
 	}
-	s := &Server{cfg: cfg, mode: mode, impl: &mcp.Implementation{Name: ServerName, Version: cfg.Version}}
+	s := &Server{cfg: cfg, mode: mode, nonce: newNonce(), impl: &mcp.Implementation{Name: ServerName, Version: cfg.Version}}
 	s.mcp = mcp.NewServer(
 		s.impl,
 		&mcp.ServerOptions{

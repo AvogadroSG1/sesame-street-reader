@@ -37,6 +37,8 @@ type BoundaryNotices struct {
 // MeasureDocumentResult is the measure_document result. Document holds the
 // values `cogload --json` prints under "document", unchanged.
 type MeasureDocumentResult struct {
+	// Setup is the install stage and the availability of each model.
+	Setup        *SetupBlock  `json:"setup"`
 	Document     any          `json:"document"`
 	SectionCount int          `json:"section_count"`
 	RankingRule  string       `json:"ranking_rule"`
@@ -105,9 +107,10 @@ var documentRequired = []string{
 }
 
 func measureDocumentOutputSchema() *jsonschema.Schema {
-	const text = `{
+	text := `{
   "type": "object",
   "properties": {
+    "setup": ` + setupSchema + `,
     "document": {"type": "object", "properties": {}},
     "section_count": {"type": "integer", "minimum": 0},
     "ranking_rule": {"type": "string"},
@@ -150,7 +153,7 @@ func measureDocumentOutputSchema() *jsonschema.Schema {
       "additionalProperties": false
     }
   },
-  "required": ["document", "section_count", "ranking_rule", "sections"],
+  "required": ["setup", "document", "section_count", "ranking_rule", "sections"],
   "additionalProperties": false
 }`
 	var schema jsonschema.Schema
@@ -177,12 +180,17 @@ func (s *Server) measureDocument(ctx context.Context, req *mcp.CallToolRequest, 
 		}
 	}()
 
-	measured, ceiling, err := s.measureSource(ctx, "measure_document", in)
+	measured, err := s.measureSource(ctx, req, "measure_document", in)
 	if err != nil {
 		return nil, nil, err
 	}
+	if measured.prompt != nil {
+		return measured.prompt, nil, nil
+	}
+	ceiling := measured.ceiling
 	payload := measure.BuildPayload(measured.Report, measured.Sets, measured.Preferences)
 	out := MeasureDocumentResult{
+		Setup:        measured.setup,
 		Document:     payload.Document,
 		SectionCount: len(payload.Sections),
 		RankingRule:  RankingRuleText,
@@ -196,17 +204,28 @@ func (s *Server) measureDocument(ctx context.Context, req *mcp.CallToolRequest, 
 	return page, nil, err
 }
 
-// measureSource checks the request, reads its Document and measures it. A
-// request that fails the checks starts no Sidecar. tool names the caller in the
-// recovery hint. ceiling is the folder that governs the settings searches.
-func (s *Server) measureSource(ctx context.Context, tool string, in MeasureDocumentInput) (measure.Result, string, error) {
+// measurement is a measured Document with the setup report that goes with it. A
+// non-nil prompt replaces the result: it asks the host for approval to install.
+type measurement struct {
+	measure.Result
+	// ceiling is the folder that governs the settings searches.
+	ceiling string
+	setup   *SetupBlock
+	prompt  *mcp.CallToolResult
+}
+
+// measureSource checks the request, reads its Document and measures it, then
+// settles what setup does. A request that fails the checks starts no Sidecar and
+// no setup. tool names the caller in the recovery hint.
+func (s *Server) measureSource(ctx context.Context, req *mcp.CallToolRequest, tool string, in MeasureDocumentInput) (measurement, error) {
 	if faultHook != nil {
 		faultHook(s.cfg.Env)
 	}
 	input, ceiling, err := s.source(in)
 	if err != nil {
-		return measure.Result{}, "", err
+		return measurement{}, err
 	}
+	target := s.sidecarTarget()
 	measured, err := s.cfg.Measure(ctx, measure.Options{
 		Env:          s.cfg.Env,
 		PackagedRoot: s.cfg.PackagedRoot,
@@ -215,9 +234,10 @@ func (s *Server) measureSource(ctx context.Context, tool string, in MeasureDocum
 		Ceiling:      ceiling,
 	}, input)
 	if err != nil {
-		return measure.Result{}, "", newToolError(fmt.Sprintf("measurement failed: %s.", display(err.Error())), "Check the Vocabulary Sets and the Document named in the message, then call "+tool+" again.")
+		return measurement{}, newToolError(fmt.Sprintf("measurement failed: %s.", display(err.Error())), "Check the Vocabulary Sets and the Document named in the message, then call "+tool+" again.")
 	}
-	return measured, ceiling, nil
+	setup, prompt := s.settleSetup(ctx, req, tool, target, measured.Report)
+	return measurement{Result: measured, ceiling: ceiling, setup: setup, prompt: prompt}, nil
 }
 
 // source checks the request and reads its Document. It runs before any setup:

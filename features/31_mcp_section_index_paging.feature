@@ -16,8 +16,8 @@ Feature: measure_document pages the Section index within the result size limits
     And the tool result carries the same compact JSON as structured content and text
     And the raw result is within both limits
     And the JSON at "result.structuredContent.section_count" is 150
-    And the page holds 51 whole rows from position 0
-    And the page continues at position 51
+    And the JSON at "result.structuredContent.sections.0.position" is 0
+    And the JSON at "result.structuredContent.next_index_start" equals the JSON at "result.structuredContent.sections.#"
     And the server stops cleanly when the host closes stdin
     And every line the server wrote to stdout is a JSON-RPC message
 

@@ -90,6 +90,8 @@ type world struct {
 	stderr       string
 	exitCode     int
 	mcp          *mcpSession       // the running `mcp` child, when a scenario started one
+	mcpOthers    []*mcpSession     // servers a scenario set aside to start another
+	cleanups     []func()          // run before the scenario's folders are removed
 	mcpRequested []int             // the positions of the last measure_sections request
 	tree         map[string]string // a snapshot of the folder tree, for the edit scenarios
 }
@@ -110,6 +112,9 @@ func initializeScenario(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		for _, cleanup := range w.cleanups {
+			cleanup()
+		}
 		w.stopMCP()
 		_ = os.RemoveAll(filepath.Dir(w.work))
 		return ctx, nil
@@ -478,18 +483,29 @@ func (w *world) fileEquals(name string, body *godog.DocString) error {
 // sidecarIsInstalled points the command at the Python environment that
 // `mise run setup` creates. It fails, rather than skips, when that is missing.
 func (w *world) sidecarIsInstalled() error {
-	python, err := filepath.Abs(venvPython(filepath.Join("..", "sidecar")))
+	python, err := w.realSidecarEnv()
 	if err != nil {
 		return err
 	}
+	return w.setEnv("SESAME_SIDECAR_PYTHON", python)
+}
+
+// realSidecarEnv sets the model-cache variables the real Sidecar needs under
+// the scenario's temporary HOME and returns its interpreter. It does not select
+// the interpreter, so a scenario can reach it another way.
+func (w *world) realSidecarEnv() (string, error) {
+	python, err := filepath.Abs(venvPython(filepath.Join("..", "sidecar")))
+	if err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(python); err != nil {
-		return fmt.Errorf("the sidecar environment is missing (%s); run `mise run setup`", python)
+		return "", fmt.Errorf("the sidecar environment is missing (%s); run `mise run setup`", python)
 	}
 	// Scenario HOME is temporary; preserve the installed model cache unless a
 	// scenario explicitly redirects HF_HOME.
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return err
+		return "", err
 	}
 	hfHome := os.Getenv("HF_HOME")
 	if hfHome == "" {
@@ -500,12 +516,12 @@ func (w *world) sidecarIsInstalled() error {
 		}
 	}
 	if err := w.setEnv("HF_HOME", hfHome); err != nil {
-		return err
+		return "", err
 	}
 	for _, key := range []string{"HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"} {
 		if val := os.Getenv(key); val != "" {
 			if err := w.setEnv(key, val); err != nil {
-				return err
+				return "", err
 			}
 		}
 	}
@@ -525,14 +541,14 @@ func (w *world) sidecarIsInstalled() error {
 		if !filepath.IsAbs(cache) {
 			cache, err = filepath.Abs(filepath.Join("..", cache))
 			if err != nil {
-				return err
+				return "", err
 			}
 		}
 		if err := w.setEnv("SESAME_MODEL_CACHE", cache); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return w.setEnv("SESAME_SIDECAR_PYTHON", python)
+	return python, nil
 }
 
 // osTags limits scenarios to the host OS: @windows runs only on Windows and
