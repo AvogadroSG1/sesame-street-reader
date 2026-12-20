@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strings"
 )
 
 // Env is an environment. Its zero value is the process environment.
@@ -28,9 +29,18 @@ type Env struct {
 func New(cwd string, vars map[string]string) Env {
 	copied := make(map[string]string, len(vars))
 	for key, value := range vars {
-		copied[key] = value
+		copied[envKey(key)] = value
 	}
 	return Env{explicit: true, vars: copied, cwd: cwd}
+}
+
+// envKey is the map key for a variable name. Windows variable names ignore
+// case, so an explicit Env folds them there as the operating system does.
+func envKey(name string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToUpper(name)
+	}
+	return name
 }
 
 // IsProcess reports whether e is the process environment.
@@ -41,7 +51,7 @@ func (e Env) Getenv(key string) string {
 	if !e.explicit {
 		return os.Getenv(key)
 	}
-	return e.vars[key]
+	return e.vars[envKey(key)]
 }
 
 // LookupEnv returns the value of key and whether it is set. An empty value that
@@ -50,7 +60,7 @@ func (e Env) LookupEnv(key string) (string, bool) {
 	if !e.explicit {
 		return os.LookupEnv(key)
 	}
-	value, ok := e.vars[key]
+	value, ok := e.vars[envKey(key)]
 	return value, ok
 }
 
@@ -65,7 +75,7 @@ func (e Env) With(key, value string) Env {
 		next = New(e.cwd, e.vars)
 		next.processCwd = e.processCwd
 	}
-	next.vars[key] = value
+	next.vars[envKey(key)] = value
 	return next
 }
 
@@ -128,7 +138,7 @@ func (e Env) UserHomeDir() (string, error) {
 	case "plan9":
 		name = "home"
 	}
-	if home := e.vars[name]; home != "" {
+	if home := e.vars[envKey(name)]; home != "" {
 		return home, nil
 	}
 	return "", errors.New("$" + name + " is not defined")
@@ -169,7 +179,7 @@ func (e Env) UserCacheDir() (string, error) {
 }
 
 func (e Env) required(name string) (string, error) {
-	if value := e.vars[name]; value != "" {
+	if value := e.vars[envKey(name)]; value != "" {
 		return value, nil
 	}
 	return "", errors.New("%" + name + "% is not defined")
@@ -184,7 +194,7 @@ func (e Env) underHome(parts ...string) (string, error) {
 }
 
 func (e Env) xdg(name, fallback string) (string, error) {
-	if dir := e.vars[name]; dir != "" {
+	if dir := e.vars[envKey(name)]; dir != "" {
 		if !filepath.IsAbs(dir) {
 			return "", errors.New("path in $" + name + " is relative")
 		}
@@ -202,7 +212,7 @@ func processVars() map[string]string {
 	for _, pair := range os.Environ() {
 		for i := 0; i < len(pair); i++ {
 			if pair[i] == '=' && i > 0 {
-				vars[pair[:i]] = pair[i+1:]
+				vars[envKey(pair[:i])] = pair[i+1:]
 				break
 			}
 		}
