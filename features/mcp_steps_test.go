@@ -77,6 +77,7 @@ func registerMCPSteps(sc *godog.ScenarioContext, w *world) {
 	registerMCPSectionSteps(sc, w)
 	registerMCPSettingsSteps(sc, w)
 	registerMCPUpdateSteps(sc, w)
+	registerMCPWorkflowSteps(sc, w)
 	sc.Step(`^the MCP server built with the "([^"]*)" tag is running$`, w.startTaggedMCP)
 	sc.Step(`^the host sends the request:$`, w.hostSendsRequest)
 	sc.Step(`^the host sends the notification:$`, w.hostSendsNotification)
@@ -355,6 +356,7 @@ func (w *world) toolMatchesFixture(tool, name string) error {
 		IndexStartDescription  string `json:"index_start_description"`
 		SectionsDescription    string `json:"sections_description"`
 		IncludeTextDescription string `json:"include_text_description"`
+		FileDescription        string `json:"file_description"`
 		Annotations            struct {
 			Title           string `json:"title"`
 			ReadOnlyHint    bool   `json:"readOnlyHint"`
@@ -395,6 +397,7 @@ func (w *world) toolMatchesFixture(tool, name string) error {
 		{"inputSchema.properties.directory.description", want.DirectoryDescription},
 		{"inputSchema.properties.sections.description", want.SectionsDescription},
 		{"inputSchema.properties.include_text.description", want.IncludeTextDescription},
+		{"inputSchema.properties.file.description", want.FileDescription},
 	} {
 		if extra.want != "" {
 			checks = append(checks, struct {

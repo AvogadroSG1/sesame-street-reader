@@ -14,18 +14,22 @@ dependencies:
   - .agents/skills/cognitive-load-writer/references/diagram-rewrites.md
   - .agents/skills/cognitive-load-writer/references/examples.md
   - .agents/skills/cognitive-load-writer/references/glossary.md
+  - .agents/skills/cognitive-load-writer/references/measure-with-cli.md
+  - .agents/skills/cognitive-load-writer/references/measure-with-mcp.md
   - .agents/skills/cognitive-load-writer/references/metrics-reference.md
   - .agents/skills/cognitive-load-writer/references/reader-profiles.md
   - .agents/skills/cognitive-load-writer/references/targets-and-preferences.md
   deployed_file_hashes:
-    .agents/skills/cognitive-load-writer/SKILL.md: sha256:8d7eadc0c90c4d80446aaea84cb0ab1f10df5b76453fe23c8913f10ffc0e9aa7
+    .agents/skills/cognitive-load-writer/SKILL.md: sha256:1ce46e23e7b2f00859f78ad1071ca001bdb5e7299db8e879ad2b19af1b169eed
     .agents/skills/cognitive-load-writer/evals/evals.json: sha256:981b3ba4ba144f8efa9b862e075dab3b3793e8211d2c7da3a872d1fd2d50cb12
-    .agents/skills/cognitive-load-writer/references/diagram-rewrites.md: sha256:2ef475a345165500d9069cedfa4c4345ecd45ae03b6ecefc5d344b1440b776a6
-    .agents/skills/cognitive-load-writer/references/examples.md: sha256:890124cadbe17881d1a1a1fc54de75ddfb52c84a17e699d53fca9b0feef58d13
+    .agents/skills/cognitive-load-writer/references/diagram-rewrites.md: sha256:2c1ae045815a4512d50787472cd2f0b9478c69402787860aea3b4ab541eb52cf
+    .agents/skills/cognitive-load-writer/references/examples.md: sha256:b41517f61b438358a78a1c2a49135206e15b8e6ef0a0fcbc47a57a28b38a4b6c
     .agents/skills/cognitive-load-writer/references/glossary.md: sha256:0bdb1bbc699ab79efb898e6973bae7c058f665768b0e5ba056aea2cc86c37ee7
+    .agents/skills/cognitive-load-writer/references/measure-with-cli.md: sha256:5ff8ed847b6d35e12db7e773ff81f508a1b018be4b88c81d5407d2a14f6e6c78
+    .agents/skills/cognitive-load-writer/references/measure-with-mcp.md: sha256:417e6ea7e2ff3e54c77e696f81d5e25f64ccfdb6d955875b844ad089a51ac0f6
     .agents/skills/cognitive-load-writer/references/metrics-reference.md: sha256:8240369654b1539644afebb1531a033a05d2f017dadcdc393a86db91114d698f
-    .agents/skills/cognitive-load-writer/references/reader-profiles.md: sha256:735d197176a2783766c869f80f4f92d02a63acf208fef513b833033fba0931d9
-    .agents/skills/cognitive-load-writer/references/targets-and-preferences.md: sha256:1c75841918cb9fba0b98aa8d4e3679392ed24aaa6111ddbffca8a2dacf2ce61c
+    .agents/skills/cognitive-load-writer/references/reader-profiles.md: sha256:2ffe6bfa23524338f88fe4f7e29ef3e896c25875b9f4913c369a4588ac46c592
+    .agents/skills/cognitive-load-writer/references/targets-and-preferences.md: sha256:e8a63ab7f9f3e30a1f0215bb36b16d26104163064c974e6bfc46bf976a56f70a
   source: local
   local_path: ./skills/cognitive-load-writer
   content_hash: sha256:47b421e306495859112824ea57d078dbdaaf349afde77ab902ec3c612f23b6be

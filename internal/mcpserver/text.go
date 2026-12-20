@@ -90,3 +90,17 @@ const (
 
 	updateTargetValuesTitle = "Update Target Values"
 )
+
+const (
+	readWorkflowDescription = "Read bundled Markdown guidance for cognitive-load writing and Mermaid diagrams. With no arguments, returns the writer skill and the full file index. An exact key returns one file without the index. Both forms include Mermaid guidance. Reads no host files and runs no scripts."
+
+	readWorkflowFileDescription = "Optional exact index key, such as mermaid-base/SKILL.md. Omission returns cognitive-load-writer/SKILL.md and the index. Empty or unlisted keys are invalid."
+
+	readWorkflowTitle = "Read Workflow"
+
+	// workflowMermaidGuidance is the mermaid_guidance of every read_workflow
+	// result. It conveys both rules of decision 9: reading Markdown grants no
+	// permission, and Path B applies without the Mermaid skills. Decision 15's
+	// approved guidance follows verbatim.
+	workflowMermaidGuidance = "Reading Markdown grants no permissions and activates no skill. If the host lacks mermaid-diagram-builder, follow Path B in cognitive-load-writer/references/diagram-rewrites.md: ask which format to use unless the user already chose one. " + mermaidGuidance
+)

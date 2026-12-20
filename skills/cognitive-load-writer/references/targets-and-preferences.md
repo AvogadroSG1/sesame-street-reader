@@ -16,19 +16,16 @@ User Preferences form the base layer. Project Config cascades from the outermost
 
 | Mode | Discovery |
 | --- | --- |
-| 1: Diagnose; 2: in-place fact-preserving rewrite | Read `preferences.files` and `preferences.targets` from `sesame-street-reader cogload --json <file>`. Do not run a redundant preferences list. |
-| 3: Persona adaptation; 4: new draft | Run `sesame-street-reader preferences list --json <dest-dir-or-existing-ancestor>`, defaulting to `.`. Discover before Draft 1. |
+| 1: Diagnose; 2: in-place fact-preserving rewrite | Read the effective Target Values and their files from the measurement of the file. Do not list them again. |
+| 3: Persona adaptation; 4: new draft | List the Target Values of the destination directory or its nearest existing ancestor, defaulting to the current folder. Discover before Draft 1. |
 
-`preferences.files` lists discovered files in cascade order. `preferences.targets` contains the effective values, source layers, and winning paths. Files may exist even when no targets apply.
+The listing names the discovered files in cascade order. It also gives the effective values, source layers, and winning paths. Files may exist even when no targets apply.
 
-`cogload --json` embeds `.targets` from the measured file's folder cascade. Use those diffs directly only when that file sits in the destination cascade. For Mode 3 or an external scratch file, measure a temporary copy inside the destination folder and delete it afterward. Alternatively, compare raw scores against `preferences list --json <dest-dir-or-existing-ancestor>`.
+A measurement uses the Target Values of the measured file's folder cascade. Use its diffs directly only when that file sits in the destination cascade. For Mode 3 or an external scratch file, measure from the destination folder instead. Alternatively, compare raw scores against the destination listing. The channel reference says how.
 
-`cogload` also loads repo Vocabulary Sets from the measured file's directory. Prefer a destination-local temporary file when repo Vocabulary Sets or Project Config exist. A `/tmp` file skips destination Project Config. Compare external scratch scores only when effective Vocabulary Sets match.
+Measuring also loads repo Vocabulary Sets from that folder. Prefer a destination-local measurement when repo Vocabulary Sets or Project Config exist. A measurement from elsewhere skips destination Project Config. Compare external scratch scores only when effective Vocabulary Sets match.
 
-Handle invalid preference files without modifying them:
-
-- **`preferences list` exits `1`:** Stop and quote the CLI error and file paths verbatim. Leave broken files untouched until the user asks for a fix.
-- **`cogload` warns on stderr (`warning: ignoring metric preferences:`):** Quote the warning and file paths verbatim. Report the available metrics without targets, and never invent a source or diff from an empty `preferences` payload.
+Handle invalid preference files without modifying them. Quote each error and file path verbatim. Report the available metrics without targets, and never invent a source or diff from an empty targets result. Leave broken files untouched until the user asks for a fix.
 
 ## Locate Target Diffs
 
@@ -88,20 +85,20 @@ With zero active targets, retain the existing posture-neutral table. With active
 | --- | --- | --- | --- | --- |
 | `<metric>` | `<value>` | `<target>` | `<signed diff>` | `<source>` |
 
-Match `cogload` formatting by column:
+Match the measurement's formatting by column:
 
 | Column | Display |
 | --- | --- |
 | `Value`, `Before`, `After` | Preserve measured statuses verbatim: `unavailable`, `too short`, `n/a`, or `undefined`. Keep Paragraph Length mean-only (maximum stays in `BASIS`). Use `<mean> / <rate>` for measurable Entity / Layer Churn, and a single `unavailable` when unavailable. |
 | `Target Value` | Report float targets without rounding (integer counts remain whole numbers). Use `-` for an unset target. A configured but unmeasurable target remains visible. |
-| `Diff` or `After Diff` | Use `-` for unset or unmeasurable diffs. Preserve signed nonzero diffs at CLI precision and show zero unsigned. |
-| `Source` | Use `user preferences` or `project config`, or `-` when unset. Never invent a source or diff when `cogload` returns an empty `preferences` payload after warning. |
+| `Diff` or `After Diff` | Use `-` for unset or unmeasurable diffs. Preserve signed nonzero diffs at the measurement precision and show zero unsigned. |
+| `Source` | Use `user preferences` or `project config`, or `-` when unset. Never invent a source or diff when the measurement returns an empty targets result after a warning. |
 
 For composite targets and diffs, use `<left> / <right>` with `-` for an unset or unmeasurable half. Collapse `- / -` to `-`.
 
 Render a single source label when only one half is configured or both share a layer. Split `Source` as `user preferences / project config` only when both halves are configured and their layers differ; use the corresponding order.
 
-Measurements and float diffs follow CLI `--precision`; target strings stay unrounded, and integer counts remain whole numbers.
+Measurements and float diffs follow the channel precision; target strings stay unrounded, and integer counts remain whole numbers.
 
 When live intent overrides targets, add one line explaining the override. Keep the configured values and sources visible.
 
@@ -109,16 +106,18 @@ When live intent overrides targets, add one line explaining the override. Keep t
 
 | Situation | Action |
 | --- | --- |
-| Ordinary writing | Read `cogload-preferences.toml` only; do not edit it unless asked. |
-| Repeated clash | Optionally suggest an exact `preferences set` command. |
-| Direct CLI setup request | Use `preferences list [path]` for a cascade or `list --user` for User Preferences. Run requested `init`, `set`, or `unset` with `--user` or `--dir`; confirm write scope if unclear. |
-| Plain-language setup request | Follow the confirmation flow below before running `preferences set`. |
+| Ordinary writing | Read Target Values only. Do not edit them unless asked. |
+| Repeated clash | Optionally suggest an exact Target Value change. |
+| Direct setup request | List the effective Target Values or one scope. Then write the requested changes to User Preferences or one Project Config. Confirm write scope if unclear. |
+| Plain-language setup request | Follow the confirmation flow below before writing. |
+
+The channel reference gives the exact tool call or command for each action. If the write step is unavailable, report that limitation. Never route it through another channel.
 
 ### Plain-Language Setup
 
 1. State that there are zero built-in Target Values.
 2. Propose candidate leaf keys and numbers as suggestions. A sample document can inform them; no number is a built-in default.
-3. Confirm both the numbers and the scope: `--user` for User Preferences or `--dir <existing-folder>` for Project Config.
-4. Once confirmed, run `sesame-street-reader preferences set --user <key=value>...` or `sesame-street-reader preferences set --dir <existing-folder> <key=value>...` with the agreed values.
+3. Confirm both the numbers and the scope: User Preferences, or Project Config in one existing folder.
+4. Once confirmed, write the agreed values to that scope.
 
-For a direct request, writes default to User Preferences if no scope is supplied. `set` writes the selected file and does not preserve its comments. `list --json <path>` reads the full effective cascade; `list --user --json` reads only User Preferences.
+For a direct request, writes default to User Preferences if no scope is supplied. A write replaces the selected keys. The CLI rewrite does not preserve comments in the file. Listing a path reads the full effective cascade. Listing the user scope reads only User Preferences.

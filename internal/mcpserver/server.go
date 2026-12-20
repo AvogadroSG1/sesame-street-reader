@@ -104,6 +104,7 @@ func New(cfg Config) *Server {
 	s.addListTargetValues()
 	s.addListVocabularySets()
 	s.addUpdateTargetValues()
+	s.addReadWorkflow()
 	return s
 }
 
