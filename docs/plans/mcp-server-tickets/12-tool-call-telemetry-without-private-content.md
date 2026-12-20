@@ -1,10 +1,10 @@
 # 12: Tool call telemetry without private content
 
-- Beads: `ssr-5fa.12`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [04](04-section-index-paging-and-result-size-limits.md)
-- Decisions: 19
+- Decisions: [19](../../wayfinder/mcp-server/issues/19-tool-telemetry.md#answer)
 
 ## What to build
 
@@ -29,3 +29,7 @@ An operator diagnoses slow tools without collecting drafts.
 - [ ] Byte counts match the raw stdio result sizes.
 - [ ] With no endpoint, the server stays silent.
 - [ ] The existing telemetry test still passes.
+
+## Progress
+
+Nothing yet. Append dated notes here.

@@ -1,10 +1,10 @@
 # 01: Prefactor: stream-safe measurement builders
 
-- Beads: `ssr-5fa.1`
 - Type: task
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: None (can start immediately)
-- Decisions: 06 (stdout audit)
+- Decisions: [06](../../wayfinder/mcp-server/issues/06-stdout-audit.md#answer) (stdout audit)
 
 ## What to build
 
@@ -21,3 +21,7 @@ Extract the CLI payload builders, target differences and lazy Sidecar startup. P
 - [ ] Measurement and settings values come from builders that take explicit directories, environment and writers.
 - [ ] No extracted path reads stdin or writes stdout. Child streams are isolated.
 - [ ] CLI output and exit codes are unchanged. The BDD suite and parity corpus pass.
+
+## Progress
+
+Nothing yet. Append dated notes here.

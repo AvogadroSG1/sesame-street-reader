@@ -1,10 +1,10 @@
 # 03: Folder Grants and inline text for measurement
 
-- Beads: `ssr-5fa.3`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [02](02-walking-skeleton.md)
-- Decisions: 14, 16 (folder arguments)
+- Decisions: [14](../../wayfinder/mcp-server/issues/14-file-access-boundary.md#answer), [16](../../wayfinder/mcp-server/issues/16-host-registration.md#answer) (folder arguments)
 
 ## What to build
 
@@ -30,3 +30,7 @@ Accept exactly one of `path` or `text`. Only text accepts `directory`. Omitting 
 - [ ] A settings search stops at the governing folder and reports `boundary_notices` only when shortened.
 - [ ] Inline text with and without `directory` matches CLI values for the same content.
 - [ ] Oversized, non-UTF-8 and NUL inputs fail before setup or mutation.
+
+## Progress
+
+Nothing yet. Append dated notes here.

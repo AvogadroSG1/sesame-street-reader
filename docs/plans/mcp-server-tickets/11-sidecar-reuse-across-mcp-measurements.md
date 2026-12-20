@@ -1,10 +1,10 @@
 # 11: Sidecar reuse across MCP measurements
 
-- Beads: `ssr-5fa.11`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [09](09-model-consent-detached-setup-and-manual-repair.md)
-- Decisions: 20
+- Decisions: [20](../../wayfinder/mcp-server/issues/20-sidecar-reuse.md#answer)
 
 ## What to build
 
@@ -30,3 +30,7 @@ A frequent reviewer gets fast successive checks. A busy worker never blocks the 
 - [ ] A repair replaces a warm worker even when its path stays the same.
 - [ ] Cancelling one call leaves other waiters intact.
 - [ ] No Document, parse or index survives a call.
+
+## Progress
+
+Nothing yet. Append dated notes here.

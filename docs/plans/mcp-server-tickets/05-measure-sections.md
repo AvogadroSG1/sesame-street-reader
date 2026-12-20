@@ -1,10 +1,10 @@
 # 05: measure_sections: inspect whole Sections by position
 
-- Beads: `ssr-5fa.5`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [04](04-section-index-paging-and-result-size-limits.md)
-- Decisions: 07, 18
+- Decisions: [07](../../wayfinder/mcp-server/issues/07-workflow-tool-list.md#answer), [18](../../wayfinder/mcp-server/issues/18-result-size-limits.md#answer)
 
 ## What to build
 
@@ -26,3 +26,7 @@ An editor opens the densest Sections and sees their Prose Blocks. Sentence text 
 - [ ] `include_text` defaults off and adds Sentence text when set.
 - [ ] Partial results name every omitted position and the summary line.
 - [ ] Ambiguous and unknown selectors return bounded tool errors.
+
+## Progress
+
+Nothing yet. Append dated notes here.

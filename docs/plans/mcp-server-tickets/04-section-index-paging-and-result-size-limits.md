@@ -1,10 +1,10 @@
 # 04: Section index paging and result size limits
 
-- Beads: `ssr-5fa.4`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [02](02-walking-skeleton.md)
-- Decisions: 18, 07
+- Decisions: [18](../../wayfinder/mcp-server/issues/18-result-size-limits.md#answer), [07](../../wayfinder/mcp-server/issues/07-workflow-tool-list.md#answer)
 
 ## What to build
 
@@ -30,3 +30,7 @@ A long draft returns a compact, ranked index instead of full CLI output.
 - [ ] Paging returns whole rows, `section_count` and `next_index_start` when needed.
 - [ ] Ranking follows the target rule and the result states it.
 - [ ] Oversized errors are bounded and remain valid JSON.
+
+## Progress
+
+Nothing yet. Append dated notes here.

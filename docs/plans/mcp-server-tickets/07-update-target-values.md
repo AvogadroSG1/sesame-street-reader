@@ -1,10 +1,10 @@
 # 07: update_target_values: atomic preference edits
 
-- Beads: `ssr-5fa.7`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [06](06-list-target-values-and-list-vocabulary-sets.md)
-- Decisions: 07, 14, 18
+- Decisions: [07](../../wayfinder/mcp-server/issues/07-workflow-tool-list.md#answer), [14](../../wayfinder/mcp-server/issues/14-file-access-boundary.md#answer), [18](../../wayfinder/mcp-server/issues/18-result-size-limits.md#answer)
 
 ## What to build
 
@@ -28,3 +28,7 @@ A user sets or removes a target override. A failed edit preserves the original f
 - [ ] A read-only or missing project directory is refused with no write.
 - [ ] A result that cannot fit fails before any write.
 - [ ] Linked write paths and atomic replacement targets pass the boundary checks.
+
+## Progress
+
+Nothing yet. Append dated notes here.

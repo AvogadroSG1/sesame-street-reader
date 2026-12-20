@@ -1,10 +1,10 @@
 # 10: Native Skills extension: list, get and skill resources
 
-- Beads: `ssr-5fa.10`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [08](08-writer-skill-split-and-read-workflow-fallback.md)
-- Decisions: 01, 02, 21 (server duties)
+- Decisions: [01](../../wayfinder/mcp-server/issues/01-go-sdk-skills-extension.md#answer), [02](../../wayfinder/mcp-server/issues/02-client-skills-support.md#answer), [21](../../wayfinder/mcp-server/issues/21-skill-version-compatibility.md#answer) (server duties)
 
 ## What to build
 
@@ -29,3 +29,7 @@ The server supplies sizes, digests and frontmatter. Approval stays a host duty.
 - [ ] Changing any served file changes its manifest entry.
 - [ ] Served bytes match the skill sources and the `read_workflow` bytes.
 - [ ] Evals are never served. Limits are enforced.
+
+## Progress
+
+Nothing yet. Append dated notes here.

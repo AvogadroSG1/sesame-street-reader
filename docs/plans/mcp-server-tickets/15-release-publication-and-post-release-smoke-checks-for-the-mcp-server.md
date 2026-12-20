@@ -1,10 +1,10 @@
 # 15: Release publication and post-release smoke checks for the MCP Server
 
-- Beads: `ssr-5fa.15`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [13](13-opt-in-host-registration.md), [14](14-mcpb-bundles-for-macos-arm64-and-windows-x64-with-pull-request-validation.md)
-- Decisions: 11, 13
+- Decisions: [11](../../wayfinder/mcp-server/issues/11-release-channels.md#answer), [13](../../wayfinder/mcp-server/issues/13-verification.md#answer)
 
 ## What to build
 
@@ -27,3 +27,7 @@ A team member verifies the download. Users receive the same bundles that were te
 - [ ] Published bundles carry checksums and attestations for the tested bytes.
 - [ ] Smoke results name any failing channel.
 - [ ] The existing macOS and Windows release paths still pass.
+
+## Progress
+
+Nothing yet. Append dated notes here.

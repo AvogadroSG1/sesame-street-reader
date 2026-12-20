@@ -1,10 +1,10 @@
 # 13: Opt-in host registration: mcp register for Codex, Pi and Oh My Pi
 
-- Beads: `ssr-5fa.13`
 - Type: feature
-- Status: ready-for-agent
+- Status: open
+- Claimed by: nobody
 - Blocked by: [03](03-folder-grants-and-inline-text-for-measurement.md), [09](09-model-consent-detached-setup-and-manual-repair.md)
-- Decisions: 16, 11
+- Decisions: [16](../../wayfinder/mcp-server/issues/16-host-registration.md#answer), [11](../../wayfinder/mcp-server/issues/11-release-channels.md#answer)
 
 ## What to build
 
@@ -30,3 +30,7 @@ A CLI user opts into MCP for one host. Installers never touch host settings.
 - [ ] Homebrew, Scoop and Install Script paths resolve to their stable spelling. `--executable` overrides.
 - [ ] Oh My Pi output is one JSON object on stdout with status on stderr and exit 0.
 - [ ] Registration never starts model setup.
+
+## Progress
+
+Nothing yet. Append dated notes here.
