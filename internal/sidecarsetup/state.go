@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -121,7 +122,11 @@ func statePath(root string) string { return filepath.Join(root, StateFile) }
 
 // readState reads the state file. A missing file is not an error.
 func readState(root string) (State, bool, error) {
-	data, err := os.ReadFile(statePath(root))
+	var data []byte
+	err := retrySharing(func() (err error) {
+		data, err = os.ReadFile(statePath(root))
+		return err
+	})
 	if errors.Is(err, os.ErrNotExist) {
 		return State{}, false, nil
 	}
@@ -133,6 +138,21 @@ func readState(root string) (State, bool, error) {
 		return State{}, false, fmt.Errorf("read the install state %s: %w", statePath(root), err)
 	}
 	return state, true, nil
+}
+
+// retrySharing runs op again while Windows refuses it because another handle
+// has the state file open: a reader blocks the replacing rename there, and the
+// rename blocks a reader. Elsewhere, and for a missing file, it runs op once.
+func retrySharing(op func() error) error {
+	err := op()
+	if runtime.GOOS != "windows" {
+		return err
+	}
+	for attempt := 0; err != nil && !errors.Is(err, os.ErrNotExist) && attempt < 100; attempt++ {
+		time.Sleep(5 * time.Millisecond)
+		err = op()
+	}
+	return err
 }
 
 // writeState replaces the state file atomically.
@@ -157,7 +177,7 @@ func writeState(root string, state State) error {
 		_ = os.Remove(name)
 		return fmt.Errorf("write the install state: %w", err)
 	}
-	if err := os.Rename(name, statePath(root)); err != nil {
+	if err := retrySharing(func() error { return os.Rename(name, statePath(root)) }); err != nil {
 		_ = os.Remove(name)
 		return fmt.Errorf("write the install state: %w", err)
 	}
