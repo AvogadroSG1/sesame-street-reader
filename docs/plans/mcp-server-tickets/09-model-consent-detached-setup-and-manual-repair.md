@@ -1,7 +1,7 @@
 # 09: Model consent, detached setup and manual repair
 
 - Type: feature
-- Status: claimed
+- Status: done
 - Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [02](02-walking-skeleton.md)
 - Decisions: [10](../../wayfinder/mcp-server/issues/10-auto-install-consent.md#answer), [04](../../wayfinder/mcp-server/issues/04-long-running-operations.md#answer)
@@ -30,12 +30,15 @@ A first-time user approves the model download. An offline user keeps writing wit
 - **Then** setup starts only as that mode allows, the call returns the seven Go metrics promptly with stage and gap reasons, approved setup survives host exit.
 - **And** a failed setup yields a shell-quoted repair command.
 
-- [ ] Table-driven cases with a controlled installer cover all three modes and hosts without prompts.
-- [ ] An inference failure or broken override never starts setup.
-- [ ] Results during setup keep all Go metrics and any working model results, with reasons for gaps.
-- [ ] Concurrent calls at one root start at most one install.
-- [ ] A later call after repair returns all thirteen metrics.
+- [x] Table-driven cases with a controlled installer cover all three modes and hosts without prompts.
+- [x] An inference failure or broken override never starts setup.
+- [x] Results during setup keep all Go metrics and any working model results, with reasons for gaps.
+- [x] Concurrent calls at one root start at most one install.
+- [x] A later call after repair returns all thirteen metrics.
 
 ## Progress
 
-Nothing yet. Append dated notes here.
+- 2026-12-20: Done. `internal/sidecarsetup` holds the lock, the state file and the detached launch. `features/36_mcp_model_consent.feature` covers the three modes with a stand-in installer. A hand replay confirmed the prompt, a decline and the repair command. Pull request: [#33](https://github.com/AvogadroSG1/sesame-street-reader/pull/33).
+- The decision gives no literal prompt text, so the form message and its one `install` field are new and open to review.
+- The Windows detach and lock code compiles but ran on no Windows machine here. The detached-survival test is Unix-only.
+- The ready handshake and the rule against dialling a daemon during setup belong to Work Item 11.

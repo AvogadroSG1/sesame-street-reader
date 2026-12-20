@@ -1,8 +1,8 @@
 # 10: Native Skills extension: list, get and skill resources
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [08](08-writer-skill-split-and-read-workflow-fallback.md)
 - Decisions: [01](../../wayfinder/mcp-server/issues/01-go-sdk-skills-extension.md#answer), [02](../../wayfinder/mcp-server/issues/02-client-skills-support.md#answer), [21](../../wayfinder/mcp-server/issues/21-skill-version-compatibility.md#answer) (server duties)
 
