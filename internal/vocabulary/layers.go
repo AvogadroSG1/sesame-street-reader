@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 )
 
 // UserDir returns the user's vocabulary directory, <config dir>/sesame-street-reader/vocabulary.
@@ -16,14 +18,19 @@ import (
 // relative $XDG_CONFIG_HOME (Linux and other Unix systems), the config dir is
 // the XDG default, $HOME/.config.
 func UserDir() (string, error) {
-	base := os.Getenv("XDG_CONFIG_HOME")
+	return UserDirIn(hostenv.Env{})
+}
+
+// UserDirIn is UserDir for the environment env: it reads no process state.
+func UserDirIn(env hostenv.Env) (string, error) {
+	base := env.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(base) {
-		dir, err := os.UserConfigDir()
+		dir, err := env.UserConfigDir()
 		if err != nil {
 			if base == "" {
 				return "", fmt.Errorf("find the user config directory: %w", err)
 			}
-			home, homeErr := os.UserHomeDir()
+			home, homeErr := env.UserHomeDir()
 			if homeErr != nil {
 				return "", fmt.Errorf("find the user config directory: %w", homeErr)
 			}
@@ -36,7 +43,12 @@ func UserDir() (string, error) {
 
 // UserLayer returns the user's layer, the directory UserDir names.
 func UserLayer() (Layer, error) {
-	dir, err := UserDir()
+	return UserLayerIn(hostenv.Env{})
+}
+
+// UserLayerIn is UserLayer for the environment env.
+func UserLayerIn(env hostenv.Env) (Layer, error) {
+	dir, err := UserDirIn(env)
 	if err != nil {
 		return Layer{}, err
 	}
@@ -49,7 +61,13 @@ func UserLayer() (Layer, error) {
 // when there is none. It returns the zero Layer when nothing is found. A path
 // component that is a file, rather than a directory, holds nothing.
 func RepoLayer(docDir string) (Layer, error) {
-	dir, err := filepath.Abs(docDir)
+	return RepoLayerIn(hostenv.Env{}, docDir)
+}
+
+// RepoLayerIn is RepoLayer for the environment env: a relative docDir resolves
+// against the directory of env.
+func RepoLayerIn(env hostenv.Env, docDir string) (Layer, error) {
+	dir, err := env.Abs(docDir)
 	if err != nil {
 		return Layer{}, fmt.Errorf("resolve %s: %w", docDir, err)
 	}

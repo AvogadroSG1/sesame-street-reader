@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/vocabulary"
 )
 
@@ -53,7 +54,12 @@ func (p PreferencesPayload) Get(key string) (Target, bool) {
 
 // ConfigDir resolves the same configuration base as vocabulary.UserDir.
 func ConfigDir() (string, error) {
-	dir, err := vocabulary.UserDir()
+	return ConfigDirIn(hostenv.Env{})
+}
+
+// ConfigDirIn is ConfigDir for the environment env.
+func ConfigDirIn(env hostenv.Env) (string, error) {
+	dir, err := vocabulary.UserDirIn(env)
 	if err != nil {
 		return "", err
 	}
@@ -62,7 +68,12 @@ func ConfigDir() (string, error) {
 
 // UserFile returns the User Preferences path.
 func UserFile() (string, error) {
-	dir, err := ConfigDir()
+	return UserFileIn(hostenv.Env{})
+}
+
+// UserFileIn is UserFile for the environment env.
+func UserFileIn(env hostenv.Env) (string, error) {
+	dir, err := ConfigDirIn(env)
 	if err != nil {
 		return "", err
 	}
@@ -145,8 +156,13 @@ func (p *PreferencesPayload) load(file File) error {
 
 // LoadUser loads only the optional User Preferences file.
 func LoadUser() (PreferencesPayload, error) {
+	return LoadUserIn(hostenv.Env{})
+}
+
+// LoadUserIn is LoadUser for the environment env.
+func LoadUserIn(env hostenv.Env) (PreferencesPayload, error) {
 	payload := emptyPayload()
-	path, err := UserFile()
+	path, err := UserFileIn(env)
 	if err != nil {
 		return payload, err
 	}
@@ -165,35 +181,42 @@ func LoadUser() (PreferencesPayload, error) {
 // LoadForPath loads User Preferences followed by all applicable Project Configs.
 // path must exist; symlinks in the target path are not resolved for the walk.
 func LoadForPath(path string) (PreferencesPayload, error) {
+	return LoadForPathIn(hostenv.Env{}, path)
+}
+
+// LoadForPathIn is LoadForPath for the environment env: a relative path
+// resolves against the directory of env, and the user directories come from
+// env.
+func LoadForPathIn(env hostenv.Env, path string) (PreferencesPayload, error) {
 	payload := emptyPayload()
-	info, err := os.Stat(path)
+	info, err := os.Stat(env.Path(path))
 	if err != nil {
 		return payload, fmt.Errorf("inspect %s: %w", path, err)
 	}
-	dir, err := filepath.Abs(path)
+	dir, err := env.Abs(path)
 	if err != nil {
 		return payload, fmt.Errorf("resolve %s: %w", path, err)
 	}
 	if !info.IsDir() {
 		dir = filepath.Dir(dir)
 	}
-	payload, err = LoadUser()
+	payload, err = LoadUserIn(env)
 	if err != nil {
 		return payload, err
 	}
-	userFile, err := UserFile()
+	userFile, err := UserFileIn(env)
 	if err != nil {
 		return payload, err
 	}
-	userFile, err = filepath.Abs(userFile)
+	userFile, err = env.Abs(userFile)
 	if err != nil {
 		return payload, fmt.Errorf("resolve user preferences: %w", err)
 	}
 	userFile = filepath.Clean(userFile)
 	userDirInfo, _ := os.Stat(filepath.Dir(userFile))
-	home, homeErr := os.UserHomeDir()
+	home, homeErr := env.UserHomeDir()
 	if homeErr == nil {
-		home, homeErr = filepath.Abs(home)
+		home, homeErr = env.Abs(home)
 	}
 	homeResolved := ""
 	var homeInfo fs.FileInfo

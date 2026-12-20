@@ -18,6 +18,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 )
 
 const (
@@ -37,7 +39,8 @@ func daemonSocketPaths(cfg Config) (sockPath, lockPath string, err error) {
 	// Resolve the uncleaned path first: cleaning link/.. before following
 	// link can select a different interpreter from the one exec runs.
 	resolved, linkErr := filepath.EvalSymlinks(python)
-	python, err = filepath.Abs(python)
+	env := cfg.env()
+	python, err = env.Abs(python)
 	if err != nil {
 		return "", "", err
 	}
@@ -46,21 +49,21 @@ func daemonSocketPaths(cfg Config) (sockPath, lockPath string, err error) {
 	if linkErr != nil {
 		resolved = python
 	} else {
-		resolved = absIfPossible(resolved)
+		resolved = absIfPossible(env, resolved)
 	}
 	hash := sha256.New()
 	_, _ = io.WriteString(hash, python)
 	for _, value := range [...]string{
 		resolved,
 		script,
-		os.Getenv("SESAME_MODEL_CACHE"),
-		absIfPossible(os.Getenv("SESAME_MODEL_CACHE")),
-		os.Getenv("HF_HOME"),
-		absIfPossible(os.Getenv("HF_HOME")),
-		os.Getenv("HF_HUB_CACHE"),
-		absIfPossible(os.Getenv("HF_HUB_CACHE")),
-		os.Getenv("HUGGINGFACE_HUB_CACHE"),
-		absIfPossible(os.Getenv("HUGGINGFACE_HUB_CACHE")),
+		env.Getenv("SESAME_MODEL_CACHE"),
+		absIfPossible(env, env.Getenv("SESAME_MODEL_CACHE")),
+		env.Getenv("HF_HOME"),
+		absIfPossible(env, env.Getenv("HF_HOME")),
+		env.Getenv("HF_HUB_CACHE"),
+		absIfPossible(env, env.Getenv("HF_HUB_CACHE")),
+		env.Getenv("HUGGINGFACE_HUB_CACHE"),
+		absIfPossible(env, env.Getenv("HUGGINGFACE_HUB_CACHE")),
 	} {
 		_, _ = io.WriteString(hash, "\x00")
 		_, _ = io.WriteString(hash, value)
@@ -69,7 +72,7 @@ func daemonSocketPaths(cfg Config) (sockPath, lockPath string, err error) {
 	name := "s-" + hex.EncodeToString(hash.Sum(digest[:0])[:6])
 	dir := cfg.SocketDir
 	if dir == "" {
-		xdg := os.Getenv("XDG_RUNTIME_DIR")
+		xdg := env.Getenv("XDG_RUNTIME_DIR")
 		candidate := filepath.Join(xdg, "sesame-street-reader")
 		if filepath.IsAbs(xdg) && len(filepath.Join(candidate, name+".sock")) <= 95 {
 			dir = candidate
@@ -77,7 +80,7 @@ func daemonSocketPaths(cfg Config) (sockPath, lockPath string, err error) {
 			dir = filepath.Join("/tmp", fmt.Sprintf("ssr-%d", os.Getuid()))
 		}
 	}
-	dir, err = filepath.Abs(dir)
+	dir, err = env.Abs(dir)
 	if err != nil {
 		return "", "", err
 	}
@@ -102,9 +105,9 @@ func daemonSocketPaths(cfg Config) (sockPath, lockPath string, err error) {
 	return sockPath, filepath.Join(dir, name+".lock"), nil
 }
 
-func absIfPossible(path string) string {
+func absIfPossible(env hostenv.Env, path string) string {
 	if path != "" && !filepath.IsAbs(path) {
-		if abs, err := filepath.Abs(path); err == nil {
+		if abs, err := env.Abs(path); err == nil {
 			return abs
 		}
 	}
@@ -243,7 +246,7 @@ func startDaemon(ctx context.Context, sockPath string, cfg Config) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	args, err := scriptArgs()
+	args, err := scriptArgs(cfg)
 	if err != nil {
 		return err
 	}
@@ -260,6 +263,7 @@ func startDaemon(ctx context.Context, sockPath string, cfg Config) (err error) {
 
 	idle := strconv.FormatFloat(cfg.IdleTimeout.Seconds(), 'f', -1, 64)
 	cmd := exec.Command(cfg.Python, append(args, "--serve-unix", sockPath, "--idle-timeout", idle)...)
+	cmd.Env = childEnv(cfg)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Stdout = stdoutW
 	cmd.Stderr = stderrW

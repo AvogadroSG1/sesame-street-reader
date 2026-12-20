@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 )
 
 // UsageError identifies invalid authoring arguments rather than filesystem errors.
@@ -26,6 +28,9 @@ func usage(format string, args ...any) error { return &UsageError{fmt.Sprintf(fo
 type WriteScope struct {
 	User, DirSet, Visible bool
 	Dir                   string
+	// Env supplies the user directories and the base for a relative Dir. The
+	// zero value is the process environment.
+	Env hostenv.Env
 }
 
 const starterTemplate = `# User preferences apply first; project configs override them from outer to inner folders.
@@ -65,7 +70,7 @@ func (s WriteScope) target() (string, bool, error) {
 	if s.DirSet && s.Dir == "" {
 		return "", false, usage("--dir must not be empty")
 	}
-	userFile, err := UserFile()
+	userFile, err := UserFileIn(s.Env)
 	if err != nil {
 		return "", false, err
 	}
@@ -75,11 +80,11 @@ func (s WriteScope) target() (string, bool, error) {
 		}
 		return userFile, false, nil
 	}
-	dir, err := filepath.Abs(s.Dir)
+	dir, err := s.Env.Abs(s.Dir)
 	if err != nil {
 		return "", false, fmt.Errorf("resolve directory %s: %w", s.Dir, err)
 	}
-	userDir, err := filepath.Abs(filepath.Dir(userFile))
+	userDir, err := s.Env.Abs(filepath.Dir(userFile))
 	if err != nil {
 		return "", false, err
 	}
@@ -103,9 +108,9 @@ func (s WriteScope) target() (string, bool, error) {
 	if !info.IsDir() {
 		return "", false, fmt.Errorf("%s is not a directory", dir)
 	}
-	home, _ := os.UserHomeDir()
+	home, _ := s.Env.UserHomeDir()
 	if home != "" {
-		home, _ = filepath.Abs(home)
+		home, _ = s.Env.Abs(home)
 	}
 	resolved, _ := filepath.EvalSymlinks(home)
 	homeInfo, _ := os.Stat(home)
@@ -177,7 +182,7 @@ func (s WriteScope) checkPlacement(path string, created os.FileInfo) error {
 	if !s.DirSet {
 		return nil
 	}
-	dir, err := filepath.Abs(s.Dir)
+	dir, err := s.Env.Abs(s.Dir)
 	if err != nil {
 		return err
 	}

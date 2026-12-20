@@ -22,6 +22,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 )
 
 // script is the sidecar program. It runs from a copy in the per-user cache (see
@@ -73,6 +75,23 @@ type Config struct {
 	IdleTimeout time.Duration
 	// SocketDir overrides the default per-user socket directory.
 	SocketDir string
+	// Env is the environment the sidecar's directories, caches and child process
+	// come from. Nil means the process environment, which the child inherits.
+	Env *hostenv.Env
+}
+
+// env returns the configured environment, or the process environment.
+func (c Config) env() hostenv.Env {
+	if c.Env == nil {
+		return hostenv.Env{}
+	}
+	return *c.Env
+}
+
+// childEnv returns the environment of the sidecar process. Nil makes the child
+// inherit the process environment.
+func childEnv(cfg Config) []string {
+	return cfg.env().Environ()
 }
 
 // ModelCapability describes whether one model-backed capability is available.
@@ -259,11 +278,12 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 	}
 	cfg = withDefaults(cfg)
 
-	args, err := scriptArgs()
+	args, err := scriptArgs(cfg)
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(cfg.Python, args...)
+	cmd.Env = childEnv(cfg)
 	configureProcess(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

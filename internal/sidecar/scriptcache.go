@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 )
 
 // The sidecar program runs from a file in the per-user cache, not from
@@ -26,10 +28,15 @@ const (
 // otherwise (%LOCALAPPDATA% on Windows). It never falls back to a shared
 // temporary directory. The directory is not created.
 func ScriptCacheDir() (string, error) {
-	base := os.Getenv("XDG_CACHE_HOME")
+	return ScriptCacheDirIn(hostenv.Env{})
+}
+
+// ScriptCacheDirIn is ScriptCacheDir for the environment env.
+func ScriptCacheDirIn(env hostenv.Env) (string, error) {
+	base := env.Getenv("XDG_CACHE_HOME")
 	if !filepath.IsAbs(base) {
 		var err error
-		base, err = userCacheDir(base)
+		base, err = userCacheDir(env, base)
 		if err != nil {
 			return "", fmt.Errorf("find the user cache directory for the sidecar script: %w", err)
 		}
@@ -40,15 +47,15 @@ func ScriptCacheDir() (string, error) {
 // userCacheDir returns os.UserCacheDir(), ignoring a relative XDG_CACHE_HOME
 // (xdg). On the platforms where os.UserCacheDir reads XDG_CACHE_HOME it rejects
 // a relative value, so there the XDG default, ~/.cache, is used instead.
-func userCacheDir(xdg string) (string, error) {
+func userCacheDir(env hostenv.Env, xdg string) (string, error) {
 	switch runtime.GOOS {
 	case "windows", "darwin", "ios", "plan9":
-		return os.UserCacheDir()
+		return env.UserCacheDir()
 	}
 	if xdg == "" {
-		return os.UserCacheDir()
+		return env.UserCacheDir()
 	}
-	home, err := os.UserHomeDir()
+	home, err := env.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
@@ -63,8 +70,8 @@ func scriptFileName(body []byte) string {
 
 // cachedScript makes sure the cache holds the embedded sidecar program, byte
 // for byte, and returns its path. It runs before every launch.
-func cachedScript() (string, error) {
-	dir, err := ScriptCacheDir()
+func cachedScript(cfg Config) (string, error) {
+	dir, err := ScriptCacheDirIn(cfg.env())
 	if err != nil {
 		return "", err
 	}
@@ -76,8 +83,8 @@ func cachedScript() (string, error) {
 // back to `-c <program>`, so a missing or read-only cache directory never costs
 // the Sidecar metrics. Windows returns the error, because the program is longer
 // than its command line allows.
-func scriptArgs() ([]string, error) {
-	path, err := cachedScript()
+func scriptArgs(cfg Config) ([]string, error) {
+	path, err := cachedScript(cfg)
 	return launchArgs(path, err, runtime.GOOS)
 }
 

@@ -1,0 +1,24 @@
+[
+  {
+    "name": "engineering",
+    "source": "built-in",
+    "mode": "append",
+    "immutable": 24,
+    "canonical": 0,
+    "identifiers": 7,
+    "entities": 0,
+    "entity_ignore": 0,
+    "path": "built-in/engineering.toml"
+  },
+  {
+    "name": "team",
+    "source": "repo",
+    "mode": "append",
+    "immutable": 1,
+    "canonical": 0,
+    "identifiers": 1,
+    "entities": 0,
+    "entity_ignore": 0,
+    "path": "{ROOT}/project/.sesame-street-reader/vocabulary/team.toml"
+  }
+]

@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/syntaxsidecar"
 	sidecarenv "github.com/AvogadroSG1/sesame-street-reader/sidecar"
 )
 
@@ -19,9 +20,6 @@ import (
 // Homebrew formula. Windows builds never set it, and Windows ignores it: the
 // Sidecar there always lives in the user root.
 var sidecarRoot = ""
-
-// sidecarModelCacheEnv names the variable that gives the sidecar's model cache.
-const sidecarModelCacheEnv = "SESAME_MODEL_CACHE"
 
 // lookPath and runSidecarTool are replaced in tests.
 var (
@@ -116,9 +114,9 @@ func runSidecarInstallFor(ctx context.Context, goos string, stdout, stderr io.Wr
 	if err := runSidecarTool(ctx, env, stderr, uv, "sync", "--locked", "--no-dev", "--project", project); err != nil {
 		return fmt.Errorf("install the sidecar environment: %w", err)
 	}
-	python := installedSidecarPythonFor(goos, root)
+	python := syntaxsidecar.InstalledPythonFor(goos, root)
 	if python == "" {
-		return fmt.Errorf("uv did not create the sidecar Python at %s", venvPythonFor(goos, filepath.Join(project, ".venv")))
+		return fmt.Errorf("uv did not create the sidecar Python at %s", syntaxsidecar.VenvPythonFor(goos, filepath.Join(project, ".venv")))
 	}
 	if err := runSidecarTool(ctx, env, stderr, python, filepath.Join(project, sidecarenv.PrefetchScript)); err != nil {
 		return fmt.Errorf("download the pinned models: %w", err)
@@ -142,10 +140,10 @@ func sidecarInstallRootFor(goos, dir string) (string, error) {
 		}
 		return root, nil
 	}
-	if packaged := packagedSidecarRootFor(goos, sidecarRoot); packaged != "" {
+	if packaged := syntaxsidecar.PackagedRootFor(goos, sidecarRoot); packaged != "" {
 		return packaged, nil
 	}
-	if root := userSidecarRootFor(goos, os.Getenv, os.UserHomeDir); root != "" {
+	if root := syntaxsidecar.UserRootFor(goos, os.Getenv, os.UserHomeDir); root != "" {
 		return root, nil
 	}
 	return "", noSidecarRootErrorFor(goos)

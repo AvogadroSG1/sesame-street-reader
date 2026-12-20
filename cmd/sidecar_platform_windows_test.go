@@ -6,20 +6,10 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
-
-func TestWindowsVenvLayout(t *testing.T) {
-	root := t.TempDir()
-	python := filepath.Join(root, "sidecar", ".venv", "Scripts", "python.exe")
-	writeFile(t, python)
-	if got := installedSidecarPythonFor(sidecarGOOS, root); got != python {
-		t.Fatalf("installedSidecarPythonFor = %q, want %q", got, python)
-	}
-}
 
 func TestWindowsResolvesTheLocalAppDataSidecar(t *testing.T) {
 	local := t.TempDir()
@@ -32,20 +22,8 @@ func TestWindowsResolvesTheLocalAppDataSidecar(t *testing.T) {
 	python := filepath.Join(root, "sidecar", ".venv", "Scripts", "python.exe")
 	writeFile(t, python)
 
-	if got := resolveSidecarPython(); got != python {
-		t.Fatalf("resolveSidecarPython = %q, want %q", got, python)
-	}
-	if got := os.Getenv(sidecarModelCacheEnv); got != filepath.Join(root, "models") {
-		t.Fatalf("%s = %q", sidecarModelCacheEnv, got)
-	}
 	if got, err := sidecarInstallRoot(""); err != nil || got != root {
 		t.Fatalf("install root = %q, %v, want %q", got, err, root)
-	}
-
-	// A relative XDG_DATA_HOME is ignored, as on Unix, and LOCALAPPDATA is used.
-	t.Setenv(sidecarDataDirEnv, `relative\data`)
-	if got := resolveSidecarPython(); got != python {
-		t.Fatalf("with a relative XDG_DATA_HOME: %q, want %q", got, python)
 	}
 }
 
