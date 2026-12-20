@@ -79,8 +79,8 @@ flowchart TD
 | Work Item | Delivers | Blocked by | Status |
 | --- | --- | --- | --- |
 | [01](01-prefactor.md) | Prefactor: stream-safe measurement builders | None | done |
-| [02](02-walking-skeleton.md) | Walking skeleton: mcp serves measure_document over stdio | 01 | claimed |
-| [03](03-folder-grants-and-inline-text-for-measurement.md) | Folder Grants and inline text for measurement | 02 | open |
+| [02](02-walking-skeleton.md) | Walking skeleton: mcp serves measure_document over stdio | 01 | done |
+| [03](03-folder-grants-and-inline-text-for-measurement.md) | Folder Grants and inline text for measurement | 02 | claimed |
 | [04](04-section-index-paging-and-result-size-limits.md) | Section index paging and result size limits | 02 | open |
 | [05](05-measure-sections.md) | measure_sections: inspect whole Sections by position | 04 | open |
 | [06](06-list-target-values-and-list-vocabulary-sets.md) | list_target_values and list_vocabulary_sets | 03 | open |

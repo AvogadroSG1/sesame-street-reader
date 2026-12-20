@@ -1,8 +1,8 @@
 # 03: Folder Grants and inline text for measurement
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [02](02-walking-skeleton.md)
 - Decisions: [14](../../wayfinder/mcp-server/issues/14-file-access-boundary.md#answer), [16](../../wayfinder/mcp-server/issues/16-host-registration.md#answer) (folder arguments)
 
