@@ -1,8 +1,8 @@
 # 01: Prefactor: stream-safe measurement builders
 
 - Type: task
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: None (can start immediately)
 - Decisions: [06](../../wayfinder/mcp-server/issues/06-stdout-audit.md#answer) (stdout audit)
 
