@@ -1,8 +1,8 @@
 # 06: list_target_values and list_vocabulary_sets
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [03](03-folder-grants-and-inline-text-for-measurement.md)
 - Decisions: [07](../../wayfinder/mcp-server/issues/07-workflow-tool-list.md#answer), [14](../../wayfinder/mcp-server/issues/14-file-access-boundary.md#answer)
 

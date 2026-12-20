@@ -82,8 +82,8 @@ flowchart TD
 | [02](02-walking-skeleton.md) | Walking skeleton: mcp serves measure_document over stdio | 01 | done |
 | [03](03-folder-grants-and-inline-text-for-measurement.md) | Folder Grants and inline text for measurement | 02 | done |
 | [04](04-section-index-paging-and-result-size-limits.md) | Section index paging and result size limits | 02 | done |
-| [05](05-measure-sections.md) | measure_sections: inspect whole Sections by position | 04 | claimed |
-| [06](06-list-target-values-and-list-vocabulary-sets.md) | list_target_values and list_vocabulary_sets | 03 | open |
+| [05](05-measure-sections.md) | measure_sections: inspect whole Sections by position | 04 | done |
+| [06](06-list-target-values-and-list-vocabulary-sets.md) | list_target_values and list_vocabulary_sets | 03 | claimed |
 | [07](07-update-target-values.md) | update_target_values: atomic preference edits | 06 | open |
 | [08](08-writer-skill-split-and-read-workflow-fallback.md) | Writer skill split and read_workflow fallback | 05, 07 | open |
 | [09](09-model-consent-detached-setup-and-manual-repair.md) | Model consent, detached setup and manual repair | 02 | open |
