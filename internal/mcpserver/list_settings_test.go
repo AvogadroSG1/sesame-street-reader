@@ -390,8 +390,10 @@ func writeSets(t *testing.T, dir string, count, width, pad, extra int) {
 	for i := 0; i < count; i++ {
 		name := fmt.Sprintf("set%04d", i)
 		name += strings.Repeat("n", width-len(name))
-		if i == count-1 {
-			name += strings.Repeat("p", pad)
+		// The pad spreads over the last sets, at most 100 bytes each, so no
+		// file name grows too long whatever the gap is on this OS.
+		if share := pad - 100*(count-1-i); share > 0 {
+			name += strings.Repeat("p", min(share, 100))
 		}
 		writeDoc(t, sets, name+".toml", fmt.Sprintf("immutable = [\"term%d\"]\n", i))
 	}
@@ -434,7 +436,8 @@ func TestListVocabularySetsTextLimitAtJustUnderAndJustOver(t *testing.T) {
 				}
 			}
 			_, base, _ := measure(count, 0, 0)
-			if gap := textLimit - 1 - base; gap < 0 || gap > 330 {
+			// The gap is under one set, whose size depends on the OS path length.
+			if gap := textLimit - 1 - base; gap < 0 || gap > 200*(count-1) {
 				t.Fatalf("%d sets give %d text bytes: the gap %d to the limit is too wide for a name pad", count, base, gap)
 			}
 			at := func(total int) (pad, extra int) { return (total - base) / 2, (total - base) % 2 }
@@ -448,9 +451,6 @@ func TestListVocabularySetsTextLimitAtJustUnderAndJustOver(t *testing.T) {
 				{"one byte above the limit", textLimit + 1, false},
 			} {
 				pad, extra := at(tc.total)
-				if pad > 170 {
-					t.Fatalf("pad %d is too long for a file name", pad)
-				}
 				_, text, line := measure(count, pad, extra)
 				requireWithinLimits(t, line)
 				if tc.wantFits {
