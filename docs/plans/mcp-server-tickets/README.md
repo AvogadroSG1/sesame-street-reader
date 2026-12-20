@@ -84,8 +84,8 @@ flowchart TD
 | [04](04-section-index-paging-and-result-size-limits.md) | Section index paging and result size limits | 02 | done |
 | [05](05-measure-sections.md) | measure_sections: inspect whole Sections by position | 04 | done |
 | [06](06-list-target-values-and-list-vocabulary-sets.md) | list_target_values and list_vocabulary_sets | 03 | done |
-| [07](07-update-target-values.md) | update_target_values: atomic preference edits | 06 | claimed |
-| [08](08-writer-skill-split-and-read-workflow-fallback.md) | Writer skill split and read_workflow fallback | 05, 07 | open |
+| [07](07-update-target-values.md) | update_target_values: atomic preference edits | 06 | done |
+| [08](08-writer-skill-split-and-read-workflow-fallback.md) | Writer skill split and read_workflow fallback | 05, 07 | claimed |
 | [09](09-model-consent-detached-setup-and-manual-repair.md) | Model consent, detached setup and manual repair | 02 | open |
 | [10](10-native-skills-extension.md) | Native Skills extension: list, get and skill resources | 08 | open |
 | [11](11-sidecar-reuse-across-mcp-measurements.md) | Sidecar reuse across MCP measurements | 09 | open |

@@ -1,8 +1,8 @@
 # 08: Writer skill split and read_workflow fallback
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [05](05-measure-sections.md), [07](07-update-target-values.md)
 - Decisions: [08](../../wayfinder/mcp-server/issues/08-served-skill-tools-or-cli.md#answer), [09](../../wayfinder/mcp-server/issues/09-fallback-without-skills-extension.md#answer), [15](../../wayfinder/mcp-server/issues/15-native-mermaid-validation.md#answer), [21](../../wayfinder/mcp-server/issues/21-skill-version-compatibility.md#answer) (where agents find the rules)
 
