@@ -17,12 +17,14 @@ import (
 const instrumentationName = "github.com/AvogadroSG1/sesame-street-reader"
 
 // MeasureDocumentInput is the measure_document request. Exactly one of Path and
-// Text is set. Only Text takes Directory. Paging arrives with the work item
-// that owns it. A pointer tells an omitted field from an empty one.
+// Text is set. Only Text takes Directory. IndexStart is the Section position
+// where the page of the Section index begins. A pointer tells an omitted field
+// from an empty one.
 type MeasureDocumentInput struct {
-	Path      *string `json:"path,omitempty"`
-	Text      *string `json:"text,omitempty"`
-	Directory *string `json:"directory,omitempty"`
+	Path       *string `json:"path,omitempty"`
+	Text       *string `json:"text,omitempty"`
+	Directory  *string `json:"directory,omitempty"`
+	IndexStart *int    `json:"index_start,omitempty"`
 }
 
 // BoundaryNotices explains a settings search that a Folder Grant ended early.
@@ -39,7 +41,10 @@ type MeasureDocumentResult struct {
 	SectionCount int          `json:"section_count"`
 	RankingRule  string       `json:"ranking_rule"`
 	Sections     []SectionRow `json:"sections"`
-	Notices      []string     `json:"notices,omitempty"`
+	// NextIndexStart is the first position this page did not return. It is
+	// absent on the last page.
+	NextIndexStart *int     `json:"next_index_start,omitempty"`
+	Notices        []string `json:"notices,omitempty"`
 	// BoundaryNotices appears only when a Folder Grant ended a settings search.
 	BoundaryNotices *BoundaryNotices `json:"boundary_notices,omitempty"`
 }
@@ -53,7 +58,9 @@ func (s *Server) addMeasureDocument() {
 		InputSchema:  measureDocumentInputSchema(),
 		OutputSchema: measureDocumentOutputSchema(),
 	}
-	mcp.AddTool(s.mcp, tool, s.measureDocument)
+	// The handler builds its own result so that it controls every byte the host
+	// receives, which the size limits count. The output type is therefore any.
+	mcp.AddTool[MeasureDocumentInput, any](s.mcp, tool, s.measureDocument)
 }
 
 // measureAnnotations returns the hints decision 10 sets for the effective mode.
@@ -80,6 +87,11 @@ func measureDocumentInputSchema() *jsonschema.Schema {
 		property.Types, property.Type = nil, "string"
 		property.Description = description
 	}
+	// A negative or past-the-end position is the tool's own error with a hint to
+	// restart at zero, so the schema states no minimum.
+	start := schema.Properties["index_start"]
+	start.Types, start.Type = nil, "integer"
+	start.Description = indexStartDescription
 	return schema
 }
 
@@ -99,6 +111,7 @@ func measureDocumentOutputSchema() *jsonschema.Schema {
     "document": {"type": "object", "properties": {}},
     "section_count": {"type": "integer", "minimum": 0},
     "ranking_rule": {"type": "string"},
+    "next_index_start": {"type": "integer", "minimum": 1},
     "sections": {
       "type": "array",
       "items": {
@@ -150,13 +163,13 @@ func measureDocumentOutputSchema() *jsonschema.Schema {
 
 // measureDocument measures the file at in.Path. It re-measures on every call and
 // keeps nothing. A panic inside becomes a tool error.
-func (s *Server) measureDocument(ctx context.Context, _ *mcp.CallToolRequest, in MeasureDocumentInput) (result *mcp.CallToolResult, out MeasureDocumentResult, err error) {
+func (s *Server) measureDocument(ctx context.Context, req *mcp.CallToolRequest, in MeasureDocumentInput) (result *mcp.CallToolResult, _ any, err error) {
 	ctx, span := otel.Tracer(instrumentationName).Start(ctx, "mcp.tool.measure_document")
 	defer span.End()
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			s.logPanic("measure_document", recovered)
-			result, out = nil, MeasureDocumentResult{}
+			result = nil
 			err = newToolError("measure_document hit an internal error.", "The server is still running. Call measure_document again; if it keeps failing, report it with the server's stderr log.")
 		}
 		if err != nil {
@@ -169,7 +182,7 @@ func (s *Server) measureDocument(ctx context.Context, _ *mcp.CallToolRequest, in
 	}
 	input, ceiling, err := s.source(in)
 	if err != nil {
-		return nil, out, err
+		return nil, nil, err
 	}
 	measured, err := s.cfg.Measure(ctx, measure.Options{
 		Env:          s.cfg.Env,
@@ -179,20 +192,21 @@ func (s *Server) measureDocument(ctx context.Context, _ *mcp.CallToolRequest, in
 		Ceiling:      ceiling,
 	}, input)
 	if err != nil {
-		return nil, out, newToolError(fmt.Sprintf("measurement failed: %s.", display(err.Error())), "Check the Vocabulary Sets and the Document named in the message, then call measure_document again.")
+		return nil, nil, newToolError(fmt.Sprintf("measurement failed: %s.", display(err.Error())), "Check the Vocabulary Sets and the Document named in the message, then call measure_document again.")
 	}
 	payload := measure.BuildPayload(measured.Report, measured.Sets, measured.Preferences)
-	out = MeasureDocumentResult{
+	out := MeasureDocumentResult{
 		Document:     payload.Document,
 		SectionCount: len(payload.Sections),
 		RankingRule:  RankingRuleText,
-		Sections:     sectionIndex(payload, measured.Preferences),
 	}
+	rows := sectionIndex(payload, measured.Preferences)
 	if measured.PreferencesErr != nil {
 		out.Notices = append(out.Notices, "ignored metric preferences: "+display(measured.PreferencesErr.Error()))
 	}
 	out.BoundaryNotices = boundaryNotices(ceiling, measured.Shortened)
-	return nil, out, nil
+	page, err := s.indexPage(s.shapeOf(req), out, rows, in.IndexStart)
+	return page, nil, err
 }
 
 // source checks the request and reads its Document. It runs before any setup:

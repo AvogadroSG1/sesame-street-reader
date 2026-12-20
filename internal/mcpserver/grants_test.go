@@ -241,22 +241,30 @@ func TestDocumentLimitsApplyToPathAndText(t *testing.T) {
 		name string
 		args map[string]any
 		want string // empty means measured
+		// summaryTooLarge marks a Document the limits accept and measure, whose
+		// one enormous sentence makes the Document metrics themselves exceed the
+		// result limits (decision 18: a summary that cannot fit is a size error).
+		summaryTooLarge bool
 	}{
-		{"path of exactly 1 MiB", map[string]any{"path": "limit.md"}, ""},
-		{"text of exactly 1 MiB", map[string]any{"text": atLimit}, ""},
-		{"multibyte path of exactly 1 MiB", map[string]any{"path": "multibyte.md"}, ""},
-		{"multibyte text of exactly 1 MiB", map[string]any{"text": multibyte}, ""},
-		{"path one byte over", map[string]any{"path": "over.md"}, "larger than 1 MiB"},
-		{"text one byte over", map[string]any{"text": atLimit + "x"}, "larger than 1 MiB"},
-		{"path with a NUL byte", map[string]any{"path": "nul.md"}, "not UTF-8 text"},
-		{"text with a decoded NUL", map[string]any{"text": "One\u0000two."}, "not UTF-8 text"},
-		{"path that is not UTF-8", map[string]any{"path": "latin1.md"}, "not UTF-8 text"},
+		{"path of exactly 1 MiB", map[string]any{"path": "limit.md"}, "", false},
+		{"text of exactly 1 MiB", map[string]any{"text": atLimit}, "", false},
+		{"multibyte path of exactly 1 MiB", map[string]any{"path": "multibyte.md"}, "", true},
+		{"multibyte text of exactly 1 MiB", map[string]any{"text": multibyte}, "", true},
+		{"path one byte over", map[string]any{"path": "over.md"}, "larger than 1 MiB", false},
+		{"text one byte over", map[string]any{"text": atLimit + "x"}, "larger than 1 MiB", false},
+		{"path with a NUL byte", map[string]any{"path": "nul.md"}, "not UTF-8 text", false},
+		{"text with a decoded NUL", map[string]any{"text": "One\u0000two."}, "not UTF-8 text", false},
+		{"path that is not UTF-8", map[string]any{"path": "latin1.md"}, "not UTF-8 text", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, probe := grantHost(t, start, grants.Folders{}, isolated(t))
 			response := callMeasureWith(t, h, tc.args)
 			if tc.want == "" {
-				requireMeasured(t, response)
+				if tc.summaryTooLarge {
+					requireDenied(t, response, "the Document summary is too large", "smaller excerpt")
+				} else {
+					requireMeasured(t, response)
+				}
 				if probe.starts.Load() == 0 {
 					t.Error("the setup probe saw no Sidecar start for an accepted call")
 				}

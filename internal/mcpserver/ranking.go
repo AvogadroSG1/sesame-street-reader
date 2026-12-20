@@ -59,7 +59,9 @@ type SectionRow struct {
 }
 
 // sectionIndex builds one row per Section. Rankings cover the whole Document, so
-// a later page repeats them unchanged.
+// a later page repeats them unchanged. A Section ranks when it is among the top
+// three for a metric, whatever the rank key: decision 07 names no other
+// condition, so a zero value or a zero difference ranks too.
 func sectionIndex(payload measure.Payload, prefs preferences.PreferencesPayload) []SectionRow {
 	rows := make([]SectionRow, len(payload.Sections))
 	sections := make([]gjson.Result, len(payload.Sections))
@@ -95,9 +97,6 @@ func sectionIndex(payload measure.Payload, prefs preferences.PreferencesPayload)
 				diffValue := diff.Float()
 				entry.Target, entry.Diff, entry.RankBy = &target, &diffValue, RankByTargetDifference
 				rankKey = math.Abs(diffValue)
-			}
-			if rankKey <= 0 {
-				continue
 			}
 			candidates = append(candidates, candidate{position: i, entry: entry, rankKey: rankKey})
 		}

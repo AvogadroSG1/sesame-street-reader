@@ -46,6 +46,10 @@ type mcpSession struct {
 	nextID   int
 	modern   bool // calls carry the 2026-07-28 _meta
 	response string
+	// pages and cli hold a walk of the Section index and the CLI
+	// output it is compared with.
+	pages []string
+	cli   string
 }
 
 // syncBuffer is a bytes.Buffer safe for a copying goroutine and a reader.
@@ -69,6 +73,7 @@ func (b *syncBuffer) String() string {
 func registerMCPSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the MCP server is running$`, func() error { return w.startMCP(binary) })
 	registerMCPGrantSteps(sc, w)
+	registerMCPPagingSteps(sc, w)
 	sc.Step(`^the MCP server built with the "([^"]*)" tag is running$`, w.startTaggedMCP)
 	sc.Step(`^the host sends the request:$`, w.hostSendsRequest)
 	sc.Step(`^the host sends the notification:$`, w.hostSendsNotification)
@@ -338,13 +343,14 @@ func (w *world) toolMatchesFixture(tool, name string) error {
 		return err
 	}
 	var want struct {
-		Name                 string `json:"name"`
-		Title                string `json:"title"`
-		Description          string `json:"description"`
-		PathDescription      string `json:"path_description"`
-		TextDescription      string `json:"text_description"`
-		DirectoryDescription string `json:"directory_description"`
-		Annotations          struct {
+		Name                  string `json:"name"`
+		Title                 string `json:"title"`
+		Description           string `json:"description"`
+		PathDescription       string `json:"path_description"`
+		TextDescription       string `json:"text_description"`
+		DirectoryDescription  string `json:"directory_description"`
+		IndexStartDescription string `json:"index_start_description"`
+		Annotations           struct {
 			Title           string `json:"title"`
 			ReadOnlyHint    bool   `json:"readOnlyHint"`
 			DestructiveHint bool   `json:"destructiveHint"`
@@ -368,6 +374,7 @@ func (w *world) toolMatchesFixture(tool, name string) error {
 		{"inputSchema.properties.path.description", want.PathDescription},
 		{"inputSchema.properties.text.description", want.TextDescription},
 		{"inputSchema.properties.directory.description", want.DirectoryDescription},
+		{"inputSchema.properties.index_start.description", want.IndexStartDescription},
 		{"annotations.title", want.Annotations.Title},
 		{"annotations.readOnlyHint", want.Annotations.ReadOnlyHint},
 		{"annotations.destructiveHint", want.Annotations.DestructiveHint},

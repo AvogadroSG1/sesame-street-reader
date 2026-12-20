@@ -48,6 +48,10 @@ type Config struct {
 	Measure func(context.Context, measure.Options, measure.Input) (measure.Result, error)
 	// Connect replaces the real Sidecar connection. Tests set it.
 	Connect func(context.Context, sidecar.Config) (syntaxsidecar.Client, error)
+	// ResultMeta is added to the `_meta` of every capped tool result. It is a
+	// seam for Go tests that must vary the encoded size of a result without
+	// changing its text. It is not reachable from a host. Nil adds nothing.
+	ResultMeta mcp.Meta
 }
 
 // Server is an MCP server for the sesame-street-reader tools.
@@ -55,6 +59,7 @@ type Server struct {
 	cfg  Config
 	mode InstallMode
 	mcp  *mcp.Server
+	impl *mcp.Implementation
 }
 
 // New builds the server and registers its tools.
@@ -79,9 +84,9 @@ func New(cfg Config) *Server {
 	if warning != "" {
 		_, _ = fmt.Fprintln(cfg.Err, warning)
 	}
-	s := &Server{cfg: cfg, mode: mode}
+	s := &Server{cfg: cfg, mode: mode, impl: &mcp.Implementation{Name: ServerName, Version: cfg.Version}}
 	s.mcp = mcp.NewServer(
-		&mcp.Implementation{Name: ServerName, Version: cfg.Version},
+		s.impl,
 		&mcp.ServerOptions{
 			Instructions: Instructions,
 			Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
@@ -89,6 +94,8 @@ func New(cfg Config) *Server {
 		},
 	)
 	s.mcp.AddReceivingMiddleware(s.containPanics)
+	// Added last, so it is outermost and sees what the others return.
+	s.mcp.AddReceivingMiddleware(s.boundResults)
 	s.addMeasureDocument()
 	return s
 }

@@ -28,6 +28,8 @@ const (
 
 	directoryDescription = "Optional folder for inline text only. Invalid with path. It selects the project settings and Vocabulary Sets. Omission uses only User Preferences and the user’s Vocabulary Sets."
 
+	indexStartDescription = "Zero-based Section position where this page begins. Defaults to zero. Rankings cover the full Document on every page."
+
 	measureDocumentTitle = "Measure Document"
 )
 

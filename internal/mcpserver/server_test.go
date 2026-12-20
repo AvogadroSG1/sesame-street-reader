@@ -89,7 +89,7 @@ func TestMeasureDocumentTextMatchesFixtureForEachMode(t *testing.T) {
 					t.Errorf("%s = %s, want %s", field, got, want)
 				}
 			}
-			for _, name := range []string{"path", "text", "directory"} {
+			for _, name := range []string{"path", "text", "directory", "index_start"} {
 				got := tool.Get("inputSchema.properties." + name + ".description").String()
 				if want := fixture.Get(name + "_description").String(); got != want {
 					t.Errorf("%s description = %q, want %q", name, got, want)
@@ -134,7 +134,7 @@ func TestFixturesQuoteTheDecisionDocuments(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"path", "text", "directory"} {
+		for _, name := range []string{"path", "text", "directory", "index_start"} {
 			if got := gjson.GetBytes(data, name+"_description").String(); got == "" || got != bullets[name] {
 				t.Errorf("%s fixture %s_description = %q, decision 12 says %q", mode, name, got, bullets[name])
 			}
