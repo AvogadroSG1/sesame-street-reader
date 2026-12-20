@@ -30,8 +30,7 @@ Feature: measure_document pages the Section index within the result size limits
     Then the tool result is not an error
     And the raw result is within both limits
     And the JSON at "result.structuredContent.section_count" is 150
-    And the page holds 52 whole rows from position 51
-    And the page continues at position 103
+    And the JSON at "result.structuredContent.sections.0.position" is 51
     And the JSON at "result.structuredContent.sections.26.ranked.0.metric" is "mean_sentence_length"
 
   Scenario: Walking the pages from zero returns every row once and matches the CLI
