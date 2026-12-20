@@ -1,8 +1,8 @@
 # 09: Model consent, detached setup and manual repair
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [02](02-walking-skeleton.md)
 - Decisions: [10](../../wayfinder/mcp-server/issues/10-auto-install-consent.md#answer), [04](../../wayfinder/mcp-server/issues/04-long-running-operations.md#answer)
 
