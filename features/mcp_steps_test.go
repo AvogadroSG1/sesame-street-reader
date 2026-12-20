@@ -74,6 +74,7 @@ func registerMCPSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the MCP server is running$`, func() error { return w.startMCP(binary) })
 	registerMCPGrantSteps(sc, w)
 	registerMCPPagingSteps(sc, w)
+	registerMCPSectionSteps(sc, w)
 	sc.Step(`^the MCP server built with the "([^"]*)" tag is running$`, w.startTaggedMCP)
 	sc.Step(`^the host sends the request:$`, w.hostSendsRequest)
 	sc.Step(`^the host sends the notification:$`, w.hostSendsNotification)
@@ -343,14 +344,16 @@ func (w *world) toolMatchesFixture(tool, name string) error {
 		return err
 	}
 	var want struct {
-		Name                  string `json:"name"`
-		Title                 string `json:"title"`
-		Description           string `json:"description"`
-		PathDescription       string `json:"path_description"`
-		TextDescription       string `json:"text_description"`
-		DirectoryDescription  string `json:"directory_description"`
-		IndexStartDescription string `json:"index_start_description"`
-		Annotations           struct {
+		Name                   string `json:"name"`
+		Title                  string `json:"title"`
+		Description            string `json:"description"`
+		PathDescription        string `json:"path_description"`
+		TextDescription        string `json:"text_description"`
+		DirectoryDescription   string `json:"directory_description"`
+		IndexStartDescription  string `json:"index_start_description"`
+		SectionsDescription    string `json:"sections_description"`
+		IncludeTextDescription string `json:"include_text_description"`
+		Annotations            struct {
 			Title           string `json:"title"`
 			ReadOnlyHint    bool   `json:"readOnlyHint"`
 			DestructiveHint bool   `json:"destructiveHint"`
@@ -374,12 +377,29 @@ func (w *world) toolMatchesFixture(tool, name string) error {
 		{"inputSchema.properties.path.description", want.PathDescription},
 		{"inputSchema.properties.text.description", want.TextDescription},
 		{"inputSchema.properties.directory.description", want.DirectoryDescription},
-		{"inputSchema.properties.index_start.description", want.IndexStartDescription},
 		{"annotations.title", want.Annotations.Title},
 		{"annotations.readOnlyHint", want.Annotations.ReadOnlyHint},
 		{"annotations.destructiveHint", want.Annotations.DestructiveHint},
 		{"annotations.idempotentHint", want.Annotations.IdempotentHint},
 		{"annotations.openWorldHint", want.Annotations.OpenWorldHint},
+	}
+	// Each tool has its own extra parameters; the fixture names which.
+	if want.IndexStartDescription != "" {
+		checks = append(checks, struct {
+			field string
+			want  any
+		}{"inputSchema.properties.index_start.description", want.IndexStartDescription})
+	}
+	for _, extra := range []struct{ field, want string }{
+		{"inputSchema.properties.sections.description", want.SectionsDescription},
+		{"inputSchema.properties.include_text.description", want.IncludeTextDescription},
+	} {
+		if extra.want != "" {
+			checks = append(checks, struct {
+				field string
+				want  any
+			}{extra.field, extra.want})
+		}
 	}
 	for _, check := range checks {
 		value := got.Get(check.field)

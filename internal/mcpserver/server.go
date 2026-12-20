@@ -97,6 +97,7 @@ func New(cfg Config) *Server {
 	// Added last, so it is outermost and sees what the others return.
 	s.mcp.AddReceivingMiddleware(s.boundResults)
 	s.addMeasureDocument()
+	s.addMeasureSections()
 	return s
 }
 

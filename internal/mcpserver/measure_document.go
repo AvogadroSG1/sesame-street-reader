@@ -54,7 +54,7 @@ func (s *Server) addMeasureDocument() {
 		Name:         "measure_document",
 		Title:        measureDocumentTitle,
 		Description:  MeasureDocumentDescription(s.mode),
-		Annotations:  measureAnnotations(s.mode),
+		Annotations:  measureAnnotations(s.mode, measureDocumentTitle),
 		InputSchema:  measureDocumentInputSchema(),
 		OutputSchema: measureDocumentOutputSchema(),
 	}
@@ -64,10 +64,10 @@ func (s *Server) addMeasureDocument() {
 }
 
 // measureAnnotations returns the hints decision 10 sets for the effective mode.
-func measureAnnotations(mode InstallMode) *mcp.ToolAnnotations {
+func measureAnnotations(mode InstallMode, title string) *mcp.ToolAnnotations {
 	destructive, open := false, mode != InstallNever
 	return &mcp.ToolAnnotations{
-		Title:           measureDocumentTitle,
+		Title:           title,
 		ReadOnlyHint:    mode == InstallNever,
 		DestructiveHint: &destructive,
 		IdempotentHint:  mode == InstallNever,
@@ -177,22 +177,9 @@ func (s *Server) measureDocument(ctx context.Context, req *mcp.CallToolRequest, 
 		}
 	}()
 
-	if faultHook != nil {
-		faultHook(s.cfg.Env)
-	}
-	input, ceiling, err := s.source(in)
+	measured, ceiling, err := s.measureSource(ctx, "measure_document", in)
 	if err != nil {
 		return nil, nil, err
-	}
-	measured, err := s.cfg.Measure(ctx, measure.Options{
-		Env:          s.cfg.Env,
-		PackagedRoot: s.cfg.PackagedRoot,
-		Warn:         s.cfg.Err,
-		Connect:      s.cfg.Connect,
-		Ceiling:      ceiling,
-	}, input)
-	if err != nil {
-		return nil, nil, newToolError(fmt.Sprintf("measurement failed: %s.", display(err.Error())), "Check the Vocabulary Sets and the Document named in the message, then call measure_document again.")
 	}
 	payload := measure.BuildPayload(measured.Report, measured.Sets, measured.Preferences)
 	out := MeasureDocumentResult{
@@ -207,6 +194,30 @@ func (s *Server) measureDocument(ctx context.Context, req *mcp.CallToolRequest, 
 	out.BoundaryNotices = boundaryNotices(ceiling, measured.Shortened)
 	page, err := s.indexPage(s.shapeOf(req), out, rows, in.IndexStart)
 	return page, nil, err
+}
+
+// measureSource checks the request, reads its Document and measures it. A
+// request that fails the checks starts no Sidecar. tool names the caller in the
+// recovery hint. ceiling is the folder that governs the settings searches.
+func (s *Server) measureSource(ctx context.Context, tool string, in MeasureDocumentInput) (measure.Result, string, error) {
+	if faultHook != nil {
+		faultHook(s.cfg.Env)
+	}
+	input, ceiling, err := s.source(in)
+	if err != nil {
+		return measure.Result{}, "", err
+	}
+	measured, err := s.cfg.Measure(ctx, measure.Options{
+		Env:          s.cfg.Env,
+		PackagedRoot: s.cfg.PackagedRoot,
+		Warn:         s.cfg.Err,
+		Connect:      s.cfg.Connect,
+		Ceiling:      ceiling,
+	}, input)
+	if err != nil {
+		return measure.Result{}, "", newToolError(fmt.Sprintf("measurement failed: %s.", display(err.Error())), "Check the Vocabulary Sets and the Document named in the message, then call "+tool+" again.")
+	}
+	return measured, ceiling, nil
 }
 
 // source checks the request and reads its Document. It runs before any setup:

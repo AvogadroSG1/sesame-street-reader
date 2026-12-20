@@ -83,13 +83,14 @@ func featurePaths() []string {
 
 // world is the state of one scenario.
 type world struct {
-	work     string // the docs repo the command runs in
-	config   string // XDG_CONFIG_HOME
-	env      []string
-	stdout   string
-	stderr   string
-	exitCode int
-	mcp      *mcpSession // the running `mcp` child, when a scenario started one
+	work         string // the docs repo the command runs in
+	config       string // XDG_CONFIG_HOME
+	env          []string
+	stdout       string
+	stderr       string
+	exitCode     int
+	mcp          *mcpSession // the running `mcp` child, when a scenario started one
+	mcpRequested []int       // the positions of the last measure_sections request
 }
 
 func initializeScenario(sc *godog.ScenarioContext) {

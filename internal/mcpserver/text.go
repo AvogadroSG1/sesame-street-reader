@@ -46,3 +46,19 @@ var modeDescription = map[InstallMode]string{
 func MeasureDocumentDescription(mode InstallMode) string {
 	return measureDocumentOpening + " " + modeDescription[mode] + " " + measureSharedEnding + " " + resultLimitSentence
 }
+
+const (
+	measureSectionsOpening = "Re-measure the supplied Markdown for selected Sections. Returns whole Sections in request order with Prose Block metrics and line numbers. Reports all omitted positions on partial success. Returns an error if the first Section or the omission report cannot fit. measure_document provides the index. read_workflow covers revision techniques."
+
+	sectionsDescription = "Required list of zero-based positions or heading strings from the current Document. Both can appear together. Ambiguous headings return an error with matching positions when they fit."
+
+	includeTextDescription = "Include Sentence text in each Prose Block. Defaults to false."
+
+	measureSectionsTitle = "Measure Sections"
+)
+
+// MeasureSectionsDescription returns the approved description of
+// measure_sections for mode, joined the same way as measure_document's.
+func MeasureSectionsDescription(mode InstallMode) string {
+	return measureSectionsOpening + " " + modeDescription[mode] + " " + measureSharedEnding + " " + resultLimitSentence
+}

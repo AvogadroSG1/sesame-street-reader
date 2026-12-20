@@ -25,7 +25,7 @@ const (
 
 // cappedTools are the tools that obey the limits. read_workflow is exempt and
 // never appears here. Each later tool adds its name when it registers.
-var cappedTools = map[string]bool{"measure_document": true}
+var cappedTools = map[string]bool{"measure_document": true, "measure_sections": true}
 
 // resultTypeExtra is what the SDK appends to every result of the 2026-07-28
 // protocol after the middleware has run: `"resultType":"complete"` and a comma.

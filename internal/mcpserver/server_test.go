@@ -58,8 +58,19 @@ func TestInstructionsAndToolTextOnBothDiscoveryPaths(t *testing.T) {
 				t.Errorf("instructions = %q, want fixture %q", got, want)
 			}
 			tools := h.call("tools/list", `{}`, !tc.legacy)
-			if got := gjson.Get(tools, "result.tools.#").Int(); got != 1 {
-				t.Errorf("tools listed = %d, want 1 in this slice", got)
+			if got := gjson.Get(tools, "result.tools.#").Int(); got != 2 {
+				t.Errorf("tools listed = %d, want 2 in this slice", got)
+			}
+			// Both discovery paths list measure_sections with the fixture text.
+			fixture, err := os.ReadFile(filepath.Join("testdata", "measure_sections.tool.ask.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			listed := gjson.Get(tools, `result.tools.#(name=="measure_sections")`)
+			for _, field := range []string{"title", "description", "annotations.title", "annotations.readOnlyHint", "annotations.destructiveHint", "annotations.idempotentHint", "annotations.openWorldHint"} {
+				if got, want := listed.Get(field).Raw, gjson.GetBytes(fixture, field).Raw; got != want {
+					t.Errorf("measure_sections %s = %s, want %s", field, got, want)
+				}
 			}
 			assertJSONRPCOnly(t, h.stdout())
 		})
@@ -140,6 +151,27 @@ func TestFixturesQuoteTheDecisionDocuments(t *testing.T) {
 			}
 		}
 	}
+	for _, mode := range []string{"ask", "always", "never"} {
+		data, err := os.ReadFile(filepath.Join("testdata", "measure_sections.tool."+mode+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"path", "text", "directory", "sections", "include_text"} {
+			if got := gjson.GetBytes(data, name+"_description").String(); got == "" || got != bullets[name] {
+				t.Errorf("%s measure_sections fixture %s_description = %q, decision 12 says %q", mode, name, got, bullets[name])
+			}
+		}
+		description := gjson.GetBytes(data, "description").String()
+		var quoted int
+		for quote := range quotes {
+			if strings.Contains(description, quote) {
+				quoted++
+			}
+		}
+		if quoted < 3 {
+			t.Errorf("%s measure_sections description fixture quotes only %d decision paragraphs, want at least 3", mode, quoted)
+		}
+	}
 	instructions, err := os.ReadFile(filepath.Join("testdata", "instructions.txt"))
 	if err != nil {
 		t.Fatal(err)
@@ -164,6 +196,42 @@ func TestFixturesQuoteTheDecisionDocuments(t *testing.T) {
 		if quoted < 3 {
 			t.Errorf("%s description fixture quotes only %d decision paragraphs, want at least 3", mode, quoted)
 		}
+	}
+}
+
+// measure_sections text and hints per install mode come from fixtures typed
+// from decisions 10 and 12.
+func TestMeasureSectionsTextMatchesFixtureForEachMode(t *testing.T) {
+	for _, mode := range []mcpserver.InstallMode{mcpserver.InstallAsk, mcpserver.InstallAlways, mcpserver.InstallNever} {
+		t.Run(string(mode), func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("testdata", "measure_sections.tool."+string(mode)+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			fixture := gjson.ParseBytes(data)
+			if got := mcpserver.MeasureSectionsDescription(mode); got != fixture.Get("description").String() {
+				t.Errorf("description = %q\nfixture     %q", got, fixture.Get("description").String())
+			}
+			vars := isolated(t)
+			vars[mcpserver.InstallModeEnv] = string(mode)
+			h := startHost(t, t.TempDir(), vars, nil)
+			tools := h.call("tools/list", `{}`, true)
+			tool := gjson.Get(tools, `result.tools.#(name=="measure_sections")`)
+			for _, field := range []string{"title", "description", "annotations.title", "annotations.readOnlyHint", "annotations.destructiveHint", "annotations.idempotentHint", "annotations.openWorldHint"} {
+				if got, want := tool.Get(field).Raw, fixture.Get(field).Raw; got != want {
+					t.Errorf("%s = %s, want %s", field, got, want)
+				}
+			}
+			for _, name := range []string{"path", "text", "directory", "sections", "include_text"} {
+				got := tool.Get("inputSchema.properties." + name + ".description").String()
+				if want := fixture.Get(name + "_description").String(); got != want {
+					t.Errorf("%s description = %q, want %q", name, got, want)
+				}
+			}
+			if got := tool.Get("inputSchema.required").Raw; got != `["sections"]` {
+				t.Errorf("required = %s, want [\"sections\"]", got)
+			}
+		})
 	}
 }
 
