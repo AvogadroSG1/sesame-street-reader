@@ -285,7 +285,10 @@ function Get-RequestsSince([int]$Mark) {
 # (locked). Waits until uv has started.
 function Start-Locker($Ctx, [string]$Dir) {
     $log = Join-Path $Ctx.Root ('locker-' + [guid]::NewGuid().ToString('N') + '.log')
-    $vars = Get-CaseEnvironment $Ctx @{ SSR_FAKE_UV_SLEEP = '300'; SSR_FAKE_UV_LOG = $log } @()
+    # Each locker gets its own Sidecar root. One root allows one install at a
+    # time, and a case may run two lockers at once.
+    $data = Join-Path $Ctx.Root ('locker-data-' + [guid]::NewGuid().ToString('N'))
+    $vars = Get-CaseEnvironment $Ctx @{ SSR_FAKE_UV_SLEEP = '300'; SSR_FAKE_UV_LOG = $log; XDG_DATA_HOME = $data } @()
     $proc = Invoke-WithEnvironment $vars $Ctx.Cwd {
         Start-Process -FilePath (Join-Path $Dir 'sesame-street-reader.exe') -ArgumentList 'sidecar', 'install' -PassThru -NoNewWindow `
             -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
