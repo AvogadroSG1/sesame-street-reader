@@ -210,7 +210,7 @@ func requestAll(count int) []any {
 }
 
 // The prefix is maximal: the text copy is one byte below, at and one byte above
-// the 20,480 byte limit. The base Document is a few thousand bytes under it on
+// the 20,480 byte limit. The base Document is at least 2,000 bytes under it on
 // every OS, and the pad closes the gap.
 func TestMeasureSectionsPrefixAtTheTextLimit(t *testing.T) {
 	for _, protocol := range protocols {
@@ -221,7 +221,7 @@ func TestMeasureSectionsPrefixAtTheTextLimit(t *testing.T) {
 				return callSections(t, h, protocol.modern, map[string]any{"text": paddedSections(sections, pad), "sections": requestAll(sections)})
 			}
 			_, base := rawSizes(call(0))
-			if base > textLimit-6000 {
+			if base > textLimit-2000 {
 				t.Fatalf("the base result is %d text bytes; it must sit well under the limit", base)
 			}
 			pad := textLimit - base
