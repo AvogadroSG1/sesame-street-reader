@@ -24,6 +24,10 @@ const (
 
 	pathDescription = "Markdown file to measure. Exactly one of path or text is required."
 
+	textDescription = "Inline Markdown to measure instead of a file. Exactly one of text or path is required."
+
+	directoryDescription = "Optional folder for inline text only. Invalid with path. It selects the project settings and Vocabulary Sets. Omission uses only User Preferences and the user’s Vocabulary Sets."
+
 	measureDocumentTitle = "Measure Document"
 )
 

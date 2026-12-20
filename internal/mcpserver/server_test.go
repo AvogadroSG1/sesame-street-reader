@@ -89,8 +89,11 @@ func TestMeasureDocumentTextMatchesFixtureForEachMode(t *testing.T) {
 					t.Errorf("%s = %s, want %s", field, got, want)
 				}
 			}
-			if got, want := tool.Get("inputSchema.properties.path.description").String(), fixture.Get("path_description").String(); got != want {
-				t.Errorf("path description = %q, want %q", got, want)
+			for _, name := range []string{"path", "text", "directory"} {
+				got := tool.Get("inputSchema.properties." + name + ".description").String()
+				if want := fixture.Get(name + "_description").String(); got != want {
+					t.Errorf("%s description = %q, want %q", name, got, want)
+				}
 			}
 		})
 	}
@@ -109,6 +112,31 @@ func TestFixturesQuoteTheDecisionDocuments(t *testing.T) {
 		for _, line := range strings.Split(string(data), "\n") {
 			if text, ok := strings.CutPrefix(line, "> "); ok {
 				quotes[text] = true
+			}
+		}
+	}
+	// The parameter descriptions are bullets of decision 12: "- `name` — text".
+	bullets := map[string]string{}
+	decision, err := os.ReadFile(filepath.Join(issues, "12-tool-descriptions-draft.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(decision), "\n") {
+		if rest, ok := strings.CutPrefix(line, "- `"); ok {
+			// The first bullet of a name is the shared measure-tool parameter.
+			if name, text, found := strings.Cut(rest, "` — "); found && bullets[name] == "" {
+				bullets[name] = text
+			}
+		}
+	}
+	for _, mode := range []string{"ask", "always", "never"} {
+		data, err := os.ReadFile(filepath.Join("testdata", "measure_document.tool."+mode+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"path", "text", "directory"} {
+			if got := gjson.GetBytes(data, name+"_description").String(); got == "" || got != bullets[name] {
+				t.Errorf("%s fixture %s_description = %q, decision 12 says %q", mode, name, got, bullets[name])
 			}
 		}
 	}

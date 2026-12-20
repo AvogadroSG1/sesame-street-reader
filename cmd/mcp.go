@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/mcpserver"
 )
@@ -15,42 +16,64 @@ func init() {
 	rootCmd.AddCommand(newMCPCommand())
 }
 
-// newMCPCommand builds the mcp command: an MCP server over stdio.
+// newMCPCommand builds the mcp command: an MCP server over stdio. It parses its
+// own arguments because a folder marker takes any number of paths, which a
+// string flag cannot.
 func newMCPCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "mcp",
+		Use:   "mcp [--read-only <folder>...] [--writable <folder>...]",
 		Short: "Serve the writing tools to an MCP host over stdio",
 		Long: `Serve the cognitive-load tools to a Model Context Protocol host.
 
 The host starts this command and speaks JSON-RPC on its stdin and stdout.
 Nothing else is written to stdout. Warnings and diagnostics go to stderr.
-Files are read only under the directory the command starts in.
+
+Folder Grants choose the folders the server may read:
+
+  --read-only <folder>...   Read access to each absolute folder and its subtree.
+  --writable <folder>...    Read and write access to each absolute folder.
+
+A marker starts a group of paths that ends at the next flag. Repeat a marker to
+add more. Keep each path as one argument, spaces included. An empty group adds
+no paths. Giving either group replaces the default, which is read-only access
+to the folder the command starts in. A folder given in both groups, a missing
+folder and a relative path stop startup. Tool arguments cannot widen a grant,
+and neither can the roots an MCP host offers.
 
 SESAME_MCP_AUTO_INSTALL selects ask (the default), always or never. Any other
 value selects never and warns once on stderr.`,
-		Example: `  sesame-street-reader mcp`,
-		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) != 0 {
-				return newUsageError("mcp takes no arguments, got %d", len(args))
-			}
-			return nil
-		},
-		RunE: runMCP,
+		Example: `  sesame-street-reader mcp
+  sesame-street-reader mcp --read-only "/Team Docs" /notes
+  sesame-street-reader mcp --read-only "/Team Docs" --writable "/Team Drafts"`,
+		DisableFlagParsing: true,
+		RunE:               runMCP,
 	}
 }
 
 // runMCP owns the process stdout. The JSON-RPC transport gets the real stdout;
 // every other writer to os.Stdout, including a stray fmt.Println, lands on
 // stderr until the server stops.
-func runMCP(cmd *cobra.Command, _ []string) error {
+func runMCP(cmd *cobra.Command, args []string) error {
+	folders, help, err := grants.ParseArgs(args)
+	if err != nil {
+		return newUsageError("mcp: %v", err)
+	}
+	if help {
+		return cmd.Help()
+	}
 	startDir, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("find the startup directory: %w", err)
+	}
+	folderGrants, err := grants.New(startDir, folders)
+	if err != nil {
+		return newUsageError("mcp: %v", err)
 	}
 	server := mcpserver.New(mcpserver.Config{
 		Version:      rootCmd.Version,
 		Env:          hostenv.New(startDir, processEnvironment()),
 		StartDir:     startDir,
+		Grants:       folderGrants,
 		PackagedRoot: sidecarRoot,
 		Err:          cmd.ErrOrStderr(),
 	})

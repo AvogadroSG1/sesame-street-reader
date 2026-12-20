@@ -68,6 +68,7 @@ func (b *syncBuffer) String() string {
 
 func registerMCPSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the MCP server is running$`, func() error { return w.startMCP(binary) })
+	registerMCPGrantSteps(sc, w)
 	sc.Step(`^the MCP server built with the "([^"]*)" tag is running$`, w.startTaggedMCP)
 	sc.Step(`^the host sends the request:$`, w.hostSendsRequest)
 	sc.Step(`^the host sends the notification:$`, w.hostSendsNotification)
@@ -116,8 +117,8 @@ func (w *world) startTaggedMCP(tag string) error {
 	return w.startMCP(faultBinaryPath)
 }
 
-func (w *world) startMCP(exe string) error {
-	cmd := exec.Command(exe, "mcp")
+func (w *world) startMCP(exe string, args ...string) error {
+	cmd := exec.Command(exe, append([]string{"mcp"}, args...)...)
 	cmd.Dir = w.work
 	cmd.Env = w.mcpEnv()
 	stdin, err := cmd.StdinPipe()
@@ -337,11 +338,13 @@ func (w *world) toolMatchesFixture(tool, name string) error {
 		return err
 	}
 	var want struct {
-		Name            string `json:"name"`
-		Title           string `json:"title"`
-		Description     string `json:"description"`
-		PathDescription string `json:"path_description"`
-		Annotations     struct {
+		Name                 string `json:"name"`
+		Title                string `json:"title"`
+		Description          string `json:"description"`
+		PathDescription      string `json:"path_description"`
+		TextDescription      string `json:"text_description"`
+		DirectoryDescription string `json:"directory_description"`
+		Annotations          struct {
 			Title           string `json:"title"`
 			ReadOnlyHint    bool   `json:"readOnlyHint"`
 			DestructiveHint bool   `json:"destructiveHint"`
@@ -363,6 +366,8 @@ func (w *world) toolMatchesFixture(tool, name string) error {
 		{"title", want.Title},
 		{"description", want.Description},
 		{"inputSchema.properties.path.description", want.PathDescription},
+		{"inputSchema.properties.text.description", want.TextDescription},
+		{"inputSchema.properties.directory.description", want.DirectoryDescription},
 		{"annotations.title", want.Annotations.Title},
 		{"annotations.readOnlyHint", want.Annotations.ReadOnlyHint},
 		{"annotations.destructiveHint", want.Annotations.DestructiveHint},

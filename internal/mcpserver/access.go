@@ -1,14 +1,14 @@
 package mcpserver
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 )
 
@@ -27,68 +27,109 @@ func (e *toolError) Error() string { return e.problem + " " + e.hint }
 
 func newToolError(problem, hint string) *toolError { return &toolError{problem: problem, hint: hint} }
 
-// readDocument reads the Document at path. By default access is read-only under
-// the startup directory; Folder Grants widen or narrow it in a later slice. A
-// relative path resolves from the startup directory. The file must be a regular
-// UTF-8 text file of at most 1 MiB with no NUL byte.
-func readDocument(env hostenv.Env, startDir, path string) (string, []byte, error) {
-	if strings.TrimSpace(path) == "" {
-		return "", nil, newToolError("path is empty.", "Pass the Markdown file to measure as path.")
+// denied is the recovery text for a path no Folder Grant allows. It names the
+// folders the server may read and offers inline text.
+func denied(what string, set *grants.Set) *toolError {
+	hint := "Pass a path inside a folder the server may read, or pass the Markdown as text."
+	if what == "directory" {
+		hint = "Pass a directory inside a folder the server may read, or omit directory."
 	}
-	abs, err := env.Abs(path)
-	if err != nil {
-		return "", nil, newToolError("path cannot be resolved.", "Pass an absolute path or a path relative to the folder the server started in.")
+	if dirs := set.Dirs(); len(dirs) > 0 {
+		hint += " Readable folders: " + display(strings.Join(dirs, ", ")) + "."
 	}
-	if err := insideStartDir(startDir, abs); err != nil {
-		return "", nil, err
-	}
-	file, err := os.Open(abs)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return "", nil, newToolError(fmt.Sprintf("file not found: %s.", display(path)), "Check the path, then call measure_document again.")
-		}
-		return "", nil, newToolError(fmt.Sprintf("file cannot be read: %s.", display(path)), "Check the path and permissions, then call measure_document again.")
-	}
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return "", nil, newToolError(fmt.Sprintf("not a regular file: %s.", display(path)), "Pass the path of a Markdown file, not a directory.")
-	}
-	data, err := io.ReadAll(io.LimitReader(file, maxDocumentBytes+1))
-	if err != nil {
-		return "", nil, newToolError(fmt.Sprintf("file cannot be read: %s.", display(path)), "Check the path and permissions, then call measure_document again.")
-	}
-	if len(data) > maxDocumentBytes {
-		return "", nil, newToolError("the Document is larger than 1 MiB.", "Measure a smaller excerpt of the Document.")
-	}
-	if !utf8.Valid(data) || strings.ContainsRune(string(data), 0) {
-		return "", nil, newToolError("the file is not UTF-8 text.", "Pass a Markdown file saved as UTF-8 without NUL bytes.")
-	}
-	return abs, data, nil
+	return newToolError(what+" is outside the folder this server may read.", hint)
 }
 
-// insideStartDir rejects a path that resolves, links included, outside the
-// startup directory.
-func insideStartDir(startDir, abs string) error {
-	denied := newToolError("path is outside the folder this server may read.", "Pass a path inside the folder the server started in.")
-	base, err := filepath.EvalSymlinks(startDir)
+// resolveInside returns the Folder Grant that governs path. A relative path
+// resolves from the startup directory. Nothing is opened or measured yet.
+func resolveInside(env hostenv.Env, set *grants.Set, what, path string) (grants.Resolved, *toolError) {
+	abs, err := env.Abs(path)
 	if err != nil {
-		return denied
+		return grants.Resolved{}, newToolError(what+" cannot be resolved.", "Pass an absolute "+what+" or one relative to the folder the server started in.")
 	}
-	target, err := filepath.EvalSymlinks(abs)
+	resolved, err := set.Resolve(abs)
 	if err != nil {
-		// A missing file resolves through its parent so the denial still applies.
-		parent, perr := filepath.EvalSymlinks(filepath.Dir(abs))
-		if perr != nil {
-			return denied
-		}
-		target = filepath.Join(parent, filepath.Base(abs))
+		return grants.Resolved{}, denied(what, set)
 	}
-	rel, err := filepath.Rel(base, target)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return denied
+	return resolved, nil
+}
+
+// readDocument reads the Document at path. Access is limited to the Folder
+// Grants: a path outside every grant, or a link that leaves its grant, is
+// denied before the file is read. A relative path resolves from the startup
+// directory. The file must be a regular UTF-8 text file of at most 1 MiB with no
+// NUL byte.
+func readDocument(env hostenv.Env, set *grants.Set, path string) (grants.Resolved, []byte, error) {
+	if strings.TrimSpace(path) == "" {
+		return grants.Resolved{}, nil, newToolError("path is empty.", "Pass the Markdown file to measure as path.")
+	}
+	resolved, terr := resolveInside(env, set, "path", path)
+	if terr != nil {
+		return grants.Resolved{}, nil, terr
+	}
+	bound, err := resolved.Open()
+	if err != nil {
+		return grants.Resolved{}, nil, newToolError(fmt.Sprintf("file cannot be read: %s.", display(path)), "Check the path and permissions, then call measure_document again.")
+	}
+	defer bound.Close()
+	data, err := bound.ReadFile(resolved.Abs, maxDocumentBytes)
+	switch {
+	case errors.Is(err, grants.ErrEscapes):
+		return grants.Resolved{}, nil, denied("path", set)
+	case errors.Is(err, os.ErrNotExist):
+		return grants.Resolved{}, nil, newToolError(fmt.Sprintf("file not found: %s.", display(path)), "Check the path, then call measure_document again.")
+	case errors.Is(err, grants.ErrNotRegular):
+		return grants.Resolved{}, nil, newToolError(fmt.Sprintf("not a regular file: %s.", display(path)), "Pass the path of a Markdown file, not a directory.")
+	case errors.Is(err, grants.ErrTooLarge):
+		return grants.Resolved{}, nil, newToolError("the Document is larger than 1 MiB.", "Measure a smaller excerpt of the Document.")
+	case err != nil:
+		return grants.Resolved{}, nil, newToolError(fmt.Sprintf("file cannot be read: %s.", display(path)), "Check the path and permissions, then call measure_document again.")
+	}
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return grants.Resolved{}, nil, newToolError("the file is not UTF-8 text.", "Pass a Markdown file saved as UTF-8 without NUL bytes.")
+	}
+	return resolved, data, nil
+}
+
+// checkText applies the Document limits to inline text: at most 1 MiB of UTF-8
+// bytes, valid UTF-8, no NUL byte.
+func checkText(text string) error {
+	if len(text) > maxDocumentBytes {
+		return newToolError("the Document is larger than 1 MiB.", "Measure a smaller excerpt of the Document.")
+	}
+	if !utf8.ValidString(text) || strings.IndexByte(text, 0) >= 0 {
+		return newToolError("the text is not UTF-8 text.", "Pass Markdown as UTF-8 text without NUL bytes.")
 	}
 	return nil
+}
+
+// readDirectory resolves the folder that selects project settings for inline
+// text. It must be an existing directory inside a Folder Grant.
+func readDirectory(env hostenv.Env, set *grants.Set, dir string) (grants.Resolved, error) {
+	if strings.TrimSpace(dir) == "" {
+		return grants.Resolved{}, newToolError("directory is empty.", "Pass a folder, or omit directory to skip project settings.")
+	}
+	resolved, terr := resolveInside(env, set, "directory", dir)
+	if terr != nil {
+		return grants.Resolved{}, terr
+	}
+	bound, err := resolved.Open()
+	if err != nil {
+		return grants.Resolved{}, newToolError(fmt.Sprintf("directory cannot be read: %s.", display(dir)), "Check the folder and permissions, then call measure_document again.")
+	}
+	defer bound.Close()
+	info, err := bound.Stat(resolved.Abs)
+	switch {
+	case errors.Is(err, grants.ErrEscapes):
+		return grants.Resolved{}, denied("directory", set)
+	case errors.Is(err, os.ErrNotExist):
+		return grants.Resolved{}, newToolError(fmt.Sprintf("directory not found: %s.", display(dir)), "Check the folder, or omit directory to skip project settings.")
+	case err != nil:
+		return grants.Resolved{}, newToolError(fmt.Sprintf("directory cannot be read: %s.", display(dir)), "Check the folder and permissions, then call measure_document again.")
+	case !info.IsDir():
+		return grants.Resolved{}, newToolError(fmt.Sprintf("not a directory: %s.", display(dir)), "Pass the folder the Document lives in, not a file.")
+	}
+	return resolved, nil
 }
 
 // display shortens a caller-supplied path for an error message.

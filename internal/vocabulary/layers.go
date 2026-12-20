@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 )
 
@@ -86,6 +87,40 @@ func RepoLayerIn(env hostenv.Env, docDir string) (Layer, error) {
 		parent := filepath.Dir(dir)
 		if parent == dir {
 			return Layer{}, nil
+		}
+		dir = parent
+	}
+}
+
+// RepoLayerBounded is RepoLayerIn inside a granted folder. docDir is absolute
+// and lies inside bound. Every probe and read goes through bound, so a link that
+// leaves the folder is an error and never a layer. The folder is an inclusive
+// ceiling: the search checks it and never its parent. The usual stops come
+// first, so shortened is true only when the ceiling alone ended the search.
+func RepoLayerBounded(bound *grants.Bound, docDir string) (layer Layer, shortened bool, err error) {
+	dir := filepath.Clean(docDir)
+	for {
+		candidate := filepath.Join(dir, ".sesame-street-reader", "vocabulary")
+		info, err := bound.Stat(candidate)
+		switch {
+		case err == nil && info.IsDir():
+			sub, subErr := bound.Sub(candidate)
+			if subErr != nil {
+				return Layer{}, false, fmt.Errorf("look for %s: %w", candidate, subErr)
+			}
+			return Layer{Source: SourceRepo, FS: sub, Root: ".", Display: candidate}, false, nil
+		case err != nil && !missing(err):
+			return Layer{}, false, fmt.Errorf("look for %s: %w", candidate, err)
+		}
+		if _, err := bound.Stat(filepath.Join(dir, ".git")); err == nil {
+			return Layer{}, false, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return Layer{}, false, nil
+		}
+		if bound.IsCeiling(dir) {
+			return Layer{}, true, nil
 		}
 		dir = parent
 	}

@@ -1,0 +1,236 @@
+package grants_test
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
+)
+
+func mkdir(t *testing.T, parts ...string) string {
+	t.Helper()
+	dir := filepath.Join(parts...)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func write(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func link(t *testing.T, target, name string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need privileges on Windows")
+	}
+	if err := os.Symlink(target, name); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNewDefaultsToTheStartupDirectoryReadOnly(t *testing.T) {
+	start := t.TempDir()
+	set, err := grants.New(start, grants.Folders{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := set.Grants()
+	if len(got) != 1 || got[0].Dir != filepath.Clean(start) || got[0].Writable {
+		t.Fatalf("grants = %#v, want the startup directory read-only", got)
+	}
+}
+
+func TestExplicitGrantsReplaceTheDefault(t *testing.T) {
+	root := t.TempDir()
+	start, other := mkdir(t, root, "start"), mkdir(t, root, "other")
+	set, err := grants.New(start, grants.Folders{Writable: []string{other}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := set.Resolve(filepath.Join(start, "doc.md")); !errors.Is(err, grants.ErrOutside) {
+		t.Errorf("the startup directory still grants access: %v", err)
+	}
+	if resolved, err := set.Resolve(filepath.Join(other, "doc.md")); err != nil || !resolved.Writable {
+		t.Errorf("writable folder = %#v, %v", resolved, err)
+	}
+}
+
+func TestNewRejectsAnInvalidEntryWithoutFallingBack(t *testing.T) {
+	root := t.TempDir()
+	dir := mkdir(t, root, "dir")
+	write(t, filepath.Join(root, "file.md"), "x")
+	for _, tc := range []struct {
+		name    string
+		folders grants.Folders
+		want    string
+	}{
+		{"missing folder", grants.Folders{ReadOnly: []string{filepath.Join(root, "absent")}}, "cannot be used"},
+		{"a file", grants.Folders{ReadOnly: []string{filepath.Join(root, "file.md")}}, "not a directory"},
+		{"relative path", grants.Folders{ReadOnly: []string{"docs"}}, "not an absolute path"},
+		{"empty string", grants.Folders{Writable: []string{""}}, "empty"},
+		{"unresolved placeholder", grants.Folders{ReadOnly: []string{"${user_config.read_only}"}}, "placeholder"},
+		{"in both lists", grants.Folders{ReadOnly: []string{dir}, Writable: []string{dir}}, "both"},
+		{"valid then invalid", grants.Folders{ReadOnly: []string{dir, filepath.Join(root, "absent")}}, "cannot be used"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set, err := grants.New(root, tc.folders)
+			if err == nil || !errors.Is(err, grants.ErrInvalid) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want ErrInvalid containing %q", err, tc.want)
+			}
+			if set != nil {
+				t.Errorf("an invalid launch returned grants %#v", set.Grants())
+			}
+		})
+	}
+}
+
+func TestSpellingsOfOneFolderCountOnce(t *testing.T) {
+	root := t.TempDir()
+	dir := mkdir(t, root, "docs")
+	alias := filepath.Join(root, "alias")
+	link(t, dir, alias)
+	set, err := grants.New(root, grants.Folders{ReadOnly: []string{dir, alias, dir + string(filepath.Separator)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(set.Grants()); got != 1 {
+		t.Errorf("grants = %d, want 1 for one folder: %#v", got, set.Grants())
+	}
+	if _, err := grants.New(root, grants.Folders{ReadOnly: []string{dir}, Writable: []string{alias}}); err == nil {
+		t.Error("two spellings of one folder in different lists were accepted")
+	}
+}
+
+// Decision 14's example: writes on /repo, read-only /repo/docs. The most
+// specific folder governs.
+func TestMostSpecificGrantGoverns(t *testing.T) {
+	root := t.TempDir()
+	repo := mkdir(t, root, "repo")
+	docs := mkdir(t, repo, "docs")
+	mkdir(t, repo, "app")
+	mkdir(t, root, "repo-copy")
+	set, err := grants.New(root, grants.Folders{Writable: []string{repo}, ReadOnly: []string{docs}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name     string
+		path     string
+		wantDir  string
+		writable bool
+		outside  bool
+	}{
+		{"nested read-only", filepath.Join(docs, "guide.md"), docs, false, false},
+		{"the nested folder itself", docs, docs, false, false},
+		{"sibling under the writable grant", filepath.Join(repo, "app"), repo, true, false},
+		{"sibling that shares a prefix", filepath.Join(root, "repo-copy", "guide.md"), "", false, true},
+		{"parent of the grant", root, "", false, true},
+		{"dot segments leave the grant", filepath.Join(repo, "docs", "..", "..", "x.md"), "", false, true},
+		{"dot segments stay inside", filepath.Join(docs, "..", "app", "x.md"), repo, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resolved, err := set.Resolve(tc.path)
+			if tc.outside {
+				if !errors.Is(err, grants.ErrOutside) {
+					t.Fatalf("Resolve = %#v, %v, want ErrOutside", resolved, err)
+				}
+				return
+			}
+			if err != nil || resolved.Dir != tc.wantDir || resolved.Writable != tc.writable {
+				t.Fatalf("Resolve = %#v, %v, want governing folder %s writable=%v", resolved, err, tc.wantDir, tc.writable)
+			}
+		})
+	}
+}
+
+func TestResolveAcceptsTheLinkResolvedSpellingOfAGrant(t *testing.T) {
+	root := t.TempDir()
+	real := mkdir(t, root, "real")
+	alias := filepath.Join(root, "alias")
+	link(t, real, alias)
+	set, err := grants.New(root, grants.Folders{ReadOnly: []string{alias}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{filepath.Join(alias, "a.md"), filepath.Join(real, "a.md")} {
+		if _, err := set.Resolve(path); err != nil {
+			t.Errorf("Resolve(%s) = %v, want it inside the grant", path, err)
+		}
+	}
+}
+
+func TestBoundReadFile(t *testing.T) {
+	root := t.TempDir()
+	grant := mkdir(t, root, "grant")
+	mkdir(t, grant, "sub")
+	outside := filepath.Join(root, "outside.md")
+	write(t, outside, "secret")
+	write(t, filepath.Join(grant, "sub", "in.md"), "inside")
+	write(t, filepath.Join(grant, "exact.md"), strings.Repeat("a", 16))
+	write(t, filepath.Join(grant, "over.md"), strings.Repeat("a", 17))
+	bound, err := grants.OpenBound(grant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bound.Close()
+
+	if data, err := bound.ReadFile(filepath.Join(grant, "sub", "in.md"), 16); err != nil || string(data) != "inside" {
+		t.Errorf("read inside = %q, %v", data, err)
+	}
+	if data, err := bound.ReadFile(filepath.Join(grant, "exact.md"), 16); err != nil || len(data) != 16 {
+		t.Errorf("a file of exactly the limit = %d bytes, %v, want it accepted", len(data), err)
+	}
+	if _, err := bound.ReadFile(filepath.Join(grant, "over.md"), 16); !errors.Is(err, grants.ErrTooLarge) {
+		t.Errorf("one byte over the limit: %v, want ErrTooLarge", err)
+	}
+	if _, err := bound.ReadFile(filepath.Join(grant, "sub"), 16); !errors.Is(err, grants.ErrNotRegular) {
+		t.Errorf("a directory: %v, want ErrNotRegular", err)
+	}
+	if _, err := bound.ReadFile(filepath.Join(grant, "nope.md"), 16); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a missing file: %v, want ErrNotExist", err)
+	}
+	if _, err := bound.ReadFile(outside, 16); !errors.Is(err, grants.ErrEscapes) {
+		t.Errorf("a path outside the folder: %v, want ErrEscapes", err)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	link(t, filepath.Join("sub", "in.md"), filepath.Join(grant, "rel.md"))
+	link(t, "../outside.md", filepath.Join(grant, "escape.md"))
+	link(t, outside, filepath.Join(grant, "absolute-out.md"))
+	link(t, filepath.Join(grant, "sub", "in.md"), filepath.Join(grant, "absolute-in.md"))
+	link(t, "loop.md", filepath.Join(grant, "loop.md"))
+	if data, err := bound.ReadFile(filepath.Join(grant, "rel.md"), 16); err != nil || string(data) != "inside" {
+		t.Errorf("a relative link that stays inside = %q, %v, want it followed", data, err)
+	}
+	for _, name := range []string{"escape.md", "absolute-out.md", "absolute-in.md"} {
+		if data, err := bound.ReadFile(filepath.Join(grant, name), 16); !errors.Is(err, grants.ErrEscapes) || bytes.Contains(data, []byte("secret")) {
+			t.Errorf("%s = %q, %v, want ErrEscapes and no secret", name, data, err)
+		}
+	}
+	if _, err := bound.ReadFile(filepath.Join(grant, "loop.md"), 16); err == nil {
+		t.Error("a link loop was read")
+	}
+}
+
+func TestBoundIsTheCeilingOfASearch(t *testing.T) {
+	grant := t.TempDir()
+	bound, err := grants.OpenBound(grant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bound.Close()
+	if !bound.IsCeiling(grant) || bound.IsCeiling(filepath.Join(grant, "sub")) || bound.IsCeiling(filepath.Dir(grant)) {
+		t.Error("only the folder itself is the ceiling")
+	}
+}

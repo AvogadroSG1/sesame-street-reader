@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -9,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	toml "github.com/pelletier/go-toml/v2"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 )
 
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
@@ -16,9 +19,27 @@ var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 // ParseFile validates a TOML file and returns its configured leaves, keyed by
 // canonical dotted name. Integer leaves retain their int64 representation.
 func ParseFile(path string) (map[string]any, error) {
-	data, _, err := readPreferencesFile(path, false)
-	if err != nil {
-		return nil, err
+	return parseFileIn(nil, path)
+}
+
+// parseFileIn is ParseFile through bound when it is not nil: the file is read
+// inside the granted folder and a link that leaves it is an error.
+func parseFileIn(bound *grants.Bound, path string) (map[string]any, error) {
+	if bound == nil {
+		data, _, err := readPreferencesFile(path, false)
+		if err != nil {
+			return nil, err
+		}
+		return parseBytes(path, data)
+	}
+	data, err := bound.ReadFile(path, maxPreferenceBytes)
+	switch {
+	case errors.Is(err, grants.ErrTooLarge):
+		return nil, fmt.Errorf("preferences %s exceeds %d bytes", path, maxPreferenceBytes)
+	case errors.Is(err, grants.ErrNotRegular):
+		return nil, fmt.Errorf("preferences %s is not a regular file", path)
+	case err != nil:
+		return nil, fmt.Errorf("read preferences %s: %w", path, err)
 	}
 	return parseBytes(path, data)
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecar"
@@ -30,8 +31,12 @@ type Config struct {
 	// Env carries the environment variables and the startup directory. Relative
 	// tool paths resolve against its directory.
 	Env hostenv.Env
-	// StartDir is the absolute startup directory. Access defaults to it.
+	// StartDir is the absolute startup directory. It is the one read-only Folder
+	// Grant when Grants is nil.
 	StartDir string
+	// Grants are the Folder Grants of this launch. Every read stays inside
+	// them. Nil grants read-only access to StartDir.
+	Grants *grants.Set
 	// PackagedRoot is the directory a packaged build keeps its Sidecar in.
 	PackagedRoot string
 	// Err receives diagnostics: warnings and contained panics. It is never the
@@ -59,6 +64,15 @@ func New(cfg Config) *Server {
 	}
 	if cfg.Measure == nil {
 		cfg.Measure = measure.Measure
+	}
+	if cfg.Grants == nil {
+		defaults, err := grants.New(cfg.StartDir, grants.Folders{})
+		if err != nil {
+			// No grant means no read: never fall back to a wider folder.
+			_, _ = fmt.Fprintf(cfg.Err, "warning: %v; the server will read no files.\n", err)
+			defaults = &grants.Set{}
+		}
+		cfg.Grants = defaults
 	}
 	value, set := cfg.Env.LookupEnv(InstallModeEnv)
 	mode, warning := ParseInstallMode(value, set)

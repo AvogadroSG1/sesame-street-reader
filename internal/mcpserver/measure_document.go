@@ -16,11 +16,20 @@ import (
 // instrumentationName scopes the tracer. It matches the command layer's.
 const instrumentationName = "github.com/AvogadroSG1/sesame-street-reader"
 
-// MeasureDocumentInput is the measure_document request. This slice reads a file
-// by path. Inline text, a settings directory and paging arrive with the work
-// items that own them.
+// MeasureDocumentInput is the measure_document request. Exactly one of Path and
+// Text is set. Only Text takes Directory. Paging arrives with the work item
+// that owns it. A pointer tells an omitted field from an empty one.
 type MeasureDocumentInput struct {
-	Path string `json:"path"`
+	Path      *string `json:"path,omitempty"`
+	Text      *string `json:"text,omitempty"`
+	Directory *string `json:"directory,omitempty"`
+}
+
+// BoundaryNotices explains a settings search that a Folder Grant ended early.
+// Each string names the stopping folder and says the CLI may search farther.
+type BoundaryNotices struct {
+	Preferences string `json:"preferences,omitempty"`
+	Vocabulary  string `json:"vocabulary,omitempty"`
 }
 
 // MeasureDocumentResult is the measure_document result. Document holds the
@@ -31,6 +40,8 @@ type MeasureDocumentResult struct {
 	RankingRule  string       `json:"ranking_rule"`
 	Sections     []SectionRow `json:"sections"`
 	Notices      []string     `json:"notices,omitempty"`
+	// BoundaryNotices appears only when a Folder Grant ended a settings search.
+	BoundaryNotices *BoundaryNotices `json:"boundary_notices,omitempty"`
 }
 
 func (s *Server) addMeasureDocument() {
@@ -62,7 +73,13 @@ func measureDocumentInputSchema() *jsonschema.Schema {
 	if err != nil {
 		panic(fmt.Sprintf("measure_document input schema: %v", err))
 	}
-	schema.Properties["path"].Description = pathDescription
+	// A pointer field is nullable in the inferred schema. The tool takes a string
+	// or nothing, so say so.
+	for name, description := range map[string]string{"path": pathDescription, "text": textDescription, "directory": directoryDescription} {
+		property := schema.Properties[name]
+		property.Types, property.Type = nil, "string"
+		property.Description = description
+	}
 	return schema
 }
 
@@ -110,7 +127,15 @@ func measureDocumentOutputSchema() *jsonschema.Schema {
         "additionalProperties": false
       }
     },
-    "notices": {"type": "array", "items": {"type": "string"}}
+    "notices": {"type": "array", "items": {"type": "string"}},
+    "boundary_notices": {
+      "type": "object",
+      "properties": {
+        "preferences": {"type": "string"},
+        "vocabulary": {"type": "string"}
+      },
+      "additionalProperties": false
+    }
   },
   "required": ["document", "section_count", "ranking_rule", "sections"],
   "additionalProperties": false
@@ -142,7 +167,7 @@ func (s *Server) measureDocument(ctx context.Context, _ *mcp.CallToolRequest, in
 	if faultHook != nil {
 		faultHook(s.cfg.Env)
 	}
-	abs, source, err := readDocument(s.cfg.Env, s.cfg.StartDir, in.Path)
+	input, ceiling, err := s.source(in)
 	if err != nil {
 		return nil, out, err
 	}
@@ -151,7 +176,8 @@ func (s *Server) measureDocument(ctx context.Context, _ *mcp.CallToolRequest, in
 		PackagedRoot: s.cfg.PackagedRoot,
 		Warn:         s.cfg.Err,
 		Connect:      s.cfg.Connect,
-	}, measure.Input{Path: abs, Source: source})
+		Ceiling:      ceiling,
+	}, input)
 	if err != nil {
 		return nil, out, newToolError(fmt.Sprintf("measurement failed: %s.", display(err.Error())), "Check the Vocabulary Sets and the Document named in the message, then call measure_document again.")
 	}
@@ -165,5 +191,58 @@ func (s *Server) measureDocument(ctx context.Context, _ *mcp.CallToolRequest, in
 	if measured.PreferencesErr != nil {
 		out.Notices = append(out.Notices, "ignored metric preferences: "+display(measured.PreferencesErr.Error()))
 	}
+	out.BoundaryNotices = boundaryNotices(ceiling, measured.Shortened)
 	return nil, out, nil
+}
+
+// source checks the request and reads its Document. It runs before any setup:
+// a request that fails here starts no Sidecar and touches no file but the
+// Document. ceiling is the folder that governs the settings searches, empty when
+// inline text names no directory.
+func (s *Server) source(in MeasureDocumentInput) (input measure.Input, ceiling string, err error) {
+	switch {
+	case in.Path == nil && in.Text == nil:
+		return input, "", newToolError("neither path nor text was given.", "Pass exactly one of path or text.")
+	case in.Path != nil && in.Text != nil:
+		return input, "", newToolError("both path and text were given.", "Pass exactly one of path or text.")
+	case in.Path != nil && in.Directory != nil:
+		return input, "", newToolError("directory cannot be used with path.", "Remove directory: a path selects its own folder. Only inline text takes directory.")
+	}
+	if in.Path != nil {
+		resolved, source, err := readDocument(s.cfg.Env, s.cfg.Grants, *in.Path)
+		if err != nil {
+			return input, "", err
+		}
+		return measure.Input{Path: resolved.Abs, Source: source}, resolved.Dir, nil
+	}
+	if err := checkText(*in.Text); err != nil {
+		return input, "", err
+	}
+	input = measure.Input{Source: []byte(*in.Text)}
+	if in.Directory == nil {
+		return input, "", nil
+	}
+	resolved, err := readDirectory(s.cfg.Env, s.cfg.Grants, *in.Directory)
+	if err != nil {
+		return input, "", err
+	}
+	input.Dir = resolved.Abs
+	return input, resolved.Dir, nil
+}
+
+// boundaryNotices words the searches the grant ended. It states only what the
+// stop condition shows: the folder is where the search ended, and the CLI may go
+// farther. It never claims a file exists above.
+func boundaryNotices(ceiling string, shortened measure.Shortened) *BoundaryNotices {
+	if ceiling == "" || (!shortened.Preferences && !shortened.Vocabulary) {
+		return nil
+	}
+	notices := &BoundaryNotices{}
+	if shortened.Preferences {
+		notices.Preferences = fmt.Sprintf("The Project Config search stopped at %s because this server may not read above that folder. The CLI may search farther and apply more Target Values.", display(ceiling))
+	}
+	if shortened.Vocabulary {
+		notices.Vocabulary = fmt.Sprintf("The Vocabulary Set search stopped at %s because this server may not read above that folder. The CLI may search farther and apply more Vocabulary Sets.", display(ceiling))
+	}
+	return notices
 }

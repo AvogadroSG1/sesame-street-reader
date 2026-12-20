@@ -115,7 +115,7 @@ func (s WriteScope) target() (string, bool, error) {
 	resolved, _ := filepath.EvalSymlinks(home)
 	homeInfo, _ := os.Stat(home)
 	if isHomeDir(dir, home, resolved, homeInfo) {
-		git, err := isGitRoot(dir)
+		git, err := isGitRoot(nil, dir)
 		if err != nil {
 			return "", false, err
 		}

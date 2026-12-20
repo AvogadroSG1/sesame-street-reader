@@ -9,5 +9,7 @@
     "idempotentHint": true,
     "openWorldHint": false
   },
-  "path_description": "Markdown file to measure. Exactly one of path or text is required."
+  "path_description": "Markdown file to measure. Exactly one of path or text is required.",
+  "text_description": "Inline Markdown to measure instead of a file. Exactly one of text or path is required.",
+  "directory_description": "Optional folder for inline text only. Invalid with path. It selects the project settings and Vocabulary Sets. Omission uses only User Preferences and the user’s Vocabulary Sets."
 }
