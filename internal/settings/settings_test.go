@@ -2,8 +2,10 @@ package settings_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -52,13 +54,24 @@ func copyTree(t *testing.T, from, to string) {
 	}
 }
 
+var goldenPath = regexp.MustCompile(`\{ROOT\}[^"]*`)
+
 func golden(t *testing.T, name, root string) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(testdata, name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.ReplaceAll(string(data), "{ROOT}", root)
+	// The goldens hold slash paths under {ROOT}. Each becomes the OS path, JSON
+	// escaped, so the comparison also holds where the separator is a backslash.
+	return goldenPath.ReplaceAllStringFunc(string(data), func(m string) string {
+		path := filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(m, "{ROOT}")))
+		quoted, err := json.Marshal(path)
+		if err != nil {
+			t.Fatalf("quote %q: %v", path, err)
+		}
+		return strings.Trim(string(quoted), `"`)
+	})
 }
 
 // The goldens are the output of `preferences list --json` and

@@ -12,7 +12,9 @@ func TestExplicitEnvironmentIgnoresTheProcess(t *testing.T) {
 	t.Setenv("HOSTENV_PROBE", "from the process")
 	t.Setenv("HOME", t.TempDir())
 	cwd := t.TempDir()
-	env := hostenv.New(cwd, map[string]string{"HOSTENV_PROBE": "from the map", "HOME": "/explicit/home"})
+	env := hostenv.New(cwd, map[string]string{
+		"HOSTENV_PROBE": "from the map", "HOME": "/explicit/home", "USERPROFILE": "/explicit/home", "home": "/explicit/home",
+	})
 
 	if got := env.Getenv("HOSTENV_PROBE"); got != "from the map" {
 		t.Fatalf("Getenv = %q, want the map value", got)
@@ -21,7 +23,7 @@ func TestExplicitEnvironmentIgnoresTheProcess(t *testing.T) {
 		t.Fatalf("Getenv of an absent key = %q, want empty", got)
 	}
 	home, err := env.UserHomeDir()
-	if err != nil || (runtime.GOOS != "windows" && home != "/explicit/home") {
+	if err != nil || home != "/explicit/home" {
 		t.Fatalf("UserHomeDir = %q, %v, want /explicit/home", home, err)
 	}
 }
