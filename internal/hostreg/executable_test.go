@@ -38,6 +38,9 @@ func hardLink(t *testing.T, target, path string) {
 // Decision 16 "Executable and consent": the stable spelling per channel.
 func TestResolveExecutableStableSpellings(t *testing.T) {
 	t.Run("Homebrew keeps the linked bin path, not the Cellar path", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Homebrew is not a Windows install channel")
+		}
 		prefix := filepath.Join(t.TempDir(), "opt", "homebrew")
 		cellar := filepath.Join(prefix, "Cellar", "sesame-street-reader", "0.3.0", "bin", "sesame-street-reader")
 		writeExecutable(t, cellar)
