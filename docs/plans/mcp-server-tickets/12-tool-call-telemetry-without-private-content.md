@@ -1,8 +1,8 @@
 # 12: Tool call telemetry without private content
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [04](04-section-index-paging-and-result-size-limits.md)
 - Decisions: [19](../../wayfinder/mcp-server/issues/19-tool-telemetry.md#answer)
 

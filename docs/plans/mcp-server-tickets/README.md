@@ -88,8 +88,8 @@ flowchart TD
 | [08](08-writer-skill-split-and-read-workflow-fallback.md) | Writer skill split and read_workflow fallback | 05, 07 | done |
 | [09](09-model-consent-detached-setup-and-manual-repair.md) | Model consent, detached setup and manual repair | 02 | done |
 | [10](10-native-skills-extension.md) | Native Skills extension: list, get and skill resources | 08 | done |
-| [11](11-sidecar-reuse-across-mcp-measurements.md) | Sidecar reuse across MCP measurements | 09 | claimed |
-| [12](12-tool-call-telemetry-without-private-content.md) | Tool call telemetry without private content | 04 | open |
+| [11](11-sidecar-reuse-across-mcp-measurements.md) | Sidecar reuse across MCP measurements | 09 | done |
+| [12](12-tool-call-telemetry-without-private-content.md) | Tool call telemetry without private content | 04 | claimed |
 | [13](13-opt-in-host-registration.md) | Opt-in host registration: mcp register for Codex, Pi and Oh My Pi | 03, 09 | open |
 | [14](14-mcpb-bundles-for-macos-arm64-and-windows-x64-with-pull-request-validation.md) | MCPB Bundles for macOS arm64 and Windows x64 with pull request validation | 03, 09 | open |
 | [15](15-release-publication-and-post-release-smoke-checks-for-the-mcp-server.md) | Release publication and post-release smoke checks for the MCP Server | 13, 14 | open |
