@@ -159,6 +159,7 @@ Feature: Opt-in host registration saves one verified entry, or says how to do it
     And stderr contains "Manual setup"
     And the home file ".pi/agent/mcp.json" does not exist
 
+  @unix
   Scenario: The Homebrew install saves the linked bin path, not the versioned Cellar path
     Given a Homebrew install of the command
     When I run mcp register with the arguments:
