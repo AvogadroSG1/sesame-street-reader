@@ -40,7 +40,7 @@ func makeBundle(t *testing.T, mutate func(entries map[string][]byte)) bundleFixt
 	}
 	manifest := `{"manifest_version":"0.4","name":"sesame-street-reader","version":"1.2.3","server":{"type":"binary","entry_point":"server/` + p.Exe +
 		`","mcp_config":{"command":"${__dirname}/server/` + p.Exe +
-		`","args":["mcp","--read-only","${user_config.read_only}","--writable","${user_config.writable}"],"env":{"SESAME_MCP_AUTO_INSTALL":"${user_config.auto_install}"}}}}`
+		`","args":["mcp","--read-only","${user_config.read_only}","--writable","${user_config.writable}"],"env":{"SESAME_MCP_AUTO_INSTALL":"${user_config.auto_install}","SESAME_MCP_WRITABLE_ANYWHERE":"${user_config.writable_anywhere}"}}}}`
 	entries := map[string][]byte{
 		"manifest.json":         []byte(manifest),
 		"server/" + p.Exe:       exe,

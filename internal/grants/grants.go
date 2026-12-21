@@ -37,8 +37,12 @@ type Grant struct {
 // Set is the Folder Grants of one server. It is read-only after New. It holds
 // each granted folder open; Close releases them.
 type Set struct {
-	grants []Grant
+	grants   []Grant
+	anywhere bool
 }
+
+// Anywhere reports whether the Set grants read and write access to any folder.
+func (s *Set) Anywhere() bool { return s != nil && s.anywhere }
 
 // Close releases the folders the Set holds open. It is safe on a nil Set and
 // safe to call twice. A Bound opened from the Set must not be used afterwards.
@@ -59,6 +63,12 @@ func (s *Set) Close() {
 // replaces that default. An invalid entry returns an error that wraps
 // ErrInvalid; the caller stops startup and never falls back to a wider folder.
 func New(startDir string, folders Folders) (*Set, error) {
+	if folders.WritableAnywhere {
+		if len(folders.ReadOnly) > 0 || len(folders.Writable) > 0 {
+			return nil, fmt.Errorf("%w: %s cannot be combined with %s or %s", ErrInvalid, WritableAnywhereFlag, ReadOnlyFlag, WritableFlag)
+		}
+		return &Set{anywhere: true}, nil
+	}
 	if len(folders.ReadOnly) == 0 && len(folders.Writable) == 0 {
 		return build(startDir, nil, nil, true)
 	}
@@ -229,7 +239,8 @@ type Resolved struct {
 	Writable bool
 
 	// root is the governing grant's retained folder handle.
-	root *os.Root
+	root     *os.Root
+	anywhere bool
 }
 
 // Resolve finds the grant that governs abs: the most specific folder that holds
@@ -241,6 +252,12 @@ type Resolved struct {
 // named through a link alias is also tried under the folder's real path, and
 // the reverse, so a nested grant applies whichever spelling reached it.
 func (s *Set) Resolve(abs string) (Resolved, error) {
+	if s != nil && s.anywhere {
+		if !filepath.IsAbs(abs) {
+			return Resolved{}, ErrOutside
+		}
+		return Resolved{Abs: filepath.Clean(abs), Writable: true, anywhere: true}, nil
+	}
 	abs = filepath.Clean(abs)
 	grants := s.Grants()
 	candidates := []string{abs}
@@ -329,6 +346,9 @@ func withinFold(base, abs string, fold bool) (string, bool) {
 // opens Dir by name. The caller closes the Bound; that never closes the Set's
 // handle.
 func (r Resolved) Open() (*Bound, error) {
+	if r.anywhere {
+		return &Bound{anywhere: true}, nil
+	}
 	if r.root == nil {
 		return OpenBound(r.Dir)
 	}

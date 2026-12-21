@@ -96,7 +96,7 @@ func mustManifest(t *testing.T, name string) manifest {
 }
 
 // The approved settings: key, type, multiple and default are literal.
-func TestManifestDeclaresTheThreeUserSettings(t *testing.T) {
+func TestManifestDeclaresTheFourUserSettings(t *testing.T) {
 	data, err := json.Marshal(mustManifest(t, "darwin-arm64").UserConfig)
 	if err != nil {
 		t.Fatal(err)
@@ -106,9 +106,10 @@ func TestManifestDeclaresTheThreeUserSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]map[string]any{
-		"read_only":    {"type": "directory", "multiple": true, "default": []any{}},
-		"writable":     {"type": "directory", "multiple": true, "default": []any{}},
-		"auto_install": {"type": "string", "default": "ask"},
+		"read_only":         {"type": "directory", "multiple": true, "default": []any{}},
+		"writable":          {"type": "directory", "multiple": true, "default": []any{}},
+		"writable_anywhere": {"type": "boolean", "default": false},
+		"auto_install":      {"type": "string", "default": "ask"},
 	}
 	for key, fields := range got {
 		// Titles and descriptions are prose: they must exist, not match.
@@ -166,7 +167,10 @@ func TestManifestLaunchesTheBundledExecutableWithBothMarkers(t *testing.T) {
 			if diff := cmp.Diff(wantArgs, cfg.Args); diff != "" {
 				t.Errorf("args (-want +got):\n%s", diff)
 			}
-			wantEnv := map[string]string{"SESAME_MCP_AUTO_INSTALL": "${user_config.auto_install}"}
+			wantEnv := map[string]string{
+				"SESAME_MCP_AUTO_INSTALL":      "${user_config.auto_install}",
+				"SESAME_MCP_WRITABLE_ANYWHERE": "${user_config.writable_anywhere}",
+			}
 			if diff := cmp.Diff(wantEnv, cfg.Env); diff != "" {
 				t.Errorf("env (-want +got):\n%s", diff)
 			}
@@ -307,6 +311,84 @@ func TestAutoInstallSettingFillsTheEnvironment(t *testing.T) {
 			t.Errorf("SESAME_MCP_AUTO_INSTALL for %v (-want +got):\n%s", tt.user, diff)
 		}
 	}
+}
+
+func TestWritableAnywhereSettingFillsEnvironmentAndGrants(t *testing.T) {
+	m := mustManifest(t, "darwin-arm64")
+	start := t.TempDir()
+	dir := t.TempDir()
+
+	t.Run("default false with empty folders gives startup dir read-only", func(t *testing.T) {
+		vars := hostVariables(t, m, nil)
+		argv := expandMCPBVariables(m.Server.MCPConfig.Args, vars)
+		envVal := expandMCPBVariables([]string{m.Server.MCPConfig.Env[grants.WritableAnywhereEnv]}, vars)[0]
+		if envVal != "false" {
+			t.Fatalf("env = %q, want false", envVal)
+		}
+		anywhere, err := grants.ParseWritableAnywhereEnv(envVal, true)
+		if err != nil || anywhere {
+			t.Fatalf("ParseWritableAnywhereEnv = %v, %v", anywhere, err)
+		}
+		folders, _, err := grants.ParseArgs(argv[1:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		set, err := grants.New(start, folders)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(set.Close)
+		if set.Anywhere() || len(set.Grants()) != 1 || set.Grants()[0].Writable {
+			t.Fatalf("grants = %#v (anywhere=%v), want startup dir read-only", set.Grants(), set.Anywhere())
+		}
+	})
+
+	t.Run("true with empty folders enables anywhere grant", func(t *testing.T) {
+		vars := hostVariables(t, m, map[string]any{"writable_anywhere": true})
+		argv := expandMCPBVariables(m.Server.MCPConfig.Args, vars)
+		if diff := cmp.Diff([]string{"mcp", "--read-only", "--writable"}, argv); diff != "" {
+			t.Fatalf("argv (-want +got):\n%s", diff)
+		}
+		envVal := expandMCPBVariables([]string{m.Server.MCPConfig.Env[grants.WritableAnywhereEnv]}, vars)[0]
+		if envVal != "true" {
+			t.Fatalf("env = %q, want true", envVal)
+		}
+		anywhere, err := grants.ParseWritableAnywhereEnv(envVal, true)
+		if err != nil || !anywhere {
+			t.Fatalf("ParseWritableAnywhereEnv = %v, %v", anywhere, err)
+		}
+		folders, _, err := grants.ParseArgs(argv[1:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		folders.WritableAnywhere = anywhere
+		set, err := grants.New(start, folders)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(set.Close)
+		if !set.Anywhere() {
+			t.Fatal("set.Anywhere() = false, want true")
+		}
+	})
+
+	t.Run("true with read_only folder is rejected", func(t *testing.T) {
+		vars := hostVariables(t, m, map[string]any{"writable_anywhere": true, "read_only": []string{dir}})
+		argv := expandMCPBVariables(m.Server.MCPConfig.Args, vars)
+		envVal := expandMCPBVariables([]string{m.Server.MCPConfig.Env[grants.WritableAnywhereEnv]}, vars)[0]
+		anywhere, err := grants.ParseWritableAnywhereEnv(envVal, true)
+		if err != nil || !anywhere {
+			t.Fatalf("ParseWritableAnywhereEnv = %v, %v", anywhere, err)
+		}
+		folders, _, err := grants.ParseArgs(argv[1:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		folders.WritableAnywhere = anywhere
+		if _, err := grants.New(start, folders); err == nil || !strings.Contains(err.Error(), "cannot be combined") {
+			t.Fatalf("New = %v, want conflict error", err)
+		}
+	})
 }
 
 // The reference rule leaves an array out of a longer string. Guard the helper

@@ -294,3 +294,67 @@ func TestToolInputSchemaOffersPathTextAndDirectory(t *testing.T) {
 		t.Errorf("the output schema has no boundary_notices.preferences string: %s", tool.Get("outputSchema").Raw)
 	}
 }
+
+func TestWritableAnywhereReadsAndDiscoversWithoutBoundaryNotices(t *testing.T) {
+	start := t.TempDir()
+	outside := t.TempDir()
+	child := filepath.Join(outside, "parent", "child")
+	writeTree(t, outside, map[string]string{
+		"parent/.git/HEAD": "ref: refs/heads/main\n",
+		"parent/.sesame-street-reader/cogload-preferences.toml": "[targets]\nmtld = 44.0\n",
+		"parent/child/doc.md":    "# Heading\n\nOne short sentence. Two short sentences.\n",
+		"parent/child/over.md":   strings.Repeat("a", (1<<20)+1),
+		"parent/child/nul.md":    "One\x00two.\n",
+		"parent/child/latin1.md": "caf\xe9.\n",
+	})
+	h, probe := grantHost(t, start, grants.Folders{WritableAnywhere: true}, isolated(t))
+
+	// Limits are still enforced before setup.
+	for name, tc := range map[string]struct {
+		path string
+		want string
+	}{
+		"over 1 MiB":    {filepath.Join(child, "over.md"), "larger than 1 MiB"},
+		"NUL byte":      {filepath.Join(child, "nul.md"), "not UTF-8 text"},
+		"invalid UTF-8": {filepath.Join(child, "latin1.md"), "not UTF-8 text"},
+		"directory":     {child, "regular file"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			before := probe.starts.Load()
+			requireDenied(t, callMeasureWith(t, h, map[string]any{"path": tc.path}), tc.want)
+			if probe.starts.Load() != before {
+				t.Errorf("rejected call %s started the Sidecar", name)
+			}
+		})
+	}
+
+	docPath := filepath.Join(child, "doc.md")
+	resp := callMeasureWith(t, h, map[string]any{"path": docPath})
+	requireMeasured(t, resp)
+	if gjson.Get(resp, "result.structuredContent.boundary_notices").Exists() {
+		t.Errorf("anywhere mode emitted boundary_notices: %s", resp)
+	}
+	if got := gjson.Get(resp, "result.structuredContent.document.targets.mtld.target").Float(); got != 44.0 {
+		t.Errorf("mtld target = %v, want 44 from ancestor outside startDir", got)
+	}
+
+	secResp := callTool(t, h, true, "measure_sections", map[string]any{"path": docPath, "sections": []any{0}})
+	if gjson.Get(secResp, "result.isError").Bool() || !gjson.Get(secResp, "result.structuredContent.sections").Exists() {
+		t.Fatalf("measure_sections failed: %s", secResp)
+	}
+	if gjson.Get(secResp, "result.structuredContent.boundary_notices").Exists() {
+		t.Errorf("measure_sections emitted boundary_notices: %s", secResp)
+	}
+
+	tvResp := callTool(t, h, true, "list_target_values", map[string]any{"path": child})
+	if gjson.Get(tvResp, "result.isError").Bool() || gjson.Get(tvResp, "result.structuredContent.boundary_notices").Exists() {
+		t.Fatalf("list_target_values unexpected response: %s", tvResp)
+	}
+	if got := gjson.Get(tvResp, "result.structuredContent.targets.mtld.value").Float(); got != 44.0 {
+		t.Errorf("list_target_values mtld = %v, want 44", got)
+	}
+	vsResp := callTool(t, h, true, "list_vocabulary_sets", map[string]any{"directory": child})
+	if gjson.Get(vsResp, "result.isError").Bool() || gjson.Get(vsResp, "result.structuredContent.boundary_notices").Exists() {
+		t.Fatalf("list_vocabulary_sets unexpected response: %s", vsResp)
+	}
+}

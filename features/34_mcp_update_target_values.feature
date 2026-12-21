@@ -335,3 +335,22 @@ Feature: update_target_values edits preferences atomically and never redirects a
     Then the tool result is not an error
     And the raw result is within both limits
     And the JSON at "result.structuredContent.targets.mean_sentence_length.value" is 15
+
+  Scenario: --writable-anywhere writes Project Config in a directory outside the startup folder
+    Given an empty directory "../anywhere-proj" exists
+    And the MCP server is running with the arguments:
+      """
+      --writable-anywhere
+      """
+    When the host discovers the server on the 2026-07-28 path
+    And the host updates the Target Values with the arguments:
+      """
+      {"scope":"project","directory":"{root}/anywhere-proj","set":{"mtld":55}}
+      """
+    Then the tool result is not an error
+    And the JSON at "result.structuredContent.targets.mtld.value" is 55
+    And the JSON at "result.structuredContent.targets.mtld.source" is "project"
+    And the JSON at "result.structuredContent.boundary_notices" does not exist
+    And the file "../anywhere-proj/.sesame-street-reader/cogload-preferences.toml" contains "mtld = 55.0"
+    And the server stops cleanly when the host closes stdin
+    And every line the server wrote to stdout is a JSON-RPC message

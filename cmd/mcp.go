@@ -21,7 +21,7 @@ func init() {
 // string flag cannot.
 func newMCPCommand() *cobra.Command {
 	server := &cobra.Command{
-		Use:   "mcp [--read-only <folder>...] [--writable <folder>...]",
+		Use:   "mcp [--read-only <folder>...] [--writable <folder>...] [--writable-anywhere]",
 		Short: "Serve the writing tools to an MCP host over stdio",
 		Long: `Serve the cognitive-load tools to a Model Context Protocol host.
 
@@ -32,6 +32,7 @@ Folder Grants choose the folders the server may read:
 
   --read-only <folder>...   Read access to each absolute folder and its subtree.
   --writable <folder>...    Read and write access to each absolute folder.
+  --writable-anywhere       Read and write access to any folder. Cannot be combined with --read-only or --writable.
 
 A marker starts a group of paths that ends at the next flag. Repeat a marker to
 add more. Keep each path as one argument, spaces included. An empty group adds
@@ -41,10 +42,15 @@ folder and a relative path stop startup. Tool arguments cannot widen a grant,
 and neither can the roots an MCP host offers.
 
 SESAME_MCP_AUTO_INSTALL selects ask (the default), always or never. Any other
-value selects never and warns once on stderr.`,
+value selects never and warns once on stderr.
+
+SESAME_MCP_WRITABLE_ANYWHERE selects true or false (the default). When true, it
+enables --writable-anywhere and cannot be combined with folders in --read-only
+or --writable. Any other value stops startup.`,
 		Example: `  sesame-street-reader mcp
   sesame-street-reader mcp --read-only "/Team Docs" /notes
-  sesame-street-reader mcp --read-only "/Team Docs" --writable "/Team Drafts"`,
+  sesame-street-reader mcp --read-only "/Team Docs" --writable "/Team Drafts"
+  sesame-street-reader mcp --writable-anywhere`,
 		DisableFlagParsing: true,
 		// ParseArgs owns every argument, so Cobra's subcommand check stays out.
 		Args: cobra.ArbitraryArgs,
@@ -72,6 +78,18 @@ func runMCP(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("find the startup directory: %w", err)
 	}
+	env := hostenv.New(startDir, processEnvironment())
+	val, set := env.LookupEnv(grants.WritableAnywhereEnv)
+	envAnywhere, err := grants.ParseWritableAnywhereEnv(val, set)
+	if err != nil {
+		return newUsageError("mcp: %v", err)
+	}
+	if envAnywhere {
+		if len(folders.ReadOnly) > 0 || len(folders.Writable) > 0 {
+			return newUsageError("mcp: %v", fmt.Errorf("%w: %s=true cannot be combined with %s or %s", grants.ErrInvalid, grants.WritableAnywhereEnv, grants.ReadOnlyFlag, grants.WritableFlag))
+		}
+		folders.WritableAnywhere = true
+	}
 	folderGrants, err := grants.New(startDir, folders)
 	if err != nil {
 		return newUsageError("mcp: %v", err)
@@ -81,7 +99,7 @@ func runMCP(cmd *cobra.Command, args []string) error {
 	defer folderGrants.Close()
 	server := mcpserver.New(mcpserver.Config{
 		Version:      rootCmd.Version,
-		Env:          hostenv.New(startDir, processEnvironment()),
+		Env:          env,
 		StartDir:     startDir,
 		Grants:       folderGrants,
 		PackagedRoot: sidecarRoot,

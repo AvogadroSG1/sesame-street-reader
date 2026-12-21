@@ -282,6 +282,19 @@ var afterProjectRead = func() {}
 // checkPlainDirectory requires dir to be an existing directory below the
 // folder's root, reached through no link at any component.
 func checkPlainDirectory(bound *grants.Bound, dir string) error {
+	if bound.IsAnywhere() {
+		info, err := bound.Lstat(dir)
+		if err != nil {
+			return err
+		}
+		if info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return fmt.Errorf("%w: %s", ErrLinked, dir)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a directory", dir)
+		}
+		return nil
+	}
 	rel, err := filepath.Rel(bound.Dir(), dir)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return &fs.PathError{Op: "open", Path: dir, Err: grants.ErrEscapes}

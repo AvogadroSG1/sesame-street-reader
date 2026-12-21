@@ -446,6 +446,57 @@ func TestPlanProjectRefusesOutsideAndMissingDirectories(t *testing.T) {
 	}
 }
 
+func TestPlanProjectWithAnywhereBound(t *testing.T) {
+	w := newEditWorld(t)
+	other := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	set, err := grants.New(w.project, grants.Folders{WritableAnywhere: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(set.Close)
+	resolved, err := set.Resolve(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err := resolved.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bound.Close()
+
+	edit := mustEdit(t, map[string]any{"mtld": 52.0})
+	pending, err := PlanProject(w.env, bound, other, edit)
+	if err != nil {
+		t.Fatalf("PlanProject anywhere: %v", err)
+	}
+	if err := pending.Commit(); err != nil {
+		t.Fatalf("Commit anywhere: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(other, ".sesame-street-reader", filename)); err != nil {
+		t.Fatalf("written file missing: %v", err)
+	}
+
+	if _, err := PlanProject(w.env, bound, filepath.Join(other, "missing"), edit); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing dir = %v, want ErrNotExist", err)
+	}
+	notDir := filepath.Join(other, "file.txt")
+	put(t, notDir, "x")
+	if _, err := PlanProject(w.env, bound, notDir, edit); err == nil {
+		t.Error("file as directory was planned")
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	alias := filepath.Join(filepath.Dir(other), "alias")
+	link(t, other, alias)
+	if _, err := PlanProject(w.env, bound, alias, edit); !errors.Is(err, ErrLinked) {
+		t.Errorf("symlinked dir = %v, want ErrLinked", err)
+	}
+}
+
 // Both files at once, or an invalid existing file, refuse the edit unchanged.
 func TestPlanProjectRefusesAConflictAndAnInvalidFile(t *testing.T) {
 	w := newEditWorld(t)

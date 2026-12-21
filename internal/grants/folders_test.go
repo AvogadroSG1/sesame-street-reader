@@ -1,6 +1,7 @@
 package grants_test
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -43,6 +44,15 @@ func TestParseArgs(t *testing.T) {
 		{name: "stray argument", args: []string{"unexpected"}, wantErr: `unexpected argument "unexpected"`},
 		{name: "path before any marker", args: []string{"/x", "--read-only", "/y"}, wantErr: `unexpected argument "/x"`},
 		{name: "empty string", args: []string{"--read-only", ""}, wantErr: "empty"},
+		{name: "writable-anywhere alone", args: []string{"--writable-anywhere"}, want: grants.Folders{WritableAnywhere: true}},
+		{name: "writable-anywhere repeated", args: []string{"--writable-anywhere", "--writable-anywhere"}, wantErr: "--writable-anywhere may appear only once"},
+		{name: "writable-anywhere with trailing path", args: []string{"--writable-anywhere", "/x"}, wantErr: `unexpected argument "/x"`},
+		{name: "writable-anywhere equals form", args: []string{"--writable-anywhere=true"}, wantErr: "--flag=value"},
+		{name: "writable-anywhere with read-only path", args: []string{"--writable-anywhere", "--read-only", "/x"}, wantErr: "--writable-anywhere cannot be combined with --read-only or --writable"},
+		{name: "writable-anywhere with writable path", args: []string{"--writable", "/x", "--writable-anywhere"}, wantErr: "--writable-anywhere cannot be combined with --read-only or --writable"},
+		{name: "writable-anywhere with empty read-only", args: []string{"--read-only", "--writable-anywhere"}, wantErr: "--writable-anywhere cannot be combined with --read-only or --writable"},
+		{name: "writable-anywhere with empty writable", args: []string{"--writable-anywhere", "--writable"}, wantErr: "--writable-anywhere cannot be combined with --read-only or --writable"},
+		{name: "help beats writable-anywhere conflict", args: []string{"--writable-anywhere", "--read-only", "/x", "--help"}, help: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, help, err := grants.ParseArgs(tc.args)
@@ -71,6 +81,7 @@ func TestFoldersArgsParseBackToTheSameGroups(t *testing.T) {
 		{ReadOnly: []string{"/Team Docs", "/notes"}},
 		{Writable: []string{"/Team Drafts"}},
 		{ReadOnly: []string{"/a b"}, Writable: []string{"/w x", "/y"}},
+		{WritableAnywhere: true},
 	} {
 		got, _, err := grants.ParseArgs(folders.Args())
 		if err != nil || !reflect.DeepEqual(got, folders) {
@@ -112,6 +123,15 @@ func TestParseWithValues(t *testing.T) {
 		{name: "equals form", args: []string{"--host=pi"}, wantErr: "--flag=value"},
 		{name: "unknown flag", args: []string{"--host", "pi", "--bogus"}, wantErr: `unknown flag "--bogus"`},
 		{name: "help wins", args: []string{"--host", "--bogus", "-h"}, wantHelp: true},
+		{name: "writable-anywhere with value flags",
+			args: []string{"--host", "omp", "--writable-anywhere"},
+			want: grants.Launch{
+				Folders: grants.Folders{WritableAnywhere: true},
+				Values:  map[string]string{"--host": "omp"},
+			}},
+		{name: "writable-anywhere with empty read-only and value flag",
+			args:    []string{"--host", "omp", "--writable-anywhere", "--read-only"},
+			wantErr: "--writable-anywhere cannot be combined with --read-only or --writable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, help, err := grants.ParseWithValues(tc.args, values...)
@@ -135,6 +155,41 @@ func TestParseWithValues(t *testing.T) {
 			}
 			if got.ReadOnlyGiven != tc.wantReadOnly || got.WritableGiven != tc.wantWritable {
 				t.Errorf("markers = %v/%v, want %v/%v", got.ReadOnlyGiven, got.WritableGiven, tc.wantReadOnly, tc.wantWritable)
+			}
+		})
+	}
+}
+
+func TestParseWritableAnywhereEnv(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		value   string
+		set     bool
+		want    bool
+		wantErr bool
+	}{
+		{name: "unset", set: false, want: false},
+		{name: "true", value: "true", set: true, want: true},
+		{name: "false", value: "false", set: true, want: false},
+		{name: "empty", value: "", set: true, wantErr: true},
+		{name: "numeric", value: "1", set: true, wantErr: true},
+		{name: "yes", value: "yes", set: true, wantErr: true},
+		{name: "uppercase", value: "TRUE", set: true, wantErr: true},
+		{name: "unexpanded placeholder", value: "${user_config.writable_anywhere}", set: true, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := grants.ParseWritableAnywhereEnv(tc.value, tc.set)
+			if tc.wantErr {
+				if !errors.Is(err, grants.ErrInvalid) {
+					t.Fatalf("err = %v, want ErrInvalid", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("got %v, want %v", got, tc.want)
 			}
 		})
 	}
