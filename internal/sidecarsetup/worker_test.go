@@ -71,9 +71,12 @@ func TestACompletedInstallThatCannotPublishItsRevisionIsAFailedSetup(t *testing.
 	if err := os.RemoveAll(state); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sidecarsetup.Begin(root); err != nil {
+	again, err := sidecarsetup.Begin(root)
+	if err != nil {
 		t.Fatalf("the installer must release the root even when it cannot publish: %v", err)
 	}
+	// Release the lock file so Windows can remove the temporary root.
+	again.Finish(nil)
 }
 
 func TestAWorkerIsRefusedWhileAnInstallerOwnsTheRoot(t *testing.T) {
