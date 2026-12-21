@@ -1,4 +1,4 @@
-# Annotated Examples & Real `cogload` Deltas
+# Annotated Examples & Real Measurement Deltas
 
 These examples come from real technical plans, comparisons, and control-flow specs. They show four core patterns:
 
@@ -11,7 +11,7 @@ These examples come from real technical plans, comparisons, and control-flow spe
 
 ## Part 1: Fact-Preserving Progression (`always_bad` → `better_still_dense` → `good`)
 
-All three versions preserve the same ~2,150 words of technical requirements. Measuring all three with `sesame-street-reader cogload --json` shows why visual formatting alone is not enough:
+All three versions preserve the same ~2,150 words of technical requirements. Measuring all three shows why visual formatting alone is not enough:
 
 | Metric | `always_bad` | `better_still_dense` | `good` | What Happened |
 | --- | ---: | ---: | ---: | --- |
@@ -37,7 +37,7 @@ All three versions preserve the same ~2,150 words of technical requirements. Mea
 > - **Platform-qualified identity:** Replace Slack-only state fields and persona lookup with platform-qualified targets and a tenant-scoped Entra-user-to-Persona mapping built from Knowledge Layer's canonical Entra user ID observations; resolve proactive recipients by Entra or Teams user ID, never email or UPN
 > - **Optional auto-install permissions:** If automatic installation is needed, request `TeamsAppInstallation.ReadWriteSelfForUser.All` and/or `TeamsAppInstallation.ReadWriteSelfForTeam.All`, add `webApplicationInfo` to the manifest, publish to the customer org catalog or Teams Store, and get separate admin consent
 
-*Why `cogload` flags this:* Visual scanning improved. However, each bullet is still a 35–40 word sentence packed with multiple obligations and inline lists.
+*Why the measurement flags this:* Visual scanning improved. However, each bullet is still a 35–40 word sentence packed with multiple obligations and inline lists.
 
 **After (`good` — same facts, one obligation per sentence, real periods, lower working-memory load):**
 > - Extend Notification Router to select an active Teams binding and the user's chosen or available channel.
@@ -92,7 +92,7 @@ When prose compares **3+ options across 3+ recurring criteria**, the reader must
 > | **Datadog** | Supported | Not stated | Not stated | Not stated | Good APM and OTEL metric collection; cost outweighs benefits |
 > | **PagerDuty** | Not good | Great | Great | Great | Great display for on-call rotations |
 
-### Real `cogload` Delta
+### Real Measurement Delta
 
 | Metric | Before (Prose) | After (Framing + Table) | What Happened |
 | --- | ---: | ---: | --- |
@@ -115,7 +115,7 @@ Without inventing any facts, the table makes asymmetric coverage obvious at a gl
 
 ## Part 4: Diagrammable Prose → Mermaid Diagram + Framing Prose
 
-When a diagram-free `Section` packs nested conditionals, retry loops, and fallbacks into running prose, `cogload` flags **Diagrammable Prose Density**. Here `control_flow_units` dominates, which maps to `flowchart TD`.
+When a diagram-free `Section` packs nested conditionals, retry loops, and fallbacks into running prose, the measurement flags **Diagrammable Prose Density**. Here `control_flow_units` dominates, which maps to `flowchart TD`.
 
 **Before (dense control-flow prose — 73 words in 2 sentences, 0 diagrams):**
 > ## Token Refresh Policy
@@ -146,7 +146,7 @@ When a diagram-free `Section` packs nested conditionals, retry loops, and fallba
 > - Only `5xx` refresh errors trigger retries (up to 3 attempts with exponential backoff).
 > - Any non-`5xx` refresh failure or exhausted retry budget redirects the browser to login.
 
-### Real `cogload` Delta
+### Real Measurement Delta
 
 | Metric | Before (Prose Only) | After (Mermaid + Framing Prose) | What Happened |
 | --- | ---: | ---: | --- |

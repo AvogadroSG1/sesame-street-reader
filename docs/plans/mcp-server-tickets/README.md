@@ -78,22 +78,22 @@ flowchart TD
 
 | Work Item | Delivers | Blocked by | Status |
 | --- | --- | --- | --- |
-| [01](01-prefactor.md) | Prefactor: stream-safe measurement builders | None | open |
-| [02](02-walking-skeleton.md) | Walking skeleton: mcp serves measure_document over stdio | 01 | open |
-| [03](03-folder-grants-and-inline-text-for-measurement.md) | Folder Grants and inline text for measurement | 02 | open |
-| [04](04-section-index-paging-and-result-size-limits.md) | Section index paging and result size limits | 02 | open |
-| [05](05-measure-sections.md) | measure_sections: inspect whole Sections by position | 04 | open |
-| [06](06-list-target-values-and-list-vocabulary-sets.md) | list_target_values and list_vocabulary_sets | 03 | open |
-| [07](07-update-target-values.md) | update_target_values: atomic preference edits | 06 | open |
-| [08](08-writer-skill-split-and-read-workflow-fallback.md) | Writer skill split and read_workflow fallback | 05, 07 | open |
-| [09](09-model-consent-detached-setup-and-manual-repair.md) | Model consent, detached setup and manual repair | 02 | open |
-| [10](10-native-skills-extension.md) | Native Skills extension: list, get and skill resources | 08 | open |
-| [11](11-sidecar-reuse-across-mcp-measurements.md) | Sidecar reuse across MCP measurements | 09 | open |
-| [12](12-tool-call-telemetry-without-private-content.md) | Tool call telemetry without private content | 04 | open |
-| [13](13-opt-in-host-registration.md) | Opt-in host registration: mcp register for Codex, Pi and Oh My Pi | 03, 09 | open |
-| [14](14-mcpb-bundles-for-macos-arm64-and-windows-x64-with-pull-request-validation.md) | MCPB Bundles for macOS arm64 and Windows x64 with pull request validation | 03, 09 | open |
-| [15](15-release-publication-and-post-release-smoke-checks-for-the-mcp-server.md) | Release publication and post-release smoke checks for the MCP Server | 13, 14 | open |
-| [16](16-user-documentation-glossary-and-documentation-checks.md) | User documentation, glossary and documentation checks | 10, 11, 13, 14 | open |
+| [01](01-prefactor.md) | Prefactor: stream-safe measurement builders | None | done |
+| [02](02-walking-skeleton.md) | Walking skeleton: mcp serves measure_document over stdio | 01 | done |
+| [03](03-folder-grants-and-inline-text-for-measurement.md) | Folder Grants and inline text for measurement | 02 | done |
+| [04](04-section-index-paging-and-result-size-limits.md) | Section index paging and result size limits | 02 | done |
+| [05](05-measure-sections.md) | measure_sections: inspect whole Sections by position | 04 | done |
+| [06](06-list-target-values-and-list-vocabulary-sets.md) | list_target_values and list_vocabulary_sets | 03 | done |
+| [07](07-update-target-values.md) | update_target_values: atomic preference edits | 06 | done |
+| [08](08-writer-skill-split-and-read-workflow-fallback.md) | Writer skill split and read_workflow fallback | 05, 07 | done |
+| [09](09-model-consent-detached-setup-and-manual-repair.md) | Model consent, detached setup and manual repair | 02 | done |
+| [10](10-native-skills-extension.md) | Native Skills extension: list, get and skill resources | 08 | done |
+| [11](11-sidecar-reuse-across-mcp-measurements.md) | Sidecar reuse across MCP measurements | 09 | done |
+| [12](12-tool-call-telemetry-without-private-content.md) | Tool call telemetry without private content | 04 | done |
+| [13](13-opt-in-host-registration.md) | Opt-in host registration: mcp register for Codex, Pi and Oh My Pi | 03, 09 | done |
+| [14](14-mcpb-bundles-for-macos-arm64-and-windows-x64-with-pull-request-validation.md) | MCPB Bundles for macOS arm64 and Windows x64 with pull request validation | 03, 09 | done |
+| [15](15-release-publication-and-post-release-smoke-checks-for-the-mcp-server.md) | Release publication and post-release smoke checks for the MCP Server | 13, 14 | done |
+| [16](16-user-documentation-glossary-and-documentation-checks.md) | User documentation, glossary and documentation checks | 10, 11, 13, 14 | done |
 | [17](17-manual-agent-and-host-compatibility-evals.md) | Manual agent and host compatibility evals | 10 | open |
 
 ## Rules for every Work Item

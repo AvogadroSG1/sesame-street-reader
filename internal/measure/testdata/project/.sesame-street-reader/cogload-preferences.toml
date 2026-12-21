@@ -1,0 +1,8 @@
+[targets]
+mean_sentence_length = 10.0
+max_sentence_length = 12
+nominalization_density = 1.5
+
+[targets.paragraph_length]
+mean = 5.0
+max = 20

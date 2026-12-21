@@ -1,0 +1,46 @@
+{
+  "files": [
+    {
+      "source": "user",
+      "path": "{ROOT}/config/sesame-street-reader/cogload-preferences.toml"
+    },
+    {
+      "source": "project",
+      "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+    }
+  ],
+  "targets": {
+    "max_sentence_length": {
+      "value": 12,
+      "source": "project",
+      "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+    },
+    "mean_sentence_length": {
+      "value": 10,
+      "source": "project",
+      "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+    },
+    "mtld": {
+      "value": 40,
+      "source": "user",
+      "path": "{ROOT}/config/sesame-street-reader/cogload-preferences.toml"
+    },
+    "nominalization_density": {
+      "value": 1.5,
+      "source": "project",
+      "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+    },
+    "paragraph_length": {
+      "max": {
+        "value": 20,
+        "source": "project",
+        "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+      },
+      "mean": {
+        "value": 5,
+        "source": "project",
+        "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+      }
+    }
+  }
+}

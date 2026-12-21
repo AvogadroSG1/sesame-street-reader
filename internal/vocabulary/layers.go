@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 )
 
 // UserDir returns the user's vocabulary directory, <config dir>/sesame-street-reader/vocabulary.
@@ -16,14 +19,19 @@ import (
 // relative $XDG_CONFIG_HOME (Linux and other Unix systems), the config dir is
 // the XDG default, $HOME/.config.
 func UserDir() (string, error) {
-	base := os.Getenv("XDG_CONFIG_HOME")
+	return UserDirIn(hostenv.Env{})
+}
+
+// UserDirIn is UserDir for the environment env: it reads no process state.
+func UserDirIn(env hostenv.Env) (string, error) {
+	base := env.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(base) {
-		dir, err := os.UserConfigDir()
+		dir, err := env.UserConfigDir()
 		if err != nil {
 			if base == "" {
 				return "", fmt.Errorf("find the user config directory: %w", err)
 			}
-			home, homeErr := os.UserHomeDir()
+			home, homeErr := env.UserHomeDir()
 			if homeErr != nil {
 				return "", fmt.Errorf("find the user config directory: %w", homeErr)
 			}
@@ -36,7 +44,12 @@ func UserDir() (string, error) {
 
 // UserLayer returns the user's layer, the directory UserDir names.
 func UserLayer() (Layer, error) {
-	dir, err := UserDir()
+	return UserLayerIn(hostenv.Env{})
+}
+
+// UserLayerIn is UserLayer for the environment env.
+func UserLayerIn(env hostenv.Env) (Layer, error) {
+	dir, err := UserDirIn(env)
 	if err != nil {
 		return Layer{}, err
 	}
@@ -49,7 +62,13 @@ func UserLayer() (Layer, error) {
 // when there is none. It returns the zero Layer when nothing is found. A path
 // component that is a file, rather than a directory, holds nothing.
 func RepoLayer(docDir string) (Layer, error) {
-	dir, err := filepath.Abs(docDir)
+	return RepoLayerIn(hostenv.Env{}, docDir)
+}
+
+// RepoLayerIn is RepoLayer for the environment env: a relative docDir resolves
+// against the directory of env.
+func RepoLayerIn(env hostenv.Env, docDir string) (Layer, error) {
+	dir, err := env.Abs(docDir)
 	if err != nil {
 		return Layer{}, fmt.Errorf("resolve %s: %w", docDir, err)
 	}
@@ -68,6 +87,44 @@ func RepoLayer(docDir string) (Layer, error) {
 		parent := filepath.Dir(dir)
 		if parent == dir {
 			return Layer{}, nil
+		}
+		dir = parent
+	}
+}
+
+// RepoLayerBounded is RepoLayerIn inside a granted folder. docDir is absolute
+// and lies inside bound. Every probe and read goes through bound, so a link that
+// leaves the folder is an error and never a layer. The folder is an inclusive
+// ceiling: the search checks it and never its parent. The usual stops come
+// first, so shortened is true only when the ceiling alone ended the search.
+func RepoLayerBounded(bound *grants.Bound, docDir string) (layer Layer, shortened bool, err error) {
+	dir := filepath.Clean(docDir)
+	for {
+		candidate := filepath.Join(dir, ".sesame-street-reader", "vocabulary")
+		info, err := bound.Stat(candidate)
+		switch {
+		case err == nil && info.IsDir():
+			sub, subErr := bound.Sub(candidate)
+			if subErr != nil {
+				return Layer{}, false, fmt.Errorf("look for %s: %w", candidate, subErr)
+			}
+			return Layer{Source: SourceRepo, FS: sub, Root: ".", Display: candidate}, false, nil
+		case err != nil && !missing(err):
+			return Layer{}, false, fmt.Errorf("look for %s: %w", candidate, err)
+		}
+		gitPath := filepath.Join(dir, ".git")
+		switch _, err := bound.Stat(gitPath); {
+		case err == nil:
+			return Layer{}, false, nil
+		case !missing(err):
+			return Layer{}, false, fmt.Errorf("look for %s: %w", gitPath, err)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return Layer{}, false, nil
+		}
+		if bound.IsCeiling(dir) {
+			return Layer{}, true, nil
 		}
 		dir = parent
 	}

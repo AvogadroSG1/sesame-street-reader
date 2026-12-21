@@ -37,6 +37,18 @@ One dense architecture doc, rewritten with the `cognitive-load-writer` skill:
 - **Set your own targets.** Pick numbers per audience and per folder. Nothing ships with a built-in grade.
 - **Keep domain terms stable.** Vocabulary Sets protect fixed terms and system names from false flags.
 
+## Choose a channel
+
+Three channels run the same measurements on your machine.
+
+| Channel | Pick it when | How it runs | Start here |
+| --- | --- | --- | --- |
+| **CLI** | You work in a terminal, a script, or CI. | You run `sesame-street-reader cogload`. | [Quick start](#quick-start) |
+| **Local skill** | Your agent can run shell commands. | The `cognitive-load-writer` skill calls the CLI. Install it with `apm`. | [Write with your AI assistant](#write-with-your-ai-assistant) |
+| **MCP server** | Your agent app calls typed tools and you want no shell. | A host starts `sesame-street-reader mcp`. Folder Grants limit file access. | [Connect an MCP Host](SETUP.md#9-connect-an-mcp-host-optional) |
+
+The MCP server needs the CLI install or an MCPB Bundle. All three channels download models only through `sidecar install`.
+
 ## Quick start
 
 On macOS, use [Homebrew](https://brew.sh/):
@@ -145,6 +157,34 @@ For a plain-language setup request, the skill proposes keys and numbers. It conf
 
 The CLI reports evidence and never rewrites your Markdown. The skill rewrites only when you ask.
 
+## First measurement over MCP
+
+An MCP Host can call the same measurements as tools. Setup lives in one place: [Connect an MCP Host](SETUP.md#9-connect-an-mcp-host-optional).
+
+```mermaid
+flowchart LR
+    Host["MCP Host"] -->|stdio| Server["MCP Server"]
+    Server -->|"Folder Grants"| Docs["Your Markdown"]
+    Server --> Sidecar["Sidecar models"]
+```
+
+1. Register the server with the CLI. This command opts in and never starts a download:
+
+```bash
+sesame-street-reader mcp register --host codex --read-only "/Team Docs"
+```
+
+2. Restart the host. Ask it to measure a file in that folder.
+3. The host calls `measure_document`:
+
+```json
+{ "name": "measure_document", "arguments": { "path": "/Team Docs/plan.md" } }
+```
+
+4. The result holds Document metrics and a page of Section rankings. A missing model marks only its metrics `unavailable`. The result then carries the repair command.
+
+See the [MCP tools reference](docs/usage.md#mcp) for all six tools, paging, and recovery.
+
 ## From prose to a clear comparison
 
 Dense comparison prose hides uneven evidence. Here is an illustrative incident-management comparison (these evaluations are sample text, not current product recommendations):
@@ -188,6 +228,8 @@ We audited and revised this repository's maintained documentation with `sesame-s
 | Read this | For |
 | --- | --- |
 | [Command, Preferences & Vocabulary Reference](docs/usage.md) | `cogload`, `preferences`, `vocabulary`, `analyze`, flags, and exit codes |
+| [MCP tools reference](docs/usage.md#mcp) | The six tools, paging, partial results, and skill mismatches |
+| [Connect an MCP Host](SETUP.md#9-connect-an-mcp-host-optional) | Bundles, registration, Folder Grants, model consent, and repair |
 | [Cognitive Load Metrics Reference](docs/cognitive-load-metrics-reference.md) | Definitions, formulas, and editing levers for all thirteen metrics |
 | [`cognitive-load-writer` skill](skills/cognitive-load-writer/SKILL.md) | Modes and workflow, plus its [Target Values guide](skills/cognitive-load-writer/references/targets-and-preferences.md) |
 | [Prepare a Development Checkout](SETUP.md#6-prepare-a-development-checkout) | Contributor setup, test suites, and `AGENTS.md` |

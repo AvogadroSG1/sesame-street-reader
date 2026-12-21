@@ -4,8 +4,6 @@ package cmd
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -30,21 +28,3 @@ func TestReadSmartAppControlStateOffWindows(t *testing.T) {
 
 // The Windows counterpart, which falls back to LOCALAPPDATA, is in
 // sidecar_platform_windows_test.go.
-func TestResolveSidecarPythonIgnoresRelativeXDGDataHome(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv(sidecarPythonEnv, "")
-	setTestHome(t, home)
-	t.Setenv(sidecarDataDirEnv, "relative/data/dir")
-
-	want := filepath.Join(home, ".local", "share", "sesame-street-reader", "sidecar", ".venv", "bin", "python")
-	if err := os.MkdirAll(filepath.Dir(want), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(want, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	if got := resolveSidecarPython(); got != want {
-		t.Fatalf("resolveSidecarPython() = %q, want %q", got, want)
-	}
-}

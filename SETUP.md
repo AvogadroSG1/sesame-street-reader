@@ -2,7 +2,7 @@
 
 [Back to README](README.md) · [Command, Preferences & Vocabulary Reference](docs/usage.md)
 
-Use this guide to install `sesame-street-reader`, verify your local models, add the AI writing skill, or prepare a development checkout.
+Use this guide to install `sesame-street-reader`, verify your local models, add the AI writing skill, connect an MCP Host, or prepare a development checkout.
 
 ## 1. Choose Your Setup
 
@@ -14,6 +14,7 @@ Pick the option that matches how you plan to use the CLI. Ordinary use does not 
 | **Windows Install Script or Scoop** | All 13 `cogload` metrics + all 20 `analyze` metrics | Several GB (same Sidecar as Homebrew) | Windows 10 1809+ and Windows 11 on x64, per user, no admin rights |
 | **Per-user CLI + local models** | All 13 `cogload` metrics + all 20 `analyze` metrics | Several GB (Python dependencies plus ~2.3 GB estimated model footprint) | Full local document analysis from any directory |
 | **Go-only CLI** | 7 pure-Go `cogload` metrics + all 20 `analyze` metrics | Go toolchain only (no Python or model download) | Fast local install without Python or large models |
+| **MCP Host connection** | Same as the CLI it runs on | Same models. Bundles add a small download | An agent app that calls the tools directly. See [Connect an MCP Host](#9-connect-an-mcp-host-optional) |
 | **Development checkout** | All 13 `cogload` metrics + tests and linters | Same model estimate plus dev tools | Contributing code, tests, or sidecar changes |
 
 The ~2.3 GB model figure is an approximate estimate from prior setup runs, not a fixed download size.
@@ -430,3 +431,244 @@ To run the optional shared OpenTelemetry Collector and Aspire Dashboard locally 
 | `mise run otel:down` | Stops the Collector + Aspire Dashboard stack |
 
 Open `http://127.0.0.1:18888` to inspect Traces, Metrics, and Structured Logs. Aspire viewer data is memory-only and resets when the dashboard container restarts. Raw retained telemetry also writes as newline-delimited JSON to the `forge-otel-data` Docker volume (`/data/traces.jsonl`, `metrics.jsonl`, and `logs.jsonl`). The Structured Logs page shows only logs exported over OTLP; its presence does not mean this CLI bridges application logs.
+
+## 9. Connect an MCP Host (Optional)
+
+An **MCP Host** is an app such as Codex, Pi, Oh My Pi, or one that opens an **MCPB Bundle**. This section connects it to the **MCP Server**. The server serves six writing tools and the bundled skills over stdio.
+
+```mermaid
+flowchart LR
+    Host["MCP Host"] -->|"JSON-RPC over stdio"| Server["MCP Server<br/>sesame-street-reader mcp"]
+    Server -->|"Folder Grants"| Files["Your Markdown folders"]
+    Server -->|"private Sidecar or shared daemon"| Models["Local models"]
+```
+
+Installers never edit host settings. You opt in with one of the paths below.
+
+### Choose a connection
+
+| Path | Pick it when | Next step |
+| --- | --- | --- |
+| **MCPB Bundle** | Your host opens `.mcpb` files and you want no terminal. | [Install an MCPB Bundle](#install-an-mcpb-bundle) |
+| **Registration** | You use Codex, Pi, or Oh My Pi, and the CLI is installed. | [Register in a host](#register-in-a-host) |
+| **Manual stdio entry** | Your host is not listed, or registration stopped. | Use the CLI path as the command and `["mcp"]` as the arguments. |
+
+Linux users can register from a source build. The bundles cover macOS arm64 and Windows x64.
+
+### Install an MCPB Bundle
+
+Each release that includes the MCP Server attaches one bundle per platform. Releases cut before that carry no bundles.
+
+| Your machine | Release Artifact |
+| --- | --- |
+| macOS on Apple silicon | `sesame-street-reader_darwin_arm64.mcpb` |
+| Windows x64 | `sesame-street-reader_windows_amd64.mcpb` |
+
+1. Download the matching file and its `.sha256` from the GitHub Release.
+2. Check the hash. For provenance, run `gh attestation verify <file> --repo AvogadroSG1/sesame-street-reader`.
+3. Open the file in your MCPB host, or use its extension installer.
+4. Choose folders in the bundle form. See [Choose Folder Grants](#choose-folder-grants).
+5. Check the connection. See [Verify the connection](#verify-the-connection).
+
+| Form field | Meaning | Default |
+| --- | --- | --- |
+| `read_only` | Folders the server may read. | None. The host picks the start folder. |
+| `writable` | Folders the server may read and write. | None. |
+| `auto_install` | `ask`, `always`, or `never`. | `ask` |
+
+- The bundle holds the server, the matching `uv`, and licences. Models stay outside it.
+- To upgrade, install the newer bundle. Nothing updates itself.
+- Bundles are unsigned. A managed host can reject them even with GitHub attestations. Use registration instead.
+- An empty folder field should add no arguments. Claude Desktop's handling of empty fields is unverified. Pick at least one folder to be safe.
+- Keep one active source per host. Disable a duplicate bundle in the host's extension manager.
+
+### Register in a host
+
+Registration saves one per-user stdio entry named `sesame-street-reader`. Every session that uses it gets the same folders, in any project.
+
+```bash
+sesame-street-reader mcp register --host codex
+sesame-street-reader mcp register --host pi --auto-install never --read-only "/Team Docs" /notes --writable /project
+sesame-street-reader mcp register --host omp --writable "/Team Drafts"
+```
+
+| `--host` | Supported versions | What the command does |
+| --- | --- | --- |
+| `codex` | Codex 0.179.x | Runs `codex mcp add`. |
+| `pi` | Pi 1.10.0 through 1.x | Runs `pi mcp add`. |
+| `omp` | Oh My Pi 19.8.2 through 19.x | Prints one JSON object. You merge it by hand. |
+
+| Flag | Meaning |
+| --- | --- |
+| `--auto-install <mode>` | Saved as `SESAME_MCP_AUTO_INSTALL`. Default `ask`. Your shell's own value is ignored. |
+| `--executable <path>` | Absolute path of this binary. Source builds need it. |
+| `--read-only <folder>...` | Folders to read. |
+| `--writable <folder>...` | Folders to read and write. |
+
+The saved entry holds a verified absolute path. Use the stable one:
+
+| Install | Path saved |
+| --- | --- |
+| Homebrew | The linked `bin/sesame-street-reader`, not a versioned Cellar path. |
+| Scoop | The app's `current\sesame-street-reader.exe`. |
+| Install Script | `sesame-street-reader.exe` in the install folder, including a custom `-InstallDir`. |
+
+Registration is cautious:
+
+- It never replaces or removes an entry.
+- It stops on a different or disabled entry and prints recovery steps.
+- It never starts model setup.
+- If the host is missing or unsupported, it prints manual steps and exits `1`.
+
+Restart the host afterwards.
+
+#### Merge the Oh My Pi entry
+
+`--host omp` writes the JSON to stdout and the steps to stderr. The fragment looks like this:
+
+```json
+{
+  "mcpServers": {
+    "sesame-street-reader": {
+      "type": "stdio",
+      "command": "/opt/homebrew/bin/sesame-street-reader",
+      "args": ["mcp", "--writable", "/Team Drafts"],
+      "env": { "SESAME_MCP_AUTO_INSTALL": "ask" }
+    }
+  }
+}
+```
+
+1. Open the active profile's `mcp.json`. The default is `~/.omp/agent/mcp.json`. A named profile uses `~/.omp/profiles/<name>/agent/mcp.json`.
+2. Merge only the `sesame-street-reader` entry. Keep its siblings.
+3. Leave an identical entry alone. Stop on a different one.
+4. Restart the profile. Run `/mcp test sesame-street-reader` interactively.
+
+#### Avoid duplicates
+
+Project overrides, Pi adapters, and bundles can mask or duplicate the entry. A host check cannot see every source. Inspect the active host before you enable a second copy.
+
+### Choose Folder Grants
+
+A **Folder Grant** decides which folders the server may read or write. Both lists take absolute paths.
+
+```bash
+sesame-street-reader mcp # start folder, read-only
+sesame-street-reader mcp --read-only "/Team Docs" /notes # two read-only folders
+sesame-street-reader mcp --writable "/Team Drafts" # one writable folder
+sesame-street-reader mcp --read-only "/Team Docs" --writable "/Team Drafts" # both lists
+```
+
+A host starts these commands. Run one yourself only to see an error. It waits on stdin otherwise.
+
+- A marker starts a group of paths. The group ends at the next flag. Repeat a marker to add paths.
+- Quote a path with spaces. Keep it as one argument.
+- A writable folder also allows reads. A folder in both lists stops startup.
+- Tool arguments and host roots never widen a grant.
+- A grant does not change the working directory. Pass absolute paths in tool calls.
+
+On Windows, quote with double quotes:
+
+```powershell
+sesame-street-reader.exe mcp --read-only "C:\Team Docs" --writable "C:\Team Drafts"
+```
+
+The defaults differ by entry point:
+
+| Entry point | With no folder flag |
+| --- | --- |
+| `mcp register` | Saves the current folder as read-only. A home or root folder is refused. Name a folder. |
+| Direct launch or bundle | Reads only under the start folder. An empty group adds no paths. |
+| `mcp register` with an empty group | Refused with exit `2`. |
+
+A bad grant stops startup with exit `2`. A relative path prints:
+
+```text
+mcp: invalid folder grant: "relative" is not an absolute path
+```
+
+### Choose model consent
+
+The host sets `SESAME_MCP_AUTO_INSTALL`. It applies to both measurement tools. Tool arguments cannot grant consent.
+
+| Mode | Host shows forms | Host does not prompt |
+| --- | --- | --- |
+| `ask` (default) | Asks once for one install. | Skips setup. Explains how to choose `always`. |
+| `always` | Starts setup. | Starts setup. |
+| `never` | Skips setup. | Skips setup. |
+
+Any other value selects `never` and warns once on stderr.
+
+```mermaid
+flowchart TD
+    A["Measurement needs missing models"] --> B{"Mode"}
+    B -->|never| C["Skip setup.<br/>Return available metrics<br/>and repair_command"]
+    B -->|always| D["Start detached<br/>sidecar install"]
+    B -->|ask| E{"Host shows forms?"}
+    E -->|no| C
+    E -->|yes| F["Ask once"]
+    F -->|approve| D
+    F -->|decline| C
+    D --> G["Return available metrics now.<br/>Measure again later."]
+```
+
+- Setup downloads several GB and writes local files.
+- It runs detached and continues after the host exits.
+- A declined prompt stays quiet for the rest of that server session.
+- A failed or interrupted setup blocks automatic retries, even in `always`. Repair it by hand.
+- The seven Go metrics always run. A missing model marks only its metrics `unavailable`.
+
+### Verify the connection
+
+1. Restart the host.
+2. Check that the host lists six tools: `measure_document`, `measure_sections`, `list_target_values`, `list_vocabulary_sets`, `update_target_values`, and `read_workflow`.
+3. Measure a small text. A missing model is not an error:
+
+```json
+{
+  "name": "measure_document",
+  "arguments": { "text": "A short check. It has two sentences." }
+}
+```
+
+4. Read the `setup` block in the result. Stage `ready` with both models available means all 13 metrics run.
+
+To check the command alone, run `sesame-street-reader mcp --help`. The command waits for a host on stdin, so use the help output instead of a bare launch.
+
+### Remove a registration
+
+Inspect the entry first. If the path, grant, or consent mode changed, remove the entry and register again. Models and preferences stay in place.
+
+| Host | Remove the user entry |
+| --- | --- |
+| Codex | `codex mcp remove sesame-street-reader` |
+| Pi | `pi mcp remove sesame-street-reader` |
+| Oh My Pi | `/mcp remove sesame-street-reader --scope user` in the same interactive profile. |
+
+Restart the host. Then verify the effective entry.
+
+### Repair the models
+
+When setup was skipped, failed, or was interrupted, the result holds a `repair_command`. It names the running executable and the same Sidecar root as the server:
+
+```text
+'/opt/homebrew/bin/sesame-street-reader' sidecar install --dir '/Users/you/.local/share/sesame-street-reader'
+```
+
+On Windows, the command starts with the PowerShell call operator `&`. Setup reports the stage `not_installed` and gives the reason:
+
+```text
+Automatic setup is disabled because SESAME_MCP_AUTO_INSTALL selects never.
+```
+
+1. Run the `repair_command` in a terminal. It needs network access and several GB.
+2. Measure again. A repaired model shows as available only after the worker confirms it.
+3. Check that `setup.stage` is `ready`.
+
+| Problem | Fix |
+| --- | --- |
+| Windows reports a file lock | Close every host that runs the server. Run the command again. |
+| Stage `override` | `SESAME_SIDECAR_PYTHON` names a broken interpreter. Fix or unset it. Setup never replaces an override. |
+| Stage `failed` or `interrupted` | Run the `repair_command`. Automatic retries stay off. |
+
+For paths, variables, and daemon controls, see [Configure and Troubleshoot Local Analysis](#7-configure-and-troubleshoot-local-analysis). For usage, see the [MCP tools reference](docs/usage.md#mcp).

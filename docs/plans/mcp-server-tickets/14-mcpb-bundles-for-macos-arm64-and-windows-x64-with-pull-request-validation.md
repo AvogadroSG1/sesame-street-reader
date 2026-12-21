@@ -1,8 +1,8 @@
 # 14: MCPB Bundles for macOS arm64 and Windows x64 with pull request validation
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: done
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [03](03-folder-grants-and-inline-text-for-measurement.md), [09](09-model-consent-detached-setup-and-manual-repair.md)
 - Decisions: [03](../../wayfinder/mcp-server/issues/03-mcpb-packaging.md#answer), [11](../../wayfinder/mcp-server/issues/11-release-channels.md#answer), [16](../../wayfinder/mcp-server/issues/16-host-registration.md#answer) (MCPB settings)
 
@@ -23,11 +23,11 @@ A desktop user opens one bundle for their platform. Setup works without shell to
 - **Then** each has the correct architecture, uv pin, licences and launch arguments, a corrupt archive is rejected.
 - **And** controlled setup and repair pass using the bundled uv.
 
-- [ ] Bundle validation runs in pull request checks for both platforms.
-- [ ] Manifest settings expand to one argument per path, with and without each list.
-- [ ] Controlled setup and repair succeed without a CLI or `uv` on PATH.
-- [ ] Bundled `uv` bumps stay in step with the existing Windows pin files.
+- [x] Bundle validation runs in pull request checks for both platforms.
+- [x] Manifest settings expand to one argument per path, with and without each list.
+- [x] Controlled setup and repair succeed without a CLI or `uv` on PATH.
+- [x] Bundled `uv` bumps stay in step with the existing Windows pin files.
 
 ## Progress
 
-Nothing yet. Append dated notes here.
+Both bundles assembled and verified here against the official uv archives. Not verified: real Claude Desktop expansion of the settings, which only the reference rule covers. For review: manifest_version is 0.4, and the setting titles and descriptions are new wording.

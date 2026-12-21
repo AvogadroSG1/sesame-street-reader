@@ -22,6 +22,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 )
 
 // script is the sidecar program. It runs from a copy in the per-user cache (see
@@ -73,6 +75,43 @@ type Config struct {
 	IdleTimeout time.Duration
 	// SocketDir overrides the default per-user socket directory.
 	SocketDir string
+	// Revision is the managed install revision of the Sidecar root in use. It is
+	// part of the daemon key, so a repair selects a new daemon, and of the key a
+	// private child is reused under. Empty means a legacy installation with no
+	// marker, or an interpreter outside the managed root.
+	Revision string
+	// Env is the environment the sidecar's directories, caches and child process
+	// come from. Nil means the process environment, which the child inherits.
+	Env *hostenv.Env
+}
+
+// env returns the configured environment, or the process environment.
+func (c Config) env() hostenv.Env {
+	if c.Env == nil {
+		return hostenv.Env{}
+	}
+	return *c.Env
+}
+
+// childEnv returns the environment of the sidecar process. Nil makes the child
+// inherit the process environment.
+func childEnv(cfg Config) []string {
+	return cfg.env().Environ()
+}
+
+// cacheVariables are the variables that choose where the models are read from.
+var cacheVariables = [...]string{"SESAME_MODEL_CACHE", "HF_HOME", "HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"}
+
+// ReuseKey identifies what a running private child was started with: the
+// interpreter, the managed revision and the model caches. A child is reused only
+// while the key of the next call equals its own.
+func (c Config) ReuseKey() string {
+	env := c.env()
+	parts := []string{c.Python, c.Revision}
+	for _, name := range cacheVariables {
+		parts = append(parts, env.Getenv(name))
+	}
+	return strings.Join(parts, "\x00")
 }
 
 // ModelCapability describes whether one model-backed capability is available.
@@ -235,6 +274,25 @@ func (c *Client) JobFallbackErr() error {
 	return c.jobErr
 }
 
+// Private reports whether this client owns a subprocess of its own, as opposed
+// to a connection to the shared daemon. Closing a private client stops the
+// subprocess; closing a daemon connection leaves the daemon running.
+func (c *Client) Private() bool { return c.conn == nil }
+
+// Exited reports whether the private subprocess has exited. A daemon connection
+// has no subprocess, so it reports false.
+func (c *Client) Exited() bool {
+	if c.exited == nil {
+		return false
+	}
+	select {
+	case <-c.exited:
+		return true
+	default:
+		return false
+	}
+}
+
 // Connect reuses or launches a daemon when requested and supported. Otherwise,
 // it starts a subprocess for this client.
 func Connect(ctx context.Context, cfg Config) (*Client, error) {
@@ -259,11 +317,12 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 	}
 	cfg = withDefaults(cfg)
 
-	args, err := scriptArgs()
+	args, err := scriptArgs(cfg)
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(cfg.Python, args...)
+	cmd.Env = childEnv(cfg)
 	configureProcess(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

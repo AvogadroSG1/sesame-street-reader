@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 )
 
 // fakeModeEnv selects how the fake interpreter behaves. The test binary runs as
@@ -55,6 +57,9 @@ func runFake(mode string) {
 	case "not-ready":
 		_, _ = os.Stdout.WriteString(`{"ready": false, "error": "no model"}` + "\n")
 		os.Exit(1)
+	case "exit-after-ready":
+		ready()
+		os.Exit(0)
 	case "exit-early":
 		_, _ = os.Stderr.WriteString("boom at start\n")
 		os.Exit(3)
@@ -811,5 +816,55 @@ func TestReasonTextKeepsLastLineCollapsedAndClipped(t *testing.T) {
 	long := reasonText(strings.Repeat("é", 300))
 	if len(long) > reasonLimit || !utf8.ValidString(long) {
 		t.Fatalf("reasonText() gave %d bytes, valid UTF-8 %v; want at most %d valid bytes", len(long), utf8.ValidString(long), reasonLimit)
+	}
+}
+
+func TestClientReportsItsTransportAndExit(t *testing.T) {
+	c := startFake(t, "ok")
+	if !c.Private() {
+		t.Fatal("a subprocess client is private to its owner")
+	}
+	if c.Exited() {
+		t.Fatal("a running subprocess has not exited")
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Exited() {
+		t.Fatal("a closed subprocess has exited")
+	}
+}
+
+func TestClientNoticesAnIdleSubprocessThatDied(t *testing.T) {
+	cfg := fakeConfig(t, "exit-after-ready")
+	c, err := Start(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	deadline := time.Now().Add(10 * time.Second)
+	for !c.Exited() {
+		if time.Now().After(deadline) {
+			t.Fatal("the exit of an idle subprocess was never noticed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestReuseKeyChangesWithInterpreterRevisionAndModelCache(t *testing.T) {
+	base := Config{Python: "/venv/bin/python", Revision: "2"}
+	key := base.ReuseKey()
+	if key != (Config{Python: "/venv/bin/python", Revision: "2"}).ReuseKey() {
+		t.Fatal("an unchanged configuration must keep its key")
+	}
+	cache := hostenv.New("", map[string]string{"SESAME_MODEL_CACHE": "/models"})
+	for name, other := range map[string]Config{
+		"interpreter": {Python: "/other/python", Revision: "2"},
+		"revision":    {Python: "/venv/bin/python", Revision: "3"},
+		"cache":       {Python: "/venv/bin/python", Revision: "2", Env: &cache},
+	} {
+		if other.ReuseKey() == key {
+			t.Errorf("a changed %s must change the key", name)
+		}
 	}
 }

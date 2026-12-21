@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/syntaxsidecar"
 	"io"
 	"os"
 	"path/filepath"
@@ -36,7 +37,7 @@ func stubSidecarTools(t *testing.T, createPython bool, failOn string) *[]toolCal
 			return errors.New("boom")
 		}
 		if name == "/fake/uv" && createPython {
-			python := venvPythonFor(sidecarGOOS, filepath.Join(args[len(args)-1], ".venv"))
+			python := syntaxsidecar.VenvPythonFor(sidecarGOOS, filepath.Join(args[len(args)-1], ".venv"))
 			if err := os.MkdirAll(filepath.Dir(python), 0o755); err != nil {
 				return err
 			}
@@ -87,7 +88,7 @@ func TestSidecarInstallWritesProjectAndRunsTools(t *testing.T) {
 	}
 
 	project := filepath.Join(root, "sidecar")
-	python := venvPythonFor(sidecarGOOS, filepath.Join(project, ".venv"))
+	python := syntaxsidecar.VenvPythonFor(sidecarGOOS, filepath.Join(project, ".venv"))
 	for _, name := range sidecarenv.Names {
 		want, _ := sidecarenv.Files.ReadFile(name)
 		got, err := os.ReadFile(filepath.Join(project, name))
@@ -158,7 +159,7 @@ func TestSidecarInstallFailures(t *testing.T) {
 	}{
 		{name: "uv sync fails", createPython: true, failOn: "/fake/uv", want: "install the sidecar environment: boom", wantCalls: 1},
 		{name: "no interpreter", createPython: false, want: "uv did not create the sidecar Python at ", wantCalls: 1},
-		{name: "prefetch fails", createPython: true, failOn: filepath.Base(venvPythonFor(sidecarGOOS, ".venv")), want: "download the pinned models: boom", wantCalls: 2},
+		{name: "prefetch fails", createPython: true, failOn: filepath.Base(syntaxsidecar.VenvPythonFor(sidecarGOOS, ".venv")), want: "download the pinned models: boom", wantCalls: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

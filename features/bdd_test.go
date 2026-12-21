@@ -24,6 +24,8 @@ import (
 
 	"github.com/cucumber/godog"
 	"github.com/tidwall/gjson"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecarsetup"
 )
 
 var binary string
@@ -83,12 +85,22 @@ func featurePaths() []string {
 
 // world is the state of one scenario.
 type world struct {
-	work     string // the docs repo the command runs in
-	config   string // XDG_CONFIG_HOME
-	env      []string
-	stdout   string
-	stderr   string
-	exitCode int
+	work          string // the docs repo the command runs in
+	config        string // XDG_CONFIG_HOME
+	env           []string
+	stdout        string
+	stderr        string
+	exitCode      int
+	mcp           *mcpSession       // the running `mcp` child, when a scenario started one
+	mcpOthers     []*mcpSession     // servers a scenario set aside to start another
+	cleanups      []func()          // run before the scenario's folders are removed
+	mcpRequested  []int             // the positions of the last measure_sections request
+	skillPages    []string          // every skills/list page the host walked
+	tree          map[string]string // a snapshot of the folder tree, for the edit scenarios
+	installRun    *sidecarsetup.Run // an install this scenario holds open at the data directory
+	collector     *otlpCollector    // the local OTLP receiver a telemetry scenario started
+	incomingTrace string            // the trace id a host sent as incoming trace context
+	cliBinary     string            // a copy of the command to run instead of the built one
 }
 
 func initializeScenario(sc *godog.ScenarioContext) {
@@ -107,10 +119,17 @@ func initializeScenario(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		for _, cleanup := range w.cleanups {
+			cleanup()
+		}
+		w.stopMCP()
 		_ = os.RemoveAll(filepath.Dir(w.work))
 		return ctx, nil
 	})
 
+	registerMCPSteps(sc, w)
+	registerMCPReuseSteps(sc, w)
+	registerMCPRegisterSteps(sc, w)
 	sc.Step(`^a file "([^"]*)" containing:$`, w.aFile)
 	sc.Step(`^a user config file "([^"]*)" containing:$`, w.aUserConfigFile)
 	sc.Step(`^a home file "([^"]*)" containing:$`, w.aHomeFile)
@@ -210,8 +229,18 @@ func (w *world) setEnv(key, value string) error {
 }
 
 func (w *world) iRun(command string) error {
-	cmd := exec.Command(binary, strings.Fields(command)...)
-	cmd.Dir = w.work
+	return w.runCLI(w.work, strings.Fields(command))
+}
+
+// runCLI runs the command in dir with the arguments, as iRun does. The
+// arguments are not split, so a path may hold spaces.
+func (w *world) runCLI(dir string, args []string) error {
+	exe := binary
+	if w.cliBinary != "" {
+		exe = w.cliBinary
+	}
+	cmd := exec.Command(exe, args...)
+	cmd.Dir = dir
 	cmd.Env = w.baseEnv()
 	for _, key := range []string{"XDG_RUNTIME_DIR", "SESAME_SIDECAR_IDLE_TIMEOUT"} {
 		if value := os.Getenv(key); value != "" {
@@ -467,18 +496,29 @@ func (w *world) fileEquals(name string, body *godog.DocString) error {
 // sidecarIsInstalled points the command at the Python environment that
 // `mise run setup` creates. It fails, rather than skips, when that is missing.
 func (w *world) sidecarIsInstalled() error {
-	python, err := filepath.Abs(venvPython(filepath.Join("..", "sidecar")))
+	python, err := w.realSidecarEnv()
 	if err != nil {
 		return err
 	}
+	return w.setEnv("SESAME_SIDECAR_PYTHON", python)
+}
+
+// realSidecarEnv sets the model-cache variables the real Sidecar needs under
+// the scenario's temporary HOME and returns its interpreter. It does not select
+// the interpreter, so a scenario can reach it another way.
+func (w *world) realSidecarEnv() (string, error) {
+	python, err := filepath.Abs(venvPython(filepath.Join("..", "sidecar")))
+	if err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(python); err != nil {
-		return fmt.Errorf("the sidecar environment is missing (%s); run `mise run setup`", python)
+		return "", fmt.Errorf("the sidecar environment is missing (%s); run `mise run setup`", python)
 	}
 	// Scenario HOME is temporary; preserve the installed model cache unless a
 	// scenario explicitly redirects HF_HOME.
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return err
+		return "", err
 	}
 	hfHome := os.Getenv("HF_HOME")
 	if hfHome == "" {
@@ -489,12 +529,12 @@ func (w *world) sidecarIsInstalled() error {
 		}
 	}
 	if err := w.setEnv("HF_HOME", hfHome); err != nil {
-		return err
+		return "", err
 	}
 	for _, key := range []string{"HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"} {
 		if val := os.Getenv(key); val != "" {
 			if err := w.setEnv(key, val); err != nil {
-				return err
+				return "", err
 			}
 		}
 	}
@@ -514,14 +554,14 @@ func (w *world) sidecarIsInstalled() error {
 		if !filepath.IsAbs(cache) {
 			cache, err = filepath.Abs(filepath.Join("..", cache))
 			if err != nil {
-				return err
+				return "", err
 			}
 		}
 		if err := w.setEnv("SESAME_MODEL_CACHE", cache); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return w.setEnv("SESAME_SIDECAR_PYTHON", python)
+	return python, nil
 }
 
 // osTags limits scenarios to the host OS: @windows runs only on Windows and

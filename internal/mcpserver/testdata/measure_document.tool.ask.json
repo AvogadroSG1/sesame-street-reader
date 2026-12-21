@@ -1,0 +1,16 @@
+{
+  "name": "measure_document",
+  "title": "Measure Document",
+  "description": "Measure cognitive load across a Markdown Document. Returns Document metrics, signed differences from Target Values and a page of the Section index. next_index_start gives the next page’s index_start when more rows remain. measure_sections provides Prose Block detail. read_workflow explains how to interpret the results. Only user approval via a host prompt allows background downloads and disk writes of several GB. Leaves the Document unchanged. Returns available metrics immediately, with setup stage and reasons for gaps. Manual setup or retry uses sesame-street-reader sidecar install. The result supplies the full command when needed. The result limit is 64 KiB, including a text copy of at most 20 KiB.",
+  "annotations": {
+    "title": "Measure Document",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true
+  },
+  "path_description": "Markdown file to measure. Exactly one of path or text is required.",
+  "text_description": "Inline Markdown to measure instead of a file. Exactly one of text or path is required.",
+  "directory_description": "Optional folder for inline text only. Invalid with path. It selects the project settings and Vocabulary Sets. Omission uses only User Preferences and the user’s Vocabulary Sets.",
+  "index_start_description": "Zero-based Section position where this page begins. Defaults to zero. Rankings cover the full Document on every page."
+}

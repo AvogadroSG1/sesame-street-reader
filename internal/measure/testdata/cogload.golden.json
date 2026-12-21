@@ -1,0 +1,583 @@
+{
+  "preferences": {
+    "files": [
+      {
+        "source": "user",
+        "path": "{ROOT}/config/sesame-street-reader/cogload-preferences.toml"
+      },
+      {
+        "source": "project",
+        "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+      }
+    ],
+    "targets": {
+      "max_sentence_length": {
+        "value": 12,
+        "source": "project",
+        "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+      },
+      "mean_sentence_length": {
+        "value": 10,
+        "source": "project",
+        "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+      },
+      "mtld": {
+        "value": 40,
+        "source": "user",
+        "path": "{ROOT}/config/sesame-street-reader/cogload-preferences.toml"
+      },
+      "nominalization_density": {
+        "value": 1.5,
+        "source": "project",
+        "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+      },
+      "paragraph_length": {
+        "max": {
+          "value": 20,
+          "source": "project",
+          "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+        },
+        "mean": {
+          "value": 5,
+          "source": "project",
+          "path": "{ROOT}/project/.sesame-street-reader/cogload-preferences.toml"
+        }
+      }
+    }
+  },
+  "document": {
+    "words": 51,
+    "sentences": 8,
+    "prose_words": 50,
+    "syllables": 73,
+    "mean_sentence_length": 6.375,
+    "flesch_kincaid_grade": 4.12425,
+    "max_sentence_length": {
+      "words": 15,
+      "line": 3,
+      "text": "We reviewed the configuration of the installer script…"
+    },
+    "paragraph_length": {
+      "blocks": 4,
+      "mean": 12.75,
+      "max": {
+        "words": 29,
+        "line": 3,
+        "text": "The Sidecar runs the release label checks. We…"
+      }
+    },
+    "mtld": {
+      "status": "too_short",
+      "eligible_words": 50
+    },
+    "nominalization_density": {
+      "value": 5.88235294117647,
+      "nominalizations": 3,
+      "exempted": 0,
+      "untagged_sentences": 0,
+      "top": [
+        {
+          "word": "configuration",
+          "count": 1
+        },
+        {
+          "word": "implementation",
+          "count": 1
+        },
+        {
+          "word": "verification",
+          "count": 1
+        }
+      ],
+      "densest_block": {
+        "line": 3,
+        "value": 10.344827586206897,
+        "words": [
+          "configuration",
+          "implementation",
+          "verification"
+        ]
+      }
+    },
+    "mean_t_unit_length": {
+      "status": "unavailable",
+      "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+    },
+    "clauses_per_t_unit": {
+      "status": "unavailable",
+      "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+    },
+    "requirement_action_density": {
+      "status": "unavailable",
+      "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+    },
+    "list_as_prose": {
+      "status": "unavailable",
+      "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+    },
+    "entity_layer_churn": {
+      "status": "unavailable",
+      "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+    },
+    "tables": 0,
+    "diagrams": 0,
+    "diagram_free_sections": 2,
+    "prose_comparison": {
+      "value": 0,
+      "score": 0,
+      "raw_score": 0,
+      "comparison_markers": 0,
+      "repeated_attribute_slots": 0,
+      "spec_tokens": 0,
+      "tables": 0,
+      "table_free_sections": 2
+    },
+    "diagrammable_prose": {
+      "status": "unavailable",
+      "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+    },
+    "targets": {
+      "mean_sentence_length": {
+        "target": 10,
+        "diff": -3.625,
+        "source": "project"
+      },
+      "max_sentence_length": {
+        "target": 12,
+        "diff": 3,
+        "source": "project"
+      },
+      "paragraph_length": {
+        "mean": {
+          "target": 5,
+          "diff": 7.75,
+          "source": "project"
+        },
+        "max": {
+          "target": 20,
+          "diff": 9,
+          "source": "project"
+        }
+      },
+      "mtld": {
+        "target": 40,
+        "source": "user"
+      },
+      "nominalization_density": {
+        "target": 1.5,
+        "diff": 4.38235294117647,
+        "source": "project"
+      }
+    }
+  },
+  "vocabulary": {
+    "sets": [
+      {
+        "name": "engineering",
+        "source": "built-in",
+        "path": "built-in/engineering.toml",
+        "mode": "append"
+      },
+      {
+        "name": "team",
+        "source": "repo",
+        "path": "{ROOT}/project/.sesame-street-reader/vocabulary/team.toml",
+        "mode": "append"
+      }
+    ]
+  },
+  "sections": [
+    {
+      "title": "Release notes",
+      "line": 1,
+      "sentences": 3,
+      "words": 29,
+      "prose_words": 28,
+      "syllables": 46,
+      "mean_sentence_length": 9.666666666666666,
+      "flesch_kincaid_grade": 7.565714285714286,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 28
+      },
+      "mean_t_unit_length": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "clauses_per_t_unit": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "requirement_action_density": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "list_as_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "entity_layer_churn": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "tables": 0,
+      "diagrams": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      },
+      "diagrammable_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "targets": {
+        "mean_sentence_length": {
+          "target": 10,
+          "diff": -0.3333333333333339
+        },
+        "mtld": {
+          "target": 40
+        }
+      }
+    },
+    {
+      "title": "Setup",
+      "line": 5,
+      "sentences": 5,
+      "words": 22,
+      "prose_words": 22,
+      "syllables": 27,
+      "mean_sentence_length": 4.4,
+      "flesch_kincaid_grade": 0.6078181818181818,
+      "mtld": {
+        "status": "too_short",
+        "eligible_words": 22
+      },
+      "mean_t_unit_length": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "clauses_per_t_unit": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "requirement_action_density": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "list_as_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "entity_layer_churn": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "tables": 0,
+      "diagrams": 0,
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0,
+        "tables": 0
+      },
+      "diagrammable_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "targets": {
+        "mean_sentence_length": {
+          "target": 10,
+          "diff": -5.6
+        },
+        "mtld": {
+          "target": 40
+        }
+      }
+    }
+  ],
+  "blocks": [
+    {
+      "line": 3,
+      "kind": "paragraph",
+      "section": 0,
+      "words": 29,
+      "nominalization_density": {
+        "status": "ok",
+        "value": 10.344827586206897
+      },
+      "requirement_action_density": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "list_as_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "entity_layer_churn": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "diagrammable_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "targets": {
+        "paragraph_length": {
+          "max": {
+            "target": 20,
+            "diff": 9
+          }
+        },
+        "nominalization_density": {
+          "target": 1.5,
+          "diff": 8.844827586206897
+        }
+      },
+      "sentences": [
+        {
+          "line": 3,
+          "words": 7,
+          "text": "The Sidecar runs the release label checks.",
+          "targets": {
+            "max_sentence_length": {
+              "target": 12,
+              "diff": -5
+            }
+          }
+        },
+        {
+          "line": 3,
+          "words": 15,
+          "text": "We reviewed the configuration of the installer script and the implementation of the verification step.",
+          "targets": {
+            "max_sentence_length": {
+              "target": 12,
+              "diff": 3
+            }
+          }
+        },
+        {
+          "line": 3,
+          "words": 7,
+          "text": "The team will see the results soon.",
+          "targets": {
+            "max_sentence_length": {
+              "target": 12,
+              "diff": -5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "line": 7,
+      "kind": "paragraph",
+      "section": 1,
+      "words": 14,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "list_as_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "entity_layer_churn": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "diagrammable_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "targets": {
+        "paragraph_length": {
+          "max": {
+            "target": 20,
+            "diff": -6
+          }
+        },
+        "nominalization_density": {
+          "target": 1.5
+        }
+      },
+      "sentences": [
+        {
+          "line": 7,
+          "words": 4,
+          "text": "Install the formula first.",
+          "targets": {
+            "max_sentence_length": {
+              "target": 12,
+              "diff": -8
+            }
+          }
+        },
+        {
+          "line": 7,
+          "words": 4,
+          "text": "Then run the checks.",
+          "targets": {
+            "max_sentence_length": {
+              "target": 12,
+              "diff": -8
+            }
+          }
+        },
+        {
+          "line": 7,
+          "words": 6,
+          "text": "If the checks fail, retry once.",
+          "targets": {
+            "max_sentence_length": {
+              "target": 12,
+              "diff": -6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "line": 9,
+      "kind": "list_item",
+      "section": 1,
+      "words": 4,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "list_as_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "entity_layer_churn": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "diagrammable_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "targets": {
+        "paragraph_length": {
+          "max": {
+            "target": 20,
+            "diff": -16
+          }
+        },
+        "nominalization_density": {
+          "target": 1.5
+        }
+      },
+      "sentences": [
+        {
+          "line": 9,
+          "words": 4,
+          "text": "Run the first check",
+          "targets": {
+            "max_sentence_length": {
+              "target": 12,
+              "diff": -8
+            }
+          }
+        }
+      ]
+    },
+    {
+      "line": 10,
+      "kind": "list_item",
+      "section": 1,
+      "words": 4,
+      "nominalization_density": {
+        "status": "too_short"
+      },
+      "requirement_action_density": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "list_as_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "entity_layer_churn": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "prose_comparison": {
+        "value": 0,
+        "score": 0,
+        "raw_score": 0,
+        "comparison_markers": 0,
+        "repeated_attribute_slots": 0,
+        "spec_tokens": 0
+      },
+      "diagrammable_prose": {
+        "status": "unavailable",
+        "reason": "the Python sidecar is not installed: set SESAME_SIDECAR_PYTHON or run 'sesame-street-reader sidecar install'"
+      },
+      "targets": {
+        "paragraph_length": {
+          "max": {
+            "target": 20,
+            "diff": -16
+          }
+        },
+        "nominalization_density": {
+          "target": 1.5
+        }
+      },
+      "sentences": [
+        {
+          "line": 10,
+          "words": 4,
+          "text": "Run the second check",
+          "targets": {
+            "max_sentence_length": {
+              "target": 12,
+              "diff": -8
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

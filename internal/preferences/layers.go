@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/vocabulary"
 )
 
@@ -53,7 +55,12 @@ func (p PreferencesPayload) Get(key string) (Target, bool) {
 
 // ConfigDir resolves the same configuration base as vocabulary.UserDir.
 func ConfigDir() (string, error) {
-	dir, err := vocabulary.UserDir()
+	return ConfigDirIn(hostenv.Env{})
+}
+
+// ConfigDirIn is ConfigDir for the environment env.
+func ConfigDirIn(env hostenv.Env) (string, error) {
+	dir, err := vocabulary.UserDirIn(env)
 	if err != nil {
 		return "", err
 	}
@@ -62,7 +69,12 @@ func ConfigDir() (string, error) {
 
 // UserFile returns the User Preferences path.
 func UserFile() (string, error) {
-	dir, err := ConfigDir()
+	return UserFileIn(hostenv.Env{})
+}
+
+// UserFileIn is UserFile for the environment env.
+func UserFileIn(env hostenv.Env) (string, error) {
+	dir, err := ConfigDirIn(env)
 	if err != nil {
 		return "", err
 	}
@@ -72,13 +84,19 @@ func UserFile() (string, error) {
 // ProjectFile finds the hidden or visible project file in dir, rejecting a
 // collision. Missing files return an empty path; symlinks must point to files.
 func ProjectFile(dir string) (string, error) {
+	return projectFile(nil, dir)
+}
+
+// projectFile is ProjectFile through bound: a link that leaves the granted
+// folder is an error, never a file that is read. A nil bound reads the disk.
+func projectFile(bound *grants.Bound, dir string) (string, error) {
 	hidden := filepath.Join(dir, ".sesame-street-reader", filename)
 	visible := filepath.Join(dir, filename)
-	hasHidden, err := regularFile(hidden)
+	hasHidden, err := regularFileIn(bound, hidden)
 	if err != nil {
 		return "", err
 	}
-	hasVisible, err := regularFile(visible)
+	hasVisible, err := regularFileIn(bound, visible)
 	if err != nil {
 		return "", err
 	}
@@ -98,15 +116,21 @@ func missing(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
-func regularFile(path string) (bool, error) {
-	_, err := os.Lstat(path)
+func regularFile(path string) (bool, error) { return regularFileIn(nil, path) }
+
+func regularFileIn(bound *grants.Bound, path string) (bool, error) {
+	lstat, stat := os.Lstat, os.Stat
+	if bound != nil {
+		lstat, stat = bound.Lstat, bound.Stat
+	}
+	_, err := lstat(path)
 	if err != nil {
 		if missing(err) {
 			return false, nil
 		}
 		return false, fmt.Errorf("inspect preferences %s: %w", path, err)
 	}
-	info, err := os.Stat(path)
+	info, err := stat(path)
 	if err != nil {
 		return false, fmt.Errorf("inspect preferences %s: %w", path, err)
 	}
@@ -120,11 +144,32 @@ func emptyPayload() PreferencesPayload {
 	return PreferencesPayload{Files: []File{}, Targets: map[string]any{}}
 }
 
-func (p *PreferencesPayload) load(file File) error {
-	leaves, err := ParseFile(file.Path)
+// overlay replaces what one file holds, or adds a file that does not exist yet,
+// so the effective values after an edit can be computed before anything is
+// written. Nil means no replacement.
+type overlay struct {
+	file File
+	// dir is the project folder the file belongs to; empty for User Preferences.
+	dir    string
+	values map[string]any
+}
+
+func (o *overlay) covers(path string) bool { return o != nil && o.file.Path == path }
+
+func (p *PreferencesPayload) load(bound *grants.Bound, file File, ov *overlay) error {
+	if ov.covers(file.Path) {
+		p.add(file, ov.values)
+		return nil
+	}
+	leaves, err := parseFileIn(bound, file.Path)
 	if err != nil {
 		return err
 	}
+	p.add(file, leaves)
+	return nil
+}
+
+func (p *PreferencesPayload) add(file File, leaves map[string]any) {
 	p.Files = append(p.Files, file)
 	for key, value := range leaves {
 		target := Target{Value: value, Source: file.Source, Path: file.Path}
@@ -140,22 +185,33 @@ func (p *PreferencesPayload) load(file File) error {
 		}
 		child[parts[1]] = target
 	}
-	return nil
 }
 
 // LoadUser loads only the optional User Preferences file.
 func LoadUser() (PreferencesPayload, error) {
+	return LoadUserIn(hostenv.Env{})
+}
+
+// LoadUserIn is LoadUser for the environment env.
+func LoadUserIn(env hostenv.Env) (PreferencesPayload, error) {
+	return loadUser(env, nil)
+}
+
+func loadUser(env hostenv.Env, ov *overlay) (PreferencesPayload, error) {
 	payload := emptyPayload()
-	path, err := UserFile()
+	path, err := UserFileIn(env)
 	if err != nil {
 		return payload, err
 	}
-	exists, err := regularFile(path)
-	if err != nil {
-		return payload, err
+	exists := ov.covers(path)
+	if !exists {
+		exists, err = regularFile(path)
+		if err != nil {
+			return payload, err
+		}
 	}
 	if exists {
-		if err := payload.load(File{Source: "user", Path: path}); err != nil {
+		if err := payload.load(nil, File{Source: "user", Path: path}, ov); err != nil {
 			return payload, err
 		}
 	}
@@ -165,35 +221,62 @@ func LoadUser() (PreferencesPayload, error) {
 // LoadForPath loads User Preferences followed by all applicable Project Configs.
 // path must exist; symlinks in the target path are not resolved for the walk.
 func LoadForPath(path string) (PreferencesPayload, error) {
+	return LoadForPathIn(hostenv.Env{}, path)
+}
+
+// LoadForPathIn is LoadForPath for the environment env: a relative path
+// resolves against the directory of env, and the user directories come from
+// env.
+func LoadForPathIn(env hostenv.Env, path string) (PreferencesPayload, error) {
+	payload, _, err := loadForPath(env, nil, path, nil)
+	return payload, err
+}
+
+// LoadForPathBounded is LoadForPathIn inside a granted folder. path is absolute
+// and lies inside bound. The search never looks above bound's folder, every
+// project file is read through bound, and a link that leaves it is an error.
+// shortened is true when the folder alone ended the search: the search met no
+// earlier stopping rule at the folder, so the CLI might have gone farther.
+func LoadForPathBounded(env hostenv.Env, bound *grants.Bound, path string) (payload PreferencesPayload, shortened bool, err error) {
+	return loadForPath(env, bound, path, nil)
+}
+
+func loadForPath(env hostenv.Env, bound *grants.Bound, path string, ov *overlay) (PreferencesPayload, bool, error) {
 	payload := emptyPayload()
-	info, err := os.Stat(path)
-	if err != nil {
-		return payload, fmt.Errorf("inspect %s: %w", path, err)
+	var info fs.FileInfo
+	var err error
+	if bound != nil {
+		info, err = bound.Stat(path)
+	} else {
+		info, err = os.Stat(env.Path(path))
 	}
-	dir, err := filepath.Abs(path)
 	if err != nil {
-		return payload, fmt.Errorf("resolve %s: %w", path, err)
+		return payload, false, fmt.Errorf("inspect %s: %w", path, err)
+	}
+	dir, err := env.Abs(path)
+	if err != nil {
+		return payload, false, fmt.Errorf("resolve %s: %w", path, err)
 	}
 	if !info.IsDir() {
 		dir = filepath.Dir(dir)
 	}
-	payload, err = LoadUser()
+	payload, err = loadUser(env, ov)
 	if err != nil {
-		return payload, err
+		return payload, false, err
 	}
-	userFile, err := UserFile()
+	userFile, err := UserFileIn(env)
 	if err != nil {
-		return payload, err
+		return payload, false, err
 	}
-	userFile, err = filepath.Abs(userFile)
+	userFile, err = env.Abs(userFile)
 	if err != nil {
-		return payload, fmt.Errorf("resolve user preferences: %w", err)
+		return payload, false, fmt.Errorf("resolve user preferences: %w", err)
 	}
 	userFile = filepath.Clean(userFile)
 	userDirInfo, _ := os.Stat(filepath.Dir(userFile))
-	home, homeErr := os.UserHomeDir()
+	home, homeErr := env.UserHomeDir()
 	if homeErr == nil {
-		home, homeErr = filepath.Abs(home)
+		home, homeErr = env.Abs(home)
 	}
 	homeResolved := ""
 	var homeInfo fs.FileInfo
@@ -206,63 +289,76 @@ func LoadForPath(path string) (PreferencesPayload, error) {
 		}
 		homeInfo, _ = os.Stat(home)
 	}
-	dirs, err := discoverProjectDirs(dir, home, homeResolved, homeInfo)
+	dirs, shortened, err := discoverProjectDirs(bound, dir, home, homeResolved, homeInfo)
 	if err != nil {
-		return emptyPayload(), err
+		return emptyPayload(), false, err
 	}
 	var projectFiles []string
 	for i := len(dirs) - 1; i >= 0; i-- {
-		file, findErr := ProjectFile(dirs[i])
+		file, findErr := projectFile(bound, dirs[i])
 		if findErr != nil {
-			return emptyPayload(), findErr
+			return emptyPayload(), false, findErr
+		}
+		if file == "" && ov != nil && ov.dir == dirs[i] {
+			file = ov.file.Path
 		}
 		if file != "" && !isUserFile(file, userFile, userDirInfo) {
 			projectFiles = append(projectFiles, file)
 		}
 	}
 	for _, file := range projectFiles {
-		if err := payload.load(File{Source: "project", Path: file}); err != nil {
-			return emptyPayload(), err
+		if err := payload.load(bound, File{Source: "project", Path: file}, ov); err != nil {
+			return emptyPayload(), false, err
 		}
 	}
-	return payload, nil
+	return payload, shortened, nil
 }
 
 // discoverProjectDirs selects directories eligible for project config discovery
-// in innermost-to-outermost order, stopping before excluded ceilings.
-func discoverProjectDirs(startDir, home, homeResolved string, homeInfo fs.FileInfo) ([]string, error) {
-	var dirs []string
+// in innermost-to-outermost order, stopping before excluded ceilings. With a
+// bound, the folder it governs is an inclusive ceiling: the search keeps every
+// eligible folder up to it and never probes its parent. It applies the usual
+// stopping rules at each folder first, so shortened is true only when the
+// ceiling alone ended the search.
+func discoverProjectDirs(bound *grants.Bound, startDir, home, homeResolved string, homeInfo fs.FileInfo) (dirs []string, shortened bool, err error) {
+	stat := os.Stat
+	if bound != nil {
+		stat = bound.Stat
+	}
 	dir := startDir
 	for {
 		parent := filepath.Dir(dir)
 		if parent == dir {
 			break
 		}
-		info, err := os.Stat(dir)
+		info, err := stat(dir)
 		if err != nil {
-			return nil, fmt.Errorf("inspect %s: %w", dir, err)
+			return nil, false, fmt.Errorf("inspect %s: %w", dir, err)
 		}
 		if isGroupOrOtherWritable(info) {
 			break
 		}
-		hasGit, err := isGitRoot(dir)
+		hasGit, err := isGitRoot(bound, dir)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if hasGit {
 			dirs = append(dirs, dir)
-			return dirs, nil
+			return dirs, false, nil
 		}
 		if isHomeDir(dir, home, homeResolved, homeInfo) {
-			return dirs, nil
+			return dirs, false, nil
 		}
 		dirs = append(dirs, dir)
+		if bound != nil && bound.IsCeiling(dir) {
+			return dirs, true, nil
+		}
 		dir = parent
 	}
 	if len(dirs) == 0 {
-		return nil, nil
+		return nil, false, nil
 	}
-	return dirs[:1], nil
+	return dirs[:1], false, nil
 }
 
 // isUserFile compares directory identity without following the config entry
@@ -299,9 +395,13 @@ func isHomeDir(dir, home, homeResolved string, homeInfo fs.FileInfo) bool {
 	return err == nil && os.SameFile(info, homeInfo)
 }
 
-func isGitRoot(dir string) (bool, error) {
+func isGitRoot(bound *grants.Bound, dir string) (bool, error) {
 	path := filepath.Join(dir, ".git")
-	info, err := os.Stat(path)
+	stat := os.Stat
+	if bound != nil {
+		stat = bound.Stat
+	}
+	info, err := stat(path)
 	if err != nil {
 		if missing(err) {
 			return false, nil

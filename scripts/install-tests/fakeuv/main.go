@@ -7,8 +7,9 @@
 //	SSR_FAKE_UV_LOG          append each invocation's arguments to this file
 //	SSR_FAKE_UV_SLEEP        sleep this many seconds first (keeps the exe locked)
 //	SSR_FAKE_UV_CREATE_VENV  when "1", `sync` copies this binary to
-//	                         $UV_PROJECT_ENVIRONMENT\Scripts\python.exe, so the
-//	                         model prefetch then runs this binary as "python"
+//	                         $UV_PROJECT_ENVIRONMENT\Scripts\python.exe (bin/python
+//	                         off Windows), so the model prefetch then runs this
+//	                         binary as "python"
 //	SSR_FAKE_UV_EXIT         exit with this code (default 0)
 //
 // `--version` prints a uv-style version line.
@@ -19,6 +20,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -72,7 +74,8 @@ func logArgs(path string, args []string) error {
 	return werr
 }
 
-// createVenvPython copies this executable to <venv>\Scripts\python.exe.
+// createVenvPython copies this executable to <venv>\Scripts\python.exe, or to
+// <venv>/bin/python off Windows.
 func createVenvPython(venv string) error {
 	if venv == "" {
 		return fmt.Errorf("UV_PROJECT_ENVIRONMENT is not set")
@@ -85,9 +88,12 @@ func createVenvPython(venv string) error {
 	if err != nil {
 		return err
 	}
-	scripts := filepath.Join(venv, "Scripts")
-	if err := os.MkdirAll(scripts, 0o755); err != nil {
+	dir, name := filepath.Join(venv, "bin"), "python"
+	if runtime.GOOS == "windows" {
+		dir, name = filepath.Join(venv, "Scripts"), "python.exe"
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(scripts, "python.exe"), data, 0o755)
+	return os.WriteFile(filepath.Join(dir, name), data, 0o755)
 }

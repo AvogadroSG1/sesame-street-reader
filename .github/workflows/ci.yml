@@ -128,3 +128,39 @@ jobs:
       - name: Scoop post_install checks
         shell: pwsh
         run: pwsh -NoProfile -File packaging/windows/scoop/test-post-install.ps1
+
+  # MCPB Bundle validation (docs/plans/mcp-server.md, "Testing Decisions").
+  # Each bundle is assembled and validated on its own platform: macOS arm64 on
+  # macos-15, Windows x64 on windows-2025. The tool tests include controlled
+  # setup and repair against the bundle layout with nothing on PATH. The pinned
+  # uv archive is downloaded and verified against its hash. Nothing is published.
+  mcpb:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: darwin-arm64
+          - os: windows-2025
+            platform: windows-amd64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Check out LF line endings like macOS and Linux, so the bundled LICENSE
+      # and NOTICE match the repository bytes on every runner.
+      - name: Disable CRLF conversion on checkout
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: MCPB tool tests, including controlled setup and repair
+        run: go test -count=1 ./scripts/mcpb/
+      - name: Assemble and validate the ${{ matrix.platform }} bundle
+        run: bash scripts/mcpb-build.sh "${{ matrix.platform }}" 0.0.0 "$RUNNER_TEMP"

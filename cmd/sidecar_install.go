@@ -8,9 +8,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecarsetup"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/syntaxsidecar"
 	sidecarenv "github.com/AvogadroSG1/sesame-street-reader/sidecar"
 )
 
@@ -19,9 +22,6 @@ import (
 // Homebrew formula. Windows builds never set it, and Windows ignores it: the
 // Sidecar there always lives in the user root.
 var sidecarRoot = ""
-
-// sidecarModelCacheEnv names the variable that gives the sidecar's model cache.
-const sidecarModelCacheEnv = "SESAME_MODEL_CACHE"
 
 // lookPath and runSidecarTool are replaced in tests.
 var (
@@ -90,16 +90,58 @@ default to <dir>\uv-cache and <dir>\models.`,
 	return command
 }
 
+// installerLockWait is how long an install waits out a momentary probe of the
+// install lock before it decides another install holds it.
+const installerLockWait = 3 * time.Second
+
+// The stages an install reports to the shared install state.
+const (
+	stageSync   = "syncing the environment"
+	stageModels = "downloading models"
+)
+
 // runSidecarInstall provisions the sidecar under the resolved root with this
 // build's OS rules. It is the only code path that downloads the environment or
-// the models.
+// the models. It claims the root first, so an install the MCP server started
+// and a manual one never run together, and it records its stage and outcome in
+// the install state the MCP server reads.
 func runSidecarInstall(ctx context.Context, stdout, stderr io.Writer, dir string) error {
-	return runSidecarInstallFor(ctx, sidecarGOOS, stdout, stderr, dir)
+	root, err := sidecarInstallRootFor(sidecarGOOS, dir)
+	if err != nil {
+		return err
+	}
+	run, err := sidecarsetup.BeginWithin(root, installerLockWait)
+	if errors.Is(err, sidecarsetup.ErrBusy) {
+		return fmt.Errorf("another sidecar install is already running for %s: wait for it to finish, then run this command again if the sidecar is still missing", root)
+	}
+	if errors.Is(err, sidecarsetup.ErrWorkersStarting) {
+		return fmt.Errorf("a sidecar worker is still loading its models for %s: close the servers using it or wait a minute, then run this command again", root)
+	}
+	if errors.Is(err, sidecarsetup.ErrNoLocking) {
+		// A platform without file locks has nothing to coordinate with.
+		return runSidecarInstallStaged(ctx, sidecarGOOS, stdout, stderr, dir, func(string) {})
+	}
+	if err != nil {
+		// Fail closed: an installer that cannot take the lock, publish its state or
+		// pass the worker barrier must not run uncoordinated.
+		return fmt.Errorf("cannot coordinate the install for %s: %w", root, err)
+	}
+	err = runSidecarInstallStaged(ctx, sidecarGOOS, stdout, stderr, dir, run.Stage)
+	// A successful install that cannot publish its revision is a failed setup.
+	if publishErr := run.Complete(err); err == nil {
+		err = publishErr
+	}
+	return err
 }
 
 // runSidecarInstallFor provisions the sidecar with goos's rules for the root,
 // the uv lookup, the uv environment and the venv layout.
 func runSidecarInstallFor(ctx context.Context, goos string, stdout, stderr io.Writer, dir string) error {
+	return runSidecarInstallStaged(ctx, goos, stdout, stderr, dir, func(string) {})
+}
+
+// runSidecarInstallStaged is runSidecarInstallFor that reports each stage.
+func runSidecarInstallStaged(ctx context.Context, goos string, stdout, stderr io.Writer, dir string, stage func(string)) error {
 	root, err := sidecarInstallRootFor(goos, dir)
 	if err != nil {
 		return err
@@ -113,13 +155,15 @@ func runSidecarInstallFor(ctx context.Context, goos string, stdout, stderr io.Wr
 		return err
 	}
 	env := append(os.Environ(), sidecarInstallEnvFor(goos, os.Getenv, root, sidecarRoot)...)
+	stage(stageSync)
 	if err := runSidecarTool(ctx, env, stderr, uv, "sync", "--locked", "--no-dev", "--project", project); err != nil {
 		return fmt.Errorf("install the sidecar environment: %w", err)
 	}
-	python := installedSidecarPythonFor(goos, root)
+	python := syntaxsidecar.InstalledPythonFor(goos, root)
 	if python == "" {
-		return fmt.Errorf("uv did not create the sidecar Python at %s", venvPythonFor(goos, filepath.Join(project, ".venv")))
+		return fmt.Errorf("uv did not create the sidecar Python at %s", syntaxsidecar.VenvPythonFor(goos, filepath.Join(project, ".venv")))
 	}
+	stage(stageModels)
 	if err := runSidecarTool(ctx, env, stderr, python, filepath.Join(project, sidecarenv.PrefetchScript)); err != nil {
 		return fmt.Errorf("download the pinned models: %w", err)
 	}
@@ -142,10 +186,10 @@ func sidecarInstallRootFor(goos, dir string) (string, error) {
 		}
 		return root, nil
 	}
-	if packaged := packagedSidecarRootFor(goos, sidecarRoot); packaged != "" {
+	if packaged := syntaxsidecar.PackagedRootFor(goos, sidecarRoot); packaged != "" {
 		return packaged, nil
 	}
-	if root := userSidecarRootFor(goos, os.Getenv, os.UserHomeDir); root != "" {
+	if root := syntaxsidecar.UserRootFor(goos, os.Getenv, os.UserHomeDir); root != "" {
 		return root, nil
 	}
 	return "", noSidecarRootErrorFor(goos)

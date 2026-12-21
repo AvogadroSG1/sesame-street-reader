@@ -2,7 +2,6 @@ package cmd
 
 import (
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +12,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/settings"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/vocabulary"
 )
 
@@ -179,12 +181,16 @@ func runVocabularyList(cmd *cobra.Command, asJSON bool) error {
 	_, span := tracer().Start(commandContext(cmd), "vocabulary.list")
 	defer span.End()
 
-	vocab, err := loadVocabularyFor(".")
+	if asJSON {
+		sets, err := settings.VocabularySets(hostenv.Env{}, ".")
+		if err != nil {
+			return err
+		}
+		return settings.WriteVocabularySetsJSON(cmd.OutOrStdout(), sets)
+	}
+	vocab, err := measure.LoadVocabularyFor(hostenv.Env{}, ".")
 	if err != nil {
 		return err
-	}
-	if asJSON {
-		return writeVocabularyListJSON(cmd.OutOrStdout(), vocab.Sets())
 	}
 	return writeVocabularyListTable(cmd.OutOrStdout(), vocab.Sets())
 }
@@ -224,59 +230,4 @@ func writeVocabularyListTable(out io.Writer, sets []vocabulary.Set) error {
 		return fmt.Errorf("write table: %w", w.err)
 	}
 	return nil
-}
-
-// vocabularySetJSON is one entry of the vocabulary list --json array.
-type vocabularySetJSON struct {
-	Name         string `json:"name"`
-	Source       string `json:"source"`
-	Mode         string `json:"mode"`
-	Immutable    int    `json:"immutable"`
-	Canonical    int    `json:"canonical"`
-	Identifiers  int    `json:"identifiers"`
-	Entities     int    `json:"entities"`
-	EntityIgnore int    `json:"entity_ignore"`
-	Path         string `json:"path"`
-}
-
-// writeVocabularyListJSON prints the Vocabulary Sets as one JSON array.
-func writeVocabularyListJSON(out io.Writer, sets []vocabulary.Set) error {
-	payload := make([]vocabularySetJSON, 0, len(sets))
-	for _, set := range sets {
-		payload = append(payload, vocabularySetJSON{
-			Name:         set.Name,
-			Source:       string(set.Source),
-			Mode:         string(set.Mode),
-			Immutable:    len(set.Immutable),
-			Canonical:    len(set.Canonical),
-			Identifiers:  len(set.Identifiers),
-			Entities:     len(set.Entities),
-			EntityIgnore: len(set.EntityIgnore),
-			Path:         set.Path,
-		})
-	}
-	encoded, err := json.MarshalIndent(payload, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode json: %w", err)
-	}
-	if _, err := fmt.Fprintln(out, string(encoded)); err != nil {
-		return fmt.Errorf("write json: %w", err)
-	}
-	return nil
-}
-
-// loadVocabularyFor loads the Vocabulary Sets that apply to documents in dir: the
-// built-in starter sets, then the user's sets, then the repo sets found from dir
-// upward. Later layers take precedence, so repo sets can override user sets of
-// the same name.
-func loadVocabularyFor(dir string) (*vocabulary.Vocabulary, error) {
-	user, err := vocabulary.UserLayer()
-	if err != nil {
-		return nil, err
-	}
-	repo, err := vocabulary.RepoLayer(dir)
-	if err != nil {
-		return nil, err
-	}
-	return vocabulary.Load(vocabulary.BuiltinLayer(), user, repo)
 }

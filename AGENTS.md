@@ -29,6 +29,8 @@ This repository was scaffolded by `forge`.
 | `docs/adr/0004-bundle-mermaid-skills-in-package.md` | ADR for bundling the Core 4 Mermaid skills inside `skills/`. |
 | `docs/adr/0005-layered-toml-metric-preferences.md` | ADR for layered TOML metric preferences and top-down folder cascade. |
 | `docs/adr/0006-self-provisioning-sidecar-and-homebrew-formula.md` | ADR for `sidecar install` and the Homebrew Formula. |
+| `docs/adr/0007-local-mcp-server.md` | ADR for the local MCP server, its bundled skills, and the two MCPB Bundles. |
+| `docs/plans/mcp-server.md` | Specification for the local MCP server: tools, Folder Grants, model consent, host registration, bundles, and documentation checks. |
 | `docs/plans/cognitive-load-metrics.md` | Scope, measurement rules, and implementation decisions for the core Cognitive Load Metrics. |
 | `docs/plans/cognitive-load-new-metrics.md`, `docs/plans/prose-comparison-density.md`, `docs/plans/diagrammable-prose-density.md` | Implementation plans covering the remaining implemented metrics (thirteen total). |
 | `docs/releasing.md` | Label-driven release flow (`release:patch`, `release:minor`, `release:major`). |
@@ -39,7 +41,7 @@ This repository was scaffolded by `forge`.
 
 | Package | Responsibility |
 | --- | --- |
-| `cmd/` | Cobra CLI commands (`analyze`, `cogload`, `preferences`, `sidecar`, `vocabulary`) and OpenTelemetry bootstrap. |
+| `cmd/` | Cobra CLI commands (`analyze`, `cogload`, `mcp`, `mcp register`, `preferences`, `sidecar`, `vocabulary`) and OpenTelemetry bootstrap. |
 | `sidecar/` | The Sidecar's uv project, lock, and model prefetch script, embedded by `embed.go` for `sidecar install`. |
 | `Formula/` | Homebrew Formula source of truth. `release.yml` publishes it to the tap repo `AvogadroSG1/homebrew-sesame-street-reader`. |
 | `internal/textstat/` | Pure-Go `textstat` 0.7.13 parity implementation and `testdata/golden.json`. |
@@ -47,9 +49,21 @@ This repository was scaffolded by `forge`.
 | `internal/vocabulary/` | 3-layer TOML Vocabulary Set loader and cross-file conflict checks. |
 | `internal/preferences/` | 15-key TOML schema, strict parser, layered XDG and folder cascade, atomic writer, and unrounded diff formatting. |
 | `internal/sidecar/` | Embedded `tunits.py` JSON-lines client and auto-managed per-user Unix-socket daemon (with automatic stdio subprocess fallback) for spaCy `en_core_web_trf` and offline-pinned GLiNER. Windows is stdio-only. Every OS runs `tunits.py` from a hashed script cache file. macOS and Linux fall back to `python -c` when that cache is unusable. |
+| `internal/hostenv/` | The one place that reads the process environment. An explicit `Env` carries variables, base directory, and user directories so a server can serve many callers. |
+| `internal/measure/` | The `cogload --json` payload, target differences, and the measurement behind them. Shared by the CLI and the MCP Server. |
+| `internal/settings/` | The effective Target Values and active Vocabulary Sets that `preferences list` and `vocabulary list` print. |
+| `internal/syntaxsidecar/` | Lazy Sidecar start and the syntax-parser adapter. Windows has no packaged root. |
+| `internal/grants/` | Folder Grants: launch argument syntax, validation, and the checks that keep each read and write inside a grant. |
+| `internal/mcpserver/` | The six MCP tools, result limits and index paging, model consent, Sidecar reuse, native skills, and tool telemetry. It never writes to the process streams. |
+| `internal/sidecarsetup/` | One install lock and one persistent install state per Sidecar root, shared by `sidecar install` and the MCP Server. |
+| `internal/skillsext/` | The MCP Skills extension adapter (`skills/list` and `skills/get`) over an `fs.FS`. |
+| `internal/hostreg/` | Opt-in `mcp register` for Codex, Pi, and Oh My Pi. `hostreg/fakehost/` and `hostreg/hosttest/` hold the fake hosts that tests run against. |
+| `skills/` | Skill sources and the `embed.go` embed that `read_workflow` and the Skills extension serve. `skills/cognitive-load-writer/references/glossary.md` mirrors `CONTEXT.md` byte for byte. |
 | `packaging/windows/` | Bundled `uv` pin (`uv.env`), vendored `uv` licences, and the Scoop manifest template (`scoop/sesame-street-reader.json`). |
 | `scripts/install.ps1` | The Windows **Install Script**. Each release uploads it unchanged as `install.ps1`. |
 | `scripts/release-windows/` | Go tool that checks the `uv` pin, assembles and verifies the Windows **Release Artifact**, and renders the Scoop manifest. |
+| `packaging/macos/` | Bundled `uv` pin for the macOS arm64 MCPB Bundle (`uv.env`). It moves in step with `packaging/windows/uv.env`. |
+| `scripts/mcpb/`, `scripts/mcpb-build.sh` | Go tool and script that assemble and validate the macOS arm64 and Windows x64 MCPB Bundles. The `mcpb` job in `ci.yml` runs them on pull requests. |
 | `scripts/parity/` | Go tool that captures and compares the cross-OS parity corpus for `parity.yml`. |
 
 ### Established Patterns
@@ -61,6 +75,13 @@ This repository was scaffolded by `forge`.
   - Agents MUST NOT edit the Scoop bucket by hand. Bundled `uv` bumps change all three `packaging/windows/` files in one pull request. See `docs/releasing.md`.
   - Releases are immutable. Fix a broken release by cutting a new version.
 - **Sidecar degradation**: The Sidecar reports availability independently per model (`spacy` and `gliner`). A missing or failing model MUST mark only its dependent metrics `unavailable` with a reason (no silent heuristic fallback) and NEVER fail the seven pure-Go Cognitive Load Metrics.
+- **MCP Server**: `mcp` writes only JSON-RPC to stdout. A denial stands on every channel. Tool arguments MUST NOT widen a Folder Grant. Setup steps live once, in `SETUP.md#9-connect-an-mcp-host-optional`. Other guides link to them.
+- **Documentation checks**: `docs_mcp_test.go` guards the five MCP guides:
+  - Each guide MUST hold its required coverage.
+  - Tool examples MUST parse against the discovery schemas.
+  - Launch and registration examples run against fake hosts.
+  - Local links and anchors MUST resolve.
+  - Update `CONTEXT.md` and both glossary mirrors together.
 - **Verification**:
   - `mise run ci`: runs `gofmt`, `golangci-lint`, `go test -cover ./...`, `govulncheck`, and `mise run gremlins`.
   - `mise run bdd`: runs `go test ./features/` and supports `BDD_FEATURES` and `BDD_TAGS`. `TestMain` isolates the Sidecar daemon into a temporary `XDG_RUNTIME_DIR` with a `5s` idle TTL.

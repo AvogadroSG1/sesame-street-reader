@@ -2,7 +2,7 @@
 
 [Back to README](../README.md) · [Setup Guide](../SETUP.md)
 
-Use this reference for commands, optional Target Values, Vocabulary Sets, and exit codes. For installation and environment variables, see the [Setup Guide](../SETUP.md).
+Use this reference for commands, the MCP tools, optional Target Values, Vocabulary Sets, and exit codes. For installation and environment variables, see the [Setup Guide](../SETUP.md).
 
 ## cogload `<file>`
 
@@ -308,6 +308,175 @@ On Windows, it works differently:
 
 See the [Setup Guide](../SETUP.md) for paths and environment variables.
 
+## mcp
+
+Starts the **MCP Server**. A host runs it and speaks JSON-RPC on stdin and stdout. Nothing else is written to stdout. Warnings go to stderr. To connect a host, see [Connect an MCP Host](../SETUP.md#9-connect-an-mcp-host-optional).
+
+```text
+sesame-street-reader mcp [--read-only <folder>...] [--writable <folder>...]
+sesame-street-reader mcp register --host <codex|pi|omp> [--auto-install <ask|always|never>] [--executable <path>]
+```
+
+| Input | Meaning |
+| --- | --- |
+| `--read-only <folder>...` | Absolute folders the server may read. |
+| `--writable <folder>...` | Absolute folders the server may read and write. |
+| `SESAME_MCP_AUTO_INSTALL` | `ask` (default), `always`, or `never`. Controls model setup. |
+
+A bad **Folder Grant** exits `2` before the server starts. See [Choose Folder Grants](../SETUP.md#choose-folder-grants).
+
+| Tool | Use it to | Writes |
+| --- | --- | --- |
+| `list_target_values` | Show the effective Target Values for a file or folder. | No |
+| `list_vocabulary_sets` | Show the active Vocabulary Sets for a folder. | No |
+| `measure_document` | Measure a Document and page its Section index. | No |
+| `measure_sections` | Inspect chosen Sections with Prose Block detail. | No |
+| `update_target_values` | Set or remove Target Values in one preferences file. | Yes |
+| `read_workflow` | Read bundled writing guidance. | No |
+
+### Review a draft with the six tools
+
+Start with the destination. Then measure, inspect, edit, and measure again.
+
+1. Check the destination's settings.
+
+```json
+{ "name": "list_target_values", "arguments": { "path": "/Team Docs/plan.md" } }
+```
+
+```json
+{ "name": "list_vocabulary_sets", "arguments": { "directory": "/Team Docs" } }
+```
+
+2. Measure a file. Or measure inline text. Add `directory` so the folder's settings apply.
+
+```json
+{ "name": "measure_document", "arguments": { "path": "/Team Docs/plan.md" } }
+```
+
+```json
+{ "name": "measure_document", "arguments": { "text": "Draft paragraph. It is short.", "directory": "/Team Docs" } }
+```
+
+3. Inspect the hotspots. See [Page the index and inspect Sections](#page-the-index-and-inspect-sections).
+4. Edit, then call `measure_document` again. Each call measures again.
+5. Change a target only when the user asks. This sets a User Preference:
+
+```json
+{ "name": "update_target_values", "arguments": { "scope": "user", "set": { "mean_sentence_length": 15 } } }
+```
+
+6. Read guidance only when you lack it. With no `file`, the tool returns the writer skill and an index.
+
+```json
+{ "name": "read_workflow", "arguments": { "file": "mermaid-base/SKILL.md" } }
+```
+
+Pass exactly one of `path` or `text`. Target Values stay diagnostic. There is no pass or fail.
+
+### Page the index and inspect Sections
+
+`measure_document` returns Document metrics and one page of the Section index. When more rows remain, the result holds `next_index_start`. Pass it back as `index_start`. Rankings cover the whole Document on every page.
+
+```json
+{ "name": "measure_document", "arguments": { "path": "/Team Docs/plan.md", "index_start": 20 } }
+```
+
+Then pick Sections by zero-based position, by heading, or both:
+
+```json
+{ "name": "measure_sections", "arguments": { "path": "/Team Docs/plan.md", "sections": [3, "Rollout plan"], "include_text": false } }
+```
+
+- An ambiguous heading returns an error with the matching positions.
+- `include_text` adds Sentence text to each Prose Block. It defaults to `false`.
+- Restart at `index_start` zero after any edit.
+
+### Permissions and denials
+
+The server reads project files only inside its grants. It writes project files only inside writable folders.
+
+Two writes sit outside the grants:
+
+- `update_target_values` with scope `user` edits User Preferences, even when every folder is read-only.
+- Consented model setup writes the Sidecar and models to the user's data folder, not to a project folder.
+
+| Case | What you see |
+| --- | --- |
+| Path outside every readable folder | An error that lists the readable folders. The denial stands. Use `text` only for Markdown the user supplies themselves. |
+| Project edit in a read-only folder | A denial. Nothing is written. User Preferences need no grant. |
+| Search that reaches a grant edge | A `boundary_notices` entry. |
+
+A project edit in a read-only folder returns:
+
+```text
+directory is outside every folder this server may write. Nothing was written. To edit a Project Config here, launch the server with --writable for a folder that holds this directory, then call update_target_values again.
+```
+
+A limited search keeps its result and adds a notice:
+
+```text
+The Project Config search stopped at /Team Docs because this server may not read above that folder. The CLI may search farther and apply more Target Values.
+```
+
+The CLI may find more Target Values than the server. A denial stands on every channel. Never switch to a shell or another server to get around it.
+
+### Partial results
+
+Missing models never make a call fail. The seven Go metrics always run. Each model-backed metric is `unavailable` with a reason. Every measurement reports one top-level `setup` block.
+
+| `setup.stage` | Meaning | Next step |
+| --- | --- | --- |
+| `ready` | No setup is needed or running. | Read the `models` block. |
+| `not_installed` | Setup was skipped. | Run the `repair_command`, or choose `ask` or `always`. |
+| `installing` | A detached install is running. | Measure again later. |
+| `failed`, `interrupted` | The last setup did not finish. | Run the `repair_command`. |
+| `override` | `SESAME_SIDECAR_PYTHON` names a broken interpreter. | Fix or unset it. |
+
+- If only GLiNER is missing, the spaCy metrics still run.
+- `omitted_positions` and `summary` list Sections that a partial `measure_sections` result left out. Send them again.
+- A busy Sidecar can make a call wait up to 25 seconds. It then returns the Go metrics with a busy reason.
+- Each result holds at most 64 KiB, including a text copy of at most 20 KiB. A size error names its recovery.
+
+For repair steps, see [Repair the models](../SETUP.md#repair-the-models).
+
+### Sidecar reuse
+
+Reuse keeps models loaded. It never caches a Document. **Each call measures again.**
+
+| Setup | Sidecar | Lifetime |
+| --- | --- | --- |
+| macOS and Linux, daemon on | The shared daemon, also used by `cogload` | The server opens a socket per measurement. The daemon exits after its own 10-minute idle timer. |
+| Windows | A private Sidecar for the server | The server keeps it for up to 10 minutes of idle time. |
+| Unix fallback or `SESAME_SIDECAR_NO_DAEMON=1` | A private Sidecar for the server | The same 10-minute timer. |
+
+- A private Sidecar belongs to one server. The shared daemon serves every client with the same install.
+- On Windows, a CLI run starts and stops its own private Sidecar. The server keeps one warm for 10 minutes.
+- Only `measure_document` and `measure_sections` start or reuse the Sidecar. The other four tools leave it idle.
+- The server runs one measurement at a time through the Sidecar.
+- A manual or approved repair publishes a new install revision. The next measurement picks it up.
+
+### Mismatched skill copies
+
+The connected server governs MCP calls. The local `apm` copy of the writer skill guides CLI use. The two can differ after an upgrade.
+
+| Situation | Use | Fix |
+| --- | --- | --- |
+| Copies agree | The server's contract. | None. |
+| Local skill is older | The server's guidance. | Refresh the skill through its original install channel. |
+| Server is older | Only what it advertises. | Upgrade the CLI or replace the bundle. |
+| No MCP tools | The permitted CLI workflow. | Report missing CLI dependencies. |
+
+The agent checks live tool names, parameters, and result fields. A matching name proves nothing.
+
+1. Refresh discovery and the affected guidance once. Never guess a parameter or replay a write.
+2. If the conflict stays, stop only that step. Explain the mismatch and suggest the upgrade. Continue independent work.
+3. After an upgrade, reconnect and rediscover before trying the step again.
+
+- **Native hosts.** The host verifies and approves the skills. A changed file set needs new approval.
+- **Hosts with tools only.** On tools-only hosts, use `read_workflow` on the same server. Use only exact keys from its index.
+- A denial stands. Never bypass it with a shell, another server, or another file path.
+
 ## analyze [file...]
 
 Computes **Simple Readability Metrics** with exact Python `textstat` 0.7.13 parity. It reads stdin when no file is given or when `-` is passed, and accepts multiple files.
@@ -339,4 +508,4 @@ sesame-street-reader analyze -m flesch_reading_ease,gunning_fog --json doc.txt
 | --- | --- |
 | `0` | Success, including exceeded targets, unavailable models, `cogload` running with ignored invalid preferences (after warning on stderr), an existing `init` file, and an `unset` no-op. |
 | `1` | Runtime or I/O error; strict `preferences` failure on invalid config, schema, size limit, symlink/non-directory guard, or hidden/visible collision; Vocabulary Set conflict; missing path or non-directory `--dir`. |
-| `2` | Invalid usage or flags; unknown metric or preference key; invalid, duplicate, or out-of-bounds preference values; conflicting options. |
+| `2` | Invalid usage or flags, including a rejected Folder Grant; unknown metric or preference key; invalid, duplicate, or out-of-bounds preference values; conflicting options. |

@@ -100,9 +100,30 @@ One main Clause plus every Clause attached to or embedded in it. Parts of a Sent
 
 ### Sidecar
 
-The local Python process that parses Sentences for the syntax- and entity-based Cognitive Load Metrics over JSON lines. On Unix, it runs by default as an auto-managed per-user background daemon over a local `AF_UNIX` socket. It uses a 10-minute idle timeout, supports `SESAME_SIDECAR_NO_DAEMON=1` opt-out, and falls back transparently to a direct stdio subprocess. On Windows, it runs directly over stdio per invocation with no background daemon.
+The local Python process that parses Sentences for the syntax- and entity-based Cognitive Load Metrics over JSON lines. It runs as a shared daemon or as a private Sidecar:
 
-When a required model is absent, the metrics that depend on it report as unavailable while the remaining metrics still run. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`, `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`, `docs/adr/0003-sidecar-unix-socket-daemon.md`, and `docs/adr/0006-self-provisioning-sidecar-and-homebrew-formula.md`.
+- **Shared daemon.** On Unix, `cogload` and the MCP Server share one auto-managed per-user background daemon over a local `AF_UNIX` socket. It uses a 10-minute idle timeout and supports the `SESAME_SIDECAR_NO_DAEMON=1` opt-out.
+- **Private Sidecar.** A direct stdio child that belongs to one process. The MCP Server keeps one private Sidecar for up to 10 idle minutes. Windows always uses it, with no background daemon. On Unix, it is the fallback when the daemon is off or unavailable.
+
+The CLI stops its private Sidecar when the command ends. Windows commands start one each run.
+
+When a required model is absent, the metrics that depend on it report as unavailable while the remaining metrics still run. See `docs/adr/0001-python-sidecar-for-syntax-metrics.md`, `docs/adr/0002-expand-sidecar-and-gliner-for-new-metrics.md`, `docs/adr/0003-sidecar-unix-socket-daemon.md`, `docs/adr/0006-self-provisioning-sidecar-and-homebrew-formula.md`, and `docs/adr/0007-local-mcp-server.md`.
+
+### MCP Host
+
+The application that connects to an MCP Server and controls which tools and skills the agent may use. Examples are Codex, Pi, Oh My Pi, and a host that opens an MCPB Bundle.
+
+### MCP Server
+
+The local process that serves the writing tools and bundled skills over stdio. It is the `sesame-street-reader mcp` command. The MCP Host starts it, and nothing else writes to its stdout. See `docs/adr/0007-local-mcp-server.md` and `docs/plans/mcp-server.md`.
+
+### MCPB Bundle
+
+A platform-specific Release Artifact that packages the MCP Server, its launch settings, and `uv`. It exists for macOS arm64 and Windows x64. Models stay outside it.
+
+### Folder Grant
+
+A launch-time permission to read or write within one project subtree. A read-only grant allows reads. A writable grant allows reads and writes. The most specific grant controls access. Tool arguments cannot widen a Folder Grant.
 
 ### Nominalization
 

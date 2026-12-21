@@ -1,0 +1,13 @@
+{
+  "name": "list_target_values",
+  "title": "List Target Values",
+  "description": "List effective Target Values for a file or directory and the source of each value. Returns the complete list or a size error. Leaves preferences unchanged. update_target_values edits them. read_workflow explains how to interpret targets. The result limit is 64 KiB, including a text copy of at most 20 KiB.",
+  "annotations": {
+    "title": "List Target Values",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "path_description": "Required file or directory whose location determines which Target Values apply."
+}

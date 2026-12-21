@@ -1,0 +1,453 @@
+package preferences
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
+)
+
+// ErrLinked means the destination of a write passes through a symbolic link,
+// junction or other reparse point, at any component or at the file itself. A
+// write never follows one, even a link that stays inside its folder.
+var ErrLinked = errors.New("the preferences destination passes through a link")
+
+// Edit is a validated change to one preferences file. Build it with NewEdit.
+type Edit struct {
+	set   map[string]any
+	unset []string
+}
+
+// NewEdit validates the whole change before anything is read or written.
+// set maps canonical leaf keys to JSON numbers, and unset lists leaf or
+// composite keys. A key may not appear in both, and the change must hold at
+// least one edit. Every failure is a *UsageError.
+func NewEdit(set map[string]any, unset []string) (Edit, error) {
+	if len(set) == 0 && len(unset) == 0 {
+		return Edit{}, usage("the change is empty; set or unset at least one key")
+	}
+	edit := Edit{set: make(map[string]any, len(set))}
+	keys := make([]string, 0, len(set))
+	for key := range set {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		metric, ok := Lookup(key)
+		if !ok {
+			return Edit{}, usage("unknown target %q", key)
+		}
+		value, err := editValue(metric, set[key])
+		if err != nil {
+			return Edit{}, err
+		}
+		edit.set[key] = value
+	}
+	seen := make(map[string]struct{}, len(unset))
+	for _, key := range unset {
+		if _, ok := Lookup(key); !ok && !IsComposite(key) {
+			return Edit{}, usage("unknown target %q", key)
+		}
+		if _, ok := seen[key]; ok {
+			return Edit{}, usage("duplicate target %q in unset", key)
+		}
+		seen[key] = struct{}{}
+		for _, setKey := range keys {
+			if setKey == key || (IsComposite(key) && strings.HasPrefix(setKey, key+".")) {
+				return Edit{}, usage("target %q is in both set and unset", setKey)
+			}
+		}
+	}
+	edit.unset = append([]string(nil), unset...)
+	return edit, nil
+}
+
+// editValue converts a JSON number to the leaf's type and checks its range.
+func editValue(metric Metric, raw any) (any, error) {
+	number, ok := raw.(float64)
+	if !ok || math.IsNaN(number) || math.IsInf(number, 0) {
+		return nil, usage("%s must be a finite number", metric.Key)
+	}
+	if number < metric.Min || number > metric.Max {
+		return nil, usage("%s is outside its valid range", metric.Key)
+	}
+	if metric.Integer {
+		if number != math.Trunc(number) || number >= 1<<63 {
+			return nil, usage("%s must be a whole number", metric.Key)
+		}
+		return int64(number), nil
+	}
+	if number == 0 {
+		number = 0 // never a signed zero
+	}
+	return number, nil
+}
+
+// apply returns the leaves after the edit and whether the file must be written.
+// Like `preferences set`, any set rewrites the file. Like `preferences unset`,
+// removing nothing leaves it alone.
+func (e Edit) apply(current map[string]any) (values map[string]any, write bool) {
+	values = make(map[string]any, len(current)+len(e.set))
+	for key, value := range current {
+		values[key] = value
+	}
+	write = len(e.set) > 0
+	for key, value := range e.set {
+		values[key] = value
+	}
+	for key := range current {
+		for _, requested := range e.unset {
+			if key == requested || (IsComposite(requested) && strings.HasPrefix(key, requested+".")) {
+				delete(values, key)
+				write = true
+				break
+			}
+		}
+	}
+	return values, write
+}
+
+// boundOps runs the atomic writer inside a granted folder.
+type boundOps struct{ bound *grants.Bound }
+
+func (o boundOps) create(path string, perm os.FileMode) (*os.File, error) {
+	return o.bound.Create(path, perm)
+}
+func (o boundOps) lstat(path string) (os.FileInfo, error) { return o.bound.Lstat(path) }
+func (o boundOps) rename(oldPath, newPath string) error   { return o.bound.Rename(oldPath, newPath) }
+func (o boundOps) remove(path string) error               { return o.bound.Remove(path) }
+
+// Pending is an edit that has been validated and planned but not written. It
+// computes the values the host will see, so the caller can check them before
+// Commit touches the disk.
+type Pending struct {
+	bound    *grants.Bound // nil for User Preferences
+	dir      string        // the project folder; empty for User Preferences
+	path     string        // where the file lives, or will live, as the CLI lists it
+	target   string        // the file Commit replaces: path with its parent links resolved
+	values   map[string]any
+	existing os.FileInfo // nil when the file does not exist yet
+	write    bool
+	mkdir    string // a folder Commit creates first; empty when none
+}
+
+// Path is the file the edit writes.
+func (p *Pending) Path() string { return p.path }
+
+// Writes says whether the edit changes the disk. An unset of keys that are not
+// there writes nothing and creates nothing.
+func (p *Pending) Writes() bool { return p.write }
+
+func (p *Pending) overlay() *overlay {
+	if !p.write {
+		return nil
+	}
+	if p.dir == "" {
+		return &overlay{file: File{Source: "user", Path: p.path}, values: p.values}
+	}
+	return &overlay{file: File{Source: "project", Path: p.path}, dir: p.dir, values: p.values}
+}
+
+// Effective returns what `preferences list --json` would print for the same
+// location after the edit: the user file alone for User Preferences, or the
+// cascade for the project folder. shortened says the folder alone ended the
+// Project Config search. Nothing is written.
+func (p *Pending) Effective(env hostenv.Env) (payload PreferencesPayload, shortened bool, err error) {
+	if p.dir == "" {
+		payload, err = loadUser(env, p.overlay())
+		return payload, false, err
+	}
+	return loadForPath(env, p.bound, p.dir, p.overlay())
+}
+
+// PlanUser plans an edit of the User Preferences file. Nothing is written.
+func PlanUser(env hostenv.Env, edit Edit) (*Pending, error) {
+	scope := WriteScope{User: true, Env: env}
+	path, _, err := scope.target()
+	if err != nil {
+		return nil, err
+	}
+	current, resolved, info, err := readTarget(path)
+	if err != nil {
+		return nil, err
+	}
+	if info == nil {
+		current = map[string]any{}
+	}
+	values, write := edit.apply(current)
+	if info == nil && len(edit.set) == 0 {
+		write = false
+	}
+	pending := &Pending{path: path, target: resolved, values: values, existing: info, write: write}
+	if write && info == nil {
+		if _, err := os.Lstat(filepath.Dir(resolved)); err != nil && missing(err) {
+			pending.mkdir = filepath.Dir(resolved)
+		}
+	}
+	return pending, nil
+}
+
+// PlanProject plans an edit of the Project Config in dir, an absolute existing
+// directory inside bound. Every step goes through bound. A link anywhere in the
+// destination, including the file, is ErrLinked, and a path that leaves the
+// folder is grants.ErrEscapes. Nothing is written.
+func PlanProject(env hostenv.Env, bound *grants.Bound, dir string, edit Edit) (*Pending, error) {
+	dir = filepath.Clean(dir)
+	if err := checkPlainDirectory(bound, dir); err != nil {
+		return nil, err
+	}
+	userFile, err := UserFileIn(env)
+	if err != nil {
+		return nil, err
+	}
+	userDir, err := env.Abs(filepath.Dir(userFile))
+	if err != nil {
+		return nil, err
+	}
+	if err := rejectUserDirectory(dir, userDir); err != nil {
+		return nil, err
+	}
+	info, err := bound.Stat(dir)
+	if err != nil {
+		return nil, fmt.Errorf("inspect directory %s: %w", dir, err)
+	}
+	if err := rejectHomeOrUserDirectory(env, bound, dir, info, userDir); err != nil {
+		return nil, err
+	}
+	hiddenDir := filepath.Join(dir, ".sesame-street-reader")
+	hidden := filepath.Join(hiddenDir, filename)
+	visible := filepath.Join(dir, filename)
+	hiddenDirExists, err := plainEntry(bound, hiddenDir, true)
+	if err != nil {
+		return nil, err
+	}
+	hasHidden := false
+	if hiddenDirExists {
+		if hasHidden, err = plainEntry(bound, hidden, false); err != nil {
+			return nil, err
+		}
+	}
+	hasVisible, err := plainEntry(bound, visible, false)
+	if err != nil {
+		return nil, err
+	}
+	if hasHidden && hasVisible {
+		return nil, fmt.Errorf("conflicting project preferences: %s and %s", hidden, visible)
+	}
+	path, exists := hidden, hasHidden
+	if hasVisible {
+		path, exists = visible, true
+	}
+	pending := &Pending{bound: bound, dir: dir, path: path, target: path}
+	current := map[string]any{}
+	if exists {
+		// The identity comes from the handle that read these bytes, so a file
+		// replaced afterwards can never pair old values with a new identity.
+		data, info, err := bound.ReadFileInfo(path, maxPreferenceBytes)
+		switch {
+		case errors.Is(err, grants.ErrTooLarge):
+			return nil, fmt.Errorf("preferences %s exceeds %d bytes", path, maxPreferenceBytes)
+		case err != nil:
+			return nil, fmt.Errorf("read preferences %s: %w", path, err)
+		}
+		if current, err = parseBytes(path, data); err != nil {
+			return nil, err
+		}
+		pending.existing = info
+		// Capture the identity now; Windows defers the file ID to the first compare.
+		_ = os.SameFile(pending.existing, pending.existing)
+		afterProjectRead()
+	}
+	pending.values, pending.write = edit.apply(current)
+	if !exists && len(edit.set) == 0 {
+		pending.write = false
+	}
+	if pending.write && !hiddenDirExists && path == hidden {
+		pending.mkdir = hiddenDir
+	}
+	return pending, nil
+}
+
+// afterProjectRead is a seam for tests of a file replaced between the read and
+// the commit. It does nothing in production.
+var afterProjectRead = func() {}
+
+// checkPlainDirectory requires dir to be an existing directory below the
+// folder's root, reached through no link at any component.
+func checkPlainDirectory(bound *grants.Bound, dir string) error {
+	rel, err := filepath.Rel(bound.Dir(), dir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return &fs.PathError{Op: "open", Path: dir, Err: grants.ErrEscapes}
+	}
+	current := bound.Dir()
+	if rel == "." {
+		rel = ""
+	}
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if part == "" {
+			continue
+		}
+		current = filepath.Join(current, part)
+		info, err := bound.Lstat(current)
+		if err != nil {
+			return err
+		}
+		if info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return fmt.Errorf("%w: %s", ErrLinked, current)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a directory", current)
+		}
+	}
+	return nil
+}
+
+// plainEntry reports whether path exists as a real directory (wantDir) or a
+// regular file. A link at the path is ErrLinked and any other kind is an error.
+func plainEntry(bound *grants.Bound, path string, wantDir bool) (bool, error) {
+	info, err := bound.Lstat(path)
+	if err != nil {
+		if missing(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("inspect preferences %s: %w", path, err)
+	}
+	if info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+		return false, fmt.Errorf("%w: %s", ErrLinked, path)
+	}
+	switch {
+	case wantDir && !info.IsDir():
+		return false, fmt.Errorf("preferences directory %s must be a real directory", path)
+	case !wantDir && !info.Mode().IsRegular():
+		return false, fmt.Errorf("preferences %s is not a regular file", path)
+	}
+	return true, nil
+}
+
+// Commit writes the planned file atomically: a temporary file in the same
+// folder is written, synced and renamed over the destination. On failure the
+// original is untouched, the temporary file is gone, and a folder this call
+// created is removed again. An edit that writes nothing does nothing.
+func (p *Pending) Commit() (err error) {
+	if !p.write {
+		return nil
+	}
+	var ops fileOps = diskOps{}
+	if p.bound != nil {
+		ops = boundOps{p.bound}
+	}
+	if p.mkdir != "" {
+		made, mkErr := p.makeFolder(ops)
+		defer func() {
+			if err != nil {
+				rollBack(ops, made)
+			}
+		}()
+		if mkErr != nil {
+			return mkErr
+		}
+	}
+	created, err := writeCanonicalWith(ops, p.target, p.values, p.existing)
+	if err != nil {
+		return err
+	}
+	if created != nil && p.bound != nil {
+		return p.checkPlacement(ops, created)
+	}
+	return nil
+}
+
+// madeFolder is a folder this edit created, with the identity it had then.
+type madeFolder struct {
+	path string
+	info os.FileInfo
+}
+
+// makeFolder creates the folders the edit needs, one at a time, outermost first.
+// It returns only the folders this call created. A folder that another process
+// made first is used but never recorded, so a rollback cannot remove it.
+func (p *Pending) makeFolder(ops fileOps) (made []madeFolder, err error) {
+	chain := []string{p.mkdir}
+	if p.bound == nil {
+		chain = nil
+		for dir := p.mkdir; ; dir = filepath.Dir(dir) {
+			_, statErr := os.Lstat(dir)
+			if statErr == nil || dir == filepath.Dir(dir) {
+				break
+			}
+			if !missing(statErr) {
+				return nil, fmt.Errorf("create preferences directory: %w", statErr)
+			}
+			chain = append([]string{dir}, chain...)
+		}
+	}
+	for _, dir := range chain {
+		if err := fault("mkdir:" + dir); err != nil {
+			return made, fmt.Errorf("create preferences directory: %w", err)
+		}
+		var mkErr error
+		if p.bound != nil {
+			mkErr = p.bound.Mkdir(dir, 0o755)
+		} else {
+			mkErr = os.Mkdir(dir, 0o700)
+		}
+		if errors.Is(mkErr, os.ErrExist) {
+			info, statErr := ops.lstat(dir)
+			if statErr != nil || !info.IsDir() {
+				return made, fmt.Errorf("create preferences directory: %s is not a directory", dir)
+			}
+			continue
+		}
+		if mkErr != nil {
+			return made, fmt.Errorf("create preferences directory: %w", mkErr)
+		}
+		info, statErr := ops.lstat(dir)
+		if statErr != nil {
+			return made, fmt.Errorf("create preferences directory: %w", statErr)
+		}
+		made = append(made, madeFolder{path: dir, info: info})
+	}
+	return made, nil
+}
+
+// rollBack removes the folders this edit made, deepest first. A folder is
+// removed only while it is still the one that was created.
+func rollBack(ops fileOps, made []madeFolder) {
+	for i := len(made) - 1; i >= 0; i-- {
+		info, err := ops.lstat(made[i].path)
+		if err == nil && info.IsDir() && os.SameFile(info, made[i].info) {
+			_ = ops.remove(made[i].path)
+		}
+	}
+}
+
+// checkPlacement removes only the file just created if its rival appeared in the
+// other place while it was written.
+func (p *Pending) checkPlacement(ops fileOps, created os.FileInfo) error {
+	hidden := filepath.Join(p.dir, ".sesame-street-reader", filename)
+	visible := filepath.Join(p.dir, filename)
+	opposite := hidden
+	if p.path == hidden {
+		opposite = visible
+	}
+	_, rivalErr := ops.lstat(opposite)
+	if rivalErr != nil && missing(rivalErr) {
+		return nil
+	}
+	current, statErr := ops.lstat(p.path)
+	var removeErr error
+	if statErr == nil && os.SameFile(current, created) {
+		removeErr = ops.remove(p.path)
+	}
+	if rivalErr != nil {
+		return errors.Join(rivalErr, removeErr)
+	}
+	return errors.Join(fmt.Errorf("conflicting project preferences: %s and %s", hidden, visible), removeErr)
+}

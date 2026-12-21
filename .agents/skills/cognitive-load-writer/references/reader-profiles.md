@@ -8,7 +8,7 @@ Reading accessibility is not one-size-fits-all. Under Universal Design for Learn
 
 ## 1. Reading Load Posture
 
-**Reading Load Posture** is the working-memory demand a reader wants from a Document right now. Neither `sesame-street-reader` nor this skill prescribes a universal target score. The reader decides what they need today, and the thirteen metrics provide directional levers to get there.
+**Reading Load Posture** is the working-memory demand a reader wants from a Document right now. Neither the measurement tool nor this skill prescribes a universal target score. The reader decides what they need today, and the thirteen metrics provide directional levers to get there.
 
 Optional **Target Values** from User Preferences and Project Config can guide a Reading Load Posture. The tool ships zero built-in targets, and a live posture or persona request wins. See [`targets-and-preferences.md`](targets-and-preferences.md) for precedence and reporting.
 

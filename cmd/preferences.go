@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,7 +9,9 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/preferences"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/settings"
 )
 
 func init() {
@@ -166,27 +167,16 @@ func newPreferencesListCommand() *cobra.Command {
 				return newUsageError("preferences list --user cannot be combined with a path")
 			}
 
-			var payload preferences.PreferencesPayload
-			var err error
-			if userOnly {
-				payload, err = preferences.LoadUser()
-			} else {
-				path := "."
-				if len(args) != 0 {
-					path = args[0]
-				}
-				payload, err = preferences.LoadForPath(path)
+			path := "."
+			if len(args) != 0 {
+				path = args[0]
 			}
+			payload, err := settings.TargetValues(hostenv.Env{}, path, userOnly)
 			if err != nil {
 				return err
 			}
 			if asJSON {
-				encoder := json.NewEncoder(cmd.OutOrStdout())
-				encoder.SetIndent("", "  ")
-				if err := encoder.Encode(payload); err != nil {
-					return fmt.Errorf("write preferences JSON: %w", err)
-				}
-				return nil
+				return settings.WriteTargetValuesJSON(cmd.OutOrStdout(), payload)
 			}
 			return writePreferencesListTable(cmd.OutOrStdout(), payload)
 		},

@@ -1,6 +1,6 @@
 # Diagram Rewrites Playbook
 
-Use this playbook when `cogload --json` flags **Diagrammable Prose Density** hotspots. Also use it when `spacy` or `gliner` is unavailable and you spot compounding branching, state lifecycles, or multi-actor handoffs in prose.
+Use this playbook when the measurement flags **Diagrammable Prose Density** hotspots. Also use it when `spacy` or `gliner` is unavailable and you spot compounding branching, state lifecycles, or multi-actor handoffs in prose.
 
 ---
 
@@ -46,7 +46,7 @@ Do not add a diagram when a simpler Markdown structure communicates faster:
 
 ### Strictly Flat `Section` Placement
 
-In `cogload`, a `Section` is strictly flat: prose under one heading up to the next heading of any level. A diagram under a parent heading does **not** attenuate child subsections. Place each diagram inside the exact `Section` that owns the diagrammable prose.
+In the measurement, a `Section` is strictly flat: prose under one heading up to the next heading of any level. A diagram under a parent heading does **not** attenuate child subsections. Place each diagram inside the exact `Section` that owns the diagrammable prose.
 
 ---
 
@@ -74,7 +74,8 @@ Run this bounded 3-stage pipeline to keep diagrams source-backed, valid, and lea
    - Identify the single question the diagram answers, the reader/posture, and every source-backed fact. Never invent nodes, calls, states, or recovery paths; record open questions outside the diagram.
    - Pick the smallest grammar from the Axis-to-Grammar Map and keep one abstraction level per diagram. Treat **12 nodes** as a split/review trigger.
    - Keep node labels short and scannable. Omit `classDef`, custom colors, or styling tricks until the structure is right.
-   - Validate syntax with `mermaid-base`'s `scripts/mermaid_validate.py`. Use `--full` when `mmdc` is available, or standard stdin validation when `mmdc` is absent.
+   - Validate syntax with `mermaid-base`'s `scripts/mermaid_validate.py` only when the user has approved running it. Use `--full` when `mmdc` is available, or standard stdin validation when `mmdc` is absent.
+   - If the user declines mermaid_validate.py, use another validator only with separate approval for this diagram. If no validator is approved, use the Quick Validation Checklist in mermaid-base/SKILL.md. Report the manual check and say you skipped automated validation.
 2. **Visual Refinement (`mermaid-preview-refinement`, only when a renderer is available):**
    - Check whether a local Mermaid renderer or preview surface is already installed (do not install tooling without explicit user approval).
    - If a renderer exists, render and inspect for clipping, crossings, or overflow. Run **at most 1–2 refinement rounds** using structural fixes (`LR` → `TD`, shorter labels, `subgraph` grouping, or splitting).
@@ -89,7 +90,7 @@ Run this bounded 3-stage pipeline to keep diagrams source-backed, valid, and lea
 Follow this rule when `mermaid-diagram-builder` is absent from your available skills. Unless the user already named a diagram format (for example, *"add Mermaid diagrams"* or *"use ASCII diagrams only"*), **pause and ask** which option they prefer for the flagged Section(s):
 
 1. **Best-effort Mermaid** using the compact guardrails below.
-2. **`cogload`-valid ASCII art** in a `text`/`ascii` fenced block.
+2. **Measurement-valid ASCII art** in a `text`/`ascii` fenced block.
 3. **Prose-only simplification** using crisp single-obligation sentences and bullets without a diagram.
 
 ### Option 1: Compact Best-Effort Mermaid Guardrails
@@ -102,18 +103,18 @@ Apply these guardrails when the user picks best-effort Mermaid (or already reque
 - Keep one abstraction level and ≤ 12 nodes. Prefer `flowchart TD` for narrow viewports, and omit decorative `classDef` styling.
 - Model only facts stated in the source. Never fabricate fallback branches or intermediate services.
 - Validate with whatever local renderer or linter is already installed (such as `mmdc` on `PATH`), without installing new packages.
-- **Mandatory honesty disclosure:** `cogload` counts *any* ```` ```mermaid ```` fence toward `Section.Diagrams`, even if its syntax is broken. State plainly whether syntax and visual rendering were verified. Never treat a lower `cogload` score as proof that a diagram renders cleanly or matches the source.
+- **Mandatory honesty disclosure:** The measurement counts *any* ```` ```mermaid ```` fence toward `Section.Diagrams`, even if its syntax is broken. State plainly whether syntax and visual rendering were verified. Never treat a lower score as proof that a diagram renders cleanly or matches the source.
 
-### Option 2: `cogload`-Valid ASCII Art Rules
+### Option 2: Measurement-Valid ASCII Art Rules
 
-Use ASCII art when the user requests it (such as for plain-text, email, or terminal docs where Mermaid does not render). Place it in an unlabeled, `text`, `txt`, or `ascii` fenced code block that satisfies `cogload`'s detector:
+Use ASCII art when the user requests it (such as for plain-text, email, or terminal docs where Mermaid does not render). Place it in an unlabeled, `text`, `txt`, or `ascii` fenced code block that satisfies the diagram detector:
 
 - Include **at least 3 non-empty lines**.
 - Keep lines narrow (≤ 72 characters) so boxes do not wrap and break alignment.
 - Include **either** valid diagram geometry:
   - Closed box geometry: `+---+` with `|` walls, or matching Unicode top (`┌┐`/`╭╮`) and bottom (`└┘`/`╰╯`) corners with `─`/`│` walls.
   - At least **2 non-code flow arrows** (`-->`, `<--`, `==>`, `->`, `<-`, `▼`, `▶`) bounded by whitespace or box characters.
-- Avoid patterns `cogload` rejects as non-diagrams:
+- Avoid patterns the detector rejects as non-diagrams:
   - Directory trees (`├──`/`└──` without boxes or arrows).
   - Bordered CLI tables (uniform column grids with `+`/`┬`/`┼`/`┴` junctions).
   - Code or log lines containing `;`, `:=`, `{`, `}`, or function signatures `(...) ->`.
@@ -135,6 +136,6 @@ Simplify the source prose without adding a diagram:
   - **Executive / CPTO:** High-level system ownership and release gates.
   - **PMM:** Customer-visible flow.
   - **Support & Operations:** Concrete flags, failure modes, and escalation paths.
-- **Honest `cogload` delta reporting:** Adding a recognized diagram to a diagram-free `Section` multiplies `diagrammable_prose.raw_score` by **`0.5`** mechanically, even without prose edits. Moving detail out of prose also shrinks the Word denominator. In Step 4:
+- **Honest delta reporting:** Adding a recognized diagram to a diagram-free `Section` multiplies `diagrammable_prose.raw_score` by **`0.5`** mechanically, even without prose edits. Moving detail out of prose also shrinks the Word denominator. In Step 4:
   1. Report `raw_score`, axis units, attenuated `score` / `value`, and `diagrams` (`0 → 1`). This separates **prose simplification** from the **`0.5` section factor**.
   2. State plainly what was validated (syntax via `mermaid_validate.py` or `mmdc`, visually rendered, or unverified).
