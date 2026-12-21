@@ -261,3 +261,32 @@ func TestRunSidecarInstallForUsesTheBundledUVOnlyOnWindows(t *testing.T) {
 		t.Fatalf("calls = %+v, want one run of PATH's uv", *calls)
 	}
 }
+
+// An MCPB Bundle on macOS holds server/sesame-street-reader beside
+// server/uv/uv. GUI hosts may have no shell tools on PATH, so setup and manual
+// repair take the bundled uv before they search PATH.
+func TestFindUVForPrefersTheBundledUVOnMacOS(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "server", "sesame-street-reader")
+	uv := filepath.Join(dir, "server", "uv", "uv")
+	writeFile(t, exe)
+	writeFile(t, uv)
+	stubExecutable(t, exe, nil)
+	if got, err := findUVFor("darwin"); err != nil || got != uv {
+		t.Fatalf("darwin uv = %q, %v, want the bundled %q", got, err, uv)
+	}
+	// The Windows file name does not satisfy a macOS lookup, and the reverse.
+	if got, err := findUVFor("windows"); err != nil || got != "/path/uv" {
+		t.Fatalf("windows uv = %q, %v, want PATH's: server/uv/uv.exe is absent", got, err)
+	}
+
+	if err := os.Remove(uv); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := findUVFor("darwin"); err != nil || got != "/path/uv" {
+		t.Fatalf("darwin uv without a bundled copy = %q, %v, want PATH's", got, err)
+	}
+}

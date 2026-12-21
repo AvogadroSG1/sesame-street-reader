@@ -59,24 +59,32 @@ func sidecarInstallEnvFor(goos string, getenv func(string) string, root, package
 	return env
 }
 
-// findUVFor returns the uv to provision with on goos. Windows first uses the
-// uv\uv.exe bundled beside the executable, and then uv on PATH. Elsewhere only
-// PATH is searched.
+// findUVFor returns the uv to provision with on goos. It first uses the uv
+// bundled beside the executable (uv\uv.exe on Windows, uv/uv in a macOS MCPB
+// Bundle's server folder), and then uv on PATH. A GUI host may have no shell
+// tools on PATH, so the bundled copy wins.
 func findUVFor(goos string) (string, error) {
-	if goos == goosWindows {
-		if bundled := bundledUV(); bundled != "" {
-			return bundled, nil
-		}
+	if bundled := bundledUV(goos); bundled != "" {
+		return bundled, nil
 	}
 	return lookPath("uv")
 }
 
-// bundledUV returns uv/uv.exe in the executable's directory when it is a
+// bundledUVName is the file name of the uv that ships beside the executable on
+// goos.
+func bundledUVName(goos string) string {
+	if goos == goosWindows {
+		return "uv.exe"
+	}
+	return "uv"
+}
+
+// bundledUV returns uv/<uv file> in the executable's directory when it is a
 // file, or "" otherwise. A Scoop shim is a separate stub that starts the real
 // executable, so os.Executable already names the app directory. EvalSymlinks
 // follows real symlinks and junctions; when it fails, the unresolved
 // executable's directory is used.
-func bundledUV() string {
+func bundledUV(goos string) string {
 	exe, err := osExecutable()
 	if err != nil {
 		return ""
@@ -84,7 +92,7 @@ func bundledUV() string {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	candidate := filepath.Join(filepath.Dir(exe), "uv", "uv.exe")
+	candidate := filepath.Join(filepath.Dir(exe), "uv", bundledUVName(goos))
 	if !isFile(candidate) {
 		return ""
 	}

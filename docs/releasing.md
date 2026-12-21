@@ -172,18 +172,23 @@ Never edit the bucket by hand. The next release overwrites it.
 
 ## Updating Bundled uv
 
-The zip bundles a pinned `uv.exe`. A release never fetches licences over the network. A wrong hash fails the build.
+The zip bundles a pinned `uv.exe`. The macOS arm64 and Windows x64 MCPB Bundles bundle `uv` too. A release never fetches licences over the network. A wrong hash fails the build.
 
-Bump it in one hand-made pull request:
+Bump all pins in one hand-made pull request:
 
 1. Edit `packaging/windows/uv.env`. Set `UV_VERSION` (`>= 0.6.8`).
 2. In the same file, set `UV_ZIP_SHA256`. Use the hash from that uv release's `uv-x86_64-pc-windows-msvc.zip.sha256` asset.
-3. Copy `LICENSE-MIT` and `LICENSE-APACHE` from the same uv tag into `packaging/windows/`.
-4. Run the check:
+3. Edit `packaging/macos/uv.env`. Set the same `UV_VERSION`.
+4. In that file, set `UV_TGZ_SHA256`. Use the hash from the `uv-aarch64-apple-darwin.tar.gz.sha256` asset.
+5. Copy `LICENSE-MIT` and `LICENSE-APACHE` from the same uv tag into `packaging/windows/`. Both bundles ship them.
+6. Run both checks:
 
 ```bash
 go run ./scripts/release-windows check-uv-pin
+go run ./scripts/mcpb check-uv-pins
 ```
+
+The second check fails when the two versions differ. The `mcpb` pull request job also assembles both bundles from the pinned archives.
 
 ## Good to Know
 

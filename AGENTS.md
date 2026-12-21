@@ -50,6 +50,8 @@ This repository was scaffolded by `forge`.
 | `packaging/windows/` | Bundled `uv` pin (`uv.env`), vendored `uv` licences, and the Scoop manifest template (`scoop/sesame-street-reader.json`). |
 | `scripts/install.ps1` | The Windows **Install Script**. Each release uploads it unchanged as `install.ps1`. |
 | `scripts/release-windows/` | Go tool that checks the `uv` pin, assembles and verifies the Windows **Release Artifact**, and renders the Scoop manifest. |
+| `packaging/macos/` | Bundled `uv` pin for the macOS arm64 MCPB Bundle (`uv.env`). It moves in step with `packaging/windows/uv.env`. |
+| `scripts/mcpb/`, `scripts/mcpb-build.sh` | Go tool and script that assemble and validate the macOS arm64 and Windows x64 MCPB Bundles. The `mcpb` job in `ci.yml` runs them on pull requests. |
 | `scripts/parity/` | Go tool that captures and compares the cross-OS parity corpus for `parity.yml`. |
 
 ### Established Patterns
