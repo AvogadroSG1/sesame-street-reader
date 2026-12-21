@@ -1,8 +1,8 @@
 # 17: Manual agent and host compatibility evals
 
 - Type: task
-- Status: claimed
-- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
+- Status: open
+- Claimed by: nobody
 - Blocked by: [10](10-native-skills-extension.md)
 - Decisions: [13](../../wayfinder/mcp-server/issues/13-verification.md#answer) (review agent behaviour), [21](../../wayfinder/mcp-server/issues/21-skill-version-compatibility.md#answer)
 
@@ -23,11 +23,11 @@ Proof that a live agent follows the served guidance. These runs stay outside CI 
 - **Then** tool traces show one refresh, a stop of only the affected step on a persistent conflict, no bypassed denial or repeated mutation.
 - **And** new approval after a manifest change.
 
-- [ ] Each case has a written prompt, setup and expected behaviour.
+- [x] Each case has a written prompt, setup and expected behaviour.
 - [ ] Traces for every case are shared for review.
 - [ ] An unaffected measurement still works during a persistent conflict.
 - [ ] A reconnect after an upgrade uses the new guidance.
 
 ## Progress
 
-Nothing yet. Append dated notes here.
+The cases, setup and expected behaviour are written, with a runbook at docs/plans/mcp-server-evals.md. No case was run. The three open checkboxes need live agents on a native host and a tools-only host, and a human review of the traces.

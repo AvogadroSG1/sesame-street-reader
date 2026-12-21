@@ -94,7 +94,7 @@ flowchart TD
 | [14](14-mcpb-bundles-for-macos-arm64-and-windows-x64-with-pull-request-validation.md) | MCPB Bundles for macOS arm64 and Windows x64 with pull request validation | 03, 09 | done |
 | [15](15-release-publication-and-post-release-smoke-checks-for-the-mcp-server.md) | Release publication and post-release smoke checks for the MCP Server | 13, 14 | done |
 | [16](16-user-documentation-glossary-and-documentation-checks.md) | User documentation, glossary and documentation checks | 10, 11, 13, 14 | done |
-| [17](17-manual-agent-and-host-compatibility-evals.md) | Manual agent and host compatibility evals | 10 | claimed |
+| [17](17-manual-agent-and-host-compatibility-evals.md) | Manual agent and host compatibility evals | 10 | open |
 
 ## Rules for every Work Item
 
