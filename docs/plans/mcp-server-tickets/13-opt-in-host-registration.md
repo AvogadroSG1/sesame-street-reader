@@ -1,8 +1,8 @@
 # 13: Opt-in host registration: mcp register for Codex, Pi and Oh My Pi
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [03](03-folder-grants-and-inline-text-for-measurement.md), [09](09-model-consent-detached-setup-and-manual-repair.md)
 - Decisions: [16](../../wayfinder/mcp-server/issues/16-host-registration.md#answer), [11](../../wayfinder/mcp-server/issues/11-release-channels.md#answer)
 
