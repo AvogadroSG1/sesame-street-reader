@@ -52,7 +52,8 @@ func (b *Bound) Close() {
 	}
 }
 
-// Dir is the folder, the inclusive ceiling of a search.
+// Dir is the folder, the inclusive ceiling of a search. It returns "" for an
+// anywhere Bound, which has no ceiling.
 func (b *Bound) Dir() string { return b.dir }
 
 // IsAnywhere reports whether the Bound grants access to any absolute path.

@@ -495,6 +495,80 @@ func TestPlanProjectWithAnywhereBound(t *testing.T) {
 	if _, err := PlanProject(w.env, bound, alias, edit); !errors.Is(err, ErrLinked) {
 		t.Errorf("symlinked dir = %v, want ErrLinked", err)
 	}
+
+	// A symlinked parent directory aliasing HOME must still be refused by identity.
+	usersDir := filepath.Join(t.TempDir(), "users")
+	homeDir := filepath.Join(usersDir, "alice")
+	if err := os.MkdirAll(homeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	usersAlias := filepath.Join(t.TempDir(), "link-to-users")
+	link(t, usersDir, usersAlias)
+	homeAlias := filepath.Join(usersAlias, "alice")
+	homeEnv := hostenv.New(other, map[string]string{
+		"HOME":            homeDir,
+		"USERPROFILE":     homeDir,
+		"XDG_CONFIG_HOME": filepath.Join(w.root, "config"),
+		"AppData":         filepath.Join(w.root, "appdata"),
+		"LocalAppData":    filepath.Join(w.root, "localappdata"),
+	})
+	var usageErr *UsageError
+	if _, err := PlanProject(homeEnv, bound, homeAlias, edit); !errors.As(err, &usageErr) || !strings.Contains(err.Error(), "HOME") {
+		t.Errorf("symlinked-parent HOME alias = %v, want UsageError naming HOME", err)
+	}
+	if _, err := os.Stat(filepath.Join(homeDir, ".sesame-street-reader")); !os.IsNotExist(err) {
+		t.Errorf("HOME was modified via symlinked parent: %v", err)
+	}
+
+	// Swapping dir itself to a symlink between PlanProject and Commit must fail.
+	swapDir := filepath.Join(t.TempDir(), "swap-proj")
+	outsideTarget := filepath.Join(t.TempDir(), "outside-target")
+	if err := os.MkdirAll(swapDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(outsideTarget, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	swapPending, err := PlanProject(w.env, bound, swapDir, edit)
+	if err != nil {
+		t.Fatalf("PlanProject swapDir: %v", err)
+	}
+	if err := os.Remove(swapDir); err != nil {
+		t.Fatal(err)
+	}
+	link(t, outsideTarget, swapDir)
+	if err := swapPending.Commit(); !errors.Is(err, ErrLinked) {
+		t.Errorf("Commit after dir swapped to symlink = %v, want ErrLinked", err)
+	}
+	if entries, _ := os.ReadDir(outsideTarget); len(entries) != 0 {
+		t.Errorf("outside target written via swapped dir symlink: %v", entries)
+	}
+
+	// Swapping .sesame-street-reader to an escaping symlink between PlanProject
+	// and Commit must be blocked by os.Root confinement.
+	hiddenSwapDir := filepath.Join(t.TempDir(), "hidden-swap")
+	hiddenReal := filepath.Join(hiddenSwapDir, ".sesame-street-reader")
+	escapeTarget := filepath.Join(t.TempDir(), "escape-target")
+	if err := os.MkdirAll(hiddenReal, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(escapeTarget, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hiddenPending, err := PlanProject(w.env, bound, hiddenSwapDir, edit)
+	if err != nil {
+		t.Fatalf("PlanProject hiddenSwapDir: %v", err)
+	}
+	if err := os.Remove(hiddenReal); err != nil {
+		t.Fatal(err)
+	}
+	link(t, escapeTarget, hiddenReal)
+	if err := hiddenPending.Commit(); !errors.Is(err, grants.ErrEscapes) {
+		t.Errorf("Commit after .sesame-street-reader swapped to escaping symlink = %v, want ErrEscapes", err)
+	}
+	if entries, _ := os.ReadDir(escapeTarget); len(entries) != 0 {
+		t.Errorf("escape target written via swapped .sesame-street-reader symlink: %v", entries)
+	}
 }
 
 // Both files at once, or an invalid existing file, refuse the edit unchanged.

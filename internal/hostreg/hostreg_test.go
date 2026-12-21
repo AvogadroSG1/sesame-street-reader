@@ -458,6 +458,14 @@ func TestRegisterRejectsBadInputsBeforeRunningAnything(t *testing.T) {
 			r.options.Folders.WritableAnywhere = true
 			r.options.WritableGiven = true
 		}, "--writable-anywhere cannot be combined with --read-only or --writable"},
+		{"writable-anywhere with programmatic read-only", func(r *rig) {
+			r.options.Folders.WritableAnywhere = true
+			r.options.Folders.ReadOnly = []string{r.regDir}
+		}, "--writable-anywhere cannot be combined with --read-only or --writable"},
+		{"writable-anywhere with programmatic writable", func(r *rig) {
+			r.options.Folders.WritableAnywhere = true
+			r.options.Folders.Writable = []string{r.regDir}
+		}, "--writable-anywhere cannot be combined with --read-only or --writable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t, "codex")

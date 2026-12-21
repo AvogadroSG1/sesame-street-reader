@@ -46,7 +46,8 @@ value selects never and warns once on stderr.
 
 SESAME_MCP_WRITABLE_ANYWHERE selects true or false (the default). When true, it
 enables --writable-anywhere and cannot be combined with folders in --read-only
-or --writable. Any other value stops startup.`,
+or --writable. An explicit --writable-anywhere flag takes precedence over
+SESAME_MCP_WRITABLE_ANYWHERE=false. Any other value stops startup.`,
 		Example: `  sesame-street-reader mcp
   sesame-street-reader mcp --read-only "/Team Docs" /notes
   sesame-street-reader mcp --read-only "/Team Docs" --writable "/Team Drafts"

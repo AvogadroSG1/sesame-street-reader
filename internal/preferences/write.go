@@ -162,7 +162,7 @@ func rejectHomeOrUserDirectory(env hostenv.Env, bound *grants.Bound, dir string,
 	}
 	resolved, _ := filepath.EvalSymlinks(home)
 	homeInfo, _ := os.Stat(home)
-	if isHomeDir(dir, home, resolved, homeInfo) {
+	if isHomeDir(dir, home, resolved, homeInfo) || (homeInfo != nil && os.SameFile(info, homeInfo)) {
 		git, err := isGitRoot(bound, dir)
 		if err != nil {
 			return err

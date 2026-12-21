@@ -162,16 +162,10 @@ func validate(opts Options, deps Deps) (plan, error) {
 
 func registrationFolders(opts Options, deps Deps) (grants.Folders, error) {
 	if opts.Folders.WritableAnywhere {
-		if opts.ReadOnlyGiven || opts.WritableGiven {
+		if opts.ReadOnlyGiven || opts.WritableGiven || len(opts.Folders.ReadOnly) > 0 || len(opts.Folders.Writable) > 0 {
 			return grants.Folders{}, usagef("%s cannot be combined with %s or %s", grants.WritableAnywhereFlag, grants.ReadOnlyFlag, grants.WritableFlag)
 		}
-		folders := grants.Folders{WritableAnywhere: true}
-		set, err := grants.New(deps.StartDir, folders)
-		if err != nil {
-			return grants.Folders{}, usagef("%v", err)
-		}
-		set.Close()
-		return folders, nil
+		return grants.Folders{WritableAnywhere: true}, nil
 	}
 	for _, group := range []struct {
 		flag  string

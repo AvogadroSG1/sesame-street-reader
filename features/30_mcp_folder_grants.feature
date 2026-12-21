@@ -128,6 +128,49 @@ Feature: sesame-street-reader mcp shares only the folders a user grants
     And the server stops cleanly when the host closes stdin
     And every line the server wrote to stdout is a JSON-RPC message
 
+  Scenario: SESAME_MCP_WRITABLE_ANYWHERE=false with empty folder groups keeps the default read-only grant
+    Given the environment variable "SESAME_SIDECAR_PYTHON" is "/nonexistent/python"
+    And the environment variable "SESAME_MCP_WRITABLE_ANYWHERE" is "false"
+    And a file "doc.md" containing:
+      """
+      One two three.
+      """
+    And a file "../outside.md" containing:
+      """
+      One two three.
+      """
+    And the MCP server is running with the arguments:
+      """
+      --read-only
+      --writable
+      """
+    When the host discovers the server on the 2026-07-28 path
+    And the host measures the path "doc.md"
+    Then the tool result is not an error
+    When the host measures the path "../outside.md"
+    Then the tool result is an error
+    And the tool result text contains "outside the folder this server may read"
+    And the server stops cleanly when the host closes stdin
+    And every line the server wrote to stdout is a JSON-RPC message
+
+  Scenario: --writable-anywhere takes precedence over SESAME_MCP_WRITABLE_ANYWHERE=false
+    Given the environment variable "SESAME_SIDECAR_PYTHON" is "/nonexistent/python"
+    And the environment variable "SESAME_MCP_WRITABLE_ANYWHERE" is "false"
+    And a file "../outside.md" containing:
+      """
+      One two three.
+      """
+    And the MCP server is running with the arguments:
+      """
+      --writable-anywhere
+      """
+    When the host discovers the server on the 2026-07-28 path
+    And the host measures the path "../outside.md"
+    Then the tool result is not an error
+    And the JSON at "result.structuredContent.boundary_notices" does not exist
+    And the server stops cleanly when the host closes stdin
+    And every line the server wrote to stdout is a JSON-RPC message
+
   Scenario Outline: A path outside every grant is rejected before any setup
     Given a recording Sidecar interpreter
     And a file "proj/doc.md" containing:

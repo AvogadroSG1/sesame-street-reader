@@ -579,6 +579,20 @@ func TestUpdateProjectScopeWritableAnywhere(t *testing.T) {
 	requireEditError(t, callUpdate(t, h, true, map[string]any{"scope": "project", "directory": alias, "set": map[string]any{"mtld": 60}}),
 		"passes through a link")
 
+	// A symlinked parent aliasing HOME must still be refused.
+	homeParentAlias := filepath.Join(outsideRoot, "link-to-home-parent")
+	if err := os.Symlink(filepath.Dir(home), homeParentAlias); err != nil {
+		t.Fatal(err)
+	}
+	requireEditError(t, callUpdate(t, h, true, map[string]any{
+		"scope":     "project",
+		"directory": filepath.Join(homeParentAlias, filepath.Base(home)),
+		"set":       map[string]any{"mtld": 60},
+	}), "Nothing was written.", "scope user")
+	if _, err := os.Stat(filepath.Join(home, ".sesame-street-reader")); !os.IsNotExist(err) {
+		t.Errorf("HOME was modified through symlinked parent: %v", err)
+	}
+
 	linkedHidden := filepath.Join(outsideRoot, "linked-hidden")
 	secret := filepath.Join(outsideRoot, "secret")
 	if err := os.MkdirAll(linkedHidden, 0o755); err != nil {

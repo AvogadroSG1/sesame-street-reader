@@ -569,7 +569,7 @@ A host starts these commands. Run one yourself only to see an error. It waits on
 - Quote a path with spaces. Keep it as one argument.
 - A writable folder also allows reads. A folder in both lists stops startup.
 - `--writable-anywhere` grants read and Project Config write access to any folder. It cannot be combined with `--read-only` or `--writable`.
-- `SESAME_MCP_WRITABLE_ANYWHERE` accepts `true` or `false` (default `false`). When `true`, it enables `--writable-anywhere` and cannot be combined with folders in `--read-only` or `--writable`. Any other value stops startup.
+- `SESAME_MCP_WRITABLE_ANYWHERE` accepts `true` or `false` (default `false`). When `true`, it enables `--writable-anywhere` and cannot be combined with folders in `--read-only` or `--writable`. An explicit `--writable-anywhere` flag takes precedence over `SESAME_MCP_WRITABLE_ANYWHERE=false`. Any other value stops startup.
 - Tool arguments and host roots never widen a grant.
 - A grant does not change the working directory. Pass absolute paths in tool calls.
 
