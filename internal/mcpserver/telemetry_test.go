@@ -308,12 +308,21 @@ func TestEveryOutcomeIsClassifiedFromTypedSignals(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r, wire := newRig()
-			tune := wire
-			if tc.name == "partial detail" {
-				tune = chain(wire, func(cfg *mcpserver.Config) { cfg.ResultMeta = map[string]any{"padding": strings.Repeat("m", 55000)} })
-			}
-			h := protocolHost(t, true, isolated(t), tune)
+			h := protocolHost(t, true, isolated(t), wire)
 			line := call(t, h, true, tc.tool, arguments[tc.name])
+			if tc.name == "partial detail" {
+				// The result size differs by OS, so search for a padding that
+				// leaves room for some Sections and not for all of them.
+				for pad := 50000; pad <= 65000; pad += 500 {
+					r, wire = newRig()
+					tune := chain(wire, func(cfg *mcpserver.Config) { cfg.ResultMeta = map[string]any{"padding": strings.Repeat("m", pad)} })
+					h = protocolHost(t, true, isolated(t), tune)
+					line = call(t, h, true, tc.tool, arguments[tc.name])
+					if gjson.Get(line, "result.structuredContent.omitted_positions").Exists() {
+						break
+					}
+				}
+			}
 			if tc.name == "index last page" {
 				line = callIndex(t, h, true, manySections, intp(0))
 				next := int(gjson.Get(line, "result.structuredContent.next_index_start").Int())
