@@ -248,19 +248,8 @@ func BeginWithin(root string, wait time.Duration) (*Run, error) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return nil, fmt.Errorf("create the sidecar root: %w", err)
 	}
-	lock, err := lockWithin(context.Background(), filepath.Join(root, InstallLockFile), wait)
+	run, err := claim(root, wait)
 	if err != nil {
-		return nil, err
-	}
-	previous, _, _ := readState(root)
-	run := &Run{root: root, lock: lock, state: State{
-		Outcome:  OutcomeInstalling,
-		PID:      os.Getpid(),
-		Revision: previous.Revision,
-		Started:  now().UTC(),
-	}}
-	if err := writeState(root, run.state); err != nil {
-		_ = lock.release()
 		return nil, err
 	}
 	// The claim is visible, so no new worker starts. Wait out the ones that were
@@ -270,6 +259,43 @@ func BeginWithin(root string, wait time.Duration) (*Run, error) {
 		return nil, err
 	}
 	return run, nil
+}
+
+// claim takes the install lock and publishes the installing state under the
+// start lock, so an automatic launch (which decides and writes under that lock)
+// and a manual claim never interleave. The start lock is held only for the claim,
+// never while waiting for the install lock, so a probe that holds the install
+// lock for an instant is waited out without blocking launches.
+func claim(root string, wait time.Duration) (*Run, error) {
+	deadline := time.Now().Add(wait)
+	for {
+		startLock, err := lockWithin(context.Background(), filepath.Join(root, StartLockFile), startLockWait)
+		if err != nil {
+			return nil, err
+		}
+		lock, err := tryLock(filepath.Join(root, InstallLockFile))
+		if err == nil {
+			previous, _, _ := readState(root)
+			run := &Run{root: root, lock: lock, state: State{
+				Outcome:  OutcomeInstalling,
+				PID:      os.Getpid(),
+				Revision: previous.Revision,
+				Started:  now().UTC(),
+			}}
+			err = writeState(root, run.state)
+			_ = startLock.release()
+			if err != nil {
+				_ = lock.release()
+				return nil, err
+			}
+			return run, nil
+		}
+		_ = startLock.release()
+		if !errors.Is(err, ErrBusy) || !time.Now().Before(deadline) {
+			return nil, err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // Stage records the step the installer is on. A failure to write is ignored: the

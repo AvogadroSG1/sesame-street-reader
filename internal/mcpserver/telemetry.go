@@ -222,7 +222,9 @@ func (s *Server) finishCall(ctx context.Context, span trace.Span, base []attribu
 		span.SetAttributes(attribute.String(attrError, outcome))
 		span.SetStatus(codes.Error, "")
 	}
-	span.End()
+	// The span ends last, after every measurement of the attempt is recorded, so
+	// whoever sees the finished span also sees the finished accounting.
+	defer span.End()
 
 	s.tel.active.Add(ctx, -1, metric.WithAttributes(base...))
 	s.tel.calls.Add(ctx, 1, metric.WithAttributes(labelled...))

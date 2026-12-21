@@ -3,6 +3,8 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,5 +50,27 @@ func TestSidecarInstallRefusesToRunBesideAnotherInstall(t *testing.T) {
 	err = runSidecarInstall(context.Background(), &stdout, &stderr, root)
 	if err == nil || !strings.Contains(err.Error(), "another sidecar install is already running") {
 		t.Fatalf("error = %v, want a refusal naming the running install", err)
+	}
+}
+
+// An install that cannot publish its state must stop. It never runs the
+// installer outside the lock and never reports success without a revision.
+func TestSidecarInstallFailsClosedWhenTheStateCannotBePublished(t *testing.T) {
+	root := t.TempDir()
+	// A directory where the state file goes makes every publish fail.
+	if err := os.Mkdir(filepath.Join(root, sidecarsetup.StateFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	calls := stubSidecarTools(t, true, "")
+	var stdout, stderr bytes.Buffer
+	err := runSidecarInstall(context.Background(), &stdout, &stderr, root)
+	if err == nil {
+		t.Fatalf("install succeeded without a published state; stdout %q", stdout.String())
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("the installer ran uncoordinated: %v", *calls)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want nothing", stdout.String())
 	}
 }

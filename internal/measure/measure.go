@@ -35,6 +35,10 @@ type Options struct {
 	// the Result when it alone ended a search. Empty means no limit, as in the
 	// CLI.
 	Ceiling string
+	// Bound, when set, is the already-open granted folder. It takes precedence
+	// over Ceiling, so the settings searches read the folder that was validated
+	// and never reopen it by name. The caller closes it.
+	Bound *grants.Bound
 }
 
 // Input is one document. Path locates the Vocabulary Sets and Preferences that
@@ -95,8 +99,8 @@ type Result struct {
 // is an error; the Result then still carries the Preferences outcome. A failure
 // to load Preferences is reported in the Result and never stops the measurement.
 func Measure(ctx context.Context, opts Options, in Input) (Result, error) {
-	var bound *grants.Bound
-	if opts.Ceiling != "" {
+	bound := opts.Bound
+	if bound == nil && opts.Ceiling != "" {
 		var err error
 		if bound, err = grants.OpenBound(opts.Ceiling); err != nil {
 			return Result{}, fmt.Errorf("open the granted folder: %w", err)

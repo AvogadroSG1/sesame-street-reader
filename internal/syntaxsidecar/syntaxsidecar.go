@@ -91,7 +91,7 @@ func Start(ctx context.Context, opts Options) (cogload.Option, func()) {
 		var client Client
 		var err error
 		if opts.Reuse != nil {
-			client, err = opts.Reuse.Acquire(ctx, Target{Config: cfg, Live: setupLive(root), Connect: guarded})
+			client, err = opts.Reuse.Acquire(ctx, Target{Config: cfg, Refresh: refreshRevision(root), Live: setupLive(root), Connect: guarded})
 		} else {
 			client, err = guarded(ctx, cfg)
 		}
@@ -103,6 +103,18 @@ func Start(ctx context.Context, opts Options) (cogload.Option, func()) {
 	}
 	parser := prestartSidecar(ctx, opts.Warn, start)
 	return cogload.WithSyntaxParser(parser), parser.stop
+}
+
+// refreshRevision re-reads the managed revision of root into a Config. A nil
+// function means there is no managed root to read.
+func refreshRevision(root string) func(sidecar.Config) sidecar.Config {
+	if root == "" {
+		return nil
+	}
+	return func(cfg sidecar.Config) sidecar.Config {
+		cfg.Revision = sidecarsetup.Revision(root)
+		return cfg
+	}
 }
 
 // setupLive returns a check of whether an installer owns root. A root that
@@ -134,6 +146,9 @@ func guardWorker(root string, connect func(context.Context, sidecar.Config) (Cli
 			return nil, err
 		}
 		defer guard.Ready()
+		// The revision is read under the guard, so it is the one whose files the
+		// worker loads: no installer can publish another until Ready.
+		cfg.Revision = sidecarsetup.Revision(root)
 		return connect(ctx, cfg)
 	}
 }

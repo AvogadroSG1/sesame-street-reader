@@ -103,6 +103,11 @@ type worker struct {
 	failAt  error         // returned by the next ParseWithSpans
 	hold    chan struct{} // when set, ParseWithSpans waits for it or the context
 	started chan struct{} // closed when a held ParseWithSpans begins
+	// closeHold, when set, makes Close wait for it. closeStarted is closed once
+	// when a Close begins.
+	closeHold    chan struct{}
+	closeStarted chan struct{}
+	closeOnce    sync.Once
 }
 
 func fullCaps() sidecar.Capabilities {
@@ -142,8 +147,17 @@ func (w *worker) ParseWithSpans(ctx context.Context, sentences []string, _, _ []
 }
 
 func (w *worker) Capabilities() sidecar.Capabilities { return w.caps }
-func (w *worker) Close() error                       { w.closed.Add(1); return nil }
-func (w *worker) Exited() bool                       { return w.exited.Load() }
+func (w *worker) Close() error {
+	if w.closeStarted != nil {
+		w.closeOnce.Do(func() { close(w.closeStarted) })
+	}
+	if w.closeHold != nil {
+		<-w.closeHold
+	}
+	w.closed.Add(1)
+	return nil
+}
+func (w *worker) Exited() bool { return w.exited.Load() }
 func (w *worker) Batches() [][]string {
 	w.mu.Lock()
 	defer w.mu.Unlock()

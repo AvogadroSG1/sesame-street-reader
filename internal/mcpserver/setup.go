@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -356,12 +357,19 @@ func (s *Server) approval(req *mcp.CallToolRequest, tool, root string) approvalS
 		return approvalNone
 	}
 	answer, ok := params.InputResponses[inputKey].(*mcp.ElicitResult)
-	if !ok || answer == nil || params.RequestState != s.stateToken(tool, root, params.Arguments) {
+	epoch := s.epoch.Load()
+	if !ok || answer == nil || params.RequestState != s.stateTokenAt(epoch, tool, root, params.Arguments) {
 		return approvalNone
 	}
 	switch answer.Action {
 	case "accept":
 		if install, _ := answer.Content["install"].(bool); install {
+			// One approval is one installation attempt. Spending it moves the
+			// epoch on, so this token never matches again and a replay is asked
+			// afresh. Of two racing retries only one wins the epoch.
+			if !s.epoch.CompareAndSwap(epoch, epoch+1) {
+				return approvalNone
+			}
 			return approvalGiven
 		}
 		return approvalRefused
@@ -374,6 +382,11 @@ func (s *Server) approval(req *mcp.CallToolRequest, tool, root string) approvalS
 // stateToken binds a retry to the question it answers: the tool, the root and
 // the arguments, under a secret this server session made up.
 func (s *Server) stateToken(tool, root string, arguments json.RawMessage) string {
+	return s.stateTokenAt(s.epoch.Load(), tool, root, arguments)
+}
+
+// stateTokenAt is stateToken for one approval epoch.
+func (s *Server) stateTokenAt(epoch uint64, tool, root string, arguments json.RawMessage) string {
 	canonical := string(arguments)
 	decoder := json.NewDecoder(bytes.NewReader(arguments))
 	decoder.UseNumber() // numbers keep their written digits
@@ -385,7 +398,7 @@ func (s *Server) stateToken(tool, root string, arguments json.RawMessage) string
 			canonical = string(encoded)
 		}
 	}
-	sum := sha256.Sum256([]byte(s.nonce + "\x00" + tool + "\x00" + root + "\x00" + canonical))
+	sum := sha256.Sum256([]byte(s.nonce + "\x00" + strconv.FormatUint(epoch, 10) + "\x00" + tool + "\x00" + root + "\x00" + canonical))
 	return "model-setup:" + hex.EncodeToString(sum[:])
 }
 

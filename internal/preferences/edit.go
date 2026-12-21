@@ -248,7 +248,9 @@ func PlanProject(env hostenv.Env, bound *grants.Bound, dir string, edit Edit) (*
 	pending := &Pending{bound: bound, dir: dir, path: path, target: path}
 	current := map[string]any{}
 	if exists {
-		data, err := bound.ReadFile(path, maxPreferenceBytes)
+		// The identity comes from the handle that read these bytes, so a file
+		// replaced afterwards can never pair old values with a new identity.
+		data, info, err := bound.ReadFileInfo(path, maxPreferenceBytes)
 		switch {
 		case errors.Is(err, grants.ErrTooLarge):
 			return nil, fmt.Errorf("preferences %s exceeds %d bytes", path, maxPreferenceBytes)
@@ -258,11 +260,10 @@ func PlanProject(env hostenv.Env, bound *grants.Bound, dir string, edit Edit) (*
 		if current, err = parseBytes(path, data); err != nil {
 			return nil, err
 		}
-		if pending.existing, err = bound.Lstat(path); err != nil {
-			return nil, fmt.Errorf("inspect preferences %s: %w", path, err)
-		}
+		pending.existing = info
 		// Capture the identity now; Windows defers the file ID to the first compare.
 		_ = os.SameFile(pending.existing, pending.existing)
+		afterProjectRead()
 	}
 	pending.values, pending.write = edit.apply(current)
 	if !exists && len(edit.set) == 0 {
@@ -273,6 +274,10 @@ func PlanProject(env hostenv.Env, bound *grants.Bound, dir string, edit Edit) (*
 	}
 	return pending, nil
 }
+
+// afterProjectRead is a seam for tests of a file replaced between the read and
+// the commit. It does nothing in production.
+var afterProjectRead = func() {}
 
 // checkPlainDirectory requires dir to be an existing directory below the
 // folder's root, reached through no link at any component.
@@ -339,13 +344,10 @@ func (p *Pending) Commit() (err error) {
 		ops = boundOps{p.bound}
 	}
 	if p.mkdir != "" {
-		made, mkErr := p.makeFolder()
+		made, mkErr := p.makeFolder(ops)
 		defer func() {
 			if err != nil {
-				// Deepest first, so each folder is empty when it goes.
-				for i := len(made) - 1; i >= 0; i-- {
-					_ = ops.remove(made[i])
-				}
+				rollBack(ops, made)
 			}
 		}()
 		if mkErr != nil {
@@ -362,25 +364,68 @@ func (p *Pending) Commit() (err error) {
 	return nil
 }
 
-// makeFolder creates the folder the edit needs and returns every folder it
-// created, outermost first, so a failure can remove exactly those.
-func (p *Pending) makeFolder() (made []string, err error) {
-	if p.bound != nil {
-		if err := p.bound.Mkdir(p.mkdir, 0o755); err != nil {
-			return nil, fmt.Errorf("create preferences directory: %w", err)
+// madeFolder is a folder this edit created, with the identity it had then.
+type madeFolder struct {
+	path string
+	info os.FileInfo
+}
+
+// makeFolder creates the folders the edit needs, one at a time, outermost first.
+// It returns only the folders this call created. A folder that another process
+// made first is used but never recorded, so a rollback cannot remove it.
+func (p *Pending) makeFolder(ops fileOps) (made []madeFolder, err error) {
+	chain := []string{p.mkdir}
+	if p.bound == nil {
+		chain = nil
+		for dir := p.mkdir; ; dir = filepath.Dir(dir) {
+			_, statErr := os.Lstat(dir)
+			if statErr == nil || dir == filepath.Dir(dir) {
+				break
+			}
+			if !missing(statErr) {
+				return nil, fmt.Errorf("create preferences directory: %w", statErr)
+			}
+			chain = append([]string{dir}, chain...)
 		}
-		return []string{p.mkdir}, nil
 	}
-	for dir := p.mkdir; ; dir = filepath.Dir(dir) {
-		if _, statErr := os.Lstat(dir); statErr == nil || dir == filepath.Dir(dir) {
-			break
+	for _, dir := range chain {
+		if err := fault("mkdir:" + dir); err != nil {
+			return made, fmt.Errorf("create preferences directory: %w", err)
 		}
-		made = append([]string{dir}, made...)
-	}
-	if err := os.MkdirAll(p.mkdir, 0o700); err != nil {
-		return made, fmt.Errorf("create preferences directory: %w", err)
+		var mkErr error
+		if p.bound != nil {
+			mkErr = p.bound.Mkdir(dir, 0o755)
+		} else {
+			mkErr = os.Mkdir(dir, 0o700)
+		}
+		if errors.Is(mkErr, os.ErrExist) {
+			info, statErr := ops.lstat(dir)
+			if statErr != nil || !info.IsDir() {
+				return made, fmt.Errorf("create preferences directory: %s is not a directory", dir)
+			}
+			continue
+		}
+		if mkErr != nil {
+			return made, fmt.Errorf("create preferences directory: %w", mkErr)
+		}
+		info, statErr := ops.lstat(dir)
+		if statErr != nil {
+			return made, fmt.Errorf("create preferences directory: %w", statErr)
+		}
+		made = append(made, madeFolder{path: dir, info: info})
 	}
 	return made, nil
+}
+
+// rollBack removes the folders this edit made, deepest first. A folder is
+// removed only while it is still the one that was created.
+func rollBack(ops fileOps, made []madeFolder) {
+	for i := len(made) - 1; i >= 0; i-- {
+		info, err := ops.lstat(made[i].path)
+		if err == nil && info.IsDir() && os.SameFile(info, made[i].info) {
+			_ = ops.remove(made[i].path)
+		}
+	}
 }
 
 // checkPlacement removes only the file just created if its rival appeared in the

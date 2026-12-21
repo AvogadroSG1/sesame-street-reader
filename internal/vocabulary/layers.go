@@ -112,8 +112,12 @@ func RepoLayerBounded(bound *grants.Bound, docDir string) (layer Layer, shortene
 		case err != nil && !missing(err):
 			return Layer{}, false, fmt.Errorf("look for %s: %w", candidate, err)
 		}
-		if _, err := bound.Stat(filepath.Join(dir, ".git")); err == nil {
+		gitPath := filepath.Join(dir, ".git")
+		switch _, err := bound.Stat(gitPath); {
+		case err == nil:
 			return Layer{}, false, nil
+		case !missing(err):
+			return Layer{}, false, fmt.Errorf("look for %s: %w", gitPath, err)
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {

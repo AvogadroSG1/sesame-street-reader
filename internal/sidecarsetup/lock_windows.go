@@ -47,7 +47,7 @@ func tryLock(path string) (*fileLock, error) {
 // shared holders coexist; an exclusive holder excludes them. It returns ErrBusy
 // when an exclusive holder has the file.
 func trySharedLock(path string) (*fileLock, error) {
-	file, err := openLockFile(path)
+	file, err := openSharedLockFile(path)
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/otel/codes"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecarsetup"
 )
@@ -180,7 +181,13 @@ func (s *Server) measureDocument(ctx context.Context, req *mcp.CallToolRequest, 
 		}
 	}()
 
-	measured, err := s.measureSource(ctx, req, "measure_document", in)
+	var payload measure.Payload
+	measured, err := s.measureSource(ctx, req, "measure_document", in, func(result measure.Result) error {
+		// The page position is checked against the Document before setup can
+		// prompt or start a download.
+		payload = measure.BuildPayload(result.Report, result.Sets, result.Preferences)
+		return checkIndexStart(in.IndexStart, len(payload.Sections))
+	})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -188,7 +195,6 @@ func (s *Server) measureDocument(ctx context.Context, req *mcp.CallToolRequest, 
 		return measured.prompt, nil, nil
 	}
 	ceiling := measured.ceiling
-	payload := measure.BuildPayload(measured.Report, measured.Sets, measured.Preferences)
 	out := MeasureDocumentResult{
 		Setup:        measured.setup,
 		Document:     payload.Document,
@@ -217,19 +223,22 @@ type measurement struct {
 // measureSource checks the request, reads its Document and measures it, then
 // settles what setup does. A request that fails the checks starts no Sidecar and
 // no setup. tool names the caller in the recovery hint.
-func (s *Server) measureSource(ctx context.Context, req *mcp.CallToolRequest, tool string, in MeasureDocumentInput) (measurement, error) {
+func (s *Server) measureSource(ctx context.Context, req *mcp.CallToolRequest, tool string, in MeasureDocumentInput, check func(measure.Result) error) (measurement, error) {
 	if faultHook != nil {
 		faultHook(s.cfg.Env)
 	}
-	input, ceiling, err := s.source(in)
+	input, ceiling, bound, err := s.source(in)
 	if err != nil {
 		return measurement{}, err
 	}
-	return s.measureRead(ctx, req, tool, input, ceiling)
+	defer bound.Close()
+	return s.measureRead(ctx, req, tool, input, ceiling, bound, check)
 }
 
 // measureRead measures a Document that source has already read and checked.
-func (s *Server) measureRead(ctx context.Context, req *mcp.CallToolRequest, tool string, input measure.Input, ceiling string) (measurement, error) {
+// check, when set, validates the request against the measured Document. It runs
+// before setup is settled, so an invalid request never prompts or installs.
+func (s *Server) measureRead(ctx context.Context, req *mcp.CallToolRequest, tool string, input measure.Input, ceiling string, bound *grants.Bound, check func(measure.Result) error) (measurement, error) {
 	target := s.sidecarTarget()
 	if target.root != "" && target.override == "" {
 		target.before, _ = sidecarsetup.Status(target.root)
@@ -241,6 +250,7 @@ func (s *Server) measureRead(ctx context.Context, req *mcp.CallToolRequest, tool
 		Connect:      s.cfg.Connect,
 		Reuse:        s.reuse,
 		Ceiling:      ceiling,
+		Bound:        bound,
 	}, input)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -250,6 +260,11 @@ func (s *Server) measureRead(ctx context.Context, req *mcp.CallToolRequest, tool
 		}
 		return measurement{}, newToolError(fmt.Sprintf("measurement failed: %s.", display(err.Error())), "Check the Vocabulary Sets and the Document named in the message, then call "+tool+" again.")
 	}
+	if check != nil {
+		if err := check(measured); err != nil {
+			return measurement{}, err
+		}
+	}
 	setup, prompt := s.settleSetup(ctx, req, tool, target, measured.Report)
 	return measurement{Result: measured, ceiling: ceiling, setup: setup, prompt: prompt}, nil
 }
@@ -257,36 +272,46 @@ func (s *Server) measureRead(ctx context.Context, req *mcp.CallToolRequest, tool
 // source checks the request and reads its Document. It runs before any setup:
 // a request that fails here starts no Sidecar and touches no file but the
 // Document. ceiling is the folder that governs the settings searches, empty when
-// inline text names no directory.
-func (s *Server) source(in MeasureDocumentInput) (input measure.Input, ceiling string, err error) {
+// inline text names no directory. bound is the granted folder opened from the
+// grant that read the Document, so the settings searches use the folder that was
+// validated. The caller closes it; that never closes the grant's own handle.
+func (s *Server) source(in MeasureDocumentInput) (input measure.Input, ceiling string, bound *grants.Bound, err error) {
 	switch {
 	case in.Path == nil && in.Text == nil:
-		return input, "", newToolError("neither path nor text was given.", "Pass exactly one of path or text.")
+		return input, "", nil, newToolError("neither path nor text was given.", "Pass exactly one of path or text.")
 	case in.Path != nil && in.Text != nil:
-		return input, "", newToolError("both path and text were given.", "Pass exactly one of path or text.")
+		return input, "", nil, newToolError("both path and text were given.", "Pass exactly one of path or text.")
 	case in.Path != nil && in.Directory != nil:
-		return input, "", newToolError("directory cannot be used with path.", "Remove directory: a path selects its own folder. Only inline text takes directory.")
+		return input, "", nil, newToolError("directory cannot be used with path.", "Remove directory: a path selects its own folder. Only inline text takes directory.")
 	}
 	if in.Path != nil {
 		resolved, source, err := readDocument(s.cfg.Env, s.cfg.Grants, *in.Path)
 		if err != nil {
-			return input, "", err
+			return input, "", nil, err
 		}
-		return measure.Input{Path: resolved.Abs, Source: source}, resolved.Dir, nil
+		bound, err := resolved.Open()
+		if err != nil {
+			return input, "", nil, newToolError(fmt.Sprintf("file cannot be read: %s.", display(*in.Path)), "Check the path and permissions, then call measure_document again.")
+		}
+		return measure.Input{Path: resolved.Abs, Source: source}, resolved.Dir, bound, nil
 	}
 	if err := checkText(*in.Text); err != nil {
-		return input, "", err
+		return input, "", nil, err
 	}
 	input = measure.Input{Source: []byte(*in.Text)}
 	if in.Directory == nil {
-		return input, "", nil
+		return input, "", nil, nil
 	}
 	resolved, err := readDirectory(s.cfg.Env, s.cfg.Grants, *in.Directory)
 	if err != nil {
-		return input, "", err
+		return input, "", nil, err
+	}
+	bound, err = resolved.Open()
+	if err != nil {
+		return input, "", nil, newToolError(fmt.Sprintf("directory cannot be read: %s.", display(*in.Directory)), measureDirWords.unreadable)
 	}
 	input.Dir = resolved.Abs
-	return input, resolved.Dir, nil
+	return input, resolved.Dir, bound, nil
 }
 
 // boundaryNotices words the searches the grant ended. It states only what the

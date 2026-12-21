@@ -3,9 +3,11 @@ package grants
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 )
 
 // ErrOutside means a path lies outside every Folder Grant.
@@ -22,11 +24,33 @@ type Grant struct {
 
 	// also holds further granted spellings of the same folder.
 	also []string
+	// root is the folder opened once at startup. Every Bound of this grant
+	// shares it, so a replaced folder or a retargeted link cannot change what is
+	// granted. It is nil for a Grant built by hand.
+	root *os.Root
+	// id is the identity of the folder root holds.
+	id fs.FileInfo
+	// fold is true when the folder's volume ignores case, proven by identity.
+	fold bool
 }
 
-// Set is the Folder Grants of one server. It is read-only after New.
+// Set is the Folder Grants of one server. It is read-only after New. It holds
+// each granted folder open; Close releases them.
 type Set struct {
 	grants []Grant
+}
+
+// Close releases the folders the Set holds open. It is safe on a nil Set and
+// safe to call twice. A Bound opened from the Set must not be used afterwards.
+func (s *Set) Close() {
+	if s == nil {
+		return
+	}
+	for _, grant := range s.grants {
+		if grant.root != nil {
+			_ = grant.root.Close()
+		}
+	}
 }
 
 // New validates the folders of one launch. With neither group populated, the
@@ -57,21 +81,25 @@ func build(startDir string, readOnly, writable []string, implicit bool) (*Set, e
 		for _, entry := range list.entries {
 			grant, err := newGrant(entry, list.writable)
 			if err != nil {
+				set.Close()
 				return nil, err
 			}
 			duplicate := false
 			for i, kept := range set.grants {
-				same, err := sameFolder(kept.Dir, grant.Dir)
 				switch {
-				case err != nil || !same:
+				case !os.SameFile(kept.id, grant.id):
 				case kept.Writable != grant.Writable:
+					set.Close()
+					_ = grant.root.Close()
 					return nil, fmt.Errorf("%w: %q is in both the read-only and the writable list", ErrInvalid, entry)
 				default:
 					duplicate = true
 					set.grants[i].also = append(set.grants[i].also, grant.Dir, grant.Real)
 				}
 			}
-			if !duplicate {
+			if duplicate {
+				_ = grant.root.Close()
+			} else {
 				set.grants = append(set.grants, grant)
 			}
 		}
@@ -88,7 +116,10 @@ func newGrant(entry string, writable bool) (Grant, error) {
 	case !filepath.IsAbs(entry):
 		return Grant{}, fmt.Errorf("%w: %q is not an absolute path", ErrInvalid, entry)
 	}
-	dir := filepath.Clean(entry)
+	dir, err := CleanFolder(entry)
+	if err != nil {
+		return Grant{}, err
+	}
 	info, err := os.Stat(dir)
 	if err != nil {
 		return Grant{}, fmt.Errorf("%w: %q cannot be used: %v", ErrInvalid, entry, errors.Unwrap(err))
@@ -100,25 +131,72 @@ func newGrant(entry string, writable bool) (Grant, error) {
 	if err != nil {
 		return Grant{}, fmt.Errorf("%w: %q cannot be read: %v", ErrInvalid, entry, errors.Unwrap(err))
 	}
-	_ = root.Close()
+	// The grant is the folder this handle holds. Check it is the folder that was
+	// just validated, so a swap between the two steps cannot slip through.
+	id, err := root.Stat(".")
+	if err != nil || !id.IsDir() || !os.SameFile(id, info) {
+		_ = root.Close()
+		return Grant{}, fmt.Errorf("%w: %q changed while it was being opened", ErrInvalid, entry)
+	}
 	real, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		real = dir
+	} else if realInfo, statErr := os.Stat(real); statErr != nil || !os.SameFile(realInfo, id) {
+		real = dir
 	}
-	return Grant{Dir: dir, Real: filepath.Clean(real), Writable: writable}, nil
+	return Grant{Dir: dir, Real: filepath.Clean(real), Writable: writable, root: root, id: id, fold: foldsCase(dir)}, nil
 }
 
-// sameFolder compares directory identity, so two spellings of one folder match.
-func sameFolder(a, b string) (bool, error) {
-	infoA, err := os.Stat(a)
-	if err != nil {
-		return false, err
+// CleanFolder cleans an absolute folder path after checking that cleaning does
+// not change the directory it names. A link followed by ".." names the link
+// target's parent, while a lexical clean drops the link and names the link's
+// own parent; that path is rejected with ErrInvalid. A relative path, a path
+// with a placeholder and a path that does not exist come back unchanged for
+// the grant check to reject with its own wording.
+func CleanFolder(entry string) (string, error) {
+	if !filepath.IsAbs(entry) || strings.Contains(entry, "${") {
+		return entry, nil
 	}
-	infoB, err := os.Stat(b)
-	if err != nil {
-		return false, err
+	cleaned := filepath.Clean(entry)
+	if cleaned == entry {
+		return cleaned, nil
 	}
-	return os.SameFile(infoA, infoB), nil
+	raw, err := os.Stat(entry)
+	if err != nil {
+		return cleaned, nil
+	}
+	lexical, err := os.Stat(cleaned)
+	if err != nil {
+		return cleaned, nil
+	}
+	if !os.SameFile(raw, lexical) {
+		return "", fmt.Errorf("%w: %q names a different folder once its \"..\" is resolved through a link; pass the folder's own path", ErrInvalid, entry)
+	}
+	return cleaned, nil
+}
+
+// foldsCase reports whether dir's volume ignores case. It proves this by
+// identity: the folder name with its case swapped must be the same folder.
+func foldsCase(dir string) bool {
+	base := filepath.Base(dir)
+	swapped := strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsUpper(r):
+			return unicode.ToLower(r)
+		case unicode.IsLower(r):
+			return unicode.ToUpper(r)
+		}
+		return r
+	}, base)
+	if swapped == base {
+		return false
+	}
+	a, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	b, err := os.Stat(filepath.Join(filepath.Dir(dir), swapped))
+	return err == nil && os.SameFile(a, b)
 }
 
 // Grants returns the folders in the order they were given.
@@ -148,25 +226,59 @@ type Resolved struct {
 	Rel string
 	// Writable says whether the governing grant allows writes.
 	Writable bool
+
+	// root is the governing grant's retained folder handle.
+	root *os.Root
 }
 
 // Resolve finds the grant that governs abs: the most specific folder that holds
 // it, compared by path component. It is a lexical check on the cleaned path, so
 // ".." segments are gone before it and a sibling that shares a prefix is
 // outside. Links are checked when the path is opened, through Open.
+//
+// Every accepted spelling of a granted folder counts as the same folder: a path
+// named through a link alias is also tried under the folder's real path, and
+// the reverse, so a nested grant applies whichever spelling reached it.
 func (s *Set) Resolve(abs string) (Resolved, error) {
 	abs = filepath.Clean(abs)
+	grants := s.Grants()
+	candidates := []string{abs}
+	seen := map[string]bool{abs: true}
+	// Re-spell the path under every spelling of each grant that holds it, until
+	// no new spelling appears. The set of spellings is finite.
+	for i := 0; i < len(candidates) && i < 256; i++ {
+		for _, grant := range grants {
+			for _, spelling := range grant.spellings() {
+				rel, ok := withinFold(spelling, candidates[i], grant.fold)
+				if !ok {
+					continue
+				}
+				for _, other := range grant.spellings() {
+					if next := filepath.Join(other, rel); !seen[next] {
+						seen[next] = true
+						candidates = append(candidates, next)
+					}
+				}
+			}
+		}
+	}
 	var best Resolved
 	bestDepth := -1
-	for _, grant := range s.Grants() {
-		for _, spelling := range append([]string{grant.Dir, grant.Real}, grant.also...) {
-			rel, ok := within(spelling, abs)
-			if !ok {
+	for _, candidate := range candidates {
+		for _, grant := range grants {
+			// The most specific grant has the deepest real folder.
+			rank := depth(grant.Real)
+			if rank <= bestDepth {
 				continue
 			}
-			if depth := depth(spelling); depth > bestDepth {
-				bestDepth = depth
-				best = Resolved{Abs: filepath.Join(spelling, rel), Dir: spelling, Rel: filepath.ToSlash(rel), Writable: grant.Writable}
+			for _, spelling := range grant.spellings() {
+				rel, ok := withinFold(spelling, candidate, grant.fold)
+				if !ok {
+					continue
+				}
+				bestDepth = rank
+				best = Resolved{Abs: filepath.Join(spelling, rel), Dir: spelling, Rel: filepath.ToSlash(rel), Writable: grant.Writable, root: grant.root}
+				break
 			}
 		}
 	}
@@ -174,6 +286,10 @@ func (s *Set) Resolve(abs string) (Resolved, error) {
 		return Resolved{}, ErrOutside
 	}
 	return best, nil
+}
+
+func (g Grant) spellings() []string {
+	return append([]string{g.Dir, g.Real}, g.also...)
 }
 
 // depth counts the path components of a cleaned folder, so a filesystem root
@@ -190,7 +306,17 @@ func depth(dir string) int {
 }
 
 // within reports abs relative to base when it lies at or under base.
-func within(base, abs string) (string, bool) {
+func within(base, abs string) (string, bool) { return withinFold(base, abs, false) }
+
+// withinFold is within, comparing the components of base case-insensitively
+// when fold is true. The returned path keeps abs's own spelling.
+func withinFold(base, abs string, fold bool) (string, bool) {
+	if fold {
+		if rel, ok := foldRel(base, abs); ok {
+			return rel, true
+		}
+		return "", false
+	}
 	rel, err := filepath.Rel(base, abs)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return "", false
@@ -198,5 +324,46 @@ func within(base, abs string) (string, bool) {
 	return rel, true
 }
 
-// Open opens the governing folder as a root that no link can leave.
-func (r Resolved) Open() (*Bound, error) { return OpenBound(r.Dir) }
+// Open returns the governing folder as a Bound that no link can leave. It
+// shares the folder handle the Set opened at startup, so it is the folder that
+// was validated, whatever the path names now. A Resolved made without a Set
+// opens Dir by name. The caller closes the Bound; that never closes the Set's
+// handle.
+func (r Resolved) Open() (*Bound, error) {
+	if r.root == nil {
+		return OpenBound(r.Dir)
+	}
+	return &Bound{dir: filepath.Clean(r.Dir), root: r.root, shared: true}, nil
+}
+
+// foldRel is the case-insensitive form of filepath.Rel for an abs under base.
+func foldRel(base, abs string) (string, bool) {
+	sep := string(filepath.Separator)
+	b := strings.Split(strings.TrimPrefix(base, filepath.VolumeName(base)), sep)
+	a := strings.Split(strings.TrimPrefix(abs, filepath.VolumeName(abs)), sep)
+	if !strings.EqualFold(filepath.VolumeName(base), filepath.VolumeName(abs)) {
+		return "", false
+	}
+	trim := func(parts []string) []string {
+		var out []string
+		for _, part := range parts {
+			if part != "" {
+				out = append(out, part)
+			}
+		}
+		return out
+	}
+	b, a = trim(b), trim(a)
+	if len(a) < len(b) {
+		return "", false
+	}
+	for i := range b {
+		if !strings.EqualFold(a[i], b[i]) {
+			return "", false
+		}
+	}
+	if len(a) == len(b) {
+		return ".", true
+	}
+	return filepath.Join(a[len(b):]...), true
+}

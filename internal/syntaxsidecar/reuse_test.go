@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -356,8 +357,10 @@ func TestACancelledOrFailedStartupHoldsNoTurn(t *testing.T) {
 
 		p.block = make(chan struct{})
 		ctx, cancel := context.WithCancel(context.Background())
-		pending := acquireAsync(ctx, r, target(p, ""))
-		waitFor(t, "the start to begin", func() bool { return p.Connections() == 2 })
+		// A new revision forces a new worker on both transports, so the call
+		// blocks in its own Connect: the third connection.
+		pending := acquireAsync(ctx, r, target(p, "next"))
+		waitFor(t, "the start to begin", func() bool { return p.Connections() == 3 })
 		cancel()
 		if got := outcome(t, pending); !errors.Is(got.err, context.Canceled) {
 			t.Fatalf("a cancelled start returned %v", got.err)
@@ -576,5 +579,70 @@ func TestStoppingTheServerWaitsForAStartingWorkerToBeReaped(t *testing.T) {
 	}
 	if err := <-pending; err == nil {
 		t.Fatal("the cancelled start was reported as success")
+	}
+}
+
+// retireIdleChild leaves a private child retiring: its idle timer fired and its
+// Close is blocked until the returned release is called.
+func retireIdleChild(t *testing.T) (r *syntaxsidecar.Reuse, p *pool, release func()) {
+	t.Helper()
+	p = newPool(t, true)
+	clock := &fakeClock{}
+	r = newReuse(clock)
+	_ = mustAcquire(t, r, target(p, "")).Close()
+	w := p.Worker(0)
+	w.closeHold, w.closeStarted = make(chan struct{}), make(chan struct{})
+	go clock.Advance(syntaxsidecar.PrivateIdle)
+	select {
+	case <-w.closeStarted:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the idle timer never retired the child")
+	}
+	var once sync.Once
+	release = func() { once.Do(func() { close(w.closeHold) }) }
+	t.Cleanup(release)
+	return r, p, release
+}
+
+func TestCloseWaitsForAnIdleRetirementInFlight(t *testing.T) {
+	r, _, release := retireIdleChild(t)
+	closed := make(chan struct{})
+	go func() {
+		r.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+		t.Fatal("Close returned while the retired child was still closing")
+	case <-time.After(100 * time.Millisecond):
+	}
+	release()
+	select {
+	case <-closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Close never returned after the child closed")
+	}
+}
+
+func TestAReplacementWaitsForAnIdleRetirementInFlight(t *testing.T) {
+	r, p, release := retireIdleChild(t)
+	defer r.Close()
+	pending := acquireAsync(context.Background(), r, target(p, ""))
+	select {
+	case <-pending:
+		t.Fatal("a replacement started while the old child was still closing")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if p.Connections() != 1 {
+		t.Fatalf("connections = %d, want 1 while the old child closes", p.Connections())
+	}
+	release()
+	got := outcome(t, pending)
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	_ = got.client.Close()
+	if p.Connections() != 2 {
+		t.Fatalf("connections = %d, want the replacement after the old child closed", p.Connections())
 	}
 }

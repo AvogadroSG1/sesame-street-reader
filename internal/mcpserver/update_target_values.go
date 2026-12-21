@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -29,8 +30,9 @@ const (
 // UpdateTargetValuesInput is the update_target_values request. Set maps metric
 // keys to JSON numbers and Unset lists keys to remove.
 type UpdateTargetValuesInput struct {
-	Scope     string         `json:"scope"`
-	Directory string         `json:"directory,omitempty"`
+	Scope string `json:"scope"`
+	// Directory is a pointer so an explicit "" differs from an omitted field.
+	Directory *string        `json:"directory,omitempty"`
 	Set       map[string]any `json:"set,omitempty"`
 	Unset     []string       `json:"unset,omitempty"`
 }
@@ -122,10 +124,14 @@ func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolReques
 	if in.Scope != scopeUser && in.Scope != scopeProject {
 		return nil, nil, newToolError("scope is missing or unknown.", "Nothing was written. Pass scope user for User Preferences, or project with a directory for one Project Config.")
 	}
-	if in.Scope == scopeUser && in.Directory != "" {
+	if in.Scope == scopeUser && in.Directory != nil {
 		return nil, nil, newToolError("directory is not allowed with scope user.", "Nothing was written. Omit directory to edit User Preferences, or pass scope project to edit a Project Config.")
 	}
-	if in.Scope == scopeProject && strings.TrimSpace(in.Directory) == "" {
+	directory := ""
+	if in.Directory != nil {
+		directory = *in.Directory
+	}
+	if in.Scope == scopeProject && strings.TrimSpace(directory) == "" {
 		return nil, nil, newToolError("directory is required with scope project.", "Nothing was written. Pass the existing directory that holds the Project Config, or pass scope user.")
 	}
 	if len(in.Set) == 0 && len(in.Unset) == 0 {
@@ -154,7 +160,7 @@ func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolReques
 			return nil, nil, planFailure(err, s.cfg.Grants)
 		}
 	} else {
-		resolved, terr := resolveInside(s.cfg.Env, s.cfg.Grants, "directory", in.Directory, func() *toolError { return deniedProjectEdit(s.cfg.Grants) })
+		resolved, terr := resolveInside(s.cfg.Env, s.cfg.Grants, "directory", directory, func() *toolError { return deniedProjectEdit(s.cfg.Grants) })
 		if terr != nil {
 			return nil, nil, terr
 		}
@@ -162,12 +168,17 @@ func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolReques
 			return nil, nil, deniedProjectEdit(s.cfg.Grants)
 		}
 		if bound, err = resolved.Open(); err != nil {
-			return nil, nil, newToolError(fmt.Sprintf("directory cannot be read: %s.", display(in.Directory)), "Nothing was written. Check the folder and permissions, then call update_target_values again.")
+			return nil, nil, newToolError(fmt.Sprintf("directory cannot be read: %s.", display(directory)), "Nothing was written. Check the folder and permissions, then call update_target_values again.")
 		}
 		defer bound.Close()
 		ceiling = resolved.Dir
 		if pending, err = preferences.PlanProject(s.cfg.Env, bound, resolved.Abs, edit); err != nil {
 			return nil, nil, planFailure(err, s.cfg.Grants)
+		}
+		// The most specific grant governs the final destination too: the
+		// preferences folder and the file, not just the project directory.
+		if pending.Writes() && !s.destinationWritable(resolved.Abs, pending) {
+			return nil, nil, deniedProjectEdit(s.cfg.Grants)
 		}
 	}
 
@@ -190,6 +201,19 @@ func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolReques
 		return nil, nil, newToolError(fmt.Sprintf("the preferences could not be written: %s.", display(err.Error())), "Nothing was changed. Check the folder and its permissions, then call update_target_values again.")
 	}
 	return res, nil, nil
+}
+
+// destinationWritable is true when every folder and file the edit writes lies
+// under a writable Folder Grant, the most specific one that holds it.
+func (s *Server) destinationWritable(dir string, pending *preferences.Pending) bool {
+	file := pending.Path()
+	for _, path := range []string{filepath.Dir(file), file, dir} {
+		resolved, err := s.cfg.Grants.Resolve(path)
+		if err != nil || !resolved.Writable {
+			return false
+		}
+	}
+	return true
 }
 
 // planFailure turns a refused plan into the tool's error. Nothing was written.

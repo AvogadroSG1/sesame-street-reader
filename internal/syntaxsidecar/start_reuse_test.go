@@ -224,3 +224,51 @@ func TestOneReuseServesSuccessiveMeasurementsFromOneWarmWorker(t *testing.T) {
 		t.Fatalf("the worker saw %d batches, want the Document measured again on each call", got)
 	}
 }
+
+// A measurement that waited in the queue while a repair published a new managed
+// revision must use that revision, not the one it read before it queued.
+func TestAQueuedMeasurementRereadsTheManagedRevisionWhenAdmitted(t *testing.T) {
+	root, env := managedRoot(t)
+	clock := &fakeClock{}
+	reuse := newReuse(clock)
+	defer reuse.Close()
+	p := newPool(t, true)
+	hold := mustAcquire(t, reuse, target(p, ""))
+
+	var mu sync.Mutex
+	var revisions []string
+	connect := func(ctx context.Context, cfg sidecar.Config) (syntaxsidecar.Client, error) {
+		mu.Lock()
+		revisions = append(revisions, cfg.Revision)
+		mu.Unlock()
+		return p.Connect(ctx, cfg)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := analyze(t, context.Background(), syntaxsidecar.Options{Env: env, Connect: connect, Reuse: reuse})
+		done <- err
+	}()
+	waitFor(t, "the measurement to queue", func() bool { return clock.Made() == 1 })
+	// A repair finishes during the wait.
+	run, err := sidecarsetup.Begin(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run.Complete(nil); err != nil {
+		t.Fatal(err)
+	}
+	_ = hold.Close()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the measurement never returned")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(revisions) != 1 || revisions[0] != "1" {
+		t.Fatalf("connected with revisions %q, want one worker for the repaired revision 1", revisions)
+	}
+}

@@ -133,3 +133,17 @@ func TestRepoLayerBoundedRefusesASetFileThatLinksOut(t *testing.T) {
 		t.Fatal("a Vocabulary Set was read through a link out of the folder")
 	}
 }
+
+// S08: a .git entry that cannot be probed is an error, never an absent marker,
+// so the search cannot run on into a parent project's Vocabulary Sets.
+func TestRepoLayerBoundedReportsAnEscapingGitProbe(t *testing.T) {
+	ceiling, bound := boundedTree(t)
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(ceiling, ".git")); err != nil {
+		t.Skipf("links cannot be created here: %v", err)
+	}
+	_, _, err := RepoLayerBounded(bound, filepath.Join(ceiling, "sub"))
+	if !errors.Is(err, grants.ErrEscapes) {
+		t.Fatalf("RepoLayerBounded error = %v, want ErrEscapes from the .git probe", err)
+	}
+}

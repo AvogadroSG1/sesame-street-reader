@@ -30,6 +30,8 @@ var (
 type Bound struct {
 	dir  string
 	root *os.Root
+	// shared is true when root belongs to a Set, which closes it.
+	shared bool
 }
 
 // OpenBound opens dir, an absolute folder, as a Bound.
@@ -42,9 +44,9 @@ func OpenBound(dir string) (*Bound, error) {
 	return &Bound{dir: dir, root: root}, nil
 }
 
-// Close releases the folder.
+// Close releases the folder, unless a Set holds it.
 func (b *Bound) Close() {
-	if b != nil && b.root != nil {
+	if b != nil && b.root != nil && !b.shared {
 		_ = b.root.Close()
 	}
 }
@@ -102,33 +104,42 @@ func (b *Bound) Lstat(abs string) (fs.FileInfo, error) {
 // opened for reading when a Stat can tell first, and the read is bounded
 // either way.
 func (b *Bound) ReadFile(abs string, limit int64) ([]byte, error) {
+	data, _, err := b.ReadFileInfo(abs, limit)
+	return data, err
+}
+
+// ReadFileInfo is ReadFile that also returns the identity of the file it read,
+// taken from the same open handle. A file replaced after the read therefore
+// never shares the identity of the contents returned here.
+func (b *Bound) ReadFileInfo(abs string, limit int64) ([]byte, fs.FileInfo, error) {
 	rel, err := b.rel(abs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	info, err := b.root.Stat(rel)
 	if err != nil {
-		return nil, wrap(err)
+		return nil, nil, wrap(err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, ErrNotRegular
+		return nil, nil, ErrNotRegular
 	}
 	file, err := b.root.OpenFile(rel, readFlags(), 0)
 	if err != nil {
-		return nil, wrap(err)
+		return nil, nil, wrap(err)
 	}
 	defer func() { _ = file.Close() }()
-	if opened, err := file.Stat(); err != nil || !opened.Mode().IsRegular() {
-		return nil, ErrNotRegular
+	opened, err := file.Stat()
+	if err != nil || !opened.Mode().IsRegular() {
+		return nil, nil, ErrNotRegular
 	}
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if int64(len(data)) > limit {
-		return nil, ErrTooLarge
+		return nil, nil, ErrTooLarge
 	}
-	return data, nil
+	return data, opened, nil
 }
 
 // Sub returns the folder abs inside the Bound as a file system. It reads

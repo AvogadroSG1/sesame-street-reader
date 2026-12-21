@@ -52,6 +52,10 @@ type Target struct {
 	// Config is resolved afresh for the call: interpreter, model cache and
 	// managed revision.
 	Config sidecar.Config
+	// Refresh, when set, returns Config with the managed revision read afresh. A
+	// call that queued runs it when it is admitted, so a repair that finished
+	// during the wait is seen before a worker is chosen or connected.
+	Refresh func(sidecar.Config) sidecar.Config
 	// Live reports whether an installer owns the managed root. Nil means never.
 	Live func() bool
 	// Connect starts or dials a worker. It runs only when the call holds the turn.
@@ -86,6 +90,10 @@ type Reuse struct {
 	idle     *child
 	idleGen  uint64
 	idleTime Timer
+	// retiring counts idle children whose timer removed them from tracking and
+	// whose Close has not returned. retired is signalled when it falls.
+	retiring int
+	retired  *sync.Cond
 }
 
 // child is a private subprocess kept between calls.
@@ -123,6 +131,7 @@ func NewReuse(opts ReuseOptions) *Reuse {
 		r.idleTTL = PrivateIdle
 	}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
+	r.retired = sync.NewCond(&r.mu)
 	return r
 }
 
@@ -298,6 +307,16 @@ func (c *child) usable(cfg sidecar.Config) bool {
 // is still right, otherwise a new worker started after the old one is reaped.
 func (r *Reuse) admit(ctx context.Context, t Target) (Client, error) {
 	r.mu.Lock()
+	// A child retired by its idle timer is still closing. No replacement starts
+	// before it is reaped.
+	for r.retiring > 0 && !r.closed {
+		r.retired.Wait()
+	}
+	if t.Refresh != nil {
+		// Read afresh, with the turn held: a repair may have finished while the
+		// call queued. Config reads only files, so holding the lock is brief.
+		t.Config = t.Refresh(t.Config)
+	}
 	if r.closed {
 		r.mu.Unlock()
 		return nil, &UnavailableError{Reason: stoppingReason}
@@ -365,8 +384,13 @@ func (r *Reuse) expire(gen uint64) {
 		return
 	}
 	c := r.takeIdleLocked()
+	r.retiring++
 	r.mu.Unlock()
 	_ = c.client.Close()
+	r.mu.Lock()
+	r.retiring--
+	r.retired.Broadcast()
+	r.mu.Unlock()
 }
 
 // Close stops the server's use of the Sidecar. It stops admission, cancels the
@@ -393,6 +417,12 @@ func (r *Reuse) Close() {
 	// A start in flight was cancelled above. Wait until it has killed and reaped
 	// the child it spawned, or closed the client it got.
 	r.connecting.Wait()
+	// So is a child the idle timer retired just before: wait until it is reaped.
+	r.mu.Lock()
+	for r.retiring > 0 {
+		r.retired.Wait()
+	}
+	r.mu.Unlock()
 }
 
 // lease is one call's use of the Sidecar. Closing it ends the call's turn.

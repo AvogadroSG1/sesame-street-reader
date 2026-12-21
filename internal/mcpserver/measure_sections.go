@@ -173,17 +173,29 @@ func (s *Server) measureSections(ctx context.Context, req *mcp.CallToolRequest, 
 
 	source := MeasureDocumentInput{Path: in.Path, Text: in.Text, Directory: in.Directory}
 	// The source checks run first and before any setup, as for measure_document.
-	input, ceiling, err := s.source(source)
+	input, ceiling, bound, err := s.source(source)
 	if err != nil {
 		return nil, nil, err
 	}
+	defer bound.Close()
 	if len(in.Sections) == 0 {
 		return nil, nil, newToolError("sections is empty.", "Pass at least one position or heading in sections. measure_document lists the positions.")
 	}
 	if faultHook != nil {
 		faultHook(s.cfg.Env)
 	}
-	measured, err := s.measureRead(ctx, req, "measure_sections", input, ceiling)
+	sh := s.shapeOf(ctx, req)
+	var (
+		payload   measure.Payload
+		positions []int
+	)
+	measured, err := s.measureRead(ctx, req, "measure_sections", input, ceiling, bound, func(result measure.Result) error {
+		// Unknown positions and headings fail before setup can prompt or install.
+		payload = measure.BuildPayload(result.Report, result.Sets, result.Preferences)
+		var err error
+		positions, err = resolveSelectors(sh, payload, in.Sections)
+		return err
+	})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -191,12 +203,6 @@ func (s *Server) measureSections(ctx context.Context, req *mcp.CallToolRequest, 
 		return measured.prompt, nil, nil
 	}
 	ceiling = measured.ceiling
-	payload := measure.BuildPayload(measured.Report, measured.Sets, measured.Preferences)
-	sh := s.shapeOf(ctx, req)
-	positions, err := resolveSelectors(sh, payload, in.Sections)
-	if err != nil {
-		return nil, nil, err
-	}
 	includeText := in.IncludeText != nil && *in.IncludeText
 	details, err := sectionDetails(payload, positions, includeText)
 	if err != nil {
@@ -215,6 +221,8 @@ func (s *Server) measureSections(ctx context.Context, req *mcp.CallToolRequest, 
 // order and with repeats. Any failure is a bounded tool error.
 func resolveSelectors(sh shape, payload measure.Payload, selectors []Selector) ([]int, error) {
 	positions := make([]int, len(selectors))
+	// The headings are indexed once, when the first heading selector needs them.
+	var byHeading map[string][]int
 	for i, selector := range selectors {
 		if selector.Position != nil {
 			position := *selector.Position
@@ -226,12 +234,13 @@ func resolveSelectors(sh shape, payload measure.Payload, selectors []Selector) (
 			positions[i] = position
 			continue
 		}
-		var matches []int
-		for position, section := range payload.Sections {
-			if section.Title == selector.Heading {
-				matches = append(matches, position)
+		if byHeading == nil {
+			byHeading = make(map[string][]int, len(payload.Sections))
+			for position, section := range payload.Sections {
+				byHeading[section.Title] = append(byHeading[section.Title], position)
 			}
 		}
+		matches := byHeading[selector.Heading]
 		switch len(matches) {
 		case 0:
 			return nil, newToolError(
@@ -283,6 +292,11 @@ func ambiguousHeading(sh shape, heading string, matches []int) *toolError {
 // sees.
 func sectionDetails(payload measure.Payload, positions []int, includeText bool) (map[int]SectionDetail, error) {
 	details := map[int]SectionDetail{}
+	// The blocks are grouped once, by Section.
+	blocksOf := map[int][]int{}
+	for i, block := range payload.Blocks {
+		blocksOf[block.Section] = append(blocksOf[block.Section], i)
+	}
 	for _, position := range positions {
 		if _, done := details[position]; done {
 			continue
@@ -292,11 +306,8 @@ func sectionDetails(payload measure.Payload, positions []int, includeText bool) 
 			return nil, err
 		}
 		detail := SectionDetail{Position: position, Section: section, Blocks: []json.RawMessage{}}
-		for _, block := range payload.Blocks {
-			if block.Section != position {
-				continue
-			}
-			encoded, err := encodeSection(block, includeText)
+		for _, index := range blocksOf[position] {
+			encoded, err := encodeSection(payload.Blocks[index], includeText)
 			if err != nil {
 				return nil, err
 			}
@@ -366,7 +377,18 @@ func packSections(sh shape, out MeasureSectionsResult, positions []int, details 
 	// A longer prefix holds more Section data and a shorter omission list, and a
 	// Section is far longer than the list entries it removes, so the fitting
 	// counts are a prefix of 0..total.
-	count := sort.Search(total, func(i int) bool {
+	// Each Section is written twice, as structured content and as text, and the
+	// text copy alone is capped. So a prefix whose Section data exceeds the text
+	// limit cannot fit, and no candidate that long is ever built.
+	limit, used := 0, 0
+	for limit < total {
+		used += sectionBytes(details[positions[limit]])
+		if used > MaxTextBytes {
+			break
+		}
+		limit++
+	}
+	count := sort.Search(limit, func(i int) bool {
 		_, ok, err := candidate(i + 1)
 		return err != nil || !ok
 	})
@@ -384,6 +406,16 @@ func packSections(sh shape, out MeasureSectionsResult, positions []int, details 
 		sh.note.Omitted()
 	}
 	return res, nil
+}
+
+// sectionBytes is the encoded size of one Section's data, a lower bound of what
+// it adds to the text copy of a result.
+func sectionBytes(detail SectionDetail) int {
+	size := len(detail.Section)
+	for _, block := range detail.Blocks {
+		size += len(block)
+	}
+	return size
 }
 
 // sectionsTooLarge words the error for a request in which not even the first

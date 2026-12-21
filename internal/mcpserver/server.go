@@ -92,6 +92,9 @@ type Server struct {
 	// reuse grants measurements one exclusive turn of the Sidecar and keeps the
 	// private child between them. It lives as long as the server.
 	reuse *syntaxsidecar.Reuse
+	// epoch counts the approvals spent. A consent token binds to the epoch it was
+	// issued in, so each approval starts at most one installation attempt.
+	epoch atomic.Uint64
 	// nonce makes the state a retry echoes specific to this server.
 	nonce string
 	// tel records one trace and the measurements of each dispatched tool call.
@@ -180,8 +183,12 @@ func (s *Server) drain() {
 
 // Close stops admission to the Sidecar, cancels queued and active Sidecar work
 // and closes the children this server owns. It leaves shared daemons and
-// installers alone. It is safe to call more than once.
-func (s *Server) Close() { s.reuse.Close() }
+// installers alone. It also releases the Folder Grants it holds open, the
+// default ones it built included. It is safe to call more than once.
+func (s *Server) Close() {
+	s.reuse.Close()
+	s.cfg.Grants.Close()
+}
 
 // MCP returns the underlying SDK server, for tests that connect in memory.
 func (s *Server) MCP() *mcp.Server { return s.mcp }

@@ -117,9 +117,14 @@ func runSidecarInstall(ctx context.Context, stdout, stderr io.Writer, dir string
 	if errors.Is(err, sidecarsetup.ErrWorkersStarting) {
 		return fmt.Errorf("a sidecar worker is still loading its models for %s: close the servers using it or wait a minute, then run this command again", root)
 	}
-	if err != nil {
-		// The state is a report. An unwritable root surfaces from the install itself.
+	if errors.Is(err, sidecarsetup.ErrNoLocking) {
+		// A platform without file locks has nothing to coordinate with.
 		return runSidecarInstallStaged(ctx, sidecarGOOS, stdout, stderr, dir, func(string) {})
+	}
+	if err != nil {
+		// Fail closed: an installer that cannot take the lock, publish its state or
+		// pass the worker barrier must not run uncoordinated.
+		return fmt.Errorf("cannot coordinate the install for %s: %w", root, err)
 	}
 	err = runSidecarInstallStaged(ctx, sidecarGOOS, stdout, stderr, dir, run.Stage)
 	// A successful install that cannot publish its revision is a failed setup.

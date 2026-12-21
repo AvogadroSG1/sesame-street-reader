@@ -7,6 +7,21 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// checkIndexStart rejects an index_start outside an index of count rows.
+func checkIndexStart(start *int, count int) error {
+	first := 0
+	if start != nil {
+		first = *start
+	}
+	// Zero is the first position of an index with no rows too.
+	if first < 0 || first > count || (first == count && first != 0) {
+		return newToolError(
+			fmt.Sprintf("index_start %d is outside the Section index, which has %d Sections.", first, count),
+			"Restart with index_start 0, or omit it.")
+	}
+	return nil
+}
+
 // indexPage returns the page of the Section index that starts at *start (zero
 // when nil). It holds the longest run of whole rows that keeps the encoded
 // result and its text copy within both limits, with the Document summary and,
@@ -14,15 +29,12 @@ import (
 // page that makes no progress: when no row fits it is a bounded size error.
 // out carries everything but the rows; it is not changed.
 func (s *Server) indexPage(sh shape, out MeasureDocumentResult, rows []SectionRow, start *int) (*mcp.CallToolResult, error) {
+	if err := checkIndexStart(start, len(rows)); err != nil {
+		return nil, err
+	}
 	first := 0
 	if start != nil {
 		first = *start
-	}
-	// Zero is the first position of an index with no rows too.
-	if first < 0 || first > len(rows) || (first == len(rows) && first != 0) {
-		return nil, newToolError(
-			fmt.Sprintf("index_start %d is outside the Section index, which has %d Sections.", first, len(rows)),
-			"Restart with index_start 0, or omit it.")
 	}
 	candidate := func(count int) (*mcp.CallToolResult, error) {
 		page := out

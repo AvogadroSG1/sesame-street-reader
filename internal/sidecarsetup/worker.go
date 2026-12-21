@@ -18,6 +18,11 @@ var ErrSetupLive = errors.New("a sidecar install is running for this root")
 // unguarded, as it did before guards existed.
 var errNoLock = errors.New("install locking is not supported on this platform")
 
+// ErrNoLocking is returned by Begin on a platform that has no file locks. It is
+// the only coordination failure a caller may run past. Every other failure means
+// an installer must not start.
+var ErrNoLocking = errNoLock
+
 // ErrWorkersStarting is returned by Begin when a worker's ready handshake did
 // not end in time. The installer released the root and changed nothing.
 var ErrWorkersStarting = errors.New("a sidecar worker is still starting for this root")
