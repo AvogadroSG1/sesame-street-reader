@@ -12,7 +12,6 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
@@ -88,7 +87,7 @@ func (s *Server) addMeasureSections() {
 		InputSchema:  measureSectionsInputSchema(),
 		OutputSchema: measureSectionsOutputSchema(),
 	}
-	mcp.AddTool[MeasureSectionsInput, any](s.mcp, tool, s.measureSections)
+	mcp.AddTool[MeasureSectionsInput, any](s.mcp, tool, noteSize(s.measureSections))
 }
 
 func measureSectionsInputSchema() *jsonschema.Schema {
@@ -159,7 +158,7 @@ func measureSectionsOutputSchema() *jsonschema.Schema {
 // measureSections re-measures the Document and returns the selected Sections. It
 // keeps nothing between calls. A panic inside becomes a tool error.
 func (s *Server) measureSections(ctx context.Context, req *mcp.CallToolRequest, in MeasureSectionsInput) (result *mcp.CallToolResult, _ any, err error) {
-	ctx, span := otel.Tracer(instrumentationName).Start(ctx, "mcp.tool.measure_sections")
+	ctx, span := s.tel.tracer.Start(ctx, "mcp.tool.measure_sections")
 	defer span.End()
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -168,7 +167,7 @@ func (s *Server) measureSections(ctx context.Context, req *mcp.CallToolRequest, 
 			err = newToolError("measure_sections hit an internal error.", "The server is still running. Call measure_sections again; if it keeps failing, report it with the server's stderr log.")
 		}
 		if err != nil {
-			span.SetStatus(codes.Error, "tool error")
+			span.SetStatus(codes.Error, "")
 		}
 	}()
 
@@ -189,7 +188,7 @@ func (s *Server) measureSections(ctx context.Context, req *mcp.CallToolRequest, 
 	}
 	ceiling := measured.ceiling
 	payload := measure.BuildPayload(measured.Report, measured.Sets, measured.Preferences)
-	sh := s.shapeOf(req)
+	sh := s.shapeOf(ctx, req)
 	positions, err := resolveSelectors(sh, payload, in.Sections)
 	if err != nil {
 		return nil, nil, err
@@ -375,7 +374,10 @@ func packSections(sh shape, out MeasureSectionsResult, positions []int, details 
 		return nil, err
 	}
 	if !ok {
-		return nil, newToolError("the Sections are too large to return within the result limit.", "Request fewer selectors at a time.")
+		return nil, newSizeError("the Sections are too large to return within the result limit.", "Request fewer selectors at a time.")
+	}
+	if count < total {
+		sh.note.Omitted()
 	}
 	return res, nil
 }
@@ -388,7 +390,7 @@ func sectionsTooLarge(sh shape, out MeasureSectionsResult, positions []int, deta
 	alone := out
 	alone.Sections = []SectionDetail{details[first]}
 	if res, err := sh.build(alone); err == nil && sh.fits(res) && len(positions) > 1 {
-		return newToolError(
+		return newSizeError(
 			fmt.Sprintf("the omission report for %d requested Sections is too large to return with a Section.", len(positions)),
 			"Request fewer selectors at a time.")
 	}
@@ -396,5 +398,5 @@ func sectionsTooLarge(sh shape, out MeasureSectionsResult, positions []int, deta
 	if includeText {
 		hint = "Retry with include_text: false. If it still cannot fit, measure a smaller excerpt of the Document. An excerpt is a new Document, so its positions and scores may differ."
 	}
-	return newToolError(fmt.Sprintf("the Section at position %d is too large to return within the result limit.", first), hint)
+	return newSizeError(fmt.Sprintf("the Section at position %d is too large to return within the result limit.", first), hint)
 }

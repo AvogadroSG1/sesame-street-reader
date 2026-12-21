@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"go.opentelemetry.io/otel"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
@@ -76,7 +75,7 @@ func (s *Server) addUpdateTargetValues() {
 		InputSchema:  updateInputSchema(),
 		OutputSchema: targetValuesOutputSchema(),
 	}
-	mcp.AddTool[UpdateTargetValuesInput, any](s.mcp, tool, s.updateTargetValues)
+	mcp.AddTool[UpdateTargetValuesInput, any](s.mcp, tool, noteSize(s.updateTargetValues))
 }
 
 // validKeys is the recovery text for a key or value the schema refuses.
@@ -116,7 +115,7 @@ func deniedProjectEdit(set *grants.Set) *toolError {
 // validates the whole change and the size of the full result before it writes,
 // then replaces the file atomically. It keeps nothing between calls.
 func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolRequest, in UpdateTargetValuesInput) (result *mcp.CallToolResult, _ any, err error) {
-	_, span := otel.Tracer(instrumentationName).Start(ctx, "mcp.tool.update_target_values")
+	_, span := s.tel.tracer.Start(ctx, "mcp.tool.update_target_values")
 	defer span.End()
 	defer s.guardListing("update_target_values", span, &result, &err)
 
@@ -180,12 +179,12 @@ func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolReques
 	if in.Scope == scopeProject {
 		notices = boundaryNotices(ceiling, measure.Shortened{Preferences: shortened})
 	}
-	res, fits, err := s.shapeOf(req).targetValuesResult(payload, notices)
+	res, fits, err := s.shapeOf(ctx, req).targetValuesResult(payload, notices)
 	if err != nil {
 		return nil, nil, err
 	}
 	if !fits {
-		return nil, nil, newToolError("the Target Values after the change are too large to return within the result limit.", editTooLargeHint)
+		return nil, nil, newSizeError("the Target Values after the change are too large to return within the result limit.", editTooLargeHint)
 	}
 	if err := pending.Commit(); err != nil {
 		return nil, nil, newToolError(fmt.Sprintf("the preferences could not be written: %s.", display(err.Error())), "Nothing was changed. Check the folder and its permissions, then call update_target_values again.")

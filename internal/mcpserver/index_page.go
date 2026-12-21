@@ -47,9 +47,10 @@ func (s *Server) indexPage(sh shape, out MeasureDocumentResult, rows []SectionRo
 		return nil, err
 	}
 	if !ok {
-		return nil, newToolError("the Document summary is too large to return within the result limit.", "Measure a smaller excerpt of the Document.")
+		return nil, newSizeError("the Document summary is too large to return within the result limit.", "Measure a smaller excerpt of the Document.")
 	}
 	if remaining == 0 {
+		sh.note.IndexPage()
 		return empty, nil
 	}
 	count := sort.Search(remaining, func(i int) bool {
@@ -57,7 +58,7 @@ func (s *Server) indexPage(sh shape, out MeasureDocumentResult, rows []SectionRo
 		return err != nil || !ok
 	})
 	if count == 0 {
-		return nil, newToolError(
+		return nil, newSizeError(
 			fmt.Sprintf("the Section index row at position %d is too large to return within the result limit.", first),
 			"Use a shorter heading or measure a smaller excerpt of the Document.")
 	}
@@ -66,7 +67,11 @@ func (s *Server) indexPage(sh shape, out MeasureDocumentResult, rows []SectionRo
 		return nil, err
 	}
 	if !ok {
-		return nil, newToolError("the Section index page is too large to return within the result limit.", "Measure a smaller excerpt of the Document.")
+		return nil, newSizeError("the Section index page is too large to return within the result limit.", "Measure a smaller excerpt of the Document.")
+	}
+	// A continuation, or a page that starts above zero, is an index page.
+	if first > 0 || first+count < len(rows) {
+		sh.note.IndexPage()
 	}
 	return res, nil
 }

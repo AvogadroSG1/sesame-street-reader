@@ -85,19 +85,21 @@ func featurePaths() []string {
 
 // world is the state of one scenario.
 type world struct {
-	work         string // the docs repo the command runs in
-	config       string // XDG_CONFIG_HOME
-	env          []string
-	stdout       string
-	stderr       string
-	exitCode     int
-	mcp          *mcpSession       // the running `mcp` child, when a scenario started one
-	mcpOthers    []*mcpSession     // servers a scenario set aside to start another
-	cleanups     []func()          // run before the scenario's folders are removed
-	mcpRequested []int             // the positions of the last measure_sections request
-	skillPages   []string          // every skills/list page the host walked
-	tree         map[string]string // a snapshot of the folder tree, for the edit scenarios
-	installRun   *sidecarsetup.Run // an install this scenario holds open at the data directory
+	work          string // the docs repo the command runs in
+	config        string // XDG_CONFIG_HOME
+	env           []string
+	stdout        string
+	stderr        string
+	exitCode      int
+	mcp           *mcpSession       // the running `mcp` child, when a scenario started one
+	mcpOthers     []*mcpSession     // servers a scenario set aside to start another
+	cleanups      []func()          // run before the scenario's folders are removed
+	mcpRequested  []int             // the positions of the last measure_sections request
+	skillPages    []string          // every skills/list page the host walked
+	tree          map[string]string // a snapshot of the folder tree, for the edit scenarios
+	installRun    *sidecarsetup.Run // an install this scenario holds open at the data directory
+	collector     *otlpCollector    // the local OTLP receiver a telemetry scenario started
+	incomingTrace string            // the trace id a host sent as incoming trace context
 }
 
 func initializeScenario(sc *godog.ScenarioContext) {

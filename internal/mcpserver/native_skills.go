@@ -5,8 +5,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"sync"
 
-	"go.opentelemetry.io/otel"
-
 	"github.com/AvogadroSG1/sesame-street-reader/internal/skillsext"
 	"github.com/AvogadroSG1/sesame-street-reader/skills"
 )
@@ -41,7 +39,7 @@ func (s *Server) addNativeSkills() {
 	if err != nil {
 		panic(fmt.Sprintf("sesame-street-reader: the bundled skills cannot be served: %v", err))
 	}
-	if err := skillsext.Add(s.mcp, catalog, skillsext.Options{Tracer: otel.Tracer(instrumentationName)}); err != nil {
+	if err := skillsext.Add(s.mcp, catalog, skillsext.Options{Tracer: s.tel.tracer}); err != nil {
 		panic(fmt.Sprintf("sesame-street-reader: registering the Skills extension: %v", err))
 	}
 }

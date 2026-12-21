@@ -11,9 +11,12 @@ import (
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
@@ -69,6 +72,10 @@ type Config struct {
 	// seam for Go tests that must vary the encoded size of a result without
 	// changing its text. It is not reachable from a host. Nil adds nothing.
 	ResultMeta mcp.Meta
+	// Tracer and Meter are the shared tracer and meter of the command. Nil uses
+	// the global providers, which export nothing until a command installs them.
+	Tracer trace.Tracer
+	Meter  metric.Meter
 }
 
 // Server is an MCP server for the sesame-street-reader tools.
@@ -87,6 +94,10 @@ type Server struct {
 	reuse *syntaxsidecar.Reuse
 	// nonce makes the state a retry echoes specific to this server.
 	nonce string
+	// tel records one trace and the measurements of each dispatched tool call.
+	tel *callTelemetry
+	// inflight counts tool attempts that have not finished their accounting.
+	inflight sync.WaitGroup
 }
 
 // New builds the server and registers its tools.
@@ -111,7 +122,7 @@ func New(cfg Config) *Server {
 	if warning != "" {
 		_, _ = fmt.Fprintln(cfg.Err, warning)
 	}
-	s := &Server{cfg: cfg, mode: mode, nonce: newNonce(), reuse: syntaxsidecar.NewReuse(syntaxsidecar.ReuseOptions{Clock: cfg.ReuseClock}), impl: &mcp.Implementation{Name: ServerName, Version: cfg.Version}}
+	s := &Server{cfg: cfg, mode: mode, nonce: newNonce(), tel: newCallTelemetry(cfg.Tracer, cfg.Meter), reuse: syntaxsidecar.NewReuse(syntaxsidecar.ReuseOptions{Clock: cfg.ReuseClock}), impl: &mcp.Implementation{Name: ServerName, Version: cfg.Version}}
 	caps := &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}
 	declareSkills(caps)
 	s.mcp = mcp.NewServer(
@@ -125,6 +136,9 @@ func New(cfg Config) *Server {
 	s.mcp.AddReceivingMiddleware(s.containPanics)
 	// Added last, so it is outermost and sees what the others return.
 	s.mcp.AddReceivingMiddleware(s.boundResults)
+	// Outermost of all: the call trace starts before anything else looks at the
+	// request and ends after every layer has shaped the response.
+	s.mcp.AddReceivingMiddleware(s.observeCalls)
 	s.addMeasureDocument()
 	s.addMeasureSections()
 	s.addListTargetValues()
@@ -144,7 +158,24 @@ func (s *Server) Run(ctx context.Context, in io.ReadCloser, out io.WriteCloser) 
 	// When the host goes, queued and active Sidecar work ends and the children
 	// this server owns are reaped. A shared daemon and an installer stay.
 	defer s.Close()
-	return s.mcp.Run(ctx, &mcp.IOTransport{Reader: in, Writer: out})
+	err := s.mcp.Run(ctx, &mcp.IOTransport{Reader: in, Writer: out})
+	s.drain()
+	return err
+}
+
+// drain waits a bounded time for tool attempts that were cancelled by a
+// disconnect to finish their accounting, so each ends before the command
+// flushes telemetry.
+func (s *Server) drain() {
+	done := make(chan struct{})
+	go func() {
+		s.inflight.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(drainWait):
+	}
 }
 
 // Close stops admission to the Sidecar, cancels queued and active Sidecar work

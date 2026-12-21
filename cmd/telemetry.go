@@ -37,6 +37,9 @@ type telemetryOptions struct {
 	SpanExporter sdktrace.SpanExporter
 	// MetricReader, when set, replaces the env-gated OTLP metric reader.
 	MetricReader sdkmetric.Reader
+	// Strict exports only the allowlisted span attributes and no events, links
+	// or status descriptions. A command that handles private content sets it.
+	Strict bool
 }
 
 // telemetrySetupOptions is read by the root command's PersistentPreRunE.
@@ -47,6 +50,9 @@ var telemetrySetupOptions telemetryOptions
 // cobra.OnFinalize hook so every command flushes its telemetry on exit.
 var telemetryShutdown func(context.Context) error
 
+// telemetrySetup builds the providers. Tests replace it to inject failures.
+var telemetrySetup = setupTelemetry
+
 // telemetryCommandSpan is the per-invocation span started by
 // PersistentPreRunE and ended by the finalizer. Subcommands see it as the
 // parent of anything they start from cmd.Context().
@@ -54,9 +60,22 @@ var telemetryCommandSpan trace.Span
 
 func init() {
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
-		shutdown, err := setupTelemetry(commandContext(cmd), telemetrySetupOptions)
+		opts := telemetrySetupOptions
+		serving := servesTelemetry(cmd)
+		telemetryServing = serving
+		if serving {
+			beginServingTelemetry(cmd)
+			opts.Strict = true
+		}
+		shutdown, err := telemetrySetup(commandContext(cmd), opts)
 		if err != nil {
-			return err
+			if !serving {
+				return err
+			}
+			// A server outlives a broken telemetry stack: continue with no-op
+			// telemetry and say so once, without the raw error.
+			warnTelemetry()
+			shutdown = nil
 		}
 		telemetryShutdown = shutdown
 
@@ -70,6 +89,13 @@ func init() {
 	// spans of exactly the invocations worth inspecting. Cobra runs finalizers
 	// from a deferred call in ExecuteC, so this hook flushes on every exit path.
 	cobra.OnFinalize(func() {
+		if telemetryServing {
+			// The serving command has one owner for its final flush, with a
+			// bounded budget, so the default path below never flushes again.
+			telemetryServing = false
+			finishServingTelemetry(telemetryShutdownBudget)
+			return
+		}
 		if telemetryCommandSpan != nil {
 			telemetryCommandSpan.End()
 			telemetryCommandSpan = nil
@@ -128,15 +154,21 @@ func setupTelemetry(ctx context.Context, opts telemetryOptions) (shutdown func(c
 
 func telemetryTraceProviderOptions(ctx context.Context, res *resource.Resource, opts telemetryOptions) ([]sdktrace.TracerProviderOption, error) {
 	traceOpts := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
+	strict := func(exporter sdktrace.SpanExporter) sdktrace.SpanExporter {
+		if opts.Strict {
+			return sanitizeSpans(exporter)
+		}
+		return exporter
+	}
 	switch {
 	case opts.SpanExporter != nil:
-		return append(traceOpts, sdktrace.WithSyncer(opts.SpanExporter)), nil
+		return append(traceOpts, sdktrace.WithSyncer(strict(opts.SpanExporter))), nil
 	case otlpConfigured("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"):
 		spanExporter, exporterErr := otlptracehttp.New(ctx)
 		if exporterErr != nil {
 			return nil, exporterErr
 		}
-		return append(traceOpts, sdktrace.WithBatcher(spanExporter)), nil
+		return append(traceOpts, sdktrace.WithBatcher(strict(spanExporter))), nil
 	default:
 		return traceOpts, nil
 	}

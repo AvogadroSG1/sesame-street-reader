@@ -31,6 +31,10 @@ var cappedTools = map[string]bool{"measure_document": true, "measure_sections": 
 // protocol after the middleware has run: `"resultType":"complete"` and a comma.
 const resultTypeExtra = `,"resultType":"complete"`
 
+// resultTypeInputRequiredExtra is the same for a result that asks the host for
+// input, which a consent prompt does.
+const resultTypeInputRequiredExtra = `,"resultType":"input_required"`
+
 // Replacement hints. They are fixed text: they echo no argument and no oversized
 // detail, so they fit whatever overflowed.
 const (
@@ -47,14 +51,16 @@ type shape struct {
 	modern bool
 	impl   *mcp.Implementation
 	extra  mcp.Meta
+	// note receives the typed facts telemetry needs about this attempt.
+	note *callNote
 }
 
 // shapeOf reads the protocol a call speaks. A request carrying the 2026-07-28
 // per-request `_meta` makes the SDK add `resultType` and the server information
 // to the result after the middleware. Version strings are dates, so they order
 // as text.
-func (s *Server) shapeOf(req mcp.Request) shape {
-	sh := shape{impl: s.impl, extra: s.cfg.ResultMeta}
+func (s *Server) shapeOf(ctx context.Context, req mcp.Request) shape {
+	sh := shape{impl: s.impl, extra: s.cfg.ResultMeta, note: noteOf(ctx)}
 	if call, ok := req.(*mcp.CallToolRequest); ok && mcp.HasParams(req) {
 		if version, _ := call.Params.GetMeta()[mcp.MetaKeyProtocolVersion].(string); version >= "2026-07-28" {
 			sh.modern = true
@@ -95,6 +101,10 @@ func (sh shape) sizes(res *mcp.CallToolResult) (result, text int) {
 	result = len(encoded)
 	if sh.modern {
 		result += len(resultTypeExtra)
+		if res.InputRequests != nil || res.RequestState != "" {
+			// The SDK labels a result that asks for input differently.
+			result += len(resultTypeInputRequiredExtra) - len(resultTypeExtra)
+		}
 	}
 	for _, content := range res.Content {
 		if block, ok := content.(*mcp.TextContent); ok {
@@ -168,7 +178,7 @@ func (s *Server) boundResults(next mcp.MethodHandler) mcp.MethodHandler {
 		if !ok || res == nil || !isCall || !mcp.HasParams(req) || !cappedTools[call.Params.Name] {
 			return result, err
 		}
-		sh := s.shapeOf(req)
+		sh := s.shapeOf(ctx, req)
 		sh.finalize(res, true)
 		if sh.fits(res) {
 			return res, nil
@@ -176,6 +186,8 @@ func (s *Server) boundResults(next mcp.MethodHandler) mcp.MethodHandler {
 		if res.IsError {
 			return sh.replacement(errorTooLargeHint), nil
 		}
+		// A size limit stopped an otherwise valid success.
+		sh.note.SizeLimit()
 		return sh.replacement(resultTooLargeHint), nil
 	}
 }

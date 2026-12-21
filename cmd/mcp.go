@@ -46,7 +46,10 @@ value selects never and warns once on stderr.`,
   sesame-street-reader mcp --read-only "/Team Docs" /notes
   sesame-street-reader mcp --read-only "/Team Docs" --writable "/Team Drafts"`,
 		DisableFlagParsing: true,
-		RunE:               runMCP,
+		// The server keeps serving when telemetry setup or export fails, exports
+		// only allowlisted attributes and owns one bounded final flush.
+		Annotations: map[string]string{telemetryServesAnnotation: "true"},
+		RunE:        runMCP,
 	}
 }
 
@@ -76,6 +79,8 @@ func runMCP(cmd *cobra.Command, args []string) error {
 		Grants:       folderGrants,
 		PackagedRoot: sidecarRoot,
 		Err:          cmd.ErrOrStderr(),
+		Tracer:       tracer(),
+		Meter:        meter(),
 	})
 	rpcOut, rpcIn := os.Stdout, os.Stdin
 	os.Stdout = os.Stderr

@@ -2,11 +2,14 @@ package mcpserver
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
@@ -21,11 +24,33 @@ const maxDocumentBytes = 1 << 20
 type toolError struct {
 	problem string
 	hint    string
+	// size marks a valid request that a size limit stopped. Telemetry reports it
+	// as a size error instead of reading the message.
+	size bool
 }
 
 func (e *toolError) Error() string { return e.problem + " " + e.hint }
 
 func newToolError(problem, hint string) *toolError { return &toolError{problem: problem, hint: hint} }
+
+// newSizeError is a tool error for a valid request that no result within the
+// size limits can answer.
+func newSizeError(problem, hint string) *toolError {
+	return &toolError{problem: problem, hint: hint, size: true}
+}
+
+// noteSize reports a size-limit failure to the attempt's telemetry. Handlers of
+// every tool run under it, so a typed error never needs its message read.
+func noteSize[In any](handler func(context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, any, error)) func(context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, any, error) {
+	return func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		result, out, err := handler(ctx, req, in)
+		var failure *toolError
+		if errors.As(err, &failure) && failure.size {
+			noteOf(ctx).SizeLimit()
+		}
+		return result, out, err
+	}
+}
 
 // denied is the recovery text for a path no Folder Grant allows. It names the
 // folders the server may read and offers inline text.

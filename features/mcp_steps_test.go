@@ -56,6 +56,8 @@ type mcpSession struct {
 	// output it is compared with.
 	pages []string
 	cli   string
+	// toolIDs are the ids of the tools/call requests the host sent.
+	toolIDs []int
 }
 
 // syncBuffer is a bytes.Buffer safe for a copying goroutine and a reader.
@@ -86,6 +88,7 @@ func registerMCPSteps(sc *godog.ScenarioContext, w *world) {
 	registerMCPWorkflowSteps(sc, w)
 	registerMCPConsentSteps(sc, w)
 	registerMCPSkillSteps(sc, w)
+	registerMCPTelemetrySteps(sc, w)
 	sc.Step(`^the MCP server built with the "([^"]*)" tag is running$`, w.startTaggedMCP)
 	sc.Step(`^the host sends the request:$`, w.hostSendsRequest)
 	sc.Step(`^the host sends the notification:$`, w.hostSendsNotification)
@@ -239,6 +242,9 @@ func (w *world) call(method string, params string) (string, error) {
 	}
 	session.nextID++
 	id := session.nextID
+	if method == "tools/call" {
+		session.toolIDs = append(session.toolIDs, id)
+	}
 	session.lastParams = params
 	if session.modern {
 		params = withModernMeta(params, session.caps)

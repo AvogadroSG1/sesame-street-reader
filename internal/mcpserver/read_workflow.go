@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/AvogadroSG1/sesame-street-reader/skills"
@@ -77,7 +76,7 @@ func (s *Server) addReadWorkflow() {
 		InputSchema:  readWorkflowInputSchema(),
 		OutputSchema: readWorkflowOutputSchema(),
 	}
-	mcp.AddTool[ReadWorkflowInput, any](s.mcp, tool, s.readWorkflow)
+	mcp.AddTool[ReadWorkflowInput, any](s.mcp, tool, noteSize(s.readWorkflow))
 }
 
 func readWorkflowInputSchema() *jsonschema.Schema {
@@ -106,7 +105,7 @@ func readWorkflowOutputSchema() *jsonschema.Schema {
 // host file and runs nothing: a key is looked up in the index, never turned into
 // a path, so no other key can reach a file. It is exempt from the result limits.
 func (s *Server) readWorkflow(ctx context.Context, req *mcp.CallToolRequest, in ReadWorkflowInput) (result *mcp.CallToolResult, _ any, err error) {
-	_, span := otel.Tracer(instrumentationName).Start(ctx, "mcp.tool.read_workflow")
+	_, span := s.tel.tracer.Start(ctx, "mcp.tool.read_workflow")
 	defer span.End()
 	defer s.guardListing("read_workflow", span, &result, &err)
 
@@ -115,7 +114,7 @@ func (s *Server) readWorkflow(ctx context.Context, req *mcp.CallToolRequest, in 
 	if in.File != nil {
 		key, withIndex = *in.File, false
 		if !workflowFound[key] {
-			span.SetStatus(codes.Error, "tool error")
+			span.SetStatus(codes.Error, "")
 			return nil, nil, newToolError(fmt.Sprintf("file is not an indexed key: %s.", display(key)), "Omit file to get "+workflowEntry+" and the full index, then retry with a listed key.")
 		}
 	}
@@ -127,6 +126,6 @@ func (s *Server) readWorkflow(ctx context.Context, req *mcp.CallToolRequest, in 
 	if withIndex {
 		out.Index = index
 	}
-	res, err := s.shapeOf(req).build(out)
+	res, err := s.shapeOf(ctx, req).build(out)
 	return res, nil, err
 }

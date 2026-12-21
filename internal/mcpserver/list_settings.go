@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
@@ -104,7 +103,7 @@ func (s *Server) addListTargetValues() {
 		InputSchema:  listInputSchema("path", listPathDescription),
 		OutputSchema: targetValuesOutputSchema(),
 	}
-	mcp.AddTool[ListTargetValuesInput, any](s.mcp, tool, s.listTargetValues)
+	mcp.AddTool[ListTargetValuesInput, any](s.mcp, tool, noteSize(s.listTargetValues))
 }
 
 func (s *Server) addListVocabularySets() {
@@ -116,7 +115,7 @@ func (s *Server) addListVocabularySets() {
 		InputSchema:  listInputSchema("directory", listDirectoryDescription),
 		OutputSchema: vocabularySetsOutputSchema(),
 	}
-	mcp.AddTool[ListVocabularySetsInput, any](s.mcp, tool, s.listVocabularySets)
+	mcp.AddTool[ListVocabularySetsInput, any](s.mcp, tool, noteSize(s.listVocabularySets))
 }
 
 func mustSchema(name, text string) *jsonschema.Schema {
@@ -205,7 +204,7 @@ func (s *Server) guardListing(tool string, span interface{ SetStatus(codes.Code,
 		*err = newToolError(tool+" hit an internal error.", "The server is still running. Call "+tool+" again; if it keeps failing, report it with the server's stderr log.")
 	}
 	if *err != nil {
-		span.SetStatus(codes.Error, "tool error")
+		span.SetStatus(codes.Error, "")
 	}
 }
 
@@ -218,7 +217,7 @@ func deniedListing(set *grants.Set) *toolError {
 // listTargetValues lists the effective Target Values for a file or directory
 // inside a Folder Grant. It keeps nothing between calls.
 func (s *Server) listTargetValues(ctx context.Context, req *mcp.CallToolRequest, in ListTargetValuesInput) (result *mcp.CallToolResult, _ any, err error) {
-	_, span := otel.Tracer(instrumentationName).Start(ctx, "mcp.tool.list_target_values")
+	_, span := s.tel.tracer.Start(ctx, "mcp.tool.list_target_values")
 	defer span.End()
 	defer s.guardListing("list_target_values", span, &result, &err)
 
@@ -250,12 +249,12 @@ func (s *Server) listTargetValues(ctx context.Context, req *mcp.CallToolRequest,
 		return nil, nil, newToolError(fmt.Sprintf("the Target Values cannot be listed: %s.", display(err.Error())), "Fix the preferences file named in the message, then call list_target_values again.")
 	}
 	notices := boundaryNotices(resolved.Dir, measure.Shortened{Preferences: shortened})
-	res, fits, err := s.shapeOf(req).targetValuesResult(payload, notices)
+	res, fits, err := s.shapeOf(ctx, req).targetValuesResult(payload, notices)
 	if err != nil {
 		return nil, nil, err
 	}
 	if !fits {
-		return nil, nil, newToolError("the Target Values are too large to return within the result limit.", settingsTooLargeHint)
+		return nil, nil, newSizeError("the Target Values are too large to return within the result limit.", settingsTooLargeHint)
 	}
 	return res, nil, nil
 }
@@ -263,7 +262,7 @@ func (s *Server) listTargetValues(ctx context.Context, req *mcp.CallToolRequest,
 // listVocabularySets lists the active Vocabulary Sets for a directory inside a
 // Folder Grant. It keeps nothing between calls.
 func (s *Server) listVocabularySets(ctx context.Context, req *mcp.CallToolRequest, in ListVocabularySetsInput) (result *mcp.CallToolResult, _ any, err error) {
-	_, span := otel.Tracer(instrumentationName).Start(ctx, "mcp.tool.list_vocabulary_sets")
+	_, span := s.tel.tracer.Start(ctx, "mcp.tool.list_vocabulary_sets")
 	defer span.End()
 	defer s.guardListing("list_vocabulary_sets", span, &result, &err)
 
@@ -284,12 +283,12 @@ func (s *Server) listVocabularySets(ctx context.Context, req *mcp.CallToolReques
 		return nil, nil, newToolError(fmt.Sprintf("the Vocabulary Sets cannot be listed: %s.", display(err.Error())), "Check the Vocabulary Sets named in the message, then call list_vocabulary_sets again.")
 	}
 	notices := boundaryNotices(resolved.Dir, measure.Shortened{Vocabulary: shortened})
-	res, fits, err := s.shapeOf(req).vocabularySetsResult(sets, notices)
+	res, fits, err := s.shapeOf(ctx, req).vocabularySetsResult(sets, notices)
 	if err != nil {
 		return nil, nil, err
 	}
 	if !fits {
-		return nil, nil, newToolError("the Vocabulary Sets are too large to return within the result limit.", settingsTooLargeHint)
+		return nil, nil, newSizeError("the Vocabulary Sets are too large to return within the result limit.", settingsTooLargeHint)
 	}
 	return res, nil, nil
 }

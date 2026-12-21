@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
@@ -62,7 +61,7 @@ func (s *Server) addMeasureDocument() {
 	}
 	// The handler builds its own result so that it controls every byte the host
 	// receives, which the size limits count. The output type is therefore any.
-	mcp.AddTool[MeasureDocumentInput, any](s.mcp, tool, s.measureDocument)
+	mcp.AddTool[MeasureDocumentInput, any](s.mcp, tool, noteSize(s.measureDocument))
 }
 
 // measureAnnotations returns the hints decision 10 sets for the effective mode.
@@ -167,7 +166,7 @@ func measureDocumentOutputSchema() *jsonschema.Schema {
 // measureDocument measures the file at in.Path. It re-measures on every call and
 // keeps nothing. A panic inside becomes a tool error.
 func (s *Server) measureDocument(ctx context.Context, req *mcp.CallToolRequest, in MeasureDocumentInput) (result *mcp.CallToolResult, _ any, err error) {
-	ctx, span := otel.Tracer(instrumentationName).Start(ctx, "mcp.tool.measure_document")
+	ctx, span := s.tel.tracer.Start(ctx, "mcp.tool.measure_document")
 	defer span.End()
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -176,7 +175,7 @@ func (s *Server) measureDocument(ctx context.Context, req *mcp.CallToolRequest, 
 			err = newToolError("measure_document hit an internal error.", "The server is still running. Call measure_document again; if it keeps failing, report it with the server's stderr log.")
 		}
 		if err != nil {
-			span.SetStatus(codes.Error, "tool error")
+			span.SetStatus(codes.Error, "")
 		}
 	}()
 
@@ -200,7 +199,7 @@ func (s *Server) measureDocument(ctx context.Context, req *mcp.CallToolRequest, 
 		out.Notices = append(out.Notices, "ignored metric preferences: "+display(measured.PreferencesErr.Error()))
 	}
 	out.BoundaryNotices = boundaryNotices(ceiling, measured.Shortened)
-	page, err := s.indexPage(s.shapeOf(req), out, rows, in.IndexStart)
+	page, err := s.indexPage(s.shapeOf(ctx, req), out, rows, in.IndexStart)
 	return page, nil, err
 }
 
@@ -235,6 +234,11 @@ func (s *Server) measureSource(ctx context.Context, req *mcp.CallToolRequest, to
 		Ceiling:      ceiling,
 	}, input)
 	if err != nil {
+		if ctx.Err() != nil {
+			// The work stopped because the call was cancelled, not because of the
+			// Document.
+			noteOf(ctx).Cancelled()
+		}
 		return measurement{}, newToolError(fmt.Sprintf("measurement failed: %s.", display(err.Error())), "Check the Vocabulary Sets and the Document named in the message, then call "+tool+" again.")
 	}
 	setup, prompt := s.settleSetup(ctx, req, tool, target, measured.Report)
