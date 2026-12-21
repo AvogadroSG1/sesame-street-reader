@@ -1,8 +1,8 @@
 # 16: User documentation, glossary and documentation checks
 
 - Type: task
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [10](10-native-skills-extension.md), [11](11-sidecar-reuse-across-mcp-measurements.md), [13](13-opt-in-host-registration.md), [14](14-mcpb-bundles-for-macos-arm64-and-windows-x64-with-pull-request-validation.md)
 - Decisions: [22](../../wayfinder/mcp-server/issues/22-documentation-and-glossary.md#answer)
 
