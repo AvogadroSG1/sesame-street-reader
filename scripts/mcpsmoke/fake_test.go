@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecarsetup"
 )
@@ -50,8 +51,10 @@ func has(faults []string, name string) bool {
 
 // fakeRoot is where the stand-in keeps its "Sidecar".
 func fakeRoot() string {
+	// An absolute XDG_DATA_HOME wins on every OS; Windows falls back to
+	// LOCALAPPDATA, as the real server does.
 	base := os.Getenv("XDG_DATA_HOME")
-	if runtime.GOOS == "windows" {
+	if !filepath.IsAbs(base) && runtime.GOOS == "windows" {
 		base = os.Getenv("LOCALAPPDATA")
 	}
 	return filepath.Join(base, "sesame-street-reader")
@@ -122,10 +125,13 @@ func fakeServe(faults []string) int {
 			reply(map[string]any{"tools": tools})
 		case "tools/call":
 			var call struct {
-				Name string `json:"name"`
+				Name      string `json:"name"`
+				Arguments struct {
+					Text string `json:"text"`
+				} `json:"arguments"`
 			}
 			_ = json.Unmarshal(req.Params, &call)
-			reply(fakeTool(call.Name, faults))
+			reply(fakeTool(call.Name, call.Arguments.Text, faults))
 		default:
 			out(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32601, "message": "no"}})
 		}
@@ -133,7 +139,7 @@ func fakeServe(faults []string) int {
 	return 0
 }
 
-func fakeTool(name string, faults []string) map[string]any {
+func fakeTool(name, text string, faults []string) map[string]any {
 	toolError := func(text string) map[string]any {
 		return map[string]any{"isError": true, "content": []any{map[string]any{"type": "text", "text": text}}}
 	}
@@ -148,12 +154,28 @@ func fakeTool(name string, faults []string) map[string]any {
 		if has(faults, "measurefail") {
 			return toolError("file not found.")
 		}
-		return measureResult(faults)
+		return measureResult(text, faults)
 	}
 	return toolError("unknown tool")
 }
 
-func measureResult(faults []string) map[string]any {
+// fakeMTLDMinimum mirrors the real minimum of eligible Words for an MTLD. The
+// real server reports too_short below it, so the stand-in does too.
+const fakeMTLDMinimum = 100
+
+// fakeEligibleWords approximates the eligible Words of a text: the tokens that
+// hold a letter and are not Markdown markers.
+func fakeEligibleWords(text string) int {
+	n := 0
+	for _, field := range strings.Fields(text) {
+		if strings.ContainsFunc(field, unicode.IsLetter) {
+			n++
+		}
+	}
+	return n
+}
+
+func measureResult(text string, faults []string) map[string]any {
 	_, err := os.Stat(fakePython())
 	installed := err == nil || has(faults, "stubborn")
 	stage, repair := "ready", ""
@@ -184,6 +206,9 @@ func measureResult(faults []string) map[string]any {
 	for _, key := range metricKeys {
 		doc[key] = 1.5
 	}
+	if fakeEligibleWords(text) < fakeMTLDMinimum {
+		doc["mtld"] = map[string]any{"status": "too_short", "eligible_words": fakeEligibleWords(text)}
+	}
 	if !installed {
 		doc["mtld"] = map[string]any{"status": "unavailable", "reason": "spaCy files are missing"}
 	}
@@ -196,5 +221,17 @@ func measureResult(faults []string) map[string]any {
 func TestFakeMetricKeysAreThirteen(t *testing.T) {
 	if len(metricKeys) != 13 {
 		t.Fatalf("metricKeys has %d entries, want 13", len(metricKeys))
+	}
+}
+
+func TestFakeReportsAShortSampleAsTooShortForMTLD(t *testing.T) {
+	short := measureResult("# Smoke check\n\nThe cat sat on the mat.\n", []string{"stubborn"})
+	doc := short["structuredContent"].(map[string]any)["document"].(map[string]any)
+	data, _ := json.Marshal(doc)
+	var raw map[string]json.RawMessage
+	_ = json.Unmarshal(data, &raw)
+	ok, problems := countMetrics(raw)
+	if ok != 12 || len(problems) != 1 || !strings.Contains(problems[0], `mtld: status "too_short"`) {
+		t.Fatalf("ok = %d, problems = %v, want 12 ok and mtld too_short", ok, problems)
 	}
 }

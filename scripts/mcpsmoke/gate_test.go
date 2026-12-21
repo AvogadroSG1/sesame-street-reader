@@ -217,6 +217,25 @@ func TestIsolatedEnvironmentHasNoUVOnPathAndAnIsolatedSidecarRoot(t *testing.T) 
 	}
 }
 
+// The server picks its Sidecar root from the environment the gate sets, and an
+// absolute XDG_DATA_HOME wins over LOCALAPPDATA even on Windows. The gate must
+// damage and repair that root, not another one.
+func TestIsolatedEnvironmentRootIsTheOneTheServerUsesOnEveryOS(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		t.Run(goos, func(t *testing.T) {
+			home := t.TempDir()
+			env, root := isolatedEnv(nil, goos, home)
+			want := filepath.Join(envValue(env, "XDG_DATA_HOME"), "sesame-street-reader")
+			if !filepath.IsAbs(envValue(env, "XDG_DATA_HOME")) {
+				t.Fatalf("XDG_DATA_HOME = %q is not absolute; the test premise is broken", envValue(env, "XDG_DATA_HOME"))
+			}
+			if root != want {
+				t.Errorf("root = %q, want %q (an absolute XDG_DATA_HOME takes priority)", root, want)
+			}
+		})
+	}
+}
+
 func TestUnpackKeepsFileModes(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no execute bit")

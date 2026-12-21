@@ -108,6 +108,8 @@ The `release` job then runs `go run ./scripts/mcpsmoke verify-tested` on each do
 
 `mcp-smoke.yml` installs the published release through each channel and launches the CLI over stdio. Each smoke reports the version, tool discovery, a workflow read, and a measurement with 13 of 13 metrics.
 
+Homebrew and Scoop install only the latest release. Asking for an older `tag` fails those jobs with a message that names the channel. Only the **Install Script** can check an older tag.
+
 | Job | Channel |
 | --- | --- |
 | `homebrew` | The published tap on `macos-15` |

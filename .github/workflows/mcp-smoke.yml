@@ -48,11 +48,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          latest="$(gh release view --repo "$REPO" --json tagName --jq .tagName)"
           tag="$TAG_INPUT"
           if [ -z "$tag" ] || [ "$tag" = latest ]; then
-            tag="$(gh release view --repo "$REPO" --json tagName --jq .tagName)"
+            tag="$latest"
           fi
           case "$tag" in v[0-9]*.[0-9]*.[0-9]*) ;; *) tag="v${tag#v}" ;; esac
+          # Homebrew installs the current release only, so a historical tag
+          # would check the wrong build against the requested version.
+          if [ "$tag" != "$latest" ]; then
+            echo "::error::The Homebrew channel installs the latest release (${latest}), not ${tag}. Run this workflow for the latest release." >&2
+            exit 1
+          fi
           echo "Checking release $tag"
           echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
       - name: Install from the published tap
@@ -116,11 +123,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          latest="$(gh release view --repo "$REPO" --json tagName --jq .tagName)"
           tag="$TAG_INPUT"
           if [ -z "$tag" ] || [ "$tag" = latest ]; then
-            tag="$(gh release view --repo "$REPO" --json tagName --jq .tagName)"
+            tag="$latest"
           fi
           case "$tag" in v[0-9]*.[0-9]*.[0-9]*) ;; *) tag="v${tag#v}" ;; esac
+          # Scoop installs the current release only, so a historical tag
+          # would check the wrong build against the requested version.
+          if [ "$tag" != "$latest" ]; then
+            echo "::error::The Scoop channel installs the latest release (${latest}), not ${tag}. Run this workflow for the latest release or set skip_scoop." >&2
+            exit 1
+          fi
           echo "Checking release $tag"
           echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
       - name: Install Scoop
@@ -161,6 +175,8 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Report every channel
+        # pipefail: a failing report must not be hidden by tee.
+        shell: bash
         run: |
           go run ./scripts/mcpsmoke report \
             "homebrew=${{ needs.homebrew.result }}" \

@@ -30,8 +30,18 @@ var metricKeys = []string{
 	"entity_layer_churn", "prose_comparison", "diagrammable_prose",
 }
 
-// sampleText is measured inline, so the probe needs no Folder Grant.
-const sampleText = "# Smoke check\n\nThe cat sat on the mat. The release must pass every check before it ships.\n\n" +
+// sampleText is measured inline, so the probe needs no Folder Grant. MTLD needs
+// at least 100 eligible Words (internal/cogload), so the prose is longer than a
+// smoke check would otherwise need. A test measures it with the real code.
+const sampleText = "# Smoke check\n\n" +
+	"The release must pass every check before it ships. The team reads each report, compares the results with the last release, " +
+	"and files a ticket when a number moves. A reader who opens the document should find short sentences, plain words, " +
+	"and a clear order of steps.\n\n" +
+	"The checks cover the install, the version, the tool list, and one real measurement. Each check names the channel that failed, " +
+	"so a person can repair the right path quickly. When every check passes, the release goes out to all users " +
+	"on every supported system.\n\n" +
+	"A failed check never hides behind a green mark. The report lists the channel, the step, and the reason in one short line. " +
+	"Maintainers then decide whether to fix the package, rebuild the bundle, or publish a new version tomorrow morning.\n\n" +
 	"- First item.\n- Second item.\n"
 
 // ProbeOptions say how to launch one installed or unpacked executable and what
@@ -298,7 +308,9 @@ func readMeasurement(raw json.RawMessage, out *Outcome) (SetupReport, int) {
 }
 
 // countMetrics counts the metrics that are present and ok, and says why the
-// rest are not.
+// rest are not. A metric is a JSON number, or an object that is not empty. An
+// object that carries a status counts only when the status is the string "ok".
+// Null, malformed, empty and other values never count.
 func countMetrics(doc map[string]json.RawMessage) (int, []string) {
 	var problems []string
 	ok := 0
@@ -308,17 +320,45 @@ func countMetrics(doc map[string]json.RawMessage) (int, []string) {
 			problems = append(problems, key+": missing")
 			continue
 		}
-		var withStatus struct {
-			Status string `json:"status"`
-			Reason string `json:"reason"`
-		}
-		if json.Unmarshal(value, &withStatus) == nil && withStatus.Status != "" && withStatus.Status != "ok" {
-			problems = append(problems, fmt.Sprintf("%s: status %q %s", key, withStatus.Status, withStatus.Reason))
+		if why := metricProblem(value); why != "" {
+			problems = append(problems, key+": "+why)
 			continue
 		}
 		ok++
 	}
 	return ok, problems
+}
+
+// metricProblem says why a metric value is not ok, or returns "" when it is.
+func metricProblem(value json.RawMessage) string {
+	var decoded any
+	if err := json.Unmarshal(value, &decoded); err != nil {
+		return "malformed value"
+	}
+	switch v := decoded.(type) {
+	case nil:
+		return "null value"
+	case float64:
+		return ""
+	case map[string]any:
+		if len(v) == 0 {
+			return "empty object"
+		}
+		raw, hasStatus := v["status"]
+		if !hasStatus {
+			return ""
+		}
+		status, isString := raw.(string)
+		if !isString || status == "" {
+			return fmt.Sprintf("status %v is not a non-empty string", raw)
+		}
+		if status != "ok" {
+			reason, _ := v["reason"].(string)
+			return strings.TrimSpace(fmt.Sprintf("status %q %s", status, reason))
+		}
+		return ""
+	}
+	return "not a number or object"
 }
 
 func requireAllMetrics(out *Outcome) {

@@ -36,6 +36,13 @@ func checkMachOArm64(data []byte) error {
 	return nil
 }
 
+const (
+	// imageFileDLL is IMAGE_FILE_DLL, which debug/pe does not name.
+	imageFileDLL = 0x2000
+	// peMagicPE32Plus is the optional-header magic of a 64-bit image.
+	peMagicPE32Plus = 0x20b
+)
+
 func checkPEAmd64(data []byte) error {
 	f, err := pe.NewFile(bytes.NewReader(data))
 	if err != nil {
@@ -44,6 +51,18 @@ func checkPEAmd64(data []byte) error {
 	defer func() { _ = f.Close() }()
 	if f.Machine != pe.IMAGE_FILE_MACHINE_AMD64 {
 		return fmt.Errorf("want a Windows x64 executable, found PE machine 0x%x", f.Machine)
+	}
+	// An x64 machine field alone also fits DLLs and COFF objects. Require a
+	// runnable PE32+ image.
+	if f.Characteristics&pe.IMAGE_FILE_EXECUTABLE_IMAGE == 0 {
+		return fmt.Errorf("want a runnable Windows x64 executable, found a PE file that is not an executable image (characteristics 0x%x)", f.Characteristics)
+	}
+	if f.Characteristics&imageFileDLL != 0 {
+		return fmt.Errorf("want a Windows x64 executable, found a DLL (characteristics 0x%x)", f.Characteristics)
+	}
+	header, ok := f.OptionalHeader.(*pe.OptionalHeader64)
+	if !ok || header.Magic != peMagicPE32Plus {
+		return fmt.Errorf("want a Windows x64 executable with a PE32+ optional header, found none")
 	}
 	return nil
 }

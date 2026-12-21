@@ -17,6 +17,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/syntaxsidecar"
 )
 
 // platform is one MCPB Bundle target. The names mirror scripts/mcpb.
@@ -233,10 +235,6 @@ func isolatedEnv(base []string, goos, home string) ([]string, string) {
 			kept = append(kept, dir)
 		}
 	}
-	data := filepath.Join(home, "data")
-	if goos == "windows" {
-		data = filepath.Join(home, "AppData", "Local")
-	}
 	env = append(env,
 		"PATH="+strings.Join(kept, string(os.PathListSeparator)),
 		"HOME="+home, "USERPROFILE="+home,
@@ -246,7 +244,12 @@ func isolatedEnv(base []string, goos, home string) ([]string, string) {
 		// answer for a repaired environment.
 		"SESAME_SIDECAR_NO_DAEMON=1",
 	)
-	return env, filepath.Join(data, "sesame-street-reader")
+	// The root is the one the server computes from this very environment, so an
+	// absolute XDG_DATA_HOME wins over LOCALAPPDATA on Windows too.
+	root := syntaxsidecar.UserRootFor(goos,
+		func(key string) string { return envValue(env, key) },
+		func() (string, error) { return home, nil })
+	return env, root
 }
 
 // findOnPath returns the first directory entry in a PATH list that holds name.

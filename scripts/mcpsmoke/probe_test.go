@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -30,18 +31,36 @@ func fakeProbe(t *testing.T, faults string, require bool) Outcome {
 	return Probe(ctx, ProbeOptions{Channel: "homebrew", Exe: os.Args[0], Env: env, WantVersion: "1.2.3", RequireMetrics: require})
 }
 
-// installedPython is where the stand-in looks for its interpreter.
+// installedPython is where the stand-in looks for its interpreter. The last
+// value of a variable wins, as it does for the child process.
 func installedPython(env []string) string {
-	get := func(key string) string {
-		for _, kv := range env {
-			if v, ok := strings.CutPrefix(kv, key+"="); ok {
-				return v
-			}
-		}
-		return ""
+	base := envValue(env, "XDG_DATA_HOME")
+	if runtime.GOOS == "windows" {
+		base = envValue(env, "LOCALAPPDATA")
 	}
-	base := get("XDG_DATA_HOME")
 	return filepath.Join(base, "sesame-street-reader", "sidecar", ".venv", "python")
+}
+
+// A developer or CI runner may export XDG_DATA_HOME or LOCALAPPDATA. No test
+// helper may then resolve or write anything under it.
+func TestTestHelpersStayInsideTheirTempRootWhenTheAmbientDataDirIsSet(t *testing.T) {
+	ambient := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", ambient)
+	t.Setenv("LOCALAPPDATA", ambient)
+
+	env := fakeEnv(t, "ok")
+	python := installedPython(env)
+	if python == "" || strings.HasPrefix(python, ambient) {
+		t.Fatalf("installedPython = %q, want a path under the temporary root, not the ambient %q", python, ambient)
+	}
+	got := fakeProbe(t, "ok", true)
+	if !got.OK() {
+		t.Fatalf("probe failed: %v", got.Problems)
+	}
+	entries, err := os.ReadDir(ambient)
+	if err != nil || len(entries) != 0 {
+		t.Errorf("the ambient data directory holds %v (%v), want it untouched", entries, err)
+	}
 }
 
 func TestProbeReportsDiscoveryWorkflowAndMeasurementPerChannel(t *testing.T) {
@@ -143,6 +162,18 @@ func TestProbeAgainstTheRealBinaryWithoutModels(t *testing.T) {
 	}
 	if len(got.Tools) != 6 || !got.Measured || got.WorkflowFile != "cognitive-load-writer/SKILL.md" {
 		t.Errorf("outcome = %+v", got)
+	}
+	// The seven Go-computed metrics are ok with no model, MTLD included.
+	goMetrics := []string{"mean_sentence_length", "flesch_kincaid_grade", "max_sentence_length", "paragraph_length", "mtld", "nominalization_density", "prose_comparison"}
+	for _, gap := range got.gaps {
+		for _, key := range goMetrics {
+			if strings.HasPrefix(gap, key+":") {
+				t.Errorf("the real binary reports a Go-computed metric as not ok: %s", gap)
+			}
+		}
+	}
+	if got.MetricsOK < len(goMetrics) {
+		t.Errorf("metrics ok = %d, want at least the %d Go-computed ones", got.MetricsOK, len(goMetrics))
 	}
 	strict := Probe(ctx, ProbeOptions{Channel: "source", Exe: exe, Env: env, WantVersion: "9.9.9", RequireMetrics: true})
 	if strict.OK() || !strings.Contains(strict.String(), "unavailable") {
