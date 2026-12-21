@@ -1,8 +1,8 @@
 # 15: Release publication and post-release smoke checks for the MCP Server
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [13](13-opt-in-host-registration.md), [14](14-mcpb-bundles-for-macos-arm64-and-windows-x64-with-pull-request-validation.md)
 - Decisions: [11](../../wayfinder/mcp-server/issues/11-release-channels.md#answer), [13](../../wayfinder/mcp-server/issues/13-verification.md#answer)
 
