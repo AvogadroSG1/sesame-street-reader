@@ -30,13 +30,18 @@ flowchart TD
     F -- yes --> H[Build, vet, test]
     H --> W[Build and check the Windows zip]
     W --> AT[Attest the zip and install.ps1]
-    AT --> I[Tag and GitHub release]
+    D --> BG{"bundle-gate: real setup and repair on macOS and Windows. 13 of 13 metrics?"}
+    BG -- fails --> BF[Release job skipped. Nothing is published.]
+    BG -- passes --> BV[Check that the bundles are the tested bytes]
+    BV --> BA[Attest both bundles]
+    AT --> BV
+    BA --> I[Tag and GitHub release]
     I --> K[Formula copied to the tap repo]
     K --> J[Dispatch brew check on macOS]
     J --> S{SCOOP_BUCKET_TOKEN set?}
     S -- yes --> SP[Push the Scoop manifest]
     S -- no --> SK[Warn and skip Scoop]
-    SP --> SM[Dispatch windows-release and parity]
+    SP --> SM[Dispatch windows-release, mcp-smoke and parity]
     SK --> SM
 ```
 
@@ -44,27 +49,33 @@ flowchart TD
 | --- | --- | --- |
 | Before merge | `release-prepare.yml` | A signed bot commit sets `tag:` in `Formula/sesame-street-reader.rb` |
 | Before merge | `release.yml` (`check`) | Builds, tests, and checks the Windows **Release Artifact**. Publishes nothing. |
+| Before merge | `release.yml` (`bundle-check`) | Builds and validates both MCPB Bundles. Publishes nothing. |
 | Before merge | `parity.yml` | Compares all 13 metrics on macOS and Windows when the pull request changes code |
 | After merge | `release.yml` | Builds the Windows **Release Artifact** and checks it before anything is published |
-| After merge | `release.yml` | Attests the zip and `install.ps1` with `actions/attest-build-provenance` |
+| After merge | `release.yml` (`bundle-gate`) | Runs real setup and repair from each MCPB Bundle on its own OS. The `release` job needs it. |
+| After merge | `release.yml` | Attests the zip, `install.ps1` and both bundles with `actions/attest-build-provenance` |
 | After merge | `release.yml` | The merge commit gets the tag and a release with generated notes |
 | After release | `release.yml` | The formula is copied to `AvogadroSG1/homebrew-sesame-street-reader` |
 | After release | `brew.yml` | The released formula installs on macOS |
 | After release | `release.yml` | The rendered Scoop manifest is pushed to the bucket repo |
 | After release | `windows-release.yml` | Smoke-tests the zip, the **Install Script**, and Scoop on Windows |
+| After release | `mcp-smoke.yml` | Smoke-tests the MCP Server through Homebrew, Scoop, and the **Install Script**. The report names failing channels. |
 | After release | `parity.yml` | Compares all 13 metrics on macOS and Windows for the new tag |
 
 The formula pins a git tag, so it needs no checksum. Homebrew reads the version from that tag.
 
 ### Release Assets
 
-Each release uploads three assets:
+Each release uploads seven assets:
 
 | Asset | Purpose |
 | --- | --- |
 | `sesame-street-reader_windows_amd64.zip` | The Windows **Release Artifact**: the exe, `LICENSE`, `NOTICE`, and `uv\` with `uv.exe` and its two licences |
 | `sesame-street-reader_windows_amd64.zip.sha256` | The zip's hash in `sha256sum` format |
 | `install.ps1` | The **Install Script**, copied unchanged from `scripts/install.ps1` |
+| `sesame-street-reader_darwin_arm64.mcpb` | The MCP Server bundle for macOS on Apple silicon |
+| `sesame-street-reader_windows_amd64.mcpb` | The MCP Server bundle for Windows x64 |
+| `<bundle>.mcpb.sha256` (two files) | Each bundle's hash in `sha256sum` format |
 
 The pre-publish checks fail the job before upload. They check these things:
 
@@ -72,6 +83,41 @@ The pre-publish checks fail the job before upload. They check these things:
 - The zip holds exactly six entries.
 - The `.sha256` matches the zip.
 - The Scoop manifest renders.
+
+## MCP Server Bundles
+
+The release ships the MCP Server as two **MCPB Bundles**. The Windows zip and its consumers are unchanged.
+
+### Gate Before Publication
+
+`bundle-gate` runs on `macos-15` and `windows-2025`. Each run does this:
+
+1. Builds the bundle with `scripts/mcpb-build.sh`.
+2. Checks the bundle against its `.sha256`, then unpacks it.
+3. Launches the manifest command with no `uv` on `PATH`.
+4. Downloads the models (real setup). Requires 13 of 13 metrics.
+5. Deletes the Sidecar environment, then runs the returned `repair_command` in the platform shell.
+6. Requires 13 of 13 metrics again in the same Sidecar root.
+7. Writes a gate result beside the bundle and uploads the bundle.
+
+Any failure skips the `release` job. Nothing publishes.
+
+The `release` job then runs `go run ./scripts/mcpsmoke verify-tested` on each downloaded bundle. It must match its `.sha256` and its gate result. Only those bytes are attested and uploaded.
+
+### Smoke After Publication
+
+`mcp-smoke.yml` installs the published release through each channel and launches the CLI over stdio. Each smoke reports the version, tool discovery, a workflow read, and a measurement with 13 of 13 metrics.
+
+| Job | Channel |
+| --- | --- |
+| `homebrew` | The published tap on `macos-15` |
+| `install-script` | The published `install.ps1` on `windows-2025` |
+| `scoop` | The bucket on `windows-2025`. Skipped with `skip_scoop`. |
+| `report` | Always runs. Fails and names every failing channel. |
+
+### Release Notes
+
+`.github/mcpb-release-notes.md` is prepended to the generated notes. It documents manual upgrades and the unsigned bundle restriction. Edit it there.
 
 ## The Release App
 
@@ -232,6 +278,7 @@ Run these workflows from the Actions tab:
 | --- | --- | --- |
 | `brew` | Tick `head` to install the head of `main` | The formula installs on macOS |
 | `windows-release` | `tag` (default `latest`); `skip_scoop` (default off) | The zip, `install.ps1`, and Scoop each install on a clean `windows-2025` runner and report all 13 metrics `ok` |
+| `mcp-smoke` | `tag` (default `latest`); `skip_scoop` (default off) | The MCP Server works through Homebrew, Scoop, and the **Install Script**. The report names any failing channel. |
 | `parity` | `tag` (empty uses the chosen ref); `full_corpus` (default off) | macOS and Windows give byte-identical `cogload` output |
 
-Each `windows-release` job downloads several GB. A `full_corpus` parity run takes much longer.
+Each `windows-release` and `mcp-smoke` job downloads several GB. A `full_corpus` parity run takes much longer.

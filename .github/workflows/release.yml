@@ -2,7 +2,8 @@ name: release
 
 # On a labelled pull request, the check job proves the release build before
 # merge. When it merges, the release job tags the merge commit and publishes a
-# GitHub release. See docs/releasing.md.
+# GitHub release. Both MCPB Bundles must pass real setup and repair first.
+# See docs/releasing.md.
 on:
   pull_request:
     branches: [main]
@@ -50,6 +51,127 @@ jobs:
       - name: Build, test, and check the Windows release artifact
         run: bash scripts/release-build.sh "${{ steps.plan.outputs.tag }}" "$RUNNER_TEMP"
 
+  bundle-check:
+    # Builds and validates both MCPB Bundles exactly as the release would, but
+    # tests no model setup and publishes nothing. The bundle-gate job repeats
+    # this and adds real setup and repair before publication.
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (contains(github.event.pull_request.labels.*.name, 'release:patch') ||
+       contains(github.event.pull_request.labels.*.name, 'release:minor') ||
+       contains(github.event.pull_request.labels.*.name, 'release:major'))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: darwin-arm64
+          - os: windows-2025
+            platform: windows-amd64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    concurrency:
+      group: release-bundle-check-${{ matrix.platform }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Check out LF line endings like macOS and Linux, so the bundled LICENSE
+      # and NOTICE match the repository bytes on every runner.
+      - name: Disable CRLF conversion on checkout
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the version
+        id: plan
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -eu
+          tag="$(sh scripts/release-version.sh "$LABELS")"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Assemble and validate the ${{ matrix.platform }} bundle
+        run: bash scripts/mcpb-build.sh "${{ matrix.platform }}" "${{ steps.plan.outputs.version }}" "$RUNNER_TEMP"
+
+  bundle-gate:
+    # Publication gate for the MCP Server (docs/plans/mcp-server.md, "Testing
+    # Decisions"). Each bundle is built, unpacked on its own OS, set up with the
+    # real models, damaged and repaired. It must report all 13 metrics after
+    # each. The release job needs this job, so one failure here skips the
+    # release. A passing gate uploads exactly the bytes it tested.
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (contains(github.event.pull_request.labels.*.name, 'release:patch') ||
+       contains(github.event.pull_request.labels.*.name, 'release:minor') ||
+       contains(github.event.pull_request.labels.*.name, 'release:major'))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: darwin-arm64
+            bundle: sesame-street-reader_darwin_arm64.mcpb
+          - os: windows-2025
+            platform: windows-amd64
+            bundle: sesame-street-reader_windows_amd64.mcpb
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Disable CRLF conversion on checkout
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+      - name: Check the version
+        id: plan
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -eu
+          tag="$(sh scripts/release-version.sh "$LABELS")"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Assemble and validate the ${{ matrix.platform }} bundle
+        run: bash scripts/mcpb-build.sh "${{ matrix.platform }}" "${{ steps.plan.outputs.version }}" "$RUNNER_TEMP"
+      - name: Gate the bundle with real setup and repair
+        # Fails unless setup and a manual repair each end with 13/13 metrics.
+        # Nothing on PATH helps: the bundled uv does the work.
+        run: |
+          go run ./scripts/mcpsmoke gate \
+            --platform "${{ matrix.platform }}" \
+            --version "${{ steps.plan.outputs.version }}" \
+            --bundle "$RUNNER_TEMP/mcpb/${{ matrix.platform }}/dist/${{ matrix.bundle }}" \
+            --workdir "$RUNNER_TEMP/mcpb-gate/${{ matrix.platform }}"
+      - name: Keep the tested bundle for the release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcpb-${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/mcpb/${{ matrix.platform }}/dist/${{ matrix.bundle }}
+            ${{ runner.temp }}/mcpb/${{ matrix.platform }}/dist/${{ matrix.bundle }}.sha256
+            ${{ runner.temp }}/mcpb/${{ matrix.platform }}/dist/${{ matrix.bundle }}.gate.json
+          if-no-files-found: error
+          retention-days: 7
+
   fork:
     # A fork pull request skips check and release, and a skip looks like a
     # pass. This job fails instead, so the label never fails silently.
@@ -83,6 +205,8 @@ jobs:
       (contains(github.event.pull_request.labels.*.name, 'release:patch') ||
        contains(github.event.pull_request.labels.*.name, 'release:minor') ||
        contains(github.event.pull_request.labels.*.name, 'release:major'))
+    # A failed or skipped bundle gate skips this job, so nothing publishes.
+    needs: bundle-gate
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -122,6 +246,29 @@ jobs:
           subject-path: |
             ${{ runner.temp }}/windows/dist/sesame-street-reader_windows_amd64.zip
             scripts/install.ps1
+      # MCPB Bundles (docs/plans/mcp-server.md, "Ship the server"). Only the
+      # bytes that passed the bundle-gate job publish.
+      - name: Download the tested MCPB bundles
+        uses: actions/download-artifact@v4
+        with:
+          pattern: mcpb-*
+          path: ${{ runner.temp }}/mcpb-tested
+      - name: Check that the bundles are the tested bytes
+        run: |
+          set -eu
+          version="${{ steps.plan.outputs.tag }}"
+          version="${version#v}"
+          for platform in darwin-arm64 windows-amd64; do
+            file="sesame-street-reader_${platform//-/_}.mcpb"
+            go run ./scripts/mcpsmoke verify-tested --platform "$platform" --version "$version" \
+              --bundle "$RUNNER_TEMP/mcpb-tested/mcpb-$platform/$file"
+          done
+      - name: Attest the MCPB bundles
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/mcpb-tested/mcpb-darwin-arm64/sesame-street-reader_darwin_arm64.mcpb
+            ${{ runner.temp }}/mcpb-tested/mcpb-windows-amd64/sesame-street-reader_windows_amd64.mcpb
       - name: Publish the release
         id: publish
         env:
@@ -130,10 +277,17 @@ jobs:
         run: |
           set -euo pipefail
           dist="$RUNNER_TEMP/windows/dist"
+          mcpb="$RUNNER_TEMP/mcpb-tested"
+          # The notes file is prepended to the generated notes.
           gh release create "$TAG" --target "$MERGE_SHA" --title "$TAG" --generate-notes \
+            --notes-file .github/mcpb-release-notes.md \
             "$dist/sesame-street-reader_windows_amd64.zip" \
             "$dist/sesame-street-reader_windows_amd64.zip.sha256" \
-            scripts/install.ps1
+            scripts/install.ps1 \
+            "$mcpb/mcpb-darwin-arm64/sesame-street-reader_darwin_arm64.mcpb" \
+            "$mcpb/mcpb-darwin-arm64/sesame-street-reader_darwin_arm64.mcpb.sha256" \
+            "$mcpb/mcpb-windows-amd64/sesame-street-reader_windows_amd64.mcpb" \
+            "$mcpb/mcpb-windows-amd64/sesame-street-reader_windows_amd64.mcpb.sha256"
       - name: Update the Homebrew tap
         # Copies the formula to the tap repo, so that
         # `brew tap avogadrosg1/sesame-street-reader` needs no URL.
@@ -199,7 +353,7 @@ jobs:
           gh api "$@" --jq .commit.sha
           echo "pushed=true" >> "$GITHUB_OUTPUT"
           echo "Published $TAG to $BUCKET."
-      - name: Dispatch the Windows smoke and parity checks
+      - name: Dispatch the Windows smoke, MCP smoke and parity checks
         # Fire-and-forget. A Scoop push that was skipped or failed skips the
         # Scoop smoke job, so the zip and install.ps1 checks still run.
         if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
@@ -211,3 +365,4 @@ jobs:
           set -euo pipefail
           gh workflow run windows-release.yml --ref main -f tag="$TAG" -f skip_scoop="$SKIP_SCOOP"
           gh workflow run parity.yml --ref main -f tag="$TAG"
+          gh workflow run mcp-smoke.yml --ref main -f tag="$TAG" -f skip_scoop="$SKIP_SCOOP"

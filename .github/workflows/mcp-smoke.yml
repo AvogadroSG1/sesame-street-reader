@@ -1,0 +1,168 @@
+# Post-release smoke checks for the MCP Server (docs/plans/mcp-server.md,
+# "Testing Decisions"). release.yml dispatches this after each release; run it
+# by hand from the Actions tab to recheck one. Each channel job installs the
+# published release the way a user does, launches the installed CLI over stdio,
+# and reports tool discovery, a workflow read and a measurement with all 13
+# metrics ok. The report job names every failing channel.
+name: mcp-smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to check (vX.Y.Z), or latest
+        type: string
+        required: false
+        default: latest
+      skip_scoop:
+        description: Skip the Scoop bucket check
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-smoke-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  REPO: AvogadroSG1/sesame-street-reader
+  TAG_INPUT: ${{ inputs.tag }}
+
+jobs:
+  homebrew:
+    runs-on: macos-15
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Resolve the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="$TAG_INPUT"
+          if [ -z "$tag" ] || [ "$tag" = latest ]; then
+            tag="$(gh release view --repo "$REPO" --json tagName --jq .tagName)"
+          fi
+          case "$tag" in v[0-9]*.[0-9]*.[0-9]*) ;; *) tag="v${tag#v}" ;; esac
+          echo "Checking release $tag"
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+      - name: Install from the published tap
+        run: |
+          brew tap avogadrosg1/sesame-street-reader
+          brew install avogadrosg1/sesame-street-reader/sesame-street-reader
+      - name: Smoke the Homebrew install
+        run: |
+          go run ./scripts/mcpsmoke smoke --channel homebrew --version "$VERSION" --require-metrics \
+            --exe "$(brew --prefix)/bin/sesame-street-reader" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  install-script:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Resolve the release tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="$TAG_INPUT"
+          if [ -z "$tag" ] || [ "$tag" = latest ]; then
+            tag="$(gh release view --repo "$REPO" --json tagName --jq .tagName)"
+          fi
+          case "$tag" in v[0-9]*.[0-9]*.[0-9]*) ;; *) tag="v${tag#v}" ;; esac
+          echo "Checking release $tag"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+      - name: Run the published install.ps1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installDir = Join-Path $env:RUNNER_TEMP 'ssr-install'
+          # The documented pinned install: in memory, without -NoSidecar.
+          $script = Invoke-RestMethod -Uri "https://github.com/$env:REPO/releases/download/$env:TAG/install.ps1"
+          & ([scriptblock]::Create($script)) -Version $env:TAG -InstallDir $installDir
+          "SSR_EXE=$(Join-Path $installDir 'sesame-street-reader.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Smoke the install script
+        shell: bash
+        run: |
+          go run ./scripts/mcpsmoke smoke --channel install-script --version "$VERSION" --require-metrics \
+            --exe "$SSR_EXE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  scoop:
+    if: ${{ !inputs.skip_scoop }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Resolve the release tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="$TAG_INPUT"
+          if [ -z "$tag" ] || [ "$tag" = latest ]; then
+            tag="$(gh release view --repo "$REPO" --json tagName --jq .tagName)"
+          fi
+          case "$tag" in v[0-9]*.[0-9]*.[0-9]*) ;; *) tag="v${tag#v}" ;; esac
+          echo "Checking release $tag"
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+      - name: Install Scoop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
+          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile $installer
+          # Hosted runners are elevated; Scoop refuses that without -RunAsAdmin.
+          & $installer -RunAsAdmin
+          Join-Path $env:USERPROFILE 'scoop\shims' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Install from the bucket
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          scoop bucket add sesame-street-reader https://github.com/AvogadroSG1/scoop-sesame-street-reader
+          if ($LASTEXITCODE -ne 0) { throw "scoop bucket add failed with exit code $LASTEXITCODE" }
+          scoop install sesame-street-reader
+          if ($LASTEXITCODE -ne 0) { throw "scoop install failed with exit code $LASTEXITCODE" }
+          $shim = Join-Path $env:USERPROFILE 'scoop\shims\sesame-street-reader.exe'
+          if (-not (Test-Path -LiteralPath $shim)) { throw "scoop install left no shim at $shim" }
+          "SSR_EXE=$shim" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Smoke the Scoop install
+        shell: bash
+        run: |
+          go run ./scripts/mcpsmoke smoke --channel scoop --version "$VERSION" --require-metrics \
+            --exe "$SSR_EXE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  report:
+    # Always runs, so a failing channel is named even when the others passed.
+    # A channel skipped on purpose (skip_scoop) is not a failure.
+    needs: [homebrew, install-script, scoop]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Report every channel
+        run: |
+          go run ./scripts/mcpsmoke report \
+            "homebrew=${{ needs.homebrew.result }}" \
+            "install-script=${{ needs.install-script.result }}" \
+            "scoop=${{ needs.scoop.result }}" | tee -a "$GITHUB_STEP_SUMMARY"
