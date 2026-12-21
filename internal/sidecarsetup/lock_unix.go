@@ -40,6 +40,24 @@ func tryLock(path string) (*fileLock, error) {
 	return &fileLock{file: file}, nil
 }
 
+// trySharedLock takes a shared lock at path without waiting. Any number of
+// shared holders coexist; an exclusive holder excludes them. It returns ErrBusy
+// when an exclusive holder has the file.
+func trySharedLock(path string) (*fileLock, error) {
+	file, err := openLockFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+		_ = file.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, ErrBusy
+		}
+		return nil, fmt.Errorf("lock the worker start: %w", err)
+	}
+	return &fileLock{file: file}, nil
+}
+
 func (l *fileLock) release() error {
 	// Closing the descriptor drops the lock.
 	return l.file.Close()

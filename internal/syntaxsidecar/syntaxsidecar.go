@@ -6,6 +6,7 @@ package syntaxsidecar
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"runtime"
@@ -22,6 +23,7 @@ import (
 	"github.com/AvogadroSG1/sesame-street-reader/internal/cogload"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecar"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecarsetup"
 )
 
 // instrumentationName scopes the tracer. It matches the command layer's, so the
@@ -50,6 +52,10 @@ type Options struct {
 	Warn io.Writer
 	// Connect replaces the real connection. Tests set it.
 	Connect func(context.Context, sidecar.Config) (Client, error)
+	// Reuse, when set, grants this call one exclusive turn of the Sidecar and
+	// keeps a healthy private child between calls. The CLI leaves it nil, so its
+	// Sidecar lifetime is unchanged.
+	Reuse *Reuse
 }
 
 // Start returns the analyzer option that gives the syntax parser, and a function
@@ -68,21 +74,86 @@ func Start(ctx context.Context, opts Options) (cogload.Option, func()) {
 		env := opts.Env
 		cfg.Env = &env
 	}
+	// Both the CLI and the MCP server put the managed revision in the daemon key,
+	// so they share one daemon per revision.
+	root := ManagedRootFor(opts.Env, opts.PackagedRoot, python)
+	if root != "" {
+		cfg.Revision = sidecarsetup.Revision(root)
+	}
 	connect := opts.Connect
 	if connect == nil {
 		connect = defaultConnect
 	}
-	parser := prestartSidecar(ctx, opts.Warn, func(ctx context.Context) (Client, error) {
+	guarded := guardWorker(root, connect)
+	start := func(ctx context.Context) (Client, error) {
 		ctx, span := tracer().Start(ctx, "cogload.syntax.start")
 		defer span.End()
-		client, err := connect(ctx, cfg)
+		var client Client
+		var err error
+		if opts.Reuse != nil {
+			client, err = opts.Reuse.Acquire(ctx, Target{Config: cfg, Live: setupLive(root), Connect: guarded})
+		} else {
+			client, err = guarded(ctx, cfg)
+		}
 		if err != nil {
 			return nil, failed(span, err)
 		}
 		recordJobFallback(span, client)
 		return client, nil
-	})
+	}
+	parser := prestartSidecar(ctx, opts.Warn, start)
 	return cogload.WithSyntaxParser(parser), parser.stop
+}
+
+// setupLive returns a check of whether an installer owns root. A root that
+// cannot be read is not live, as before.
+func setupLive(root string) func() bool {
+	if root == "" {
+		return nil
+	}
+	return func() bool {
+		snap, err := sidecarsetup.Status(root)
+		return err == nil && snap.Live
+	}
+}
+
+// guardWorker makes every start or dial of a worker at root claim the root
+// first. While an installer owns it the call fails without starting Python or
+// dialling a daemon, and until the worker is ready no installer may change the
+// files it loads its models from.
+func guardWorker(root string, connect func(context.Context, sidecar.Config) (Client, error)) func(context.Context, sidecar.Config) (Client, error) {
+	if root == "" {
+		return connect
+	}
+	return func(ctx context.Context, cfg sidecar.Config) (Client, error) {
+		guard, err := sidecarsetup.EnterWorker(root)
+		if errors.Is(err, sidecarsetup.ErrSetupLive) {
+			return nil, &UnavailableError{Reason: setupReason}
+		}
+		if err != nil {
+			return nil, err
+		}
+		defer guard.Ready()
+		return connect(ctx, cfg)
+	}
+}
+
+// ManagedRootFor returns the Sidecar root whose managed interpreter is python,
+// or "" when python is an override or lies outside both roots. Install state,
+// the installer lock and the revision are those of this root.
+func ManagedRootFor(env hostenv.Env, packagedRoot, python string) string {
+	if python == "" || env.Getenv(PythonEnv) != "" {
+		return ""
+	}
+	packaged := PackagedRootFor(GOOS, packagedRoot)
+	if packaged != "" && InstalledPythonFor(GOOS, packaged) == python {
+		return packaged
+	}
+	user := UserRootFor(GOOS, env.Getenv, env.UserHomeDir)
+	if user != "" && InstalledPythonFor(GOOS, user) == python {
+		return user
+	}
+	return ""
 }
 
 // defaultConnect starts or reuses the sidecar.
@@ -417,7 +488,11 @@ func (p *lazySidecar) stop() {
 
 // failed records err on the span and returns it as the sidecar failing.
 func failed(span trace.Span, err error) error {
-	err = fmt.Errorf("the Python sidecar failed: %w", err)
+	var unavailable *UnavailableError
+	if !errors.As(err, &unavailable) {
+		// A deliberate decision not to use the Sidecar is not a failure of it.
+		err = fmt.Errorf("the Python sidecar failed: %w", err)
+	}
 	span.RecordError(err)
 	span.SetStatus(codes.Error, err.Error())
 	return err

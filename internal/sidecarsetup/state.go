@@ -24,6 +24,10 @@ const (
 	StartLockFile = "install-start.lock"
 	// LogFile receives the output of a detached installer.
 	LogFile = "install.log"
+	// WorkerLockFile is held shared by a worker for as long as it takes to
+	// become ready, and exclusively for an instant by an installer that waits
+	// for those handshakes to end.
+	WorkerLockFile = "worker-start.lock"
 )
 
 // The outcomes an install state records.
@@ -45,6 +49,19 @@ const StartGrace = 60 * time.Second
 
 // maxErrorBytes bounds the recorded failure cause.
 const maxErrorBytes = 1000
+
+// workerBarrierWait bounds how long an installer waits for the ready handshakes
+// of workers that started before it claimed the root. A handshake is bounded by
+// the Sidecar's startup timeout, so this is a little longer.
+var workerBarrierWait = 200 * time.Second
+
+// SetWorkerBarrierWaitForTest shortens the wait for starting workers and returns
+// a function that restores it.
+func SetWorkerBarrierWaitForTest(wait time.Duration) (restore func()) {
+	previous := workerBarrierWait
+	workerBarrierWait = wait
+	return func() { workerBarrierWait = previous }
+}
 
 // ErrBusy is returned by Begin when another installer holds the root.
 var ErrBusy = errors.New("another sidecar install is running for this root")
@@ -246,6 +263,12 @@ func BeginWithin(root string, wait time.Duration) (*Run, error) {
 		_ = lock.release()
 		return nil, err
 	}
+	// The claim is visible, so no new worker starts. Wait out the ones that were
+	// already in their ready handshake before this installer changes anything.
+	if err := waitForWorkers(root, workerBarrierWait); err != nil {
+		run.Finish(err)
+		return nil, err
+	}
 	return run, nil
 }
 
@@ -259,7 +282,12 @@ func (r *Run) Stage(stage string) {
 // Finish ends the run. A nil error publishes a new revision. Any other error
 // records the failure and keeps the revision. The lock is released last, so a
 // reader that sees the lock free sees the final state.
-func (r *Run) Finish(err error) {
+func (r *Run) Finish(err error) { _ = r.Complete(err) }
+
+// Complete is Finish that reports a failure to publish the outcome. A nil err
+// that cannot be published as a new revision is a failed setup: the state stays
+// as it was, the lock is still released, and the caller must report the error.
+func (r *Run) Complete(err error) error {
 	r.state.PID = 0
 	if err == nil {
 		r.state.Outcome, r.state.Stage, r.state.Error = OutcomeReady, "", ""
@@ -268,8 +296,12 @@ func (r *Run) Finish(err error) {
 		r.state.Outcome, r.state.Stage = OutcomeFailed, ""
 		r.state.Error = shorten(err.Error())
 	}
-	_ = writeState(r.root, r.state)
+	writeErr := writeState(r.root, r.state)
 	_ = r.lock.release()
+	if writeErr != nil && err == nil {
+		return fmt.Errorf("publish the install revision: %w", writeErr)
+	}
+	return nil
 }
 
 // shorten bounds a recorded failure to one line of limited length.

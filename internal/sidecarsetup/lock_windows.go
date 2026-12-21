@@ -43,6 +43,26 @@ func tryLock(path string) (*fileLock, error) {
 	return &fileLock{file: file}, nil
 }
 
+// trySharedLock takes a shared lock at path without waiting. Any number of
+// shared holders coexist; an exclusive holder excludes them. It returns ErrBusy
+// when an exclusive holder has the file.
+func trySharedLock(path string) (*fileLock, error) {
+	file, err := openLockFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var overlapped windows.Overlapped
+	err = windows.LockFileEx(windows.Handle(file.Fd()), windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &overlapped)
+	if err != nil {
+		_ = file.Close()
+		if errors.Is(err, windows.ERROR_LOCK_VIOLATION) || errors.Is(err, windows.ERROR_IO_PENDING) {
+			return nil, ErrBusy
+		}
+		return nil, fmt.Errorf("lock the worker start: %w", err)
+	}
+	return &fileLock{file: file}, nil
+}
+
 func (l *fileLock) release() error {
 	var overlapped windows.Overlapped
 	_ = windows.UnlockFileEx(windows.Handle(l.file.Fd()), 0, 1, 0, &overlapped)

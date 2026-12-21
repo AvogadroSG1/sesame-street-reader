@@ -139,6 +139,16 @@ func (m *modelClient) ParseWithSpans(_ context.Context, sentences []string, _, _
 func (m *modelClient) Capabilities() sidecar.Capabilities { return m.caps }
 func (m *modelClient) Close() error                       { return nil }
 
+// privateModels is a fake Sidecar subprocess owned by the server. A server keeps
+// one between measurements, which is the only worker it may use during setup.
+type privateModels struct{ *modelClient }
+
+func (privateModels) Private() bool { return true }
+
+func connectPrivateModels(c *modelClient) func(context.Context, sidecar.Config) (syntaxsidecar.Client, error) {
+	return func(context.Context, sidecar.Config) (syntaxsidecar.Client, error) { return privateModels{c}, nil }
+}
+
 func connectModels(c *modelClient) func(context.Context, sidecar.Config) (syntaxsidecar.Client, error) {
 	return func(context.Context, sidecar.Config) (syntaxsidecar.Client, error) { return c, nil }
 }
@@ -574,7 +584,9 @@ func TestNeitherAnInferenceFailureNorABrokenOverrideStartsSetup(t *testing.T) {
 }
 
 // While setup runs, a measurement returns every Go metric and the model results
-// that work. The Sidecar here has spaCy and lacks GLiNER's weights.
+// that work. The Sidecar here has spaCy and lacks GLiNER's weights. The first
+// call starts the private child before setup is live; the later calls may use
+// only that idle child, since nothing may start Python while setup owns the root.
 func TestResultsDuringSetupKeepGoMetricsAndWorkingModels(t *testing.T) {
 	vars, root := setupVars(t, "always")
 	writeInterpreter(root)
@@ -584,7 +596,7 @@ func TestResultsDuringSetupKeepGoMetricsAndWorkingModels(t *testing.T) {
 		Spacy:  sidecar.ModelCapability{Available: true, Model: "en_core_web_trf"},
 		Gliner: sidecar.ModelCapability{Available: false, Reason: "could not load pinned GLiNER model: weights are absent; run sesame-street-reader sidecar install to pre-fetch it"},
 	}}
-	h := setupHost(t, vars, installer, func(cfg *mcpserver.Config) { cfg.Connect = connectModels(client) })
+	h := setupHost(t, vars, installer, func(cfg *mcpserver.Config) { cfg.Connect = connectPrivateModels(client) })
 	h.callMeta("server/discover", `{}`, noPromptMeta)
 	for _, tool := range []string{"measure_document", "measure_sections"} {
 		response := h.callMeta("tools/call", measureCall{tool}.params(""), noPromptMeta)

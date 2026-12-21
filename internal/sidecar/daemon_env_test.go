@@ -40,3 +40,32 @@ func TestDaemonSocketNameDependsOnTheConfiguredModelCache(t *testing.T) {
 		t.Fatalf("different model caches share the socket %q", sockA)
 	}
 }
+
+func TestDaemonSocketNameDependsOnTheManagedRevision(t *testing.T) {
+	env := hostenv.New("", map[string]string{"XDG_RUNTIME_DIR": daemonTestDir(t)})
+	name := func(revision string) string {
+		t.Helper()
+		sock, _, err := daemonSocketPaths(Config{Python: "/no/such/python", Env: &env, Revision: revision})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sock
+	}
+	first, again := name("3"), name("3")
+	if first != again {
+		t.Fatal("the same revision must share one daemon socket")
+	}
+	if name("3") == name("4") {
+		t.Fatal("a repair publishes a new revision, which must select a new daemon")
+	}
+	if name("") == name("1") {
+		t.Fatal("a managed revision must not share the daemon of a legacy installation")
+	}
+	legacy, _, err := daemonSocketPaths(Config{Python: "/no/such/python", Env: &env})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name("") != legacy {
+		t.Fatal("an empty revision must keep the legacy installation's daemon socket")
+	}
+}

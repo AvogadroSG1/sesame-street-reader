@@ -231,6 +231,7 @@ func (s *Server) measureSource(ctx context.Context, req *mcp.CallToolRequest, to
 		PackagedRoot: s.cfg.PackagedRoot,
 		Warn:         s.cfg.Err,
 		Connect:      s.cfg.Connect,
+		Reuse:        s.reuse,
 		Ceiling:      ceiling,
 	}, input)
 	if err != nil {

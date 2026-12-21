@@ -114,12 +114,18 @@ func runSidecarInstall(ctx context.Context, stdout, stderr io.Writer, dir string
 	if errors.Is(err, sidecarsetup.ErrBusy) {
 		return fmt.Errorf("another sidecar install is already running for %s: wait for it to finish, then run this command again if the sidecar is still missing", root)
 	}
+	if errors.Is(err, sidecarsetup.ErrWorkersStarting) {
+		return fmt.Errorf("a sidecar worker is still loading its models for %s: close the servers using it or wait a minute, then run this command again", root)
+	}
 	if err != nil {
 		// The state is a report. An unwritable root surfaces from the install itself.
 		return runSidecarInstallStaged(ctx, sidecarGOOS, stdout, stderr, dir, func(string) {})
 	}
 	err = runSidecarInstallStaged(ctx, sidecarGOOS, stdout, stderr, dir, run.Stage)
-	run.Finish(err)
+	// A successful install that cannot publish its revision is a failed setup.
+	if publishErr := run.Complete(err); err == nil {
+		err = publishErr
+	}
 	return err
 }
 

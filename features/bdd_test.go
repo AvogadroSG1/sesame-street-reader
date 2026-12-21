@@ -24,6 +24,8 @@ import (
 
 	"github.com/cucumber/godog"
 	"github.com/tidwall/gjson"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecarsetup"
 )
 
 var binary string
@@ -95,6 +97,7 @@ type world struct {
 	mcpRequested []int             // the positions of the last measure_sections request
 	skillPages   []string          // every skills/list page the host walked
 	tree         map[string]string // a snapshot of the folder tree, for the edit scenarios
+	installRun   *sidecarsetup.Run // an install this scenario holds open at the data directory
 }
 
 func initializeScenario(sc *godog.ScenarioContext) {
@@ -122,6 +125,7 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	})
 
 	registerMCPSteps(sc, w)
+	registerMCPReuseSteps(sc, w)
 	sc.Step(`^a file "([^"]*)" containing:$`, w.aFile)
 	sc.Step(`^a user config file "([^"]*)" containing:$`, w.aUserConfigFile)
 	sc.Step(`^a home file "([^"]*)" containing:$`, w.aHomeFile)

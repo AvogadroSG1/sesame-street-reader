@@ -27,6 +27,9 @@ type Options struct {
 	Warn io.Writer
 	// Connect replaces the real Sidecar connection. Tests set it.
 	Connect func(context.Context, sidecar.Config) (syntaxsidecar.Client, error)
+	// Reuse, when set, queues this measurement for the Sidecar and keeps a
+	// healthy private child between measurements. The CLI leaves it nil.
+	Reuse *syntaxsidecar.Reuse
 	// Ceiling, when set, is the absolute folder a Folder Grant governs. The
 	// settings searches read only inside it, never look above it and report in
 	// the Result when it alone ended a search. Empty means no limit, as in the
@@ -116,6 +119,7 @@ func Measure(ctx context.Context, opts Options, in Input) (Result, error) {
 		PackagedRoot: opts.PackagedRoot,
 		Warn:         opts.Warn,
 		Connect:      opts.Connect,
+		Reuse:        opts.Reuse,
 	})
 	defer stopSyntax()
 	result.Report, err = cogload.New(cogload.WithVocabulary(vocab), syntax).Analyze(ctx, in.Source)

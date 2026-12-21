@@ -61,6 +61,10 @@ type Config struct {
 	// ShellGOOS is the GOOS whose shell quotes the repair command. Empty uses the
 	// build's. It is a seam for tests of the quoting.
 	ShellGOOS string
+	// ReuseClock replaces the clock of the Sidecar's queue wait and idle timer. It
+	// is a seam for Go tests that must not wait 25 seconds or ten minutes, and a
+	// host cannot reach it. Nil uses the real clock.
+	ReuseClock syntaxsidecar.Clock
 	// ResultMeta is added to the `_meta` of every capped tool result. It is a
 	// seam for Go tests that must vary the encoded size of a result without
 	// changing its text. It is not reachable from a host. Nil adds nothing.
@@ -78,6 +82,9 @@ type Server struct {
 	// suppressed is set when the host declined or cancelled the setup prompt. It
 	// lasts for the life of this server.
 	suppressed atomic.Bool
+	// reuse grants measurements one exclusive turn of the Sidecar and keeps the
+	// private child between them. It lives as long as the server.
+	reuse *syntaxsidecar.Reuse
 	// nonce makes the state a retry echoes specific to this server.
 	nonce string
 }
@@ -104,7 +111,7 @@ func New(cfg Config) *Server {
 	if warning != "" {
 		_, _ = fmt.Fprintln(cfg.Err, warning)
 	}
-	s := &Server{cfg: cfg, mode: mode, nonce: newNonce(), impl: &mcp.Implementation{Name: ServerName, Version: cfg.Version}}
+	s := &Server{cfg: cfg, mode: mode, nonce: newNonce(), reuse: syntaxsidecar.NewReuse(syntaxsidecar.ReuseOptions{Clock: cfg.ReuseClock}), impl: &mcp.Implementation{Name: ServerName, Version: cfg.Version}}
 	caps := &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}
 	declareSkills(caps)
 	s.mcp = mcp.NewServer(
@@ -134,8 +141,16 @@ func (s *Server) Mode() InstallMode { return s.mode }
 // Run serves JSON-RPC over in and out until the host closes in. The transport is
 // the only holder of both streams.
 func (s *Server) Run(ctx context.Context, in io.ReadCloser, out io.WriteCloser) error {
+	// When the host goes, queued and active Sidecar work ends and the children
+	// this server owns are reaped. A shared daemon and an installer stay.
+	defer s.Close()
 	return s.mcp.Run(ctx, &mcp.IOTransport{Reader: in, Writer: out})
 }
+
+// Close stops admission to the Sidecar, cancels queued and active Sidecar work
+// and closes the children this server owns. It leaves shared daemons and
+// installers alone. It is safe to call more than once.
+func (s *Server) Close() { s.reuse.Close() }
 
 // MCP returns the underlying SDK server, for tests that connect in memory.
 func (s *Server) MCP() *mcp.Server { return s.mcp }

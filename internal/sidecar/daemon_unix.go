@@ -68,6 +68,11 @@ func daemonSocketPaths(cfg Config) (sockPath, lockPath string, err error) {
 		_, _ = io.WriteString(hash, "\x00")
 		_, _ = io.WriteString(hash, value)
 	}
+	if cfg.Revision != "" {
+		// Mixed in only when set, so a legacy installation keeps its daemon.
+		_, _ = io.WriteString(hash, "\x00revision\x00")
+		_, _ = io.WriteString(hash, cfg.Revision)
+	}
 	var digest [sha256.Size]byte
 	name := "s-" + hex.EncodeToString(hash.Sum(digest[:0])[:6])
 	dir := cfg.SocketDir
