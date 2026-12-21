@@ -78,3 +78,64 @@ func TestFoldersArgsParseBackToTheSameGroups(t *testing.T) {
 		}
 	}
 }
+
+// ParseWithValues expectations come from decision 16: registration flags take
+// one separate value, may appear once, and end a folder group.
+func TestParseWithValues(t *testing.T) {
+	values := []string{"--host", "--auto-install", "--executable"}
+	for _, tc := range []struct {
+		name         string
+		args         []string
+		want         grants.Launch
+		wantErr      string
+		wantHelp     bool
+		wantReadOnly bool
+		wantWritable bool
+	}{
+		{name: "host alone", args: []string{"--host", "codex"},
+			want: grants.Launch{Values: map[string]string{"--host": "codex"}}},
+		{name: "a value flag ends a group",
+			args:    []string{"--read-only", "/a b", "--host", "pi", "/c"},
+			wantErr: `unexpected argument "/c"`},
+		{name: "groups and values interleave",
+			args: []string{"--host", "pi", "--auto-install", "never", "--read-only", "/Team Docs", "/notes", "--writable", "/project"},
+			want: grants.Launch{
+				Folders: grants.Folders{ReadOnly: []string{"/Team Docs", "/notes"}, Writable: []string{"/project"}},
+				Values:  map[string]string{"--host": "pi", "--auto-install": "never"}},
+			wantReadOnly: true, wantWritable: true},
+		{name: "an empty group is reported", args: []string{"--host", "pi", "--read-only", "--writable", "/w"},
+			want:         grants.Launch{Folders: grants.Folders{Writable: []string{"/w"}}, Values: map[string]string{"--host": "pi"}},
+			wantReadOnly: true, wantWritable: true},
+		{name: "missing value at the end", args: []string{"--host"}, wantErr: "--host needs a value"},
+		{name: "missing value before a flag", args: []string{"--host", "--writable", "/w"}, wantErr: "--host needs a value"},
+		{name: "repeated value flag", args: []string{"--host", "pi", "--host", "codex"}, wantErr: "--host may appear only once"},
+		{name: "equals form", args: []string{"--host=pi"}, wantErr: "--flag=value"},
+		{name: "unknown flag", args: []string{"--host", "pi", "--bogus"}, wantErr: `unknown flag "--bogus"`},
+		{name: "help wins", args: []string{"--host", "--bogus", "-h"}, wantHelp: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, help, err := grants.ParseWithValues(tc.args, values...)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error = %v, want one containing %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if help != tc.wantHelp {
+				t.Fatalf("help = %v, want %v", help, tc.wantHelp)
+			}
+			if help {
+				return
+			}
+			if !reflect.DeepEqual(got.Folders, tc.want.Folders) || !reflect.DeepEqual(got.Values, tc.want.Values) {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+			if got.ReadOnlyGiven != tc.wantReadOnly || got.WritableGiven != tc.wantWritable {
+				t.Errorf("markers = %v/%v, want %v/%v", got.ReadOnlyGiven, got.WritableGiven, tc.wantReadOnly, tc.wantWritable)
+			}
+		})
+	}
+}

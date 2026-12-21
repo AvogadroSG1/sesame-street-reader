@@ -48,6 +48,26 @@ func (f Folders) Args() []string {
 // --flag=value form, a stray argument, and an empty path. help is true when -h
 // or --help appears; it wins over every other problem.
 func ParseArgs(args []string) (folders Folders, help bool, err error) {
+	launch, help, err := ParseWithValues(args)
+	return launch.Folders, help, err
+}
+
+// Launch is the parsed arguments of `mcp register`: the folder groups, whether
+// each marker appeared (an explicitly empty group differs from an omitted one),
+// and the value of each single-value flag.
+type Launch struct {
+	Folders       Folders
+	ReadOnlyGiven bool
+	WritableGiven bool
+	// Values maps each single-value flag that appeared to its value.
+	Values map[string]string
+}
+
+// ParseWithValues reads folder groups as ParseArgs does, and also accepts each
+// flag in valueFlags. Such a flag takes one separate value, may appear once and
+// ends a folder group. A missing value, a value that is itself a flag, a
+// repeat and the --flag=value form are errors.
+func ParseWithValues(args []string, valueFlags ...string) (launch Launch, help bool, err error) {
 	var group *[]string
 	var first error
 	reject := func(format string, a ...any) {
@@ -55,15 +75,42 @@ func ParseArgs(args []string) (folders Folders, help bool, err error) {
 			first = fmt.Errorf(format, a...)
 		}
 	}
-	for _, arg := range args {
+	isValueFlag := func(arg string) bool {
+		for _, flag := range valueFlags {
+			if arg == flag {
+				return true
+			}
+		}
+		return false
+	}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
 		switch {
 		case arg == "-h" || arg == "--help":
 			help = true
 			group = nil
 		case arg == ReadOnlyFlag:
-			group = &folders.ReadOnly
+			group = &launch.Folders.ReadOnly
+			launch.ReadOnlyGiven = true
 		case arg == WritableFlag:
-			group = &folders.Writable
+			group = &launch.Folders.Writable
+			launch.WritableGiven = true
+		case isValueFlag(arg):
+			group = nil
+			if _, again := launch.Values[arg]; again {
+				reject("%s may appear only once", arg)
+			}
+			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
+				reject("%s needs a value", arg)
+				break
+			}
+			i++
+			if launch.Values == nil {
+				launch.Values = map[string]string{}
+			}
+			if _, again := launch.Values[arg]; !again {
+				launch.Values[arg] = args[i]
+			}
 		case strings.HasPrefix(arg, "-"):
 			if strings.Contains(arg, "=") {
 				reject("%q is not accepted: pass each value as its own argument, not --flag=value", arg)
@@ -80,12 +127,12 @@ func ParseArgs(args []string) (folders Folders, help bool, err error) {
 		}
 	}
 	if help {
-		return Folders{}, true, nil
+		return Launch{}, true, nil
 	}
 	if first != nil {
-		return Folders{}, false, first
+		return Launch{}, false, first
 	}
-	return folders, false, nil
+	return launch, false, nil
 }
 
 // ErrInvalid marks a Folder Grant that cannot be enabled.

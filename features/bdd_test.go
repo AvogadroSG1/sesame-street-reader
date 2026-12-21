@@ -100,6 +100,7 @@ type world struct {
 	installRun    *sidecarsetup.Run // an install this scenario holds open at the data directory
 	collector     *otlpCollector    // the local OTLP receiver a telemetry scenario started
 	incomingTrace string            // the trace id a host sent as incoming trace context
+	cliBinary     string            // a copy of the command to run instead of the built one
 }
 
 func initializeScenario(sc *godog.ScenarioContext) {
@@ -128,6 +129,7 @@ func initializeScenario(sc *godog.ScenarioContext) {
 
 	registerMCPSteps(sc, w)
 	registerMCPReuseSteps(sc, w)
+	registerMCPRegisterSteps(sc, w)
 	sc.Step(`^a file "([^"]*)" containing:$`, w.aFile)
 	sc.Step(`^a user config file "([^"]*)" containing:$`, w.aUserConfigFile)
 	sc.Step(`^a home file "([^"]*)" containing:$`, w.aHomeFile)
@@ -233,7 +235,11 @@ func (w *world) iRun(command string) error {
 // runCLI runs the command in dir with the arguments, as iRun does. The
 // arguments are not split, so a path may hold spaces.
 func (w *world) runCLI(dir string, args []string) error {
-	cmd := exec.Command(binary, args...)
+	exe := binary
+	if w.cliBinary != "" {
+		exe = w.cliBinary
+	}
+	cmd := exec.Command(exe, args...)
 	cmd.Dir = dir
 	cmd.Env = w.baseEnv()
 	for _, key := range []string{"XDG_RUNTIME_DIR", "SESAME_SIDECAR_IDLE_TIMEOUT"} {

@@ -20,7 +20,7 @@ func init() {
 // own arguments because a folder marker takes any number of paths, which a
 // string flag cannot.
 func newMCPCommand() *cobra.Command {
-	return &cobra.Command{
+	server := &cobra.Command{
 		Use:   "mcp [--read-only <folder>...] [--writable <folder>...]",
 		Short: "Serve the writing tools to an MCP host over stdio",
 		Long: `Serve the cognitive-load tools to a Model Context Protocol host.
@@ -46,11 +46,15 @@ value selects never and warns once on stderr.`,
   sesame-street-reader mcp --read-only "/Team Docs" /notes
   sesame-street-reader mcp --read-only "/Team Docs" --writable "/Team Drafts"`,
 		DisableFlagParsing: true,
+		// ParseArgs owns every argument, so Cobra's subcommand check stays out.
+		Args: cobra.ArbitraryArgs,
 		// The server keeps serving when telemetry setup or export fails, exports
 		// only allowlisted attributes and owns one bounded final flush.
 		Annotations: map[string]string{telemetryServesAnnotation: "true"},
 		RunE:        runMCP,
 	}
+	server.AddCommand(newMCPRegisterCommand())
+	return server
 }
 
 // runMCP owns the process stdout. The JSON-RPC transport gets the real stdout;
