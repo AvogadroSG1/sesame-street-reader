@@ -92,9 +92,9 @@ flowchart TD
 | [12](12-tool-call-telemetry-without-private-content.md) | Tool call telemetry without private content | 04 | done |
 | [13](13-opt-in-host-registration.md) | Opt-in host registration: mcp register for Codex, Pi and Oh My Pi | 03, 09 | done |
 | [14](14-mcpb-bundles-for-macos-arm64-and-windows-x64-with-pull-request-validation.md) | MCPB Bundles for macOS arm64 and Windows x64 with pull request validation | 03, 09 | done |
-| [15](15-release-publication-and-post-release-smoke-checks-for-the-mcp-server.md) | Release publication and post-release smoke checks for the MCP Server | 13, 14 | claimed |
-| [16](16-user-documentation-glossary-and-documentation-checks.md) | User documentation, glossary and documentation checks | 10, 11, 13, 14 | claimed |
-| [17](17-manual-agent-and-host-compatibility-evals.md) | Manual agent and host compatibility evals | 10 | open |
+| [15](15-release-publication-and-post-release-smoke-checks-for-the-mcp-server.md) | Release publication and post-release smoke checks for the MCP Server | 13, 14 | done |
+| [16](16-user-documentation-glossary-and-documentation-checks.md) | User documentation, glossary and documentation checks | 10, 11, 13, 14 | done |
+| [17](17-manual-agent-and-host-compatibility-evals.md) | Manual agent and host compatibility evals | 10 | claimed |
 
 ## Rules for every Work Item
 

@@ -1,8 +1,8 @@
 # 17: Manual agent and host compatibility evals
 
 - Type: task
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [10](10-native-skills-extension.md)
 - Decisions: [13](../../wayfinder/mcp-server/issues/13-verification.md#answer) (review agent behaviour), [21](../../wayfinder/mcp-server/issues/21-skill-version-compatibility.md#answer)
 

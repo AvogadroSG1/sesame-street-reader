@@ -1,7 +1,7 @@
 # 16: User documentation, glossary and documentation checks
 
 - Type: task
-- Status: claimed
+- Status: done
 - Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [10](10-native-skills-extension.md), [11](11-sidecar-reuse-across-mcp-measurements.md), [13](13-opt-in-host-registration.md), [14](14-mcpb-bundles-for-macos-arm64-and-windows-x64-with-pull-request-validation.md)
 - Decisions: [22](../../wayfinder/mcp-server/issues/22-documentation-and-glossary.md#answer)
@@ -23,12 +23,12 @@ A new user follows a tested example to a first measurement and knows how to reco
 - **Then** README, the setup guide, the usage guide, the glossary and the agent instructions hold their required coverage, documented tool examples parse against the advertised schemas, launch and registration examples run against fake hosts.
 - **And** the mirrors stay byte-identical.
 
-- [ ] Each document covers its required content from the spec table.
-- [ ] Tool examples parse against discovery schemas. Tool and flag names match discovery and command help.
-- [ ] Launch and registration examples run in isolated folders, including spaces, missing models and a rejected grant.
-- [ ] Reference sync tests and local link checks pass.
-- [ ] Every edited Markdown file passes `cogload` and `cognitive-load-writer`.
+- [x] Each document covers its required content from the spec table.
+- [x] Tool examples parse against discovery schemas. Tool and flag names match discovery and command help.
+- [x] Launch and registration examples run in isolated folders, including spaces, missing models and a rejected grant.
+- [x] Reference sync tests and local link checks pass.
+- [x] Every edited Markdown file passes `cogload` and `cognitive-load-writer`.
 
 ## Progress
 
-Nothing yet. Append dated notes here.
+docs_mcp_test.go checks coverage, tool examples against discovery schemas, launch and registration examples against fake hosts, mirrors and links. All five guides pass cogload. apm.lock.yaml still needs a local apm install.
