@@ -131,6 +131,7 @@ func TestProbeAgainstTheRealBinaryWithoutModels(t *testing.T) {
 	home := t.TempDir()
 	env := []string{
 		"HOME=" + home, "USERPROFILE=" + home, "XDG_DATA_HOME=" + filepath.Join(home, "data"), "LOCALAPPDATA=" + filepath.Join(home, "data"),
+		"APPDATA=" + filepath.Join(home, "config"), "XDG_CONFIG_HOME=" + filepath.Join(home, "config"),
 		"SESAME_MCP_AUTO_INSTALL=never", "SESAME_SIDECAR_PYTHON=" + filepath.Join(home, "no-such-python"),
 		"SESAME_SIDECAR_NO_DAEMON=1", "PATH=" + os.Getenv("PATH"), "SystemRoot=" + os.Getenv("SystemRoot"), "TEMP=" + os.TempDir(), "TMP=" + os.TempDir(),
 	}

@@ -72,7 +72,11 @@ func TestVerifyTestedRejectsMissingOrFailedOrMismatchedGateResults(t *testing.T)
 		{"fewer than thirteen metrics", func(t *testing.T, b bundleFixture) { rewrite(t, b, func(r *GateResult) { r.Metrics = 12 }) }, "13"},
 		{"another version", func(t *testing.T, b bundleFixture) { rewrite(t, b, func(r *GateResult) { r.Version = "9.9.9" }) }, "version"},
 		{"another platform", func(t *testing.T, b bundleFixture) {
-			rewrite(t, b, func(r *GateResult) { r.Platform = "windows-amd64" })
+			other := "windows-amd64"
+			if hostPlatform() == other {
+				other = "darwin-arm64"
+			}
+			rewrite(t, b, func(r *GateResult) { r.Platform = other })
 		}, "platform"},
 		{"no checksum companion", func(t *testing.T, b bundleFixture) { _ = os.Remove(b.path + ".sha256") }, "sha256"},
 	}
