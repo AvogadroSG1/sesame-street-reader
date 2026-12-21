@@ -234,3 +234,48 @@ func TestBoundIsTheCeilingOfASearch(t *testing.T) {
 		t.Error("only the folder itself is the ceiling")
 	}
 }
+
+func TestResolvePrefersTheDeeperGrantOverTheFilesystemRoot(t *testing.T) {
+	root := string(filepath.Separator)
+	if vol := filepath.VolumeName(os.TempDir()); vol != "" {
+		root = vol + root
+	}
+	docs := mkdir(t, t.TempDir(), "docs")
+	if filepath.VolumeName(docs) != filepath.VolumeName(root) {
+		t.Skip("temporary folder is not on the root's volume")
+	}
+	// A one-level folder under the root.
+	top := filepath.Join(root, "ssr-grants-depth-test")
+	if err := os.Mkdir(top, 0o755); err != nil {
+		t.Skipf("cannot create a folder under the root: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Remove(top) })
+	set, err := grants.New(root, grants.Folders{ReadOnly: []string{root}, Writable: []string{top}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := set.Resolve(filepath.Join(top, "file.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Dir != top || !got.Writable {
+		t.Fatalf("resolved %#v, want the writable %s grant", got, top)
+	}
+}
+
+func TestBothSpellingsOfOneGrantedFolderResolve(t *testing.T) {
+	root := t.TempDir()
+	real := mkdir(t, root, "real")
+	one, two := filepath.Join(root, "one"), filepath.Join(root, "two")
+	link(t, real, one)
+	link(t, real, two)
+	set, err := grants.New(root, grants.Folders{ReadOnly: []string{one, two}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{one, two} {
+		if _, err := set.Resolve(filepath.Join(dir, "doc.md")); err != nil {
+			t.Errorf("Resolve under %s: %v", dir, err)
+		}
+	}
+}

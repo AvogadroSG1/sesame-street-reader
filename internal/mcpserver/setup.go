@@ -119,6 +119,9 @@ type sidecarTarget struct {
 	installed bool
 	// root is where setup installs. It is empty when no location is known.
 	root string
+	// before is the install state when the measurement began. A measurement
+	// that started during an install must not act on it as if it still ran.
+	before sidecarsetup.Snapshot
 }
 
 func (s *Server) sidecarTarget() sidecarTarget {
@@ -199,6 +202,12 @@ func (s *Server) settleSetup(ctx context.Context, req *mcp.CallToolRequest, tool
 	switch {
 	case snap.Live:
 		return s.installing(block, snap), nil
+	case !available && snap.Outcome == sidecarsetup.OutcomeReady && (target.before.Live || snap.Revision != target.before.Revision):
+		// An install finished while this measurement ran, so its models were
+		// not there yet. Neither a second install nor a question is called for.
+		block.Stage, block.RepairCommand = StageReady, ""
+		block.NextStep = "Setup finished while this measurement ran. Measure again to use the models."
+		return block, nil
 	case available:
 		// A manual repair outside the shared state still counts: a later call
 		// that finds every model working clears the failure.
@@ -365,12 +374,18 @@ func (s *Server) approval(req *mcp.CallToolRequest, tool, root string) approvalS
 // stateToken binds a retry to the question it answers: the tool, the root and
 // the arguments, under a secret this server session made up.
 func (s *Server) stateToken(tool, root string, arguments json.RawMessage) string {
-	var compact bytes.Buffer
-	if json.Compact(&compact, arguments) != nil {
-		compact.Reset()
-		compact.Write(arguments)
+	canonical := string(arguments)
+	decoder := json.NewDecoder(bytes.NewReader(arguments))
+	decoder.UseNumber() // numbers keep their written digits
+	var value any
+	if decoder.Decode(&value) == nil {
+		// Marshal sorts object keys, so a host that re-encodes the arguments in
+		// another key order or spacing still matches.
+		if encoded, err := json.Marshal(value); err == nil {
+			canonical = string(encoded)
+		}
 	}
-	sum := sha256.Sum256([]byte(s.nonce + "\x00" + tool + "\x00" + root + "\x00" + compact.String()))
+	sum := sha256.Sum256([]byte(s.nonce + "\x00" + tool + "\x00" + root + "\x00" + canonical))
 	return "model-setup:" + hex.EncodeToString(sum[:])
 }
 

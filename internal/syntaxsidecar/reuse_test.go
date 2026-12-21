@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecar"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/syntaxsidecar"
 )
 
@@ -533,5 +535,46 @@ func TestACallHoldsTheTurnThroughItsWholeDocumentNotJustTheStart(t *testing.T) {
 	_ = got.client.Close()
 	if got := p.Worker(0).Batches(); len(got) != 2 {
 		t.Fatalf("the worker saw %d batches, want both of the first Document", len(got))
+	}
+}
+
+func TestStoppingTheServerWaitsForAStartingWorkerToBeReaped(t *testing.T) {
+	var reaped atomic.Bool
+	cancelled, started := make(chan struct{}), make(chan struct{})
+	finish := make(chan struct{})
+	tgt := syntaxsidecar.Target{
+		Config: sidecar.Config{Python: "/venv/bin/python"},
+		// A start that notices the stop, then takes time to kill and reap the
+		// child it spawned.
+		Connect: func(ctx context.Context, _ sidecar.Config) (syntaxsidecar.Client, error) {
+			close(started)
+			<-ctx.Done()
+			close(cancelled)
+			<-finish
+			reaped.Store(true)
+			return nil, ctx.Err()
+		},
+	}
+	r := newReuse(&fakeClock{})
+	pending := make(chan error, 1)
+	go func() {
+		_, err := r.Acquire(context.Background(), tgt)
+		pending <- err
+	}()
+	// Wait until the start is in flight: the stop must find it there.
+	<-started
+	reapedAtReturn := make(chan bool, 1)
+	go func() {
+		r.Close()
+		reapedAtReturn <- reaped.Load()
+	}()
+	<-cancelled
+	time.Sleep(20 * time.Millisecond)
+	close(finish)
+	if !<-reapedAtReturn {
+		t.Fatal("Close returned before the starting worker was reaped")
+	}
+	if err := <-pending; err == nil {
+		t.Fatal("the cancelled start was reported as success")
 	}
 }

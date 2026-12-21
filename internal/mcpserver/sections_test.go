@@ -3,12 +3,16 @@ package mcpserver_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/tidwall/gjson"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/mcpserver"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
 )
@@ -376,5 +380,31 @@ func TestMeasureSectionsRetryWithOmittedPositionsContinues(t *testing.T) {
 	want := []int64{39, 3, 3, 20, 0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12}
 	if !equalInts(seen, want...) {
 		t.Errorf("the rounds returned %v, want %v in order", seen, want)
+	}
+}
+
+// measure_sections reads the Document once. A change after the source checks
+// cannot reach the measurement.
+func TestMeasureSectionsReadsTheDocumentOnce(t *testing.T) {
+	dir := t.TempDir()
+	doc := filepath.Join(dir, "doc.md")
+	const original = "# Title\n\nThe original text is here.\n"
+	if err := os.WriteFile(doc, []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	defer mcpserver.SetFaultHookForTest(func(hostenv.Env) {
+		_ = os.WriteFile(doc, []byte("# Title\n\nCHANGED after the source checks.\n"), 0o644)
+	})()
+	var got string
+	h := startHost(t, dir, isolated(t), func(cfg *mcpserver.Config) {
+		cfg.Measure = func(_ context.Context, _ measure.Options, in measure.Input) (measure.Result, error) {
+			got = string(in.Source)
+			return measure.Result{}, errors.New("measurement is not under test")
+		}
+	})
+	h.callMeta("server/discover", `{}`, modernMeta)
+	callSections(t, h, true, map[string]any{"path": doc, "sections": []any{0}})
+	if got != original {
+		t.Fatalf("the measurement saw %q, want the Document as the source checks read it", got)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 )
 
@@ -98,7 +99,7 @@ func (s WriteScope) target() (string, bool, error) {
 	if !info.IsDir() {
 		return "", false, fmt.Errorf("%s is not a directory", dir)
 	}
-	if err := rejectHomeOrUserDirectory(s.Env, dir, info, userDir); err != nil {
+	if err := rejectHomeOrUserDirectory(s.Env, nil, dir, info, userDir); err != nil {
 		return "", false, err
 	}
 	hiddenDir := filepath.Join(dir, ".sesame-street-reader")
@@ -154,7 +155,7 @@ func rejectUserDirectory(dir, userDir string) error {
 
 // rejectHomeOrUserDirectory refuses HOME (unless it is a Git root) and the user
 // preferences directory itself as a project directory.
-func rejectHomeOrUserDirectory(env hostenv.Env, dir string, info os.FileInfo, userDir string) error {
+func rejectHomeOrUserDirectory(env hostenv.Env, bound *grants.Bound, dir string, info os.FileInfo, userDir string) error {
 	home, _ := env.UserHomeDir()
 	if home != "" {
 		home, _ = env.Abs(home)
@@ -162,7 +163,7 @@ func rejectHomeOrUserDirectory(env hostenv.Env, dir string, info os.FileInfo, us
 	resolved, _ := filepath.EvalSymlinks(home)
 	homeInfo, _ := os.Stat(home)
 	if isHomeDir(dir, home, resolved, homeInfo) {
-		git, err := isGitRoot(nil, dir)
+		git, err := isGitRoot(bound, dir)
 		if err != nil {
 			return err
 		}

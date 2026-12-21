@@ -176,3 +176,47 @@ func TestAnInstallerThatCannotOutwaitAWorkerReleasesTheRootUntouched(t *testing.
 		t.Fatalf("the refused installer left the root live: %+v, %v", snap, err)
 	}
 }
+
+func TestMarkRecoveredLeavesTheStateAloneWhileAnInstallerHoldsTheLock(t *testing.T) {
+	root := t.TempDir()
+	run, err := sidecarsetup.Begin(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer run.Finish(errors.New("stop"))
+	// The instant after Begin took the lock and before it recorded Installing:
+	// the state still says the previous install failed.
+	failed := `{"outcome":"failed","error":"boom","revision":3}`
+	if err := os.WriteFile(filepath.Join(root, sidecarsetup.StateFile), []byte(failed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := sidecarsetup.MarkRecovered(root); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, sidecarsetup.StateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != failed {
+		t.Fatalf("MarkRecovered rewrote the state under a live installer: %s", data)
+	}
+}
+
+func TestEnterWorkerKeepsTheInstallerBarrierWhenTheStateIsUnreadable(t *testing.T) {
+	root := t.TempDir()
+	run, err := sidecarsetup.Begin(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer run.Finish(errors.New("stop"))
+	if err := os.WriteFile(filepath.Join(root, sidecarsetup.StateFile), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := sidecarsetup.EnterWorker(root)
+	if guard != nil {
+		guard.Ready()
+	}
+	if !errors.Is(err, sidecarsetup.ErrSetupLive) {
+		t.Fatalf("EnterWorker = %v, want ErrSetupLive while an installer holds the lock", err)
+	}
+}

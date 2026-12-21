@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecarsetup"
 )
 
 // instrumentationName scopes the tracer. It matches the command layer's.
@@ -224,7 +225,15 @@ func (s *Server) measureSource(ctx context.Context, req *mcp.CallToolRequest, to
 	if err != nil {
 		return measurement{}, err
 	}
+	return s.measureRead(ctx, req, tool, input, ceiling)
+}
+
+// measureRead measures a Document that source has already read and checked.
+func (s *Server) measureRead(ctx context.Context, req *mcp.CallToolRequest, tool string, input measure.Input, ceiling string) (measurement, error) {
 	target := s.sidecarTarget()
+	if target.root != "" && target.override == "" {
+		target.before, _ = sidecarsetup.Status(target.root)
+	}
 	measured, err := s.cfg.Measure(ctx, measure.Options{
 		Env:          s.cfg.Env,
 		PackagedRoot: s.cfg.PackagedRoot,

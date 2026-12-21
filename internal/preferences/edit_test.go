@@ -461,3 +461,63 @@ func TestPlanProjectRefusesAConflictAndAnInvalidFile(t *testing.T) {
 		t.Errorf("invalid file error = %v", err)
 	}
 }
+
+// The Git root probe of a HOME folder stays inside the bound: a .git link that
+// leaves the folder is no proof of a Git root.
+func TestPlanProjectProbesGitInsideTheBoundWhenTheFolderIsHome(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need privileges on Windows")
+	}
+	w := newEditWorld(t)
+	outside := filepath.Join(w.root, "elsewhere")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(w.project, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	env := hostenv.New(w.project, map[string]string{
+		"HOME": w.project, "USERPROFILE": w.project, "XDG_CONFIG_HOME": filepath.Join(w.root, "config"),
+		"AppData": filepath.Join(w.root, "appdata"), "LocalAppData": filepath.Join(w.root, "localappdata"),
+	})
+	_, err := PlanProject(env, w.bound, w.project, mustEdit(t, map[string]any{"mean_sentence_length": 15.0}))
+	if !errors.Is(err, grants.ErrEscapes) {
+		t.Fatalf("PlanProject error = %v, want ErrEscapes from the contained .git probe", err)
+	}
+}
+
+// failingOps reports a fixed error for one lstat path.
+type failingOps struct {
+	diskOps
+	path string
+	err  error
+}
+
+func (f failingOps) lstat(path string) (os.FileInfo, error) {
+	if path == f.path {
+		return nil, f.err
+	}
+	return os.Lstat(path)
+}
+
+// A rival that cannot be inspected reports why, as WriteScope does, instead of
+// claiming a conflict.
+func TestPendingCheckPlacementKeepsAnInspectionError(t *testing.T) {
+	dir := t.TempDir()
+	hidden := filepath.Join(dir, ".sesame-street-reader", filename)
+	visible := filepath.Join(dir, filename)
+	put(t, hidden, "x")
+	created, err := os.Stat(hidden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied := os.ErrPermission
+	pending := &Pending{dir: dir, path: hidden}
+	err = pending.checkPlacement(failingOps{path: visible, err: denied}, created)
+	if !errors.Is(err, denied) || strings.Contains(err.Error(), "conflicting project preferences") {
+		t.Fatalf("checkPlacement = %v, want the inspection error", err)
+	}
+	if _, statErr := os.Lstat(hidden); !os.IsNotExist(statErr) {
+		t.Fatalf("the file just created remains: %v", statErr)
+	}
+}

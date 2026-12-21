@@ -73,6 +73,8 @@ type Reuse struct {
 	queueWait time.Duration
 	idleTTL   time.Duration
 
+	connecting sync.WaitGroup
+
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -309,6 +311,10 @@ func (r *Reuse) admit(ctx context.Context, t Target) (Client, error) {
 		r.mu.Unlock()
 		return l, nil
 	}
+	// Close waits for this start, so a child it spawns is reaped before the
+	// server returns. Add runs under the lock that Close sets closed with.
+	r.connecting.Add(1)
+	defer r.connecting.Done()
 	r.mu.Unlock()
 	if c != nil {
 		// Retire and reap the stale child before another starts.
@@ -384,6 +390,9 @@ func (r *Reuse) Close() {
 	if active != nil {
 		_ = active.Close()
 	}
+	// A start in flight was cancelled above. Wait until it has killed and reaped
+	// the child it spawned, or closed the client it got.
+	r.connecting.Wait()
 }
 
 // lease is one call's use of the Sidecar. Closing it ends the call's turn.

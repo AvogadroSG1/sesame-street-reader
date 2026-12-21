@@ -60,7 +60,13 @@ func EnterWorker(root string) (*Guard, error) {
 	// The claim comes first: an installer that wins the race after this point
 	// waits for Ready, and one that won before it is seen here.
 	snap, err := Status(root)
-	if err == nil && snap.Live {
+	live := err == nil && snap.Live
+	if err != nil {
+		// An unreadable state must not hide an installer: ask the lock itself.
+		held, probeErr := probeLock(filepath.Join(root, InstallLockFile))
+		live = probeErr == nil && held
+	}
+	if live {
 		_ = lock.release()
 		return nil, ErrSetupLive
 	}

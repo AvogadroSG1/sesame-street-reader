@@ -20,6 +20,7 @@ import (
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/mcpserver"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecar"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecarsetup"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/syntaxsidecar"
@@ -980,5 +981,62 @@ func TestSetupBlockOfEveryStageMatchesTheAdvertisedOutputSchema(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A measurement that began while an install ran and found no models must not
+// start a second install, or ask for one, when that install finished before the
+// measurement returned.
+func TestAnInstallThatFinishesDuringAMeasurementIsNotStartedAgainOrAskedFor(t *testing.T) {
+	for _, tc := range []struct {
+		mode string
+		meta string
+	}{{"always", noPromptMeta}, {"ask", promptMeta}} {
+		t.Run(tc.mode, func(t *testing.T) {
+			vars, root := setupVars(t, tc.mode)
+			installer := newInstaller()
+			t.Cleanup(func() { installer.finish(t) })
+			run, err := sidecarsetup.Begin(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var once sync.Once
+			h := setupHost(t, vars, installer, func(cfg *mcpserver.Config) {
+				cfg.Measure = func(ctx context.Context, opts measure.Options, in measure.Input) (measure.Result, error) {
+					// Without a managed interpreter this measures with Go-only
+					// metrics, as the run that started during the install did.
+					result, err := measure.Measure(ctx, opts, in)
+					once.Do(func() {
+						writeInterpreter(root)
+						run.Finish(nil)
+					})
+					return result, err
+				}
+			})
+			h.callMeta("server/discover", `{}`, tc.meta)
+			response := h.callMeta("tools/call", measureCall{"measure_document"}.params(""), tc.meta)
+			requireNoPrompt(t, response)
+			requireStage(t, response, "ready")
+			if got := installer.calls.Load(); got != 0 {
+				t.Fatalf("launches = %d, want 0: the install had just finished", got)
+			}
+		})
+	}
+}
+
+// A host may decode the arguments and encode them again in another key order on
+// the retry. The retry still answers the same question.
+func TestAnApprovalSurvivesAHostReorderingTheArgumentKeys(t *testing.T) {
+	vars, _ := setupVars(t, "ask")
+	installer := newInstaller()
+	t.Cleanup(func() { installer.finish(t) })
+	h := setupHost(t, vars, installer, nil)
+	h.callMeta("server/discover", `{}`, promptMeta)
+	first := fmt.Sprintf(`{"name":"measure_sections","arguments":{"text":%q,"sections":[0]}}`, setupDocument)
+	state := requirePrompt(t, h.callMeta("tools/call", first, promptMeta))
+	reordered := fmt.Sprintf(`{"name":"measure_sections","arguments":{"sections":[ 0 ],"text":%q},"requestState":%q,"inputResponses":{"model_setup":{"action":"accept","content":{"install":true}}}}`, setupDocument, state)
+	requireStage(t, h.callMeta("tools/call", reordered, promptMeta), "installing")
+	if installer.calls.Load() != 1 {
+		t.Fatalf("launches = %d, want 1", installer.calls.Load())
 	}
 }

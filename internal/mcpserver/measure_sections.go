@@ -173,20 +173,24 @@ func (s *Server) measureSections(ctx context.Context, req *mcp.CallToolRequest, 
 
 	source := MeasureDocumentInput{Path: in.Path, Text: in.Text, Directory: in.Directory}
 	// The source checks run first and before any setup, as for measure_document.
-	if _, _, err := s.source(source); err != nil {
+	input, ceiling, err := s.source(source)
+	if err != nil {
 		return nil, nil, err
 	}
 	if len(in.Sections) == 0 {
 		return nil, nil, newToolError("sections is empty.", "Pass at least one position or heading in sections. measure_document lists the positions.")
 	}
-	measured, err := s.measureSource(ctx, req, "measure_sections", source)
+	if faultHook != nil {
+		faultHook(s.cfg.Env)
+	}
+	measured, err := s.measureRead(ctx, req, "measure_sections", input, ceiling)
 	if err != nil {
 		return nil, nil, err
 	}
 	if measured.prompt != nil {
 		return measured.prompt, nil, nil
 	}
-	ceiling := measured.ceiling
+	ceiling = measured.ceiling
 	payload := measure.BuildPayload(measured.Report, measured.Sets, measured.Preferences)
 	sh := s.shapeOf(ctx, req)
 	positions, err := resolveSelectors(sh, payload, in.Sections)

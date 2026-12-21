@@ -326,11 +326,25 @@ func MarkRecovered(root string) error {
 		return fmt.Errorf("wait for the install start lock: %w", err)
 	}
 	defer func() { _ = startLock.release() }()
-	snap, err := Status(root)
-	if err != nil || snap.Live {
+	// The install lock excludes BeginWithin, so no installer can claim the root
+	// between the check below and the write. A busy lock is a live installer.
+	installLock, err := tryLock(filepath.Join(root, InstallLockFile))
+	switch {
+	case errors.Is(err, ErrBusy):
+		return nil
+	case err != nil && !errors.Is(err, errNoLock):
+		return fmt.Errorf("take the install lock: %w", err)
+	case err == nil:
+		defer func() { _ = installLock.release() }()
+	}
+	state, present, err := readState(root)
+	if err != nil {
 		return err
 	}
-	state := snap.State
+	// A launch inside the grace has not claimed the lock yet.
+	if present && state.Outcome == OutcomeStarting && now().Sub(state.Updated) < StartGrace {
+		return nil
+	}
 	state.Outcome, state.Stage, state.Error, state.PID = OutcomeReady, "", "", 0
 	state.Revision++
 	return writeState(root, state)

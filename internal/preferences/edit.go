@@ -218,7 +218,7 @@ func PlanProject(env hostenv.Env, bound *grants.Bound, dir string, edit Edit) (*
 	if err != nil {
 		return nil, fmt.Errorf("inspect directory %s: %w", dir, err)
 	}
-	if err := rejectHomeOrUserDirectory(env, dir, info, userDir); err != nil {
+	if err := rejectHomeOrUserDirectory(env, bound, dir, info, userDir); err != nil {
 		return nil, err
 	}
 	hiddenDir := filepath.Join(dir, ".sesame-street-reader")
@@ -392,13 +392,17 @@ func (p *Pending) checkPlacement(ops fileOps, created os.FileInfo) error {
 	if p.path == hidden {
 		opposite = visible
 	}
-	if _, err := ops.lstat(opposite); err != nil && missing(err) {
+	_, rivalErr := ops.lstat(opposite)
+	if rivalErr != nil && missing(rivalErr) {
 		return nil
 	}
 	current, statErr := ops.lstat(p.path)
 	var removeErr error
 	if statErr == nil && os.SameFile(current, created) {
 		removeErr = ops.remove(p.path)
+	}
+	if rivalErr != nil {
+		return errors.Join(rivalErr, removeErr)
 	}
 	return errors.Join(fmt.Errorf("conflicting project preferences: %s and %s", hidden, visible), removeErr)
 }

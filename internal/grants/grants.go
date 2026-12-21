@@ -19,6 +19,9 @@ type Grant struct {
 	Real string
 	// Writable is true for a --writable folder.
 	Writable bool
+
+	// also holds further granted spellings of the same folder.
+	also []string
 }
 
 // Set is the Folder Grants of one server. It is read-only after New.
@@ -57,7 +60,7 @@ func build(startDir string, readOnly, writable []string, implicit bool) (*Set, e
 				return nil, err
 			}
 			duplicate := false
-			for _, kept := range set.grants {
+			for i, kept := range set.grants {
 				same, err := sameFolder(kept.Dir, grant.Dir)
 				switch {
 				case err != nil || !same:
@@ -65,6 +68,7 @@ func build(startDir string, readOnly, writable []string, implicit bool) (*Set, e
 					return nil, fmt.Errorf("%w: %q is in both the read-only and the writable list", ErrInvalid, entry)
 				default:
 					duplicate = true
+					set.grants[i].also = append(set.grants[i].also, grant.Dir, grant.Real)
 				}
 			}
 			if !duplicate {
@@ -155,12 +159,12 @@ func (s *Set) Resolve(abs string) (Resolved, error) {
 	var best Resolved
 	bestDepth := -1
 	for _, grant := range s.Grants() {
-		for _, spelling := range []string{grant.Dir, grant.Real} {
+		for _, spelling := range append([]string{grant.Dir, grant.Real}, grant.also...) {
 			rel, ok := within(spelling, abs)
 			if !ok {
 				continue
 			}
-			if depth := strings.Count(spelling, string(filepath.Separator)); depth > bestDepth {
+			if depth := depth(spelling); depth > bestDepth {
 				bestDepth = depth
 				best = Resolved{Abs: filepath.Join(spelling, rel), Dir: spelling, Rel: filepath.ToSlash(rel), Writable: grant.Writable}
 			}
@@ -170,6 +174,19 @@ func (s *Set) Resolve(abs string) (Resolved, error) {
 		return Resolved{}, ErrOutside
 	}
 	return best, nil
+}
+
+// depth counts the path components of a cleaned folder, so a filesystem root
+// (and a Windows drive root) has depth 0 and ranks below any folder in it.
+func depth(dir string) int {
+	rest := strings.TrimPrefix(dir, filepath.VolumeName(dir))
+	n := 0
+	for _, part := range strings.Split(rest, string(filepath.Separator)) {
+		if part != "" {
+			n++
+		}
+	}
+	return n
 }
 
 // within reports abs relative to base when it lies at or under base.
