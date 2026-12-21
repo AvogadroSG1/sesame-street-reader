@@ -1,7 +1,7 @@
 # 13: Opt-in host registration: mcp register for Codex, Pi and Oh My Pi
 
 - Type: feature
-- Status: claimed
+- Status: done
 - Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [03](03-folder-grants-and-inline-text-for-measurement.md), [09](09-model-consent-detached-setup-and-manual-repair.md)
 - Decisions: [16](../../wayfinder/mcp-server/issues/16-host-registration.md#answer), [11](../../wayfinder/mcp-server/issues/11-release-channels.md#answer)
@@ -25,12 +25,12 @@ A CLI user opts into MCP for one host. Installers never touch host settings.
 - **Then** one per-user stdio entry is saved with a verified stable executable, folder arguments and an explicit consent mode, an exact match causes no write, a conflict stops with recovery steps.
 - **And** Oh My Pi gets one mergeable JSON object on stdout.
 
-- [ ] Fake host CLIs cover absent, identical, different and disabled entries for Codex and Pi.
-- [ ] Unsupported versions and missing hosts fall back to manual instructions without claiming success.
-- [ ] Homebrew, Scoop and Install Script paths resolve to their stable spelling. `--executable` overrides.
-- [ ] Oh My Pi output is one JSON object on stdout with status on stderr and exit 0.
-- [ ] Registration never starts model setup.
+- [x] Fake host CLIs cover absent, identical, different and disabled entries for Codex and Pi.
+- [x] Unsupported versions and missing hosts fall back to manual instructions without claiming success.
+- [x] Homebrew, Scoop and Install Script paths resolve to their stable spelling. `--executable` overrides.
+- [x] Oh My Pi output is one JSON object on stdout with status on stderr and exit 0.
+- [x] Registration never starts model setup.
 
 ## Progress
 
-Nothing yet. Append dated notes here.
+Fake host CLIs cover absent, identical, different and disabled entries for Codex and Pi. For review: the Codex list JSON shape, the Pi entry shape and the disabled markers are assumptions, since no real host ran here. Fallbacks and conflicts exit 1; usage problems exit 2.

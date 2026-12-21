@@ -1,8 +1,8 @@
 # 14: MCPB Bundles for macOS arm64 and Windows x64 with pull request validation
 
 - Type: feature
-- Status: open
-- Claimed by: nobody
+- Status: claimed
+- Claimed by: Claude Code (session 01UYGTmST5C8jXijar1W58Zh)
 - Blocked by: [03](03-folder-grants-and-inline-text-for-measurement.md), [09](09-model-consent-detached-setup-and-manual-repair.md)
 - Decisions: [03](../../wayfinder/mcp-server/issues/03-mcpb-packaging.md#answer), [11](../../wayfinder/mcp-server/issues/11-release-channels.md#answer), [16](../../wayfinder/mcp-server/issues/16-host-registration.md#answer) (MCPB settings)
 
