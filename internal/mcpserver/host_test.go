@@ -50,6 +50,8 @@ func startHost(t *testing.T, dir string, vars map[string]string, tune func(*mcps
 	if tune != nil {
 		tune(&cfg)
 	}
+	// A server that builds its own grants must release them when it stops.
+	ownGrants := cfg.Grants == nil
 	server := mcpserver.New(cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -77,6 +79,11 @@ func startHost(t *testing.T, dir string, vars map[string]string, tune func(*mcps
 		_ = inW.Close()
 		select {
 		case <-h.done:
+			if ownGrants {
+				if got := openDescriptorsOf(t, dir); got > 0 {
+					t.Errorf("%d descriptors still hold %s after the server stopped", got, dir)
+				}
+			}
 		case <-time.After(10 * time.Second):
 			cancel()
 		}

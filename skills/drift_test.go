@@ -33,6 +33,7 @@ func registeredTools(t *testing.T) []string {
 	t.Helper()
 	dir := t.TempDir()
 	server := mcpserver.New(mcpserver.Config{Version: "test", Env: hostenv.New(dir, nil), StartDir: dir})
+	defer server.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	serverEnd, clientEnd := mcp.NewInMemoryTransports()

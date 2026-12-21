@@ -44,6 +44,7 @@ func TestNewDefaultsToTheStartupDirectoryReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	got := set.Grants()
 	if len(got) != 1 || got[0].Dir != filepath.Clean(start) || got[0].Writable {
 		t.Fatalf("grants = %#v, want the startup directory read-only", got)
@@ -57,6 +58,7 @@ func TestExplicitGrantsReplaceTheDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	if _, err := set.Resolve(filepath.Join(start, "doc.md")); !errors.Is(err, grants.ErrOutside) {
 		t.Errorf("the startup directory still grants access: %v", err)
 	}
@@ -103,10 +105,12 @@ func TestSpellingsOfOneFolderCountOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	if got := len(set.Grants()); got != 1 {
 		t.Errorf("grants = %d, want 1 for one folder: %#v", got, set.Grants())
 	}
-	if _, err := grants.New(root, grants.Folders{ReadOnly: []string{dir}, Writable: []string{alias}}); err == nil {
+	if both, err := grants.New(root, grants.Folders{ReadOnly: []string{dir}, Writable: []string{alias}}); err == nil {
+		both.Close()
 		t.Error("two spellings of one folder in different lists were accepted")
 	}
 }
@@ -123,6 +127,7 @@ func TestMostSpecificGrantGoverns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	for _, tc := range []struct {
 		name     string
 		path     string
@@ -162,6 +167,7 @@ func TestResolveAcceptsTheLinkResolvedSpellingOfAGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	for _, path := range []string{filepath.Join(alias, "a.md"), filepath.Join(real, "a.md")} {
 		if _, err := set.Resolve(path); err != nil {
 			t.Errorf("Resolve(%s) = %v, want it inside the grant", path, err)
@@ -254,6 +260,7 @@ func TestResolvePrefersTheDeeperGrantOverTheFilesystemRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	got, err := set.Resolve(filepath.Join(top, "file.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -273,6 +280,7 @@ func TestBothSpellingsOfOneGrantedFolderResolve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	for _, dir := range []string{one, two} {
 		if _, err := set.Resolve(filepath.Join(dir, "doc.md")); err != nil {
 			t.Errorf("Resolve under %s: %v", dir, err)

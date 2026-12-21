@@ -418,6 +418,7 @@ func TestUpdateChecksTheFullResultSizeBeforeWriting(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(grant.Close)
 			call := func(value float64, pad int) string {
 				h := protocolHost(t, protocol.modern, vars, func(cfg *mcpserver.Config) {
 					cfg.Grants = grant

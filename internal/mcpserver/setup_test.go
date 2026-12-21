@@ -642,6 +642,7 @@ func TestConcurrentCallsAndServersAtOneRootStartOneInstall(t *testing.T) {
 			Version: "test", Env: hostenv.New(t.TempDir(), vars), StartDir: t.TempDir(),
 			Launch: installer.Launch, Executable: filepath.Join(t.TempDir(), "ssr"),
 		})
+		t.Cleanup(server.Close)
 		serverEnd, clientEnd := mcp.NewInMemoryTransports()
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)

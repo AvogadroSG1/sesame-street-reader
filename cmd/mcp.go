@@ -76,6 +76,9 @@ func runMCP(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return newUsageError("mcp: %v", err)
 	}
+	// Server.Close releases the grants once Run starts; this covers every
+	// earlier exit and is safe to repeat.
+	defer folderGrants.Close()
 	server := mcpserver.New(mcpserver.Config{
 		Version:      rootCmd.Version,
 		Env:          hostenv.New(startDir, processEnvironment()),

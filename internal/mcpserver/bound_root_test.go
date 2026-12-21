@@ -84,6 +84,7 @@ func TestServerCloseReleasesGrantRoots(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				t.Cleanup(set.Close)
 				cfg.Grants = set
 			}
 			server := mcpserver.New(cfg)

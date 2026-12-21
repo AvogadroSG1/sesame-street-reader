@@ -20,6 +20,7 @@ func TestGrantStaysBoundToTheValidatedDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	defer set.Close()
 	resolved, err := set.Resolve(filepath.Join(dir, "original.md"))
 	if err != nil {
@@ -58,6 +59,7 @@ func TestReadOnlyChildAppliesUnderAParentAlias(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	defer set.Close()
 	for _, path := range []string{
 		filepath.Join(alias, "docs", "x.md"),
@@ -86,7 +88,10 @@ func TestEntryWithDotDotAfterALinkIsRejected(t *testing.T) {
 	link(t, deep, filepath.Join(narrow, "link"))
 	entry := filepath.Join(narrow, "link") + string(filepath.Separator) + ".."
 	// The OS resolves link/.. to a; Clean yields narrow.
-	if _, err := grants.New(base, grants.Folders{Writable: []string{entry}}); !errors.Is(err, grants.ErrInvalid) {
+	if escaped, err := grants.New(base, grants.Folders{Writable: []string{entry}}); !errors.Is(err, grants.ErrInvalid) {
+		if escaped != nil {
+			escaped.Close()
+		}
 		t.Fatalf("New = %v, want ErrInvalid", err)
 	}
 	if _, err := grants.CleanFolder(entry); !errors.Is(err, grants.ErrInvalid) {
@@ -97,9 +102,11 @@ func TestEntryWithDotDotAfterALinkIsRejected(t *testing.T) {
 	if err != nil || got != narrow {
 		t.Fatalf("CleanFolder(%s) = %q, %v, want %q", plain, got, err, narrow)
 	}
-	if _, err := grants.New(base, grants.Folders{ReadOnly: []string{plain}}); err != nil {
+	cleaned, err := grants.New(base, grants.Folders{ReadOnly: []string{plain}})
+	if err != nil {
 		t.Fatalf("plain dot-dot entry rejected: %v", err)
 	}
+	t.Cleanup(cleaned.Close)
 }
 
 // Q02: the identity returned with the bytes is the identity of the file read.
@@ -115,6 +122,7 @@ func TestReadFileInfoReturnsTheIdentityOfTheFileRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	defer set.Close()
 	resolved, err := set.Resolve(path)
 	if err != nil {

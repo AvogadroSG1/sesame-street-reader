@@ -35,6 +35,7 @@ func grantHost(t *testing.T, dir string, folders grants.Folders, vars map[string
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	probe := &setupProbe{}
 	h := startHost(t, dir, vars, func(cfg *mcpserver.Config) {
 		cfg.Grants = set

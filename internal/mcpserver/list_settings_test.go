@@ -489,6 +489,7 @@ func TestListToolsResultLimitAtJustUnderAndJustOver(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
+						t.Cleanup(set.Close)
 						cfg.Grants = set
 						cfg.ResultMeta = map[string]any{"padding": strings.Repeat("m", pad)}
 					})

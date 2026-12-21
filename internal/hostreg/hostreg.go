@@ -196,9 +196,12 @@ func registrationFolders(opts Options, deps Deps) (grants.Folders, error) {
 			folders.Writable = append(folders.Writable, clean)
 		}
 	}
-	if _, err := grants.New(deps.StartDir, folders); err != nil {
+	set, err := grants.New(deps.StartDir, folders)
+	if err != nil {
 		return grants.Folders{}, usagef("%v", err)
 	}
+	// The set only validated the launch arguments; release its folders now.
+	set.Close()
 	return folders, nil
 }
 

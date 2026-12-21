@@ -46,9 +46,10 @@ func (s *Set) Close() {
 	if s == nil {
 		return
 	}
-	for _, grant := range s.grants {
-		if grant.root != nil {
-			_ = grant.root.Close()
+	for i := range s.grants {
+		if s.grants[i].root != nil {
+			_ = s.grants[i].root.Close()
+			s.grants[i].root = nil
 		}
 	}
 }
@@ -306,22 +307,20 @@ func depth(dir string) int {
 }
 
 // within reports abs relative to base when it lies at or under base.
-func within(base, abs string) (string, bool) { return withinFold(base, abs, false) }
-
-// withinFold is within, comparing the components of base case-insensitively
-// when fold is true. The returned path keeps abs's own spelling.
-func withinFold(base, abs string, fold bool) (string, bool) {
-	if fold {
-		if rel, ok := foldRel(base, abs); ok {
-			return rel, true
-		}
-		return "", false
-	}
+func within(base, abs string) (string, bool) {
 	rel, err := filepath.Rel(base, abs)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return "", false
 	}
 	return rel, true
+}
+
+// withinFold is within, comparing the components of base case-insensitively
+// when fold is true. The returned path keeps abs's own spelling.
+func withinFold(base, abs string, fold bool) (string, bool) {
+	// filepath.Rel compares case-insensitively on Windows, so an exact
+	// comparison needs the component walk too.
+	return relUnder(base, abs, fold)
 }
 
 // Open returns the governing folder as a Bound that no link can leave. It
@@ -336,12 +335,17 @@ func (r Resolved) Open() (*Bound, error) {
 	return &Bound{dir: filepath.Clean(r.Dir), root: r.root, shared: true}, nil
 }
 
-// foldRel is the case-insensitive form of filepath.Rel for an abs under base.
-func foldRel(base, abs string) (string, bool) {
+// relUnder reports abs relative to base when it lies at or under base, compared
+// by path component; fold ignores case.
+func relUnder(base, abs string, fold bool) (string, bool) {
+	equal := func(x, y string) bool { return x == y }
+	if fold {
+		equal = strings.EqualFold
+	}
 	sep := string(filepath.Separator)
 	b := strings.Split(strings.TrimPrefix(base, filepath.VolumeName(base)), sep)
 	a := strings.Split(strings.TrimPrefix(abs, filepath.VolumeName(abs)), sep)
-	if !strings.EqualFold(filepath.VolumeName(base), filepath.VolumeName(abs)) {
+	if !equal(filepath.VolumeName(base), filepath.VolumeName(abs)) {
 		return "", false
 	}
 	trim := func(parts []string) []string {
@@ -358,7 +362,7 @@ func foldRel(base, abs string) (string, bool) {
 		return "", false
 	}
 	for i := range b {
-		if !strings.EqualFold(a[i], b[i]) {
+		if !equal(a[i], b[i]) {
 			return "", false
 		}
 	}

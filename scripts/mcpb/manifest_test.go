@@ -250,6 +250,7 @@ func TestEmptyListsGiveTheDefaultGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(set.Close)
 	got := set.Grants()
 	if len(got) != 1 || got[0].Dir != filepath.Clean(start) || got[0].Writable {
 		t.Fatalf("grants = %#v, want the startup directory read-only", got)
@@ -269,9 +270,11 @@ func TestFolderPathsKeepSpacesAndPlaceholdersAreRejected(t *testing.T) {
 	if err != nil || len(folders.ReadOnly) != 1 || folders.ReadOnly[0] != dir {
 		t.Fatalf("folders = %+v, %v, want the one path %q", folders, err, dir)
 	}
-	if _, err := grants.New(t.TempDir(), folders); err != nil {
+	spaced, err := grants.New(t.TempDir(), folders)
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(spaced.Close)
 
 	// A host that leaves a placeholder unresolved passes it through literally.
 	literal := expandMCPBVariables(m.Server.MCPConfig.Args, map[string]any{})
@@ -279,7 +282,10 @@ func TestFolderPathsKeepSpacesAndPlaceholdersAreRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := grants.New(t.TempDir(), folders); err == nil || !strings.Contains(err.Error(), "placeholder") {
+	if rejected, err := grants.New(t.TempDir(), folders); err == nil || !strings.Contains(err.Error(), "placeholder") {
+		if rejected != nil {
+			t.Cleanup(rejected.Close)
+		}
 		t.Fatalf("an unresolved placeholder error = %v, want a placeholder rejection", err)
 	}
 }
