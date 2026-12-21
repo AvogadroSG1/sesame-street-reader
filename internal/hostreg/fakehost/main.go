@@ -12,6 +12,8 @@
 //	FAKEHOST_NO_ENV_FLAG   hide --env from `mcp add --help`
 //	FAKEHOST_EXTRA_LIST    JSON array appended to `codex mcp list --json`
 //	FAKEHOST_ADD_FAIL      make `mcp add` fail and print a secret marker
+//	FAKEHOST_ADD_FAIL_CORRUPT make `mcp add` write a broken settings file, then fail
+//	FAKEHOST_REPLACE_LIST  JSON array that replaces the whole `codex mcp list --json` output
 //	FAKEHOST_ADD_NOOP      make `mcp add` succeed without saving
 //	FAKEHOST_ADD_DIFFERENT make `mcp add` save a different command
 //	FAKEHOST_ADD_DELAY_MS  sleep inside `mcp add` before saving
@@ -104,6 +106,16 @@ type saved struct {
 
 // add handles: <name> [--env K=V]... -- <command> [args]...
 func add(host string, args []string) {
+	if os.Getenv("FAKEHOST_ADD_FAIL_CORRUPT") != "" {
+		path := codexFile()
+		if host == "pi" {
+			path = piFile()
+		}
+		_ = os.MkdirAll(filepath.Dir(path), 0o755)
+		_ = os.WriteFile(path, []byte("[broken {"), 0o644)
+		fmt.Fprintln(os.Stderr, "fakehost: cannot save "+secretMarker)
+		os.Exit(1)
+	}
 	if os.Getenv("FAKEHOST_ADD_FAIL") != "" {
 		fmt.Fprintln(os.Stderr, "fakehost: cannot save "+secretMarker)
 		os.Exit(1)
@@ -202,6 +214,10 @@ func savePi(entry saved) error {
 // list prints the user entries of config.toml in the shape the registrar reads,
 // then any FAKEHOST_EXTRA_LIST entries, which stand for a project override.
 func list() {
+	if replace := os.Getenv("FAKEHOST_REPLACE_LIST"); replace != "" {
+		fmt.Println(replace)
+		return
+	}
 	out := []any{}
 	if data, err := os.ReadFile(codexFile()); err == nil {
 		out = append(out, parseCodexEntries(string(data))...)

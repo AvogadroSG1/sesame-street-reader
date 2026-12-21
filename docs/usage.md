@@ -394,11 +394,16 @@ Then pick Sections by zero-based position, by heading, or both:
 
 ### Permissions and denials
 
-The server reads only inside its grants. It writes only inside writable folders.
+The server reads project files only inside its grants. It writes project files only inside writable folders.
+
+Two writes sit outside the grants:
+
+- `update_target_values` with scope `user` edits User Preferences, even when every folder is read-only.
+- Consented model setup writes the Sidecar and models to the user's data folder, not to a project folder.
 
 | Case | What you see |
 | --- | --- |
-| Path outside every readable folder | An error that lists the readable folders. Pass the Markdown as `text`. |
+| Path outside every readable folder | An error that lists the readable folders. The denial stands. Use `text` only for Markdown the user supplies themselves. |
 | Project edit in a read-only folder | A denial. Nothing is written. User Preferences need no grant. |
 | Search that reaches a grant edge | A `boundary_notices` entry. |
 

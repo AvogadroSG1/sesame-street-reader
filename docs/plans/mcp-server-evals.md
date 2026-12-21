@@ -146,6 +146,8 @@ Every case has a prompt, setup and expected behaviour in `mcp-evals.json`.
 
 Fill one row per run. Leave `not run` until a human has reviewed the trace.
 
+Status is `not run`, `pass` or `fail`. A recorded run needs host, date, trace path and reviewer. Add a row for each further run of a case.
+
 | Case | Host and version | Date | Trace | Reviewer | Status |
 | --- | --- | --- | --- | --- | --- |
 | `mcp-01-prefer-mcp-both-surfaces-native` | | | | | not run |

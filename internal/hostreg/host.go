@@ -49,10 +49,12 @@ const (
 	stateIdentical
 	stateDifferent
 	stateDisabled
+	// stateUnknown is never inspected. It reports a state that could not be read.
+	stateUnknown
 )
 
 func (s state) String() string {
-	return [...]string{"absent", "identical", "different", "disabled"}[s]
+	return [...]string{"absent", "identical", "different", "disabled", "unknown"}[s]
 }
 
 // hostSpec is what differs between the two hosts that have a command line.
@@ -241,8 +243,12 @@ func register(ctx context.Context, spec hostSpec, p plan, r *runner, deps Deps) 
 	if err != nil {
 		return stop(deps, spec, p, fmt.Sprintf("%s settings could not be read safely (%v).", spec.display, err), nil)
 	}
-	if got == stateAbsent && deps.AfterInspect != nil {
-		deps.AfterInspect()
+	if got == stateAbsent {
+		// Decision 16: look again immediately before adding, so an entry that
+		// appeared since the first look is never overwritten.
+		if deps.AfterInspect != nil {
+			deps.AfterInspect()
+		}
 		got, err = inspectAgainst(ctx, spec, r, want)
 		if err != nil {
 			return stop(deps, spec, p, fmt.Sprintf("%s settings could not be read safely (%v).", spec.display, err), nil)
@@ -258,7 +264,10 @@ func register(ctx context.Context, spec hostSpec, p plan, r *runner, deps Deps) 
 	}
 
 	if _, err := r.run(ctx, addArgs(p)...); err != nil {
-		observed, _ := inspectAgainst(ctx, spec, r, want)
+		observed, readErr := inspectAgainst(ctx, spec, r, want)
+		if readErr != nil {
+			observed = stateUnknown
+		}
 		return stop(deps, spec, p, fmt.Sprintf("`%s mcp add` failed (%v). Its output is withheld because it may hold secrets.", spec.name, exitText(err)), &observed)
 	}
 	observed, err := inspectAgainst(ctx, spec, r, want)
@@ -425,6 +434,8 @@ func inspectCodex(ctx context.Context, r *runner, want entry) (state, error) {
 			Type    string   `json:"type"`
 			Command string   `json:"command"`
 			Args    []string `json:"args"`
+			// Env is nil when the host does not report it.
+			Env map[string]string `json:"env"`
 		} `json:"transport"`
 	}
 	if err := json.Unmarshal([]byte(out), &listed); err != nil {
@@ -442,6 +453,10 @@ func inspectCodex(ctx context.Context, r *runner, want entry) (state, error) {
 		if item.Transport != nil && fileState == stateIdentical &&
 			(item.Transport.Command != want.Command || !reflect.DeepEqual(append([]string{}, item.Transport.Args...), append([]string{}, want.Args...))) {
 			return stateDifferent, nil
+		}
+		if item.Transport != nil && item.Transport.Env != nil && fileState == stateIdentical &&
+			!reflect.DeepEqual(nonNil(item.Transport.Env), nonNil(want.Env)) {
+			return stateDifferent, nil // the effective consent mode differs
 		}
 	}
 	switch {

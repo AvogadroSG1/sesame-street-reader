@@ -182,10 +182,18 @@ func registrationFolders(opts Options, deps Deps) (grants.Folders, error) {
 		folders.ReadOnly = []string{start}
 	} else {
 		for _, path := range opts.Folders.ReadOnly {
-			folders.ReadOnly = append(folders.ReadOnly, cleanFolder(path))
+			clean, err := cleanFolder(path)
+			if err != nil {
+				return grants.Folders{}, err
+			}
+			folders.ReadOnly = append(folders.ReadOnly, clean)
 		}
 		for _, path := range opts.Folders.Writable {
-			folders.Writable = append(folders.Writable, cleanFolder(path))
+			clean, err := cleanFolder(path)
+			if err != nil {
+				return grants.Folders{}, err
+			}
+			folders.Writable = append(folders.Writable, clean)
 		}
 	}
 	if _, err := grants.New(deps.StartDir, folders); err != nil {
@@ -195,12 +203,23 @@ func registrationFolders(opts Options, deps Deps) (grants.Folders, error) {
 }
 
 // cleanFolder cleans an absolute path and leaves anything else for the grant
-// check to reject with its own wording.
-func cleanFolder(path string) string {
-	if filepath.IsAbs(path) && !strings.Contains(path, "${") {
-		return filepath.Clean(path)
+// check to reject with its own wording. The folder is checked as given, before
+// cleaning: a link followed by `..` names another directory than the cleaned
+// path does, and the saved argument must name the folder the user meant.
+func cleanFolder(path string) (string, error) {
+	if !filepath.IsAbs(path) || strings.Contains(path, "${") {
+		return path, nil
 	}
-	return path
+	clean := filepath.Clean(path)
+	if clean == path {
+		return clean, nil
+	}
+	given, givenErr := os.Stat(path)
+	cleaned, cleanedErr := os.Stat(clean)
+	if givenErr != nil || cleanedErr != nil || !os.SameFile(given, cleaned) {
+		return "", usagef("the folder %q names a different directory once its \"..\" or repeated separators are simplified, or cannot be checked: pass the real absolute path", path)
+	}
+	return clean, nil
 }
 
 // rejectBroadDefault refuses to save the home directory or a filesystem root as

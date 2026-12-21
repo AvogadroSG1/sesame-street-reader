@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -237,23 +238,83 @@ func TestMCPEvalCasesCoverTheRequiredBehaviours(t *testing.T) {
 	}
 }
 
-func TestEvalRunbookListsEveryCaseAsNotRun(t *testing.T) {
+// resultStatuses are the outcomes a reviewed run may record.
+var resultStatuses = map[string]bool{"not run": true, "pass": true, "fail": true}
+
+// checkResultRow validates one results row: Case, Host and version, Date,
+// Trace, Reviewer, Status. A recorded run needs every cell filled, which holds
+// the trace reference and the reviewer.
+func checkResultRow(line string) error {
+	cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+	if len(cells) != 6 {
+		return fmt.Errorf("want 6 cells, found %d", len(cells))
+	}
+	for i := range cells {
+		cells[i] = strings.TrimSpace(cells[i])
+	}
+	status := strings.ToLower(cells[5])
+	if !resultStatuses[status] {
+		return fmt.Errorf("status %q is not one of not run, pass, fail", cells[5])
+	}
+	if status == "not run" {
+		return nil
+	}
+	for i, name := range []string{"case", "host and version", "date", "trace", "reviewer"} {
+		if cells[i] == "" {
+			return fmt.Errorf("a recorded run needs its %s", name)
+		}
+	}
+	return nil
+}
+
+func TestEvalResultRowValidationRejectsBadRows(t *testing.T) {
+	for _, tc := range []struct {
+		row string
+		ok  bool
+	}{
+		{"| `x` | | | | | not run |", true},
+		{"| `x` | codex 0.179.2 | 2026-01-02 | traces/x.md | Pat | pass |", true},
+		{"| `x` | codex 0.179.2 | 2026-01-02 | traces/x.md | Pat | fail |", true},
+		{"| `x` | codex 0.179.2 | 2026-01-02 | | Pat | pass |", false},
+		{"| `x` | codex 0.179.2 | 2026-01-02 | traces/x.md | | pass |", false},
+		{"| `x` | | | | | maybe |", false},
+		{"| `x` | | | not run |", false},
+	} {
+		if err := checkResultRow(tc.row); (err == nil) != tc.ok {
+			t.Errorf("%q: err = %v, want ok=%v", tc.row, err, tc.ok)
+		}
+	}
+}
+
+func TestEvalRunbookRecordsEveryCaseWithValidResults(t *testing.T) {
 	file := loadEvals(t, mcpEvalsRel)
 	runbook := readSkillFile(t, runbookRel)
+	head, results, found := strings.Cut(runbook, "\n## Results")
+	if !found {
+		t.Fatal("the runbook has no Results section")
+	}
 	for _, c := range file.Evals {
 		id := c.id(t)
-		var rows []string
-		for _, line := range strings.Split(runbook, "\n") {
+		catalogue := 0
+		for _, line := range strings.Split(head, "\n") {
 			if strings.HasPrefix(line, "|") && strings.Contains(line, "`"+id+"`") {
-				rows = append(rows, line)
+				catalogue++
 			}
 		}
-		if len(rows) != 2 {
-			t.Errorf("%s: want one catalogue row and one results row, found %d", id, len(rows))
-			continue
+		if catalogue != 1 {
+			t.Errorf("%s: want one catalogue row, found %d", id, catalogue)
 		}
-		if !strings.Contains(strings.ToLower(rows[1]), "not run") {
-			t.Errorf("%s: the results row must say not run: %s", id, rows[1])
+		recorded := 0
+		for _, line := range strings.Split(results, "\n") {
+			if strings.HasPrefix(line, "|") && strings.Contains(line, "`"+id+"`") {
+				recorded++
+				if err := checkResultRow(line); err != nil {
+					t.Errorf("%s: %v: %s", id, err, line)
+				}
+			}
+		}
+		if recorded < 1 {
+			t.Errorf("%s: no results row", id)
 		}
 	}
 	for _, link := range []string{"measure-with-mcp.md", "mcp-evals.json"} {

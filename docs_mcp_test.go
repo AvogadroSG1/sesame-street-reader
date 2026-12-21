@@ -295,12 +295,12 @@ func documentedCommands(t *testing.T) []documentedCommand {
 	var out []documentedCommand
 	for _, doc := range mcpGuides {
 		for _, f := range fencesOf(doc, readGuide(t, doc)) {
-			if l := f.lang(); l != "bash" && l != "sh" {
+			if l := f.lang(); l != "bash" && l != "sh" && l != "powershell" && l != "pwsh" {
 				continue
 			}
 			for _, line := range strings.Split(f.body, "\n") {
 				line = strings.TrimSpace(line)
-				if !strings.HasPrefix(line, "sesame-street-reader mcp") {
+				if !strings.HasPrefix(line, "sesame-street-reader mcp") && !strings.HasPrefix(line, "sesame-street-reader.exe mcp") {
 					continue
 				}
 				if i := strings.Index(line, " #"); i >= 0 {
@@ -371,7 +371,8 @@ func (s *sandbox) folder(t *testing.T, documented string) string {
 	if got, ok := s.mapped[documented]; ok {
 		return got
 	}
-	dir := filepath.Join(s.root, "folders", fmt.Sprint(len(s.mapped)), filepath.Base(filepath.FromSlash(documented)))
+	base := documented[strings.LastIndexAny(documented, `/\`)+1:]
+	dir := filepath.Join(s.root, "folders", fmt.Sprint(len(s.mapped)), base)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -380,11 +381,13 @@ func (s *sandbox) folder(t *testing.T, documented string) string {
 }
 
 // mapArgs swaps each documented absolute folder for a temporary one.
+var windowsDrivePath = regexp.MustCompile(`^[A-Za-z]:\\`)
+
 func (s *sandbox) mapArgs(t *testing.T, args []string) []string {
 	t.Helper()
 	out := make([]string, len(args))
 	for i, a := range args {
-		if strings.HasPrefix(a, "/") && !strings.HasPrefix(a, "--") {
+		if strings.HasPrefix(a, "/") || windowsDrivePath.MatchString(a) {
 			a = s.folder(t, a)
 		}
 		out[i] = a
@@ -441,24 +444,70 @@ func documentedToolExamples(t *testing.T) []toolExample {
 	t.Helper()
 	var out []toolExample
 	for _, doc := range mcpGuides {
-		for _, f := range fencesOf(doc, readGuide(t, doc)) {
-			if f.lang() != "json" {
-				continue
-			}
-			var call struct {
-				Name      string         `json:"name"`
-				Arguments map[string]any `json:"arguments"`
-			}
-			if err := json.Unmarshal([]byte(f.body), &call); err != nil || call.Name == "" {
-				continue
-			}
-			if call.Arguments == nil {
-				call.Arguments = map[string]any{}
-			}
-			out = append(out, toolExample{file: doc, line: f.line, name: call.Name, args: call.Arguments})
+		examples, errs := toolExamplesIn(doc, readGuide(t, doc))
+		for _, err := range errs {
+			t.Error(err)
 		}
+		out = append(out, examples...)
 	}
 	return out
+}
+
+// toolExamplesIn returns the tool-call examples in the json fences of one
+// guide. A fence that is not valid JSON, or that names a tool call but cannot
+// be read as one, is an error: a broken example must not drop out silently.
+// Valid JSON with neither "name" nor "arguments" is a settings snippet.
+func toolExamplesIn(file, md string) ([]toolExample, []error) {
+	var out []toolExample
+	var errs []error
+	for _, f := range fencesOf(file, md) {
+		if f.lang() != "json" {
+			continue
+		}
+		var generic map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(f.body), &generic); err != nil {
+			errs = append(errs, fmt.Errorf("%s:%d json example is not a valid JSON object: %v", file, f.line, err))
+			continue
+		}
+		_, hasName := generic["name"]
+		_, hasArgs := generic["arguments"]
+		if !hasName && !hasArgs {
+			continue
+		}
+		var call struct {
+			Name      string         `json:"name"`
+			Arguments map[string]any `json:"arguments"`
+		}
+		if err := json.Unmarshal([]byte(f.body), &call); err != nil || call.Name == "" {
+			errs = append(errs, fmt.Errorf("%s:%d tool-call example cannot be read (err=%v, name=%q)", file, f.line, err, call.Name))
+			continue
+		}
+		if call.Arguments == nil {
+			call.Arguments = map[string]any{}
+		}
+		out = append(out, toolExample{file: file, line: f.line, name: call.Name, args: call.Arguments})
+	}
+	return out, errs
+}
+
+func TestMCPToolExampleExtractorFailsOnMalformedExamples(t *testing.T) {
+	fence := func(body string) string { return "```json\n" + body + "\n```\n" }
+	for name, body := range map[string]string{
+		"trailing comma":          `{"name": "measure_document", "arguments": {"path": "/a",}}`,
+		"unterminated":            `{"name": "measure_document", "arguments": {"path": "/a"}`,
+		"arguments not an object": `{"name": "measure_document", "arguments": "path"}`,
+		"name not a string":       `{"name": 7, "arguments": {}}`,
+		"empty name":              `{"name": "", "arguments": {}}`,
+		"arguments only":          `{"arguments": {"path": "/a"}}`,
+	} {
+		if _, errs := toolExamplesIn("x.md", fence(body)); len(errs) == 0 {
+			t.Errorf("%s: a malformed example was accepted", name)
+		}
+	}
+	good, errs := toolExamplesIn("x.md", fence(`{"name": "measure_document", "arguments": {"path": "/a"}}`)+fence(`{"mcpServers": {}}`))
+	if len(errs) != 0 || len(good) != 1 {
+		t.Errorf("good = %v, errs = %v, want one example and no errors", good, errs)
+	}
 }
 
 func resolveSchema(t *testing.T, raw any) *jsonschema.Resolved {
@@ -612,9 +661,10 @@ func TestMCPDocumentedLaunchExamplesRunInIsolatedFolders(t *testing.T) {
 	if len(launches) < 4 {
 		t.Fatalf("the guides hold %d direct launch examples, want at least 4 (neither, read-only, writable, both)", len(launches))
 	}
-	var withSpace bool
+	var withSpace, withExe bool
 	for i, c := range launches {
 		withSpace = withSpace || strings.Contains(c.line, `"/`) && strings.Contains(c.line, " ")
+		withExe = withExe || strings.HasPrefix(c.line, "sesame-street-reader.exe mcp")
 		t.Run(fmt.Sprintf("%d %s", i, c.line), func(t *testing.T) {
 			sb := newSandbox(t)
 			args := sb.mapArgs(t, c.args)
@@ -634,6 +684,9 @@ func TestMCPDocumentedLaunchExamplesRunInIsolatedFolders(t *testing.T) {
 	}
 	if !withSpace {
 		t.Error("no documented launch example keeps a folder name with a space as one argument")
+	}
+	if !withExe {
+		t.Error("no documented PowerShell launch example uses sesame-street-reader.exe")
 	}
 }
 

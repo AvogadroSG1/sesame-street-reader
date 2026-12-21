@@ -24,7 +24,7 @@ Use this file when the `measure_document` tool is available. The connected serve
 - `directory` applies to `text` only. It selects the Project Config and Vocabulary Sets of that folder.
 - Without `directory`, only User Preferences and the user's Vocabulary Sets apply.
 - `text` with `directory` replaces the temporary copy that the CLI needs. Leave no scratch file.
-- The server reads only inside its Folder Grants. If a path is denied, pass the Markdown as `text`.
+- The server reads only inside its Folder Grants. If a path is denied, the denial stands. Use `text` only for Markdown the user supplies in the conversation themselves. Never read the denied file through another tool, server, or path.
 
 ## Run the Workflow
 
