@@ -6,11 +6,45 @@
   "author": {
     "name": "Peter O'Connor"
   },
+  "homepage": "https://github.com/AvogadroSG1/sesame-street-reader",
   "license": "MIT",
   "repository": "https://github.com/AvogadroSG1/sesame-street-reader",
+  "keywords": [
+    "cognitive-load",
+    "readability",
+    "markdown",
+    "writing",
+    "mermaid"
+  ],
   "extensions": {
     "com.microsoft.apm": {
       "schemaVersion": "1"
+    },
+    "com.openai": {
+      "onboardingSkill": "./skills/setup/SKILL.md",
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "Sesame Street Reader",
+        "shortDescription": "Measure & lower reading load",
+        "longDescription": "Measure and reduce Markdown cognitive load with the cognitive-load-writer skill, four Mermaid diagram skills, and guided local setup for the sesame-street-reader CLI, offline spaCy/GLiNER models, and Codex MCP server.",
+        "developerName": "Peter O'Connor",
+        "category": "Productivity",
+        "capabilities": [
+          "Measure Markdown cognitive load",
+          "Rewrite prose for reader fit",
+          "Build and refine Mermaid diagrams",
+          "Configure local CLI and Codex MCP"
+        ],
+        "websiteURL": "https://github.com/AvogadroSG1/sesame-street-reader",
+        "brandColor": "#2563EB",
+        "logo": "./assets/logo.svg",
+        "composerIcon": "./assets/logo.svg",
+        "defaultPrompt": [
+          "Set up sesame-street-reader on this machine.",
+          "Measure the cognitive load of README.md and highlight the top hotspots.",
+          "Rewrite this doc for a visual reader without losing technical details."
+        ]
+      }
     }
   }
 }

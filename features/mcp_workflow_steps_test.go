@@ -11,6 +11,8 @@ import (
 
 	"github.com/cucumber/godog"
 	"github.com/tidwall/gjson"
+
+	"github.com/AvogadroSG1/sesame-street-reader/skills"
 )
 
 // workflowEntryKey is the key a read_workflow call without a file returns.
@@ -69,25 +71,20 @@ func (w *world) workflowResultIsAPMFile(key string) error {
 	return nil
 }
 
-// apmMarkdown lists the files the apm channel ships that carry guidance: each
-// skill's SKILL.md and its Markdown references.
+// apmMarkdown lists the files the apm channel ships for the five bundled
+// writing and Mermaid skills (skills.Names): each skill's SKILL.md and its
+// Markdown references. Plugin-only onboarding skills (such as skills/setup)
+// are excluded from the MCP workflow index.
 func apmMarkdown() ([]string, error) {
 	var keys []string
-	skills, err := os.ReadDir(filepath.Join("..", "skills"))
-	if err != nil {
-		return nil, err
-	}
-	for _, skill := range skills {
-		if !skill.IsDir() {
-			continue
+	for _, name := range skills.Names {
+		if _, err := os.Stat(filepath.Join("..", "skills", name, "SKILL.md")); err == nil {
+			keys = append(keys, name+"/SKILL.md")
 		}
-		if _, err := os.Stat(filepath.Join("..", "skills", skill.Name(), "SKILL.md")); err == nil {
-			keys = append(keys, skill.Name()+"/SKILL.md")
-		}
-		references, _ := os.ReadDir(filepath.Join("..", "skills", skill.Name(), "references"))
+		references, _ := os.ReadDir(filepath.Join("..", "skills", name, "references"))
 		for _, entry := range references {
 			if strings.HasSuffix(entry.Name(), ".md") {
-				keys = append(keys, skill.Name()+"/references/"+entry.Name())
+				keys = append(keys, name+"/references/"+entry.Name())
 			}
 		}
 	}

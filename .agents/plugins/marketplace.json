@@ -1,0 +1,20 @@
+{
+  "name": "sesame-street-reader",
+  "interface": {
+    "displayName": "Sesame Street Reader"
+  },
+  "plugins": [
+    {
+      "name": "sesame-street-reader",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

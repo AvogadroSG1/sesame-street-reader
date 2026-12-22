@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sesame Street Reader Setup"
+  short_description: "Install CLI, local models, and Codex MCP"
+  default_prompt: "Use $setup to install sesame-street-reader and connect Codex MCP on this machine."
