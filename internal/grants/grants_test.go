@@ -3,6 +3,7 @@ package grants_test
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -285,5 +286,117 @@ func TestBothSpellingsOfOneGrantedFolderResolve(t *testing.T) {
 		if _, err := set.Resolve(filepath.Join(dir, "doc.md")); err != nil {
 			t.Errorf("Resolve under %s: %v", dir, err)
 		}
+	}
+}
+
+func TestWritableAnywhereSetAndBound(t *testing.T) {
+	start := t.TempDir()
+	other := t.TempDir()
+	sub := mkdir(t, other, "sub")
+	doc := filepath.Join(sub, "doc.md")
+	write(t, doc, "anywhere")
+	write(t, filepath.Join(other, "over.md"), strings.Repeat("x", 17))
+
+	// Defensive mutual exclusion in New.
+	for _, bad := range []grants.Folders{
+		{WritableAnywhere: true, ReadOnly: []string{start}},
+		{WritableAnywhere: true, Writable: []string{start}},
+	} {
+		if _, err := grants.New(start, bad); !errors.Is(err, grants.ErrInvalid) {
+			t.Fatalf("New(%+v) = %v, want ErrInvalid", bad, err)
+		}
+	}
+
+	set, err := grants.New(start, grants.Folders{WritableAnywhere: true})
+	if err != nil {
+		t.Fatalf("New anywhere: %v", err)
+	}
+	t.Cleanup(set.Close)
+	if !set.Anywhere() {
+		t.Fatal("set.Anywhere() = false, want true")
+	}
+	if len(set.Grants()) != 0 {
+		t.Errorf("set.Grants() = %v, want empty", set.Grants())
+	}
+
+	if _, err := set.Resolve("relative/path.md"); !errors.Is(err, grants.ErrOutside) {
+		t.Errorf("Resolve relative = %v, want ErrOutside", err)
+	}
+	resolved, err := set.Resolve(doc)
+	if err != nil {
+		t.Fatalf("Resolve(%s): %v", doc, err)
+	}
+	if resolved.Abs != filepath.Clean(doc) || !resolved.Writable || resolved.Dir != "" || resolved.Rel != "" {
+		t.Fatalf("resolved = %#v, want Abs=%q Writable=true empty Dir/Rel", resolved, filepath.Clean(doc))
+	}
+
+	bound, err := resolved.Open()
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer bound.Close()
+	if !bound.IsAnywhere() {
+		t.Fatal("bound.IsAnywhere() = false, want true")
+	}
+	if bound.IsCeiling(other) || bound.IsCeiling(string(filepath.Separator)) || bound.IsCeiling("") {
+		t.Error("anywhere Bound must never report a ceiling")
+	}
+
+	data, info, err := bound.ReadFileInfo(doc, 16)
+	if err != nil || string(data) != "anywhere" || !info.Mode().IsRegular() {
+		t.Fatalf("ReadFileInfo = %q, %v, %v", data, info, err)
+	}
+	if _, err := bound.ReadFile(filepath.Join(other, "over.md"), 16); !errors.Is(err, grants.ErrTooLarge) {
+		t.Errorf("over limit = %v, want ErrTooLarge", err)
+	}
+	if _, err := bound.ReadFile(sub, 16); !errors.Is(err, grants.ErrNotRegular) {
+		t.Errorf("directory = %v, want ErrNotRegular", err)
+	}
+	if _, err := bound.ReadFile("relative.md", 16); !errors.Is(err, grants.ErrEscapes) {
+		t.Errorf("relative ReadFile = %v, want ErrEscapes", err)
+	}
+	if _, err := bound.Stat("relative.md"); !errors.Is(err, grants.ErrEscapes) {
+		t.Errorf("relative Stat = %v, want ErrEscapes", err)
+	}
+	if _, err := bound.Lstat("relative.md"); !errors.Is(err, grants.ErrEscapes) {
+		t.Errorf("relative Lstat = %v, want ErrEscapes", err)
+	}
+
+	subFS, err := bound.Sub(sub)
+	if err != nil {
+		t.Fatalf("Sub: %v", err)
+	}
+	if fsData, err := fs.ReadFile(subFS, "doc.md"); err != nil || string(fsData) != "anywhere" {
+		t.Errorf("Sub ReadFile = %q, %v", fsData, err)
+	}
+
+	createdDir := filepath.Join(other, "created")
+	if err := bound.Mkdir(createdDir, 0o755); err != nil {
+		t.Fatalf("Mkdir: %v", err)
+	}
+	tmpPath := filepath.Join(createdDir, "tmp.txt")
+	dstPath := filepath.Join(createdDir, "dst.txt")
+	f, err := bound.Create(tmpPath, 0o644)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := f.WriteString("hello"); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := bound.Rename(tmpPath, dstPath); err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+	if got, err := bound.ReadFile(dstPath, 16); err != nil || string(got) != "hello" {
+		t.Fatalf("after Rename ReadFile = %q, %v", got, err)
+	}
+	if err := bound.Remove(dstPath); err != nil {
+		t.Fatalf("Remove file: %v", err)
+	}
+	if _, err := bound.Lstat(dstPath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Lstat after Remove = %v, want ErrNotExist", err)
 	}
 }

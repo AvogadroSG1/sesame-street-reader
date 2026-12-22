@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 )
 
 // bundleName is the manifest name, and the executable's base name.
@@ -80,8 +82,8 @@ type manifestMCP struct {
 	Env     map[string]string `json:"env"`
 }
 
-// userOption is one user_config entry. Default is a string or an array of
-// strings.
+// userOption is one user_config entry. Default is a string, a boolean, or an
+// array of strings.
 type userOption struct {
 	Type        string `json:"type"`
 	Title       string `json:"title"`
@@ -98,10 +100,12 @@ type manifestCompatibility struct {
 // placeholder expands to one argument per path, and an empty list expands to
 // none (docs/wayfinder/mcp-server/issues/16-host-registration.md, MCPB settings).
 const (
-	readOnlyPlaceholder    = "${user_config.read_only}"
-	writablePlaceholder    = "${user_config.writable}"
-	autoInstallPlaceholder = "${user_config.auto_install}"
-	autoInstallEnv         = "SESAME_MCP_AUTO_INSTALL"
+	readOnlyPlaceholder         = "${user_config.read_only}"
+	writablePlaceholder         = "${user_config.writable}"
+	writableAnywherePlaceholder = "${user_config.writable_anywhere}"
+	writableAnywhereEnv         = grants.WritableAnywhereEnv
+	autoInstallPlaceholder      = "${user_config.auto_install}"
+	autoInstallEnv              = "SESAME_MCP_AUTO_INSTALL"
 )
 
 func launchArgs() []string {
@@ -125,7 +129,10 @@ func buildManifest(p platform, version string) manifest {
 			MCPConfig: manifestMCP{
 				Command: "${__dirname}/server/" + p.Exe,
 				Args:    launchArgs(),
-				Env:     map[string]string{autoInstallEnv: autoInstallPlaceholder},
+				Env: map[string]string{
+					autoInstallEnv:      autoInstallPlaceholder,
+					writableAnywhereEnv: writableAnywherePlaceholder,
+				},
 			},
 		},
 		UserConfig: map[string]userOption{
@@ -144,6 +151,14 @@ func buildManifest(p platform, version string) manifest {
 				Default:  []string{},
 				Description: "Folders the agent may read and change. Choose any number. " +
 					"Leave this and Read-only folders empty to share only the folder the host starts the server in, read-only.",
+			},
+			"writable_anywhere": {
+				Type:    "boolean",
+				Title:   "Allow access anywhere",
+				Default: false,
+				Description: "Allow reading Markdown and editing Project Config in any folder. " +
+					"Cannot be combined with Read-only folders or Writable folders. " +
+					"Leave off to share only the chosen folders, or the startup folder read-only when both lists are empty.",
 			},
 			"auto_install": {
 				Type:  "string",
@@ -201,8 +216,11 @@ func checkManifest(data []byte, p platform) (string, error) {
 	if got, want := strings.Join(m.Server.MCPConfig.Args, "\x00"), strings.Join(launchArgs(), "\x00"); got != want {
 		problems = append(problems, fmt.Sprintf("server.mcp_config.args = %q, want %q", m.Server.MCPConfig.Args, launchArgs()))
 	}
-	if len(m.Server.MCPConfig.Env) != 1 || m.Server.MCPConfig.Env[autoInstallEnv] != autoInstallPlaceholder {
-		problems = append(problems, fmt.Sprintf("server.mcp_config.env = %v, want only %s=%s", m.Server.MCPConfig.Env, autoInstallEnv, autoInstallPlaceholder))
+	if len(m.Server.MCPConfig.Env) != 2 ||
+		m.Server.MCPConfig.Env[autoInstallEnv] != autoInstallPlaceholder ||
+		m.Server.MCPConfig.Env[writableAnywhereEnv] != writableAnywherePlaceholder {
+		problems = append(problems, fmt.Sprintf("server.mcp_config.env = %v, want %s=%s and %s=%s",
+			m.Server.MCPConfig.Env, autoInstallEnv, autoInstallPlaceholder, writableAnywhereEnv, writableAnywherePlaceholder))
 	}
 	if len(m.Compatibility.Platforms) != 1 || m.Compatibility.Platforms[0] != p.MCPBOS {
 		problems = append(problems, fmt.Sprintf("compatibility.platforms = %v, want [%s]", m.Compatibility.Platforms, p.MCPBOS))
@@ -216,8 +234,8 @@ func checkManifest(data []byte, p platform) (string, error) {
 
 func checkUserConfig(config map[string]userOption) []string {
 	var problems []string
-	if len(config) != 3 {
-		problems = append(problems, fmt.Sprintf("user_config has %d settings, want read_only, writable and auto_install", len(config)))
+	if len(config) != 4 {
+		problems = append(problems, fmt.Sprintf("user_config has %d settings, want read_only, writable, writable_anywhere and auto_install", len(config)))
 	}
 	for _, key := range []string{"read_only", "writable"} {
 		o, ok := config[key]
@@ -232,6 +250,14 @@ func checkUserConfig(config map[string]userOption) []string {
 			problems = append(problems, fmt.Sprintf("user_config.%s default = %v, want []", key, o.Default))
 		}
 		problems = append(problems, checkProse("user_config."+key, o)...)
+	}
+	if wa, ok := config["writable_anywhere"]; !ok {
+		problems = append(problems, "user_config.writable_anywhere is missing")
+	} else {
+		if v, ok := wa.Default.(bool); wa.Type != "boolean" || wa.Multiple || !ok || v {
+			problems = append(problems, fmt.Sprintf("user_config.writable_anywhere is %s (multiple %v, default %v), want a single boolean defaulting to false", wa.Type, wa.Multiple, wa.Default))
+		}
+		problems = append(problems, checkProse("user_config.writable_anywhere", wa)...)
 	}
 	o, ok := config["auto_install"]
 	if !ok {

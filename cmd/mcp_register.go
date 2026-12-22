@@ -17,7 +17,7 @@ import (
 // number of paths.
 func newMCPRegisterCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "register --host <codex|pi|omp> [--auto-install <ask|always|never>] [--executable <path>] [--read-only <folder>...] [--writable <folder>...]",
+		Use:   "register --host <codex|pi|omp> [--auto-install <ask|always|never>] [--executable <path>] [--read-only <folder>...] [--writable <folder>...] [--writable-anywhere]",
 		Short: "Opt in to the MCP server in one host",
 		Long: `Save one per-user stdio server named sesame-street-reader in a host.
 
@@ -38,6 +38,9 @@ and SESAME_MCP_AUTO_INSTALL. Every session that uses it gets the same folders.
                             this same file. Source builds need it.
   --read-only <folder>...   Read access to each absolute folder.
   --writable <folder>...    Read and write access to each absolute folder.
+  --writable-anywhere       Read and write access to any folder. Cannot be
+                            combined with --read-only or --writable. The
+                            shell's own SESAME_MCP_WRITABLE_ANYWHERE is ignored.
 
 With neither folder flag, the current directory is saved as read-only. A home or
 filesystem-root directory is refused: name a folder. An empty folder group is
@@ -47,7 +50,8 @@ unsupported, it prints manual setup and exits 1. Registration never starts model
 setup. Restart the host afterwards.`,
 		Example: `  sesame-street-reader mcp register --host codex
   sesame-street-reader mcp register --host pi --auto-install never --read-only "/Team Docs" /notes --writable /project
-  sesame-street-reader mcp register --host omp --writable "/Team Drafts"`,
+  sesame-street-reader mcp register --host omp --writable "/Team Drafts"
+  sesame-street-reader mcp register --host omp --writable-anywhere`,
 		DisableFlagParsing: true,
 		RunE:               runMCPRegister,
 	}

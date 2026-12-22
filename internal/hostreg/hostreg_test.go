@@ -450,6 +450,22 @@ func TestRegisterRejectsBadInputsBeforeRunningAnything(t *testing.T) {
 		{"bad consent mode", func(r *rig) { r.options.AutoInstall, r.options.AutoInstallGiven = "sometimes", true }, "ask, always or never"},
 		{"empty consent mode", func(r *rig) { r.options.AutoInstallGiven = true }, "ask, always or never"},
 		{"relative executable", func(r *rig) { r.options.Executable = "bin/sesame-street-reader" }, "not an absolute path"},
+		{"writable-anywhere with read-only", func(r *rig) {
+			r.options.Folders.WritableAnywhere = true
+			r.options.ReadOnlyGiven, r.options.Folders.ReadOnly = true, []string{r.regDir}
+		}, "--writable-anywhere cannot be combined with --read-only or --writable"},
+		{"writable-anywhere with empty writable", func(r *rig) {
+			r.options.Folders.WritableAnywhere = true
+			r.options.WritableGiven = true
+		}, "--writable-anywhere cannot be combined with --read-only or --writable"},
+		{"writable-anywhere with programmatic read-only", func(r *rig) {
+			r.options.Folders.WritableAnywhere = true
+			r.options.Folders.ReadOnly = []string{r.regDir}
+		}, "--writable-anywhere cannot be combined with --read-only or --writable"},
+		{"writable-anywhere with programmatic writable", func(r *rig) {
+			r.options.Folders.WritableAnywhere = true
+			r.options.Folders.Writable = []string{r.regDir}
+		}, "--writable-anywhere cannot be combined with --read-only or --writable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t, "codex")
@@ -486,6 +502,108 @@ func TestRegisterAllowsAnExplicitHomeFolder(t *testing.T) {
 	if err := r.run("pi"); err != nil {
 		t.Fatalf("an explicit home grant must be allowed: %v\n%s", err, r.stderr.String())
 	}
+}
+
+func TestRegisterWritableAnywhereAcrossHostsAndConflicts(t *testing.T) {
+	fsRoot := string(filepath.Separator)
+	if runtime.GOOS == "windows" {
+		fsRoot = filepath.VolumeName(os.TempDir()) + `\`
+	}
+
+	for _, host := range []string{"codex", "pi"} {
+		t.Run(host+" saves --writable-anywhere even from HOME or root", func(t *testing.T) {
+			for _, dirKind := range []string{"home", "root"} {
+				r := newRig(t, host)
+				if dirKind == "home" {
+					r.regDir = r.home
+				} else {
+					r.regDir = fsRoot
+				}
+				r.options.Folders = grants.Folders{WritableAnywhere: true}
+				if err := r.run(host); err != nil {
+					t.Fatalf("%s (%s): Run: %v\n%s", host, dirKind, err, r.stderr.String())
+				}
+				want := []string{"mcp", "add", "sesame-street-reader", "--env", "SESAME_MCP_AUTO_INSTALL=ask", "--", r.exe, "mcp", "--writable-anywhere"}
+				if adds := r.adds(); !reflect.DeepEqual(adds, [][]string{want}) {
+					t.Fatalf("%s (%s): add = %q, want %q", host, dirKind, adds, want)
+				}
+			}
+		})
+
+		t.Run(host+" identical --writable-anywhere is unchanged and conflicts with --read-only", func(t *testing.T) {
+			settings := func(r *rig) string {
+				if host == "codex" {
+					return r.codexFile()
+				}
+				return r.piFile()
+			}
+			saved := func(r *rig, args []string) string {
+				if host == "codex" {
+					return r.codexEntry(r.exe, args, "ask", "")
+				}
+				return r.piEntry(r.exe, args, "ask", "")
+			}
+
+			// Identical --writable-anywhere entry reports unchanged.
+			r := newRig(t, host)
+			r.plant(settings(r), saved(r, []string{"mcp", "--writable-anywhere"}))
+			r.options.Folders = grants.Folders{WritableAnywhere: true}
+			if err := r.run(host); err != nil {
+				t.Fatalf("identical: %v\n%s", err, r.stderr.String())
+			}
+			if len(r.adds()) != 0 || !strings.Contains(r.stdout.String(), "already has an identical") {
+				t.Errorf("identical: adds=%q stdout=%q", r.adds(), r.stdout.String())
+			}
+
+			// Existing --read-only conflicts with --writable-anywhere.
+			r2 := newRig(t, host)
+			r2.plant(settings(r2), saved(r2, r2.wantArgs()))
+			r2.options.Folders = grants.Folders{WritableAnywhere: true}
+			if err := r2.run(host); !errors.Is(err, hostreg.ErrNotRegistered) || len(r2.adds()) != 0 {
+				t.Errorf("read-only -> anywhere: err=%v adds=%q, want ErrNotRegistered and no write", err, r2.adds())
+			}
+
+			// Existing --writable-anywhere conflicts with --read-only.
+			r3 := newRig(t, host)
+			r3.plant(settings(r3), saved(r3, []string{"mcp", "--writable-anywhere"}))
+			if err := r3.run(host); !errors.Is(err, hostreg.ErrNotRegistered) || len(r3.adds()) != 0 {
+				t.Errorf("anywhere -> read-only: err=%v adds=%q, want ErrNotRegistered and no write", err, r3.adds())
+			}
+		})
+	}
+
+	t.Run("omp prints --writable-anywhere fragment", func(t *testing.T) {
+		r := newRig(t)
+		r.regDir = r.home
+		r.options.Folders = grants.Folders{WritableAnywhere: true}
+		if err := r.run("omp"); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(r.stdout.Bytes(), &got); err != nil {
+			t.Fatalf("stdout is not JSON: %v\n%s", err, r.stdout.String())
+		}
+		want := map[string]any{"mcpServers": map[string]any{"sesame-street-reader": map[string]any{
+			"type": "stdio", "command": r.exe,
+			"args": []any{"mcp", "--writable-anywhere"},
+			"env":  map[string]any{"SESAME_MCP_AUTO_INSTALL": "ask"},
+		}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("fragment = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("ignores shell SESAME_MCP_WRITABLE_ANYWHERE", func(t *testing.T) {
+		r := newRig(t, "pi")
+		r.vars[grants.WritableAnywhereEnv] = "true"
+		if err := r.run("pi"); err != nil {
+			t.Fatalf("Run: %v\n%s", err, r.stderr.String())
+		}
+		want := append([]string{"mcp", "add", "sesame-street-reader", "--env", "SESAME_MCP_AUTO_INSTALL=ask", "--", r.exe}, r.wantArgs()...)
+		if adds := r.adds(); !reflect.DeepEqual(adds, [][]string{want}) {
+			t.Fatalf("shell env leaked into registration: adds = %q, want %q", adds, want)
+		}
+	})
 }
 
 // Decision 16 "Guided Oh My Pi setup".

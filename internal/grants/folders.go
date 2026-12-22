@@ -10,22 +10,29 @@ import (
 	"strings"
 )
 
-// Marker flags that start a folder group.
+// Marker flags and environment variable that configure Folder Grants.
 const (
-	ReadOnlyFlag = "--read-only"
-	WritableFlag = "--writable"
+	ReadOnlyFlag         = "--read-only"
+	WritableFlag         = "--writable"
+	WritableAnywhereFlag = "--writable-anywhere"
+	WritableAnywhereEnv  = "SESAME_MCP_WRITABLE_ANYWHERE"
 )
 
 // Folders are the folder groups of one launch, in the order given. A writable
-// folder also allows reads.
+// folder also allows reads. WritableAnywhere grants read and write access to
+// any existing directory and cannot be combined with ReadOnly or Writable.
 type Folders struct {
-	ReadOnly []string
-	Writable []string
+	ReadOnly         []string
+	Writable         []string
+	WritableAnywhere bool
 }
 
 // Args renders the groups as launch arguments, for registration to save. A group
 // with no folder is left out, so the result parses back to the same Folders.
 func (f Folders) Args() []string {
+	if f.WritableAnywhere {
+		return []string{WritableAnywhereFlag}
+	}
 	var args []string
 	if len(f.ReadOnly) > 0 {
 		args = append(args, ReadOnlyFlag)
@@ -95,6 +102,13 @@ func ParseWithValues(args []string, valueFlags ...string) (launch Launch, help b
 		case arg == WritableFlag:
 			group = &launch.Folders.Writable
 			launch.WritableGiven = true
+		case arg == WritableAnywhereFlag:
+			group = nil
+			if launch.Folders.WritableAnywhere {
+				reject("%s may appear only once", WritableAnywhereFlag)
+			} else {
+				launch.Folders.WritableAnywhere = true
+			}
 		case isValueFlag(arg):
 			group = nil
 			if _, again := launch.Values[arg]; again {
@@ -126,6 +140,9 @@ func ParseWithValues(args []string, valueFlags ...string) (launch Launch, help b
 			*group = append(*group, arg)
 		}
 	}
+	if launch.Folders.WritableAnywhere && (launch.ReadOnlyGiven || launch.WritableGiven) {
+		reject("%s cannot be combined with %s or %s", WritableAnywhereFlag, ReadOnlyFlag, WritableFlag)
+	}
 	if help {
 		return Launch{}, true, nil
 	}
@@ -137,3 +154,19 @@ func ParseWithValues(args []string, valueFlags ...string) (launch Launch, help b
 
 // ErrInvalid marks a Folder Grant that cannot be enabled.
 var ErrInvalid = errors.New("invalid folder grant")
+
+// ParseWritableAnywhereEnv interprets SESAME_MCP_WRITABLE_ANYWHERE. An unset
+// variable is false; only literal "true" and "false" are accepted.
+func ParseWritableAnywhereEnv(value string, set bool) (bool, error) {
+	if !set {
+		return false, nil
+	}
+	switch value {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	default:
+		return false, fmt.Errorf("%w: %s=%q is not valid: use true or false", ErrInvalid, WritableAnywhereEnv, value)
+	}
+}

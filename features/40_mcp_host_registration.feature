@@ -254,3 +254,33 @@ Feature: Opt-in host registration saves one verified entry, or says how to do it
     Then the exit code is 0
     And the fake uv was never run
     And the directory "data/sesame-street-reader" does not exist
+
+  Scenario: Pi saves --writable-anywhere as the folder argument
+    Given a fake Pi host on PATH
+    When I run mcp register with the arguments:
+      """
+      --host
+      pi
+      --executable
+      {binary}
+      --writable-anywhere
+      """
+    Then the exit code is 0
+    And the JSON in the home file ".pi/agent/mcp.json" at "mcpServers.sesame-street-reader.args.0" is "mcp"
+    And the JSON in the home file ".pi/agent/mcp.json" at "mcpServers.sesame-street-reader.args.1" is "--writable-anywhere"
+
+  Scenario: --writable-anywhere combined with --read-only is rejected before anything runs
+    Given a fake Codex host on PATH
+    When I run mcp register with the arguments:
+      """
+      --host
+      codex
+      --executable
+      {binary}
+      --writable-anywhere
+      --read-only
+      {work}
+      """
+    Then the exit code is 2
+    And stderr contains "--writable-anywhere cannot be combined with --read-only or --writable"
+    And the host command was asked to add 0 servers

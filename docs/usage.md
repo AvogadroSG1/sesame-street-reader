@@ -313,15 +313,17 @@ See the [Setup Guide](../SETUP.md) for paths and environment variables.
 Starts the **MCP Server**. A host runs it and speaks JSON-RPC on stdin and stdout. Nothing else is written to stdout. Warnings go to stderr. To connect a host, see [Connect an MCP Host](../SETUP.md#9-connect-an-mcp-host-optional).
 
 ```text
-sesame-street-reader mcp [--read-only <folder>...] [--writable <folder>...]
-sesame-street-reader mcp register --host <codex|pi|omp> [--auto-install <ask|always|never>] [--executable <path>]
+sesame-street-reader mcp [--read-only <folder>...] [--writable <folder>...] [--writable-anywhere]
+sesame-street-reader mcp register --host <codex|pi|omp> [--auto-install <ask|always|never>] [--executable <path>] [--read-only <folder>...] [--writable <folder>...] [--writable-anywhere]
 ```
 
 | Input | Meaning |
 | --- | --- |
 | `--read-only <folder>...` | Absolute folders the server may read. |
 | `--writable <folder>...` | Absolute folders the server may read and write. |
+| `--writable-anywhere` | Read and write access to any folder. Cannot be combined with `--read-only` or `--writable`. |
 | `SESAME_MCP_AUTO_INSTALL` | `ask` (default), `always`, or `never`. Controls model setup. |
+| `SESAME_MCP_WRITABLE_ANYWHERE` | `true` or `false` (default `false`). Enables `--writable-anywhere` when `true`. |
 
 A bad **Folder Grant** exits `2` before the server starts. See [Choose Folder Grants](../SETUP.md#choose-folder-grants).
 
@@ -394,7 +396,7 @@ Then pick Sections by zero-based position, by heading, or both:
 
 ### Permissions and denials
 
-The server reads project files only inside its grants. It writes project files only inside writable folders.
+The server reads project files only inside its grants. It writes project files only inside writable folders. Launching with `--writable-anywhere` allows reads and Project Config writes in any folder without grant-boundary notices.
 
 Two writes sit outside the grants:
 

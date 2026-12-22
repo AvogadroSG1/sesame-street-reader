@@ -474,6 +474,7 @@ Each release that includes the MCP Server attaches one bundle per platform. Rele
 | --- | --- | --- |
 | `read_only` | Folders the server may read. | None. The host picks the start folder. |
 | `writable` | Folders the server may read and write. | None. |
+| `writable_anywhere` | Allow reading Markdown and editing Project Config in any folder. Cannot be combined with `read_only` or `writable`. | `false` |
 | `auto_install` | `ask`, `always`, or `never`. | `ask` |
 
 - The bundle holds the server, the matching `uv`, and licences. Models stay outside it.
@@ -490,6 +491,7 @@ Registration saves one per-user stdio entry named `sesame-street-reader`. Every 
 sesame-street-reader mcp register --host codex
 sesame-street-reader mcp register --host pi --auto-install never --read-only "/Team Docs" /notes --writable /project
 sesame-street-reader mcp register --host omp --writable "/Team Drafts"
+sesame-street-reader mcp register --host omp --writable-anywhere
 ```
 
 | `--host` | Supported versions | What the command does |
@@ -504,6 +506,7 @@ sesame-street-reader mcp register --host omp --writable "/Team Drafts"
 | `--executable <path>` | Absolute path of this binary. Source builds need it. |
 | `--read-only <folder>...` | Folders to read. |
 | `--writable <folder>...` | Folders to read and write. |
+| `--writable-anywhere` | Read and write access to any folder. Cannot be combined with `--read-only` or `--writable`. Your shell's own `SESAME_MCP_WRITABLE_ANYWHERE` is ignored. |
 
 The saved entry holds a verified absolute path. Use the stable one:
 
@@ -557,6 +560,7 @@ sesame-street-reader mcp # start folder, read-only
 sesame-street-reader mcp --read-only "/Team Docs" /notes # two read-only folders
 sesame-street-reader mcp --writable "/Team Drafts" # one writable folder
 sesame-street-reader mcp --read-only "/Team Docs" --writable "/Team Drafts" # both lists
+sesame-street-reader mcp --writable-anywhere # read and write any folder
 ```
 
 A host starts these commands. Run one yourself only to see an error. It waits on stdin otherwise.
@@ -564,6 +568,8 @@ A host starts these commands. Run one yourself only to see an error. It waits on
 - A marker starts a group of paths. The group ends at the next flag. Repeat a marker to add paths.
 - Quote a path with spaces. Keep it as one argument.
 - A writable folder also allows reads. A folder in both lists stops startup.
+- `--writable-anywhere` grants read and Project Config write access to any folder. It cannot be combined with `--read-only` or `--writable`.
+- `SESAME_MCP_WRITABLE_ANYWHERE` accepts `true` or `false` (default `false`). When `true`, it enables `--writable-anywhere` and cannot be combined with folders in `--read-only` or `--writable`. An explicit `--writable-anywhere` flag takes precedence over `SESAME_MCP_WRITABLE_ANYWHERE=false`. Any other value stops startup.
 - Tool arguments and host roots never widen a grant.
 - A grant does not change the working directory. Pass absolute paths in tool calls.
 

@@ -31,7 +31,8 @@ type Bound struct {
 	dir  string
 	root *os.Root
 	// shared is true when root belongs to a Set, which closes it.
-	shared bool
+	shared   bool
+	anywhere bool
 }
 
 // OpenBound opens dir, an absolute folder, as a Bound.
@@ -51,11 +52,18 @@ func (b *Bound) Close() {
 	}
 }
 
-// Dir is the folder, the inclusive ceiling of a search.
+// Dir is the folder, the inclusive ceiling of a search. It returns "" for an
+// anywhere Bound, which has no ceiling.
 func (b *Bound) Dir() string { return b.dir }
+
+// IsAnywhere reports whether the Bound grants access to any absolute path.
+func (b *Bound) IsAnywhere() bool { return b != nil && b.anywhere }
 
 // IsCeiling reports whether abs is the folder itself.
 func (b *Bound) IsCeiling(abs string) bool {
+	if b.anywhere {
+		return false
+	}
 	abs = filepath.Clean(abs)
 	if runtime.GOOS == "windows" {
 		return strings.EqualFold(abs, b.dir)
@@ -71,6 +79,13 @@ func (b *Bound) rel(abs string) (string, error) {
 	return rel, nil
 }
 
+func (b *Bound) cleanAbs(op, abs string) (string, error) {
+	if !filepath.IsAbs(abs) {
+		return "", &fs.PathError{Op: op, Path: abs, Err: ErrEscapes}
+	}
+	return filepath.Clean(abs), nil
+}
+
 // wrap names the escape error a root returns, so callers can test for it.
 func wrap(err error) error {
 	if err != nil && strings.Contains(err.Error(), "path escapes from parent") {
@@ -81,6 +96,13 @@ func wrap(err error) error {
 
 // Stat follows links that stay inside the folder.
 func (b *Bound) Stat(abs string) (fs.FileInfo, error) {
+	if b.anywhere {
+		path, err := b.cleanAbs("stat", abs)
+		if err != nil {
+			return nil, err
+		}
+		return os.Stat(path)
+	}
 	rel, err := b.rel(abs)
 	if err != nil {
 		return nil, err
@@ -91,6 +113,13 @@ func (b *Bound) Stat(abs string) (fs.FileInfo, error) {
 
 // Lstat does not follow a link at the end of the path.
 func (b *Bound) Lstat(abs string) (fs.FileInfo, error) {
+	if b.anywhere {
+		path, err := b.cleanAbs("lstat", abs)
+		if err != nil {
+			return nil, err
+		}
+		return os.Lstat(path)
+	}
 	rel, err := b.rel(abs)
 	if err != nil {
 		return nil, err
@@ -112,20 +141,39 @@ func (b *Bound) ReadFile(abs string, limit int64) ([]byte, error) {
 // taken from the same open handle. A file replaced after the read therefore
 // never shares the identity of the contents returned here.
 func (b *Bound) ReadFileInfo(abs string, limit int64) ([]byte, fs.FileInfo, error) {
-	rel, err := b.rel(abs)
-	if err != nil {
-		return nil, nil, err
-	}
-	info, err := b.root.Stat(rel)
-	if err != nil {
-		return nil, nil, wrap(err)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, nil, ErrNotRegular
-	}
-	file, err := b.root.OpenFile(rel, readFlags(), 0)
-	if err != nil {
-		return nil, nil, wrap(err)
+	var file *os.File
+	if b.anywhere {
+		path, err := b.cleanAbs("open", abs)
+		if err != nil {
+			return nil, nil, err
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !info.Mode().IsRegular() {
+			return nil, nil, ErrNotRegular
+		}
+		file, err = os.OpenFile(path, readFlags(), 0)
+		if err != nil {
+			return nil, nil, err
+		}
+	} else {
+		rel, err := b.rel(abs)
+		if err != nil {
+			return nil, nil, err
+		}
+		info, err := b.root.Stat(rel)
+		if err != nil {
+			return nil, nil, wrap(err)
+		}
+		if !info.Mode().IsRegular() {
+			return nil, nil, ErrNotRegular
+		}
+		file, err = b.root.OpenFile(rel, readFlags(), 0)
+		if err != nil {
+			return nil, nil, wrap(err)
+		}
 	}
 	defer func() { _ = file.Close() }()
 	opened, err := file.Stat()
@@ -145,6 +193,13 @@ func (b *Bound) ReadFileInfo(abs string, limit int64) ([]byte, fs.FileInfo, erro
 // Sub returns the folder abs inside the Bound as a file system. It reads
 // through the same containment as the other methods and is valid until Close.
 func (b *Bound) Sub(abs string) (fs.FS, error) {
+	if b.anywhere {
+		path, err := b.cleanAbs("open", abs)
+		if err != nil {
+			return nil, err
+		}
+		return os.DirFS(path), nil
+	}
 	rel, err := b.rel(abs)
 	if err != nil {
 		return nil, err
@@ -156,6 +211,13 @@ func (b *Bound) Sub(abs string) (fs.FS, error) {
 // The creation is contained like every other call: a link on the way that
 // leaves the folder fails with ErrEscapes.
 func (b *Bound) Create(abs string, perm fs.FileMode) (*os.File, error) {
+	if b.anywhere {
+		path, err := b.cleanAbs("create", abs)
+		if err != nil {
+			return nil, err
+		}
+		return os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, perm)
+	}
 	rel, err := b.rel(abs)
 	if err != nil {
 		return nil, err
@@ -166,6 +228,13 @@ func (b *Bound) Create(abs string, perm fs.FileMode) (*os.File, error) {
 
 // Mkdir creates one folder whose parent exists.
 func (b *Bound) Mkdir(abs string, perm fs.FileMode) error {
+	if b.anywhere {
+		path, err := b.cleanAbs("mkdir", abs)
+		if err != nil {
+			return err
+		}
+		return os.Mkdir(path, perm)
+	}
 	rel, err := b.rel(abs)
 	if err != nil {
 		return err
@@ -176,6 +245,17 @@ func (b *Bound) Mkdir(abs string, perm fs.FileMode) error {
 // Rename moves oldAbs onto newAbs, replacing a file there. Both paths stay
 // inside the folder.
 func (b *Bound) Rename(oldAbs, newAbs string) error {
+	if b.anywhere {
+		oldPath, err := b.cleanAbs("rename", oldAbs)
+		if err != nil {
+			return err
+		}
+		newPath, err := b.cleanAbs("rename", newAbs)
+		if err != nil {
+			return err
+		}
+		return os.Rename(oldPath, newPath)
+	}
 	oldRel, err := b.rel(oldAbs)
 	if err != nil {
 		return err
@@ -190,6 +270,13 @@ func (b *Bound) Rename(oldAbs, newAbs string) error {
 // Remove deletes a file or an empty folder. It does not follow a link at the
 // end of the path.
 func (b *Bound) Remove(abs string) error {
+	if b.anywhere {
+		path, err := b.cleanAbs("remove", abs)
+		if err != nil {
+			return err
+		}
+		return os.Remove(path)
+	}
 	rel, err := b.rel(abs)
 	if err != nil {
 		return err

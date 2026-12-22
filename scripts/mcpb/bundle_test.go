@@ -284,7 +284,11 @@ func TestBundleManifestHasTheApprovedLaunchSettings(t *testing.T) {
 	if diff := cmp.Diff(wantArgs, config["args"]); diff != "" {
 		t.Errorf("args (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff(map[string]any{"SESAME_MCP_AUTO_INSTALL": "${user_config.auto_install}"}, config["env"]); diff != "" {
+	wantEnv := map[string]any{
+		"SESAME_MCP_AUTO_INSTALL":      "${user_config.auto_install}",
+		"SESAME_MCP_WRITABLE_ANYWHERE": "${user_config.writable_anywhere}",
+	}
+	if diff := cmp.Diff(wantEnv, config["env"]); diff != "" {
 		t.Errorf("env (-want +got):\n%s", diff)
 	}
 	if got["version"] != "1.2.3" {
@@ -429,6 +433,9 @@ func TestVerifyRejectsBrokenBundles(t *testing.T) {
 		}, "server.mcp_config.args"},
 		{"manifest drops the auto_install setting", func(in *bundleInputs) {
 			in.manifest = bytes.ReplaceAll(in.manifest, []byte(`"auto_install": {`), []byte(`"extra": {`))
+		}, "user_config"},
+		{"manifest drops the writable_anywhere setting", func(in *bundleInputs) {
+			in.manifest = bytes.ReplaceAll(in.manifest, []byte(`"writable_anywhere": {`), []byte(`"extra": {`))
 		}, "user_config"},
 		{"manifest has an unknown key", func(in *bundleInputs) {
 			in.manifest = bytes.Replace(in.manifest, []byte(`"license": "MIT",`), []byte(`"license": "MIT", "surprise": 1,`), 1)

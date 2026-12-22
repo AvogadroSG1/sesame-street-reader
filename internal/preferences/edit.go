@@ -130,6 +130,7 @@ func (o boundOps) remove(path string) error               { return o.bound.Remov
 type Pending struct {
 	bound    *grants.Bound // nil for User Preferences
 	dir      string        // the project folder; empty for User Preferences
+	dirInfo  os.FileInfo   // identity of dir captured in PlanProject for anywhere mode
 	path     string        // where the file lives, or will live, as the CLI lists it
 	target   string        // the file Commit replaces: path with its parent links resolved
 	values   map[string]any
@@ -203,6 +204,16 @@ func PlanProject(env hostenv.Env, bound *grants.Bound, dir string, edit Edit) (*
 	if err := checkPlainDirectory(bound, dir); err != nil {
 		return nil, err
 	}
+	opBound := bound
+	var dirInfo os.FileInfo
+	if bound.IsAnywhere() {
+		var err error
+		opBound, dirInfo, err = openAnywhereDir(bound, dir, nil)
+		if err != nil {
+			return nil, err
+		}
+		defer opBound.Close()
+	}
 	userFile, err := UserFileIn(env)
 	if err != nil {
 		return nil, err
@@ -214,27 +225,27 @@ func PlanProject(env hostenv.Env, bound *grants.Bound, dir string, edit Edit) (*
 	if err := rejectUserDirectory(dir, userDir); err != nil {
 		return nil, err
 	}
-	info, err := bound.Stat(dir)
+	info, err := opBound.Stat(dir)
 	if err != nil {
 		return nil, fmt.Errorf("inspect directory %s: %w", dir, err)
 	}
-	if err := rejectHomeOrUserDirectory(env, bound, dir, info, userDir); err != nil {
+	if err := rejectHomeOrUserDirectory(env, opBound, dir, info, userDir); err != nil {
 		return nil, err
 	}
 	hiddenDir := filepath.Join(dir, ".sesame-street-reader")
 	hidden := filepath.Join(hiddenDir, filename)
 	visible := filepath.Join(dir, filename)
-	hiddenDirExists, err := plainEntry(bound, hiddenDir, true)
+	hiddenDirExists, err := plainEntry(opBound, hiddenDir, true)
 	if err != nil {
 		return nil, err
 	}
 	hasHidden := false
 	if hiddenDirExists {
-		if hasHidden, err = plainEntry(bound, hidden, false); err != nil {
+		if hasHidden, err = plainEntry(opBound, hidden, false); err != nil {
 			return nil, err
 		}
 	}
-	hasVisible, err := plainEntry(bound, visible, false)
+	hasVisible, err := plainEntry(opBound, visible, false)
 	if err != nil {
 		return nil, err
 	}
@@ -245,12 +256,12 @@ func PlanProject(env hostenv.Env, bound *grants.Bound, dir string, edit Edit) (*
 	if hasVisible {
 		path, exists = visible, true
 	}
-	pending := &Pending{bound: bound, dir: dir, path: path, target: path}
+	pending := &Pending{bound: bound, dir: dir, dirInfo: dirInfo, path: path, target: path}
 	current := map[string]any{}
 	if exists {
 		// The identity comes from the handle that read these bytes, so a file
 		// replaced afterwards can never pair old values with a new identity.
-		data, info, err := bound.ReadFileInfo(path, maxPreferenceBytes)
+		data, info, err := opBound.ReadFileInfo(path, maxPreferenceBytes)
 		switch {
 		case errors.Is(err, grants.ErrTooLarge):
 			return nil, fmt.Errorf("preferences %s exceeds %d bytes", path, maxPreferenceBytes)
@@ -279,9 +290,26 @@ func PlanProject(env hostenv.Env, bound *grants.Bound, dir string, edit Edit) (*
 // the commit. It does nothing in production.
 var afterProjectRead = func() {}
 
-// checkPlainDirectory requires dir to be an existing directory below the
-// folder's root, reached through no link at any component.
+// checkPlainDirectory requires dir to be an existing directory reached through
+// no link at any component below the folder's root. In anywhere mode there is
+// no grant root to walk down from and OS paths (such as macOS /var ->
+// /private/var) intentionally allow ancestor symlinks above dir, so it checks
+// that dir itself is a real directory and not a link; PlanProject and Commit
+// then confine writes to dir with an os.Root verified by os.SameFile.
 func checkPlainDirectory(bound *grants.Bound, dir string) error {
+	if bound.IsAnywhere() {
+		info, err := bound.Lstat(dir)
+		if err != nil {
+			return err
+		}
+		if info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return fmt.Errorf("%w: %s", ErrLinked, dir)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a directory", dir)
+		}
+		return nil
+	}
 	rel, err := filepath.Rel(bound.Dir(), dir)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return &fs.PathError{Op: "open", Path: dir, Err: grants.ErrEscapes}
@@ -307,6 +335,37 @@ func checkPlainDirectory(bound *grants.Bound, dir string) error {
 		}
 	}
 	return nil
+}
+
+// openAnywhereDir checks that dir is a real directory (not a symlink) matching
+// expected when non-nil, opens it as an os.Root-backed Bound, and confirms the
+// opened root matches the Lstat identity.
+func openAnywhereDir(bound *grants.Bound, dir string, expected os.FileInfo) (*grants.Bound, os.FileInfo, error) {
+	lstatInfo, err := bound.Lstat(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	if lstatInfo.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+		return nil, nil, fmt.Errorf("%w: %s", ErrLinked, dir)
+	}
+	if !lstatInfo.IsDir() {
+		return nil, nil, fmt.Errorf("%s is not a directory", dir)
+	}
+	// Capture the identity now; Windows defers the file ID to the first compare.
+	_ = os.SameFile(lstatInfo, lstatInfo)
+	if expected != nil && !os.SameFile(lstatInfo, expected) {
+		return nil, nil, fmt.Errorf("preferences directory %s changed before commit", dir)
+	}
+	dirBound, err := grants.OpenBound(dir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open directory %s: %w", dir, err)
+	}
+	rootInfo, err := dirBound.Stat(dir)
+	if err != nil || !rootInfo.IsDir() || !os.SameFile(rootInfo, lstatInfo) {
+		dirBound.Close()
+		return nil, nil, fmt.Errorf("preferences directory %s changed while opening", dir)
+	}
+	return dirBound, lstatInfo, nil
 }
 
 // plainEntry reports whether path exists as a real directory (wantDir) or a
@@ -340,11 +399,20 @@ func (p *Pending) Commit() (err error) {
 		return nil
 	}
 	var ops fileOps = diskOps{}
+	commitBound := p.bound
 	if p.bound != nil {
-		ops = boundOps{p.bound}
+		if p.bound.IsAnywhere() {
+			confined, _, openErr := openAnywhereDir(p.bound, p.dir, p.dirInfo)
+			if openErr != nil {
+				return openErr
+			}
+			defer confined.Close()
+			commitBound = confined
+		}
+		ops = boundOps{commitBound}
 	}
 	if p.mkdir != "" {
-		made, mkErr := p.makeFolder(ops)
+		made, mkErr := p.makeFolder(ops, commitBound)
 		defer func() {
 			if err != nil {
 				rollBack(ops, made)
@@ -373,9 +441,9 @@ type madeFolder struct {
 // makeFolder creates the folders the edit needs, one at a time, outermost first.
 // It returns only the folders this call created. A folder that another process
 // made first is used but never recorded, so a rollback cannot remove it.
-func (p *Pending) makeFolder(ops fileOps) (made []madeFolder, err error) {
+func (p *Pending) makeFolder(ops fileOps, bound *grants.Bound) (made []madeFolder, err error) {
 	chain := []string{p.mkdir}
-	if p.bound == nil {
+	if bound == nil {
 		chain = nil
 		for dir := p.mkdir; ; dir = filepath.Dir(dir) {
 			_, statErr := os.Lstat(dir)
@@ -393,8 +461,8 @@ func (p *Pending) makeFolder(ops fileOps) (made []madeFolder, err error) {
 			return made, fmt.Errorf("create preferences directory: %w", err)
 		}
 		var mkErr error
-		if p.bound != nil {
-			mkErr = p.bound.Mkdir(dir, 0o755)
+		if bound != nil {
+			mkErr = bound.Mkdir(dir, 0o755)
 		} else {
 			mkErr = os.Mkdir(dir, 0o700)
 		}

@@ -123,7 +123,13 @@ A platform-specific Release Artifact that packages the MCP Server, its launch se
 
 ### Folder Grant
 
-A launch-time permission to read or write within one project subtree. A read-only grant allows reads. A writable grant allows reads and writes. The most specific grant controls access. Tool arguments cannot widen a Folder Grant.
+A launch-time permission that controls where the MCP Server may read or write:
+
+- **Read-only.** Allows reads within one project subtree.
+- **Writable.** Allows reads and writes within one project subtree. The most specific grant wins.
+- **Writable anywhere.** `--writable-anywhere` or `SESAME_MCP_WRITABLE_ANYWHERE=true` allows reads and Project Config writes in any existing folder.
+
+Tool arguments cannot widen a Folder Grant.
 
 ### Nominalization
 

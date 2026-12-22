@@ -141,7 +141,10 @@ func TestMCPGuidesHoldRequiredCoverage(t *testing.T) {
 			"--executable",
 			"--read-only",
 			"--writable",
+			"--writable-anywhere",
+			"writable_anywhere",
 			"SESAME_MCP_AUTO_INSTALL",
+			"SESAME_MCP_WRITABLE_ANYWHERE",
 			"`ask`", "`always`", "`never`",
 			"repair_command",
 			"sidecar install",
@@ -640,7 +643,7 @@ func TestMCPDocumentedToolAndFlagNamesMatchDiscoveryAndHelp(t *testing.T) {
 			t.Errorf("help lists %s but %s never documents it", m[1], docSetup)
 		}
 	}
-	for _, want := range []string{"SESAME_MCP_AUTO_INSTALL"} {
+	for _, want := range []string{"SESAME_MCP_AUTO_INSTALL", "SESAME_MCP_WRITABLE_ANYWHERE"} {
 		if !strings.Contains(mcpHelp, want) || !strings.Contains(setup, want) {
 			t.Errorf("%s must appear in both the help and the setup guide", want)
 		}

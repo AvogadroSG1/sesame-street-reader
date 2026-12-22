@@ -18,12 +18,17 @@ Feature: sesame-street-reader mcp shares only the folders a user grants
       | --read-only /x --bogus             | unknown flag            |
       | --host pi                          | unknown flag            |
       | --read-only relative-folder        | not an absolute path    |
+      | --writable-anywhere --read-only /x | cannot be combined      |
+      | --writable-anywhere --writable     | cannot be combined      |
+      | --writable-anywhere /x             | unexpected argument     |
+      | --writable-anywhere --writable-anywhere | may appear only once |
 
   Scenario: Help prints the folder syntax and exits 0
     When I run "mcp --help"
     Then the exit code is 0
     And stdout contains "--read-only"
     And stdout contains "--writable"
+    And stdout contains "--writable-anywhere"
 
   Scenario: Several folders with spaces, repeated markers and both lists
     Given the environment variable "SESAME_SIDECAR_PYTHON" is "/nonexistent/python"
@@ -86,6 +91,85 @@ Feature: sesame-street-reader mcp shares only the folders a user grants
     When the host measures the path "../outside.md"
     Then the tool result is an error
     And the tool result text contains "outside the folder this server may read"
+
+  Scenario: --writable-anywhere reads outside the startup folder with no boundary notices
+    Given the environment variable "SESAME_SIDECAR_PYTHON" is "/nonexistent/python"
+    And a file "../outside.md" containing:
+      """
+      One two three.
+      """
+    And the MCP server is running with the arguments:
+      """
+      --writable-anywhere
+      """
+    When the host discovers the server on the 2026-07-28 path
+    And the host measures the path "../outside.md"
+    Then the tool result is not an error
+    And the JSON at "result.structuredContent.boundary_notices" does not exist
+    And the server stops cleanly when the host closes stdin
+    And every line the server wrote to stdout is a JSON-RPC message
+
+  Scenario: SESAME_MCP_WRITABLE_ANYWHERE=true with empty folder groups enables anywhere access
+    Given the environment variable "SESAME_SIDECAR_PYTHON" is "/nonexistent/python"
+    And the environment variable "SESAME_MCP_WRITABLE_ANYWHERE" is "true"
+    And a file "../outside.md" containing:
+      """
+      One two three.
+      """
+    And the MCP server is running with the arguments:
+      """
+      --read-only
+      --writable
+      """
+    When the host discovers the server on the 2026-07-28 path
+    And the host measures the path "../outside.md"
+    Then the tool result is not an error
+    And the JSON at "result.structuredContent.boundary_notices" does not exist
+    And the server stops cleanly when the host closes stdin
+    And every line the server wrote to stdout is a JSON-RPC message
+
+  Scenario: SESAME_MCP_WRITABLE_ANYWHERE=false with empty folder groups keeps the default read-only grant
+    Given the environment variable "SESAME_SIDECAR_PYTHON" is "/nonexistent/python"
+    And the environment variable "SESAME_MCP_WRITABLE_ANYWHERE" is "false"
+    And a file "doc.md" containing:
+      """
+      One two three.
+      """
+    And a file "../outside.md" containing:
+      """
+      One two three.
+      """
+    And the MCP server is running with the arguments:
+      """
+      --read-only
+      --writable
+      """
+    When the host discovers the server on the 2026-07-28 path
+    And the host measures the path "doc.md"
+    Then the tool result is not an error
+    When the host measures the path "../outside.md"
+    Then the tool result is an error
+    And the tool result text contains "outside the folder this server may read"
+    And the server stops cleanly when the host closes stdin
+    And every line the server wrote to stdout is a JSON-RPC message
+
+  Scenario: --writable-anywhere takes precedence over SESAME_MCP_WRITABLE_ANYWHERE=false
+    Given the environment variable "SESAME_SIDECAR_PYTHON" is "/nonexistent/python"
+    And the environment variable "SESAME_MCP_WRITABLE_ANYWHERE" is "false"
+    And a file "../outside.md" containing:
+      """
+      One two three.
+      """
+    And the MCP server is running with the arguments:
+      """
+      --writable-anywhere
+      """
+    When the host discovers the server on the 2026-07-28 path
+    And the host measures the path "../outside.md"
+    Then the tool result is not an error
+    And the JSON at "result.structuredContent.boundary_notices" does not exist
+    And the server stops cleanly when the host closes stdin
+    And every line the server wrote to stdout is a JSON-RPC message
 
   Scenario Outline: A path outside every grant is rejected before any setup
     Given a recording Sidecar interpreter

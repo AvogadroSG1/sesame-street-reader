@@ -517,3 +517,107 @@ func TestUpdateRefusesHomeAndTheUserPreferencesFolderAsProjectDirectories(t *tes
 		requireUnchanged(t, before, home)
 	}
 }
+
+func TestUpdateProjectScopeWritableAnywhere(t *testing.T) {
+	vars := isolated(t)
+	home := vars["HOME"]
+	start := filepath.Join(home, "start")
+	if err := os.MkdirAll(start, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outsideRoot := t.TempDir()
+	proj := filepath.Join(outsideRoot, "anywhere-proj")
+	if err := os.MkdirAll(proj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	h, _ := grantHost(t, start, grants.Folders{WritableAnywhere: true}, vars)
+
+	// Write Project Config in an arbitrary directory outside startDir.
+	resp := callUpdate(t, h, true, map[string]any{
+		"scope":     "project",
+		"directory": proj,
+		"set":       map[string]any{"mtld": 55},
+	})
+	if gjson.Get(resp, "result.isError").Bool() {
+		t.Fatalf("update_target_values failed: %s", resp)
+	}
+	if got := gjson.Get(resp, "result.structuredContent.targets.mtld.value").Float(); got != 55 {
+		t.Errorf("targets.mtld = %v, want 55", got)
+	}
+	written := filepath.Join(proj, ".sesame-street-reader", "cogload-preferences.toml")
+	if !strings.Contains(readFile(t, written), "mtld = 55") {
+		t.Errorf("written file missing mtld = 55: %s", readFile(t, written))
+	}
+
+	// Missing dir, file as dir, HOME, and user config dir are still rejected.
+	notDir := filepath.Join(outsideRoot, "plain.txt")
+	if err := os.WriteFile(notDir, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	requireEditError(t, callUpdate(t, h, true, map[string]any{"scope": "project", "directory": filepath.Join(outsideRoot, "missing"), "set": map[string]any{"mtld": 50}}),
+		"directory not found")
+	requireEditError(t, callUpdate(t, h, true, map[string]any{"scope": "project", "directory": notDir, "set": map[string]any{"mtld": 50}}),
+		"not a directory")
+	userDir := filepath.Join(home, "config", "sesame-street-reader")
+	if err := os.MkdirAll(userDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{home, userDir} {
+		requireEditError(t, callUpdate(t, h, true, map[string]any{"scope": "project", "directory": dir, "set": map[string]any{"mtld": 50}}),
+			"Nothing was written.", "scope user")
+	}
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// Symlinked directory, .sesame-street-reader, and config file are still rejected.
+	alias := filepath.Join(outsideRoot, "alias-proj")
+	if err := os.Symlink(proj, alias); err != nil {
+		t.Fatal(err)
+	}
+	requireEditError(t, callUpdate(t, h, true, map[string]any{"scope": "project", "directory": alias, "set": map[string]any{"mtld": 60}}),
+		"passes through a link")
+
+	// A symlinked parent aliasing HOME must still be refused.
+	homeParentAlias := filepath.Join(outsideRoot, "link-to-home-parent")
+	if err := os.Symlink(filepath.Dir(home), homeParentAlias); err != nil {
+		t.Fatal(err)
+	}
+	requireEditError(t, callUpdate(t, h, true, map[string]any{
+		"scope":     "project",
+		"directory": filepath.Join(homeParentAlias, filepath.Base(home)),
+		"set":       map[string]any{"mtld": 60},
+	}), "Nothing was written.", "scope user")
+	if _, err := os.Stat(filepath.Join(home, ".sesame-street-reader")); !os.IsNotExist(err) {
+		t.Errorf("HOME was modified through symlinked parent: %v", err)
+	}
+
+	linkedHidden := filepath.Join(outsideRoot, "linked-hidden")
+	secret := filepath.Join(outsideRoot, "secret")
+	if err := os.MkdirAll(linkedHidden, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(secret, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(linkedHidden, ".sesame-street-reader")); err != nil {
+		t.Fatal(err)
+	}
+	requireEditError(t, callUpdate(t, h, true, map[string]any{"scope": "project", "directory": linkedHidden, "set": map[string]any{"mtld": 60}}),
+		"passes through a link")
+
+	linkedFile := filepath.Join(outsideRoot, "linked-file")
+	if err := os.MkdirAll(filepath.Join(linkedFile, ".sesame-street-reader"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	secretToml := filepath.Join(secret, "real.toml")
+	if err := os.WriteFile(secretToml, []byte("[targets]\nmtld = 40.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secretToml, filepath.Join(linkedFile, ".sesame-street-reader", "cogload-preferences.toml")); err != nil {
+		t.Fatal(err)
+	}
+	requireEditError(t, callUpdate(t, h, true, map[string]any{"scope": "project", "directory": linkedFile, "set": map[string]any{"mtld": 60}}),
+		"passes through a link")
+}
