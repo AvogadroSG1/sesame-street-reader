@@ -10,6 +10,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/mcpserver"
+	"github.com/AvogadroSG1/sesame-street-reader/skills"
 )
 
 // expectedIndex is typed from decision 9: SKILL.md and the Markdown references
@@ -219,26 +220,21 @@ func TestReadWorkflowUnknownKeysReturnABoundedError(t *testing.T) {
 	assertJSONRPCOnly(t, h.stdout())
 }
 
-// The index is exactly the SKILL.md and Markdown references on disk. Evals,
-// scripts and agent metadata are not in it.
+// The index is exactly the SKILL.md and Markdown references on disk for the
+// five bundled writing and Mermaid skills (skills.Names). Plugin-only
+// onboarding skills (such as skills/setup), evals, scripts, and agent metadata
+// are not in it.
 func TestReadWorkflowIndexIsTheEligibleFilesOnDisk(t *testing.T) {
 	root := filepath.Join("..", "..", "skills")
 	var onDisk []string
-	skills, err := os.ReadDir(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, skill := range skills {
-		if !skill.IsDir() {
-			continue
+	for _, name := range skills.Names {
+		if _, err := os.Stat(filepath.Join(root, name, "SKILL.md")); err == nil {
+			onDisk = append(onDisk, name+"/SKILL.md")
 		}
-		if _, err := os.Stat(filepath.Join(root, skill.Name(), "SKILL.md")); err == nil {
-			onDisk = append(onDisk, skill.Name()+"/SKILL.md")
-		}
-		references, _ := os.ReadDir(filepath.Join(root, skill.Name(), "references"))
+		references, _ := os.ReadDir(filepath.Join(root, name, "references"))
 		for _, entry := range references {
 			if strings.HasSuffix(entry.Name(), ".md") {
-				onDisk = append(onDisk, skill.Name()+"/references/"+entry.Name())
+				onDisk = append(onDisk, name+"/references/"+entry.Name())
 			}
 		}
 	}

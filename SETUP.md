@@ -241,6 +241,17 @@ For local installs, always point APM at the `skills/cognitive-load-writer` subpa
 
 The skill expects `sesame-street-reader` on your `PATH` to run quantitative measurements. Any install method above puts it there. When the CLI is absent, the skill applies qualitative guidance and never invents metric scores.
 
+### Install Through the ChatGPT and Codex Plugin Marketplace
+
+This repository includes `.agents/plugins/marketplace.json`, OpenAI UI metadata in `plugin.json`, and an onboarding skill (`skills/setup/SKILL.md`).
+
+| Audience | Add the marketplace | Finish setup |
+| --- | --- | --- |
+| **Individual (Codex CLI / ChatGPT desktop)** | Run `codex plugin marketplace add AvogadroSG1/sesame-street-reader`. Then install **Sesame Street Reader** from **Plugins** (or `/plugins`). | Click **Set up** in the plugin UI. The onboarding skill installs the CLI, optional Sidecar, and Codex MCP server. |
+| **Workspace admin (ChatGPT Enterprise / Team)** | Open **Admin → Plugins → Add → Import marketplace**. Enter `https://github.com/AvogadroSG1/sesame-street-reader`. | Members install **Sesame Street Reader** from **Plugins** and click **Set up** in chat. |
+
+Local repo installs copy the checkout root into Codex's plugin cache. Prefer the GitHub marketplace (`AvogadroSG1/sesame-street-reader`) for everyday use. That keeps untracked folders like `sidecar/.venv` out of the cache.
+
 ## 6. Prepare a Development Checkout
 
 Contributors working inside the repository use `mise run setup` instead of `mise run install`:
