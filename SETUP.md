@@ -220,7 +220,15 @@ See the [Command, Preferences & Vocabulary Reference](docs/usage.md) to interpre
 
 ## 5. Add the Writing Skill (Optional)
 
-This repository ships as a portable Agent Plugins v1 package (`plugin.json` and `apm.yml`). It includes the `cognitive-load-writer` skill under `skills/cognitive-load-writer/`.
+This repository ships plugin manifests for three ecosystems:
+
+| Ecosystem | Manifest files |
+| --- | --- |
+| Portable Agent Plugins v1 & Microsoft APM | `plugin.json`, `apm.yml` |
+| ChatGPT & Codex Plugin Marketplace | `.agents/plugins/marketplace.json`, `plugin.json` |
+| Claude & Copilot CLI Plugin Marketplace | `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json` |
+
+All paths share the `cognitive-load-writer` and Mermaid skills under `skills/`.
 
 Install the plugin or skill with [Microsoft APM](https://github.com/microsoft/apm):
 
@@ -251,6 +259,41 @@ This repository includes `.agents/plugins/marketplace.json`, OpenAI UI metadata 
 | **Workspace admin (ChatGPT Enterprise / Team)** | Open **Admin → Plugins → Add → Import marketplace**. Enter `https://github.com/AvogadroSG1/sesame-street-reader`. | Members install **Sesame Street Reader** from **Plugins** and click **Set up** in chat. |
 
 Local repo installs copy the checkout root into Codex's plugin cache. Prefer the GitHub marketplace (`AvogadroSG1/sesame-street-reader`) for everyday use. That keeps untracked folders like `sidecar/.venv` out of the cache.
+
+During **Set up**, the onboarding skill asks two questions before changing your machine:
+
+- **Metrics profile:** all 13 metrics (~2.3 GB offline models) or 7 pure-Go metrics (no Python download).
+- **Folder Grants:** which folders Codex may read or write for `cogload-preferences.toml`.
+
+Approve the download and write prompts to enable local scoring. Declining stops setup cleanly. The skill still works in qualitative UDL mode.
+
+### Install as a Claude Plugin
+
+This repository includes `.claude-plugin/marketplace.json` and `.claude-plugin/plugin.json`.
+
+| Surface | Install the plugin | Local measurements |
+| --- | --- | --- |
+| **Claude UI** (Claude Desktop & claude.ai) | **Desktop (all-in-one):** open the `.mcpb` [MCPB Bundle](#install-an-mcpb-bundle) (macOS arm64 or Windows x64) in Claude Desktop. **Marketplace (Desktop & claude.ai):** open **Plugins → Add → Add marketplace**, enter `AvogadroSG1/sesame-street-reader`, and add **Sesame Street Reader**. | Included in the `.mcpb` bundle. Pick Folder Grants in the bundle form. |
+| **Claude CLI** (Claude Code) | Run `claude plugin marketplace add AvogadroSG1/sesame-street-reader`, then `claude plugin install sesame-street-reader@sesame-street-reader`. | Install the CLI above, or connect the MCP Server with `claude mcp add`. |
+
+Managed Claude organizations may block third-party marketplaces or unsigned `.mcpb` bundles. Ask your workspace admin to allow them. If your host blocks the unsigned bundle, install the CLI instead. Connect it over stdio under [Choose a connection](#choose-a-connection).
+
+Inside a Claude Code session, run these slash commands instead:
+
+```text
+/plugin marketplace add AvogadroSG1/sesame-street-reader
+/plugin install sesame-street-reader@sesame-street-reader
+```
+
+Restart the session or run `/reload-plugins`. Then invoke the writing skill by name.
+
+To connect the MCP Server in Claude Code after installing the CLI:
+
+```bash
+claude mcp add --transport stdio sesame-street-reader -- /path/to/sesame-street-reader mcp --read-only "/path/to/docs"
+```
+
+Replace `/path/to/sesame-street-reader` with your installed binary path. Claude Code v2.1.331+ also loads the bundled skills natively over MCP.
 
 ## 6. Prepare a Development Checkout
 
