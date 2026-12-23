@@ -1,0 +1,23 @@
+{
+  "name": "sesame-street-reader",
+  "description": "Measure and reduce Markdown cognitive load with the sesame-street-reader skills.",
+  "owner": {
+    "name": "Peter O'Connor"
+  },
+  "plugins": [
+    {
+      "name": "sesame-street-reader",
+      "displayName": "Sesame Street Reader",
+      "source": "./",
+      "description": "Cognitive load and readability writing skills backed by the sesame-street-reader CLI.",
+      "category": "Productivity",
+      "tags": [
+        "cognitive-load",
+        "readability",
+        "markdown",
+        "writing",
+        "mermaid"
+      ]
+    }
+  ]
+}

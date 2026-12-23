@@ -243,7 +243,7 @@ The second check fails when the two versions differ. The `mcpb` pull request job
 - **The bot commit starts checks only through the release App.** Without it, approve the waiting runs by hand.
 - **Fork pull requests cannot release.** The bot cannot write to a fork. The `fork` job in `release.yml` fails on a labelled fork pull request.
 - **Changed your mind?** Swap the label. The bot sets the formula again.
-- **`plugin.json` and `apm.yml` keep their own version.** A release does not change them.
+- **`plugin.json`, `.claude-plugin/plugin.json`, and `apm.yml` keep their own version.** A release does not change them. Bump all three together when shipping skill changes so cached Claude Code installs pick up updates.
 - **Releases are immutable.** You cannot replace an asset after publishing.
 
 ## When the Release Job Fails

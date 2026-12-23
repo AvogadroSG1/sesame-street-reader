@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/xml"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,6 +16,7 @@ import (
 )
 
 var (
+	claudeIDPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	hexColorPattern   = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 	allowedCategories = map[string]bool{
 		"Productivity":          true,
@@ -185,6 +189,172 @@ func TestCodexMarketplaceAndPluginManifest(t *testing.T) {
 	}
 	if !allowedCategories[entry.Category] {
 		t.Errorf("marketplace category %q is not an allowed OpenAI plugin category", entry.Category)
+	}
+}
+
+func TestClaudeMarketplaceAndPluginManifest(t *testing.T) {
+	t.Parallel()
+
+	rootBytes, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatalf("read plugin.json: %v", err)
+	}
+	var rootPlugin struct {
+		Name        string `json:"name"`
+		Version     string `json:"version"`
+		Description string `json:"description"`
+		Author      struct {
+			Name string `json:"name"`
+		} `json:"author"`
+		Homepage   string   `json:"homepage"`
+		Repository string   `json:"repository"`
+		License    string   `json:"license"`
+		Keywords   []string `json:"keywords"`
+	}
+	if err := json.Unmarshal(rootBytes, &rootPlugin); err != nil {
+		t.Fatalf("parse plugin.json: %v", err)
+	}
+
+	claudePluginPath := filepath.Join(".claude-plugin", "plugin.json")
+	claudeBytes, err := os.ReadFile(claudePluginPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", claudePluginPath, err)
+	}
+	var claudePlugin struct {
+		Name        string `json:"name"`
+		DisplayName string `json:"displayName"`
+		Version     string `json:"version"`
+		Description string `json:"description"`
+		Author      struct {
+			Name string `json:"name"`
+		} `json:"author"`
+		Homepage   string   `json:"homepage"`
+		Repository string   `json:"repository"`
+		License    string   `json:"license"`
+		Keywords   []string `json:"keywords"`
+	}
+	decodeStrictJSON(t, claudePluginPath, claudeBytes, &claudePlugin)
+
+	if !claudeIDPattern.MatchString(claudePlugin.Name) {
+		t.Errorf("%s name %q must match %s", claudePluginPath, claudePlugin.Name, claudeIDPattern)
+	}
+	if strings.TrimSpace(claudePlugin.DisplayName) == "" {
+		t.Errorf("%s displayName must not be empty", claudePluginPath)
+	}
+	if claudePlugin.Name != rootPlugin.Name {
+		t.Errorf("%s name = %q, want %q (parity with plugin.json)", claudePluginPath, claudePlugin.Name, rootPlugin.Name)
+	}
+	if claudePlugin.Version != rootPlugin.Version {
+		t.Errorf("%s version = %q, want %q (parity with plugin.json)", claudePluginPath, claudePlugin.Version, rootPlugin.Version)
+	}
+	if claudePlugin.Description != rootPlugin.Description {
+		t.Errorf("%s description = %q, want %q (parity with plugin.json)", claudePluginPath, claudePlugin.Description, rootPlugin.Description)
+	}
+	if claudePlugin.Author.Name != rootPlugin.Author.Name {
+		t.Errorf("%s author.name = %q, want %q", claudePluginPath, claudePlugin.Author.Name, rootPlugin.Author.Name)
+	}
+	if claudePlugin.Homepage != rootPlugin.Homepage {
+		t.Errorf("%s homepage = %q, want %q", claudePluginPath, claudePlugin.Homepage, rootPlugin.Homepage)
+	}
+	if claudePlugin.Repository != rootPlugin.Repository {
+		t.Errorf("%s repository = %q, want %q", claudePluginPath, claudePlugin.Repository, rootPlugin.Repository)
+	}
+	if claudePlugin.License != rootPlugin.License {
+		t.Errorf("%s license = %q, want %q", claudePluginPath, claudePlugin.License, rootPlugin.License)
+	}
+	if !slices.Equal(claudePlugin.Keywords, rootPlugin.Keywords) {
+		t.Errorf("%s keywords = %v, want %v", claudePluginPath, claudePlugin.Keywords, rootPlugin.Keywords)
+	}
+
+	mpPath := filepath.Join(".claude-plugin", "marketplace.json")
+	mpBytes, err := os.ReadFile(mpPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", mpPath, err)
+	}
+	var marketplace struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Owner       struct {
+			Name string `json:"name"`
+		} `json:"owner"`
+		Plugins []struct {
+			Name        string   `json:"name"`
+			DisplayName string   `json:"displayName"`
+			Source      string   `json:"source"`
+			Description string   `json:"description"`
+			Version     string   `json:"version"`
+			Category    string   `json:"category"`
+			Tags        []string `json:"tags"`
+		} `json:"plugins"`
+	}
+	decodeStrictJSON(t, mpPath, mpBytes, &marketplace)
+	if !claudeIDPattern.MatchString(marketplace.Name) || strings.Contains(marketplace.Name, "..") {
+		t.Errorf("%s name %q must be a valid Claude marketplace identifier", mpPath, marketplace.Name)
+	}
+	if strings.TrimSpace(marketplace.Description) == "" {
+		t.Errorf("%s description must not be empty", mpPath)
+	}
+	if strings.TrimSpace(marketplace.Owner.Name) == "" {
+		t.Errorf("%s owner.name must not be empty", mpPath)
+	}
+	if len(marketplace.Plugins) == 0 {
+		t.Fatalf("%s plugins list must not be empty", mpPath)
+	}
+
+	entry := marketplace.Plugins[0]
+	if entry.Name != claudePlugin.Name {
+		t.Errorf("%s plugin name %q must match %s name %q", mpPath, entry.Name, claudePluginPath, claudePlugin.Name)
+	}
+	if entry.DisplayName != claudePlugin.DisplayName {
+		t.Errorf("%s plugin displayName = %q, want %q (parity with %s)", mpPath, entry.DisplayName, claudePlugin.DisplayName, claudePluginPath)
+	}
+	if entry.Description != claudePlugin.Description {
+		t.Errorf("%s plugin description = %q, want %q (parity with %s)", mpPath, entry.Description, claudePlugin.Description, claudePluginPath)
+	}
+	if strings.TrimSpace(entry.Category) == "" {
+		t.Errorf("%s plugin category must not be empty", mpPath)
+	}
+	if !slices.Equal(entry.Tags, claudePlugin.Keywords) {
+		t.Errorf("%s plugin tags = %v, want %v (parity with %s keywords)", mpPath, entry.Tags, claudePlugin.Keywords, claudePluginPath)
+	}
+	if entry.Version != "" {
+		t.Errorf("%s entry must omit version when %s sets it (avoids claude plugin validate warning)", mpPath, claudePluginPath)
+	}
+	if (!strings.HasPrefix(entry.Source, "./") && entry.Source != ".") || strings.Contains(entry.Source, "..") {
+		t.Errorf("%s plugin source %q must be ./-prefixed (or .) without ..", mpPath, entry.Source)
+	}
+	if _, err := os.Stat(filepath.Join(entry.Source, ".claude-plugin", "plugin.json")); err != nil {
+		t.Errorf("%s source %q does not contain .claude-plugin/plugin.json: %v", mpPath, entry.Source, err)
+	}
+
+	skillDirs, err := os.ReadDir(filepath.Join(entry.Source, "skills"))
+	if err != nil {
+		t.Fatalf("read skills directory under %s: %v", entry.Source, err)
+	}
+	skillCount := 0
+	for _, d := range skillDirs {
+		if !d.IsDir() {
+			continue
+		}
+		skillFile := "./" + filepath.ToSlash(filepath.Join(entry.Source, "skills", d.Name(), "SKILL.md"))
+		assertRelativePluginFile(t, "skills/"+d.Name(), skillFile)
+		assertSkillFrontmatter(t, skillFile, claudePlugin.Name)
+		skillCount++
+	}
+	if skillCount == 0 {
+		t.Errorf("no skill directories found under %s/skills", entry.Source)
+	}
+}
+
+func decodeStrictJSON(t *testing.T, path string, data []byte, dst any) {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		t.Fatalf("parse %s: unexpected trailing JSON data", path)
 	}
 }
 

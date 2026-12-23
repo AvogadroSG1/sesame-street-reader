@@ -44,7 +44,7 @@ Three channels run the same measurements on your machine.
 | Channel | Pick it when | How it runs | Start here |
 | --- | --- | --- | --- |
 | **CLI** | You work in a terminal, a script, or CI. | You run `sesame-street-reader cogload`. | [Quick start](#quick-start) |
-| **Local skill** | Your agent can run shell commands. | The `cognitive-load-writer` skill calls the CLI. Install it with `apm`. | [Write with your AI assistant](#write-with-your-ai-assistant) |
+| **Local skill** | Your agent app supports plugins or skills. | Install the plugin in Codex, Claude, or APM. | [Install as a plugin](#install-as-a-plugin) |
 | **MCP server** | Your agent app calls typed tools and you want no shell. | A host starts `sesame-street-reader mcp`. Folder Grants limit file access. | [Connect an MCP Host](SETUP.md#9-connect-an-mcp-host-optional) |
 
 The MCP server needs the CLI install or an MCPB Bundle. All three channels download models only through `sidecar install`.
@@ -117,15 +117,53 @@ Paragraph Length       52.25        - / 60  - / +70  project config
 
 Targets are diagnostic. A missed target never changes the exit code. See [Preferences](docs/usage.md#preferences-init-set-unset-and-list) for every key and the folder cascade.
 
-## Write with your AI assistant
+## Install as a plugin
 
-The `cognitive-load-writer` skill pairs `cogload` measurements with Universal Design for Learning (UDL) editing levers. Install it with [Microsoft APM](https://github.com/microsoft/apm):
+The repository ships as a portable plugin package. Pick your host below to install it.
+
+Every install bundles `cognitive-load-writer` and four Mermaid skills. It also includes a `setup` skill tuned for Codex.
+
+| System | Obtain the plugin | Connect local measurements | Start using it |
+| --- | --- | --- | --- |
+| **Codex UI** (ChatGPT desktop) | Individual: run `codex plugin marketplace add AvogadroSG1/sesame-street-reader`, then install **Sesame Street Reader** in **Plugins**. Team admin: **Admin → Plugins → Add → Import marketplace** with `https://github.com/AvogadroSG1/sesame-street-reader`. | Click **Set up** in the plugin UI. The onboarding skill installs the CLI, optional Sidecar, and Codex MCP server. | Start a chat and pick a default prompt, or ask to measure a Markdown file. |
+| **Codex CLI** | Run `codex plugin marketplace add AvogadroSG1/sesame-street-reader`. Open `/plugins`, install **Sesame Street Reader**, and restart. | Ask Codex to run setup. Or install the CLI and run `sesame-street-reader mcp register --host codex`. | Ask Codex to diagnose or rewrite any Markdown file. |
+| **Claude UI** (Claude Desktop & claude.ai) | **Desktop local tools:** install the `.mcpb` [MCPB Bundle](SETUP.md#install-an-mcpb-bundle) (macOS arm64 or Windows x64) from Releases. **Plugin skills (Desktop & claude.ai):** open **Plugins → Add → Add marketplace**, enter `AvogadroSG1/sesame-street-reader`, and add **Sesame Street Reader**. | `.mcpb` adds the six local MCP tools (`measure_document`, `read_workflow`, etc.). The marketplace adds `/sesame-street-reader:*` skills without a local binary. Pair both on Desktop for slash commands plus local scores. | With `.mcpb`, ask Claude to measure a Markdown file (uses `read_workflow`). With the plugin, invoke `/sesame-street-reader:cognitive-load-writer`. |
+| **Claude CLI** (Claude Code) | Run `claude plugin marketplace add AvogadroSG1/sesame-street-reader`, then `claude plugin install sesame-street-reader@sesame-street-reader`. | Install the CLI. For typed tools, follow [Register in Claude Code](SETUP.md#register-in-claude-code). | Start a session (or run `/reload-plugins`) and invoke `/sesame-street-reader:cognitive-load-writer`. |
+| **Other systems** (Cursor, Copilot CLI, Pi, Oh My Pi, etc.) | Run `apm install AvogadroSG1/sesame-street-reader`, or load the repo's `plugin.json` / `.claude-plugin/marketplace.json`. | Install the CLI. Or connect the MCP Server via `mcp register` or a manual stdio entry. | Invoke `cognitive-load-writer`, or ask your host to call `read_workflow` over MCP. |
+
+Quick terminal commands for the three main plugin CLIs:
 
 ```bash
+# Codex CLI and ChatGPT desktop
+codex plugin marketplace add AvogadroSG1/sesame-street-reader
+
+# Claude CLI (Claude Code)
+claude plugin marketplace add AvogadroSG1/sesame-street-reader
+claude plugin install sesame-street-reader@sesame-street-reader
+
+# Generic harnesses via Microsoft APM (Cursor, Copilot, OpenCode, Gemini CLI, etc.)
 apm install AvogadroSG1/sesame-street-reader
 ```
 
-This command installs `cognitive-load-writer` and four bundled Mermaid skills for diagram rewrites. For single-skill or local installs, see [Add the Writing Skill](SETUP.md#5-add-the-writing-skill-optional).
+The skill still works without local tools. It gives qualitative UDL advice. It never invents scores.
+
+See [Add the Writing Skill](SETUP.md#5-add-the-writing-skill-optional) for single-skill and local installs. See [Connect an MCP Host](SETUP.md#9-connect-an-mcp-host-optional) for `.mcpb` bundles and Folder Grants.
+
+### What to expect during install (trust & prompts)
+
+All scoring runs locally on your machine. No document text leaves your device for metrics.
+
+| Question or warning | Why you see it | Safe choice |
+| --- | --- | --- |
+| **Third-party marketplace or org policy** | External GitHub marketplaces are not pre-vetted in the built-in directory. On Team or Enterprise plans, an admin controls which marketplaces and desktop extensions members can add. | Confirm the repo is `AvogadroSG1/sesame-street-reader`. On managed accounts, ask your workspace admin. |
+| **Unsigned `.mcpb` bundle or binary** | Release artifacts and `.mcpb` bundles are not code-signed. Managed hosts or Windows Smart App Control may warn or block them. | Verify `.sha256` and GitHub build provenance (`gh attestation verify`). See [Install an MCPB Bundle](SETUP.md#install-an-mcpb-bundle) and [Smart App Control](SETUP.md#smart-app-control). |
+| **Codex UI setup questions** | Clicking **Set up** asks two things: 13 metrics (~2.3 GB offline models) vs. 7 pure-Go metrics, and which folders to grant. It also asks before downloading files or editing outside your workspace. | Pick 7 pure-Go metrics for a fast, no-Python install. Grant only the folders you want measured. |
+| **Claude UI extension form** | Installing the `.mcpb` bundle asks for Folder Grants (`read_only` / `writable`) and `auto_install` model consent (`ask`, `always`, or `never`). | Pick at least one folder and keep `ask` (default). See [Choose Folder Grants](SETUP.md#choose-folder-grants) and [Choose model consent](SETUP.md#choose-model-consent). |
+| **What if I click Deny?** | Every refusal is honored. Nothing installs silently. | Seven pure-Go metrics still run without Python models. The skill still gives qualitative UDL advice with nothing installed. |
+
+## Write with your AI assistant
+
+Once installed, `cognitive-load-writer` pairs local measurements with Universal Design for Learning (UDL) levers.
 
 The skill measures, edits, and measures again. It works in four modes:
 
@@ -231,6 +269,7 @@ We audited and revised this repository's maintained documentation with `sesame-s
 | [MCP tools reference](docs/usage.md#mcp) | The six tools, paging, partial results, and skill mismatches |
 | [Connect an MCP Host](SETUP.md#9-connect-an-mcp-host-optional) | Bundles, registration, Folder Grants, model consent, and repair |
 | [Cognitive Load Metrics Reference](docs/cognitive-load-metrics-reference.md) | Definitions, formulas, and editing levers for all thirteen metrics |
+| [Add the Writing Skill](SETUP.md#5-add-the-writing-skill-optional) | Plugin installs for Codex, Claude, Microsoft APM, and single-skill checkouts |
 | [`cognitive-load-writer` skill](skills/cognitive-load-writer/SKILL.md) | Modes and workflow, plus its [Target Values guide](skills/cognitive-load-writer/references/targets-and-preferences.md) |
 | [Prepare a Development Checkout](SETUP.md#6-prepare-a-development-checkout) | Contributor setup, test suites, and `AGENTS.md` |
 
