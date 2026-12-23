@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/xml"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -231,9 +233,7 @@ func TestClaudeMarketplaceAndPluginManifest(t *testing.T) {
 		License    string   `json:"license"`
 		Keywords   []string `json:"keywords"`
 	}
-	if err := json.Unmarshal(claudeBytes, &claudePlugin); err != nil {
-		t.Fatalf("parse %s: %v", claudePluginPath, err)
-	}
+	decodeStrictJSON(t, claudePluginPath, claudeBytes, &claudePlugin)
 
 	if !claudeIDPattern.MatchString(claudePlugin.Name) {
 		t.Errorf("%s name %q must match %s", claudePluginPath, claudePlugin.Name, claudeIDPattern)
@@ -287,9 +287,7 @@ func TestClaudeMarketplaceAndPluginManifest(t *testing.T) {
 			Tags        []string `json:"tags"`
 		} `json:"plugins"`
 	}
-	if err := json.Unmarshal(mpBytes, &marketplace); err != nil {
-		t.Fatalf("parse %s: %v", mpPath, err)
-	}
+	decodeStrictJSON(t, mpPath, mpBytes, &marketplace)
 	if !claudeIDPattern.MatchString(marketplace.Name) || strings.Contains(marketplace.Name, "..") {
 		t.Errorf("%s name %q must be a valid Claude marketplace identifier", mpPath, marketplace.Name)
 	}
@@ -306,6 +304,18 @@ func TestClaudeMarketplaceAndPluginManifest(t *testing.T) {
 	entry := marketplace.Plugins[0]
 	if entry.Name != claudePlugin.Name {
 		t.Errorf("%s plugin name %q must match %s name %q", mpPath, entry.Name, claudePluginPath, claudePlugin.Name)
+	}
+	if entry.DisplayName != claudePlugin.DisplayName {
+		t.Errorf("%s plugin displayName = %q, want %q (parity with %s)", mpPath, entry.DisplayName, claudePlugin.DisplayName, claudePluginPath)
+	}
+	if entry.Description != claudePlugin.Description {
+		t.Errorf("%s plugin description = %q, want %q (parity with %s)", mpPath, entry.Description, claudePlugin.Description, claudePluginPath)
+	}
+	if strings.TrimSpace(entry.Category) == "" {
+		t.Errorf("%s plugin category must not be empty", mpPath)
+	}
+	if !slices.Equal(entry.Tags, claudePlugin.Keywords) {
+		t.Errorf("%s plugin tags = %v, want %v (parity with %s keywords)", mpPath, entry.Tags, claudePlugin.Keywords, claudePluginPath)
 	}
 	if entry.Version != "" {
 		t.Errorf("%s entry must omit version when %s sets it (avoids claude plugin validate warning)", mpPath, claudePluginPath)
@@ -333,6 +343,18 @@ func TestClaudeMarketplaceAndPluginManifest(t *testing.T) {
 	}
 	if skillCount == 0 {
 		t.Errorf("no skill directories found under %s/skills", entry.Source)
+	}
+}
+
+func decodeStrictJSON(t *testing.T, path string, data []byte, dst any) {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		t.Fatalf("parse %s: unexpected trailing JSON data", path)
 	}
 }
 

@@ -273,8 +273,8 @@ This repository includes `.claude-plugin/marketplace.json` and `.claude-plugin/p
 
 | Surface | Install the plugin | Local measurements |
 | --- | --- | --- |
-| **Claude UI** (Claude Desktop & claude.ai) | **Desktop (all-in-one):** open the `.mcpb` [MCPB Bundle](#install-an-mcpb-bundle) (macOS arm64 or Windows x64) in Claude Desktop. **Marketplace (Desktop & claude.ai):** open **Plugins → Add → Add marketplace**, enter `AvogadroSG1/sesame-street-reader`, and add **Sesame Street Reader**. | Included in the `.mcpb` bundle. Pick Folder Grants in the bundle form. |
-| **Claude CLI** (Claude Code) | Run `claude plugin marketplace add AvogadroSG1/sesame-street-reader`, then `claude plugin install sesame-street-reader@sesame-street-reader`. | Install the CLI above, or connect the MCP Server with `claude mcp add`. |
+| **Claude UI** (Claude Desktop & claude.ai) | **Desktop local tools:** open the `.mcpb` [MCPB Bundle](#install-an-mcpb-bundle) (macOS arm64 or Windows x64) in Claude Desktop. **Plugin skills (Desktop & claude.ai):** open **Plugins → Add → Add marketplace**, enter `AvogadroSG1/sesame-street-reader`, and add **Sesame Street Reader**. | `.mcpb` supplies the six local MCP tools (including `read_workflow`). The marketplace adds `/sesame-street-reader:*` skills without a local binary. Pair both on Desktop for slash commands plus local scores. |
+| **Claude CLI** (Claude Code) | Run `claude plugin marketplace add AvogadroSG1/sesame-street-reader`, then `claude plugin install sesame-street-reader@sesame-street-reader`. | Install the CLI above, or connect the MCP Server under [Register in Claude Code](#register-in-claude-code). |
 
 Managed Claude organizations may block third-party marketplaces or unsigned `.mcpb` bundles. Ask your workspace admin to allow them. If your host blocks the unsigned bundle, install the CLI instead. Connect it over stdio under [Choose a connection](#choose-a-connection).
 
@@ -287,13 +287,7 @@ Inside a Claude Code session, run these slash commands instead:
 
 Restart the session or run `/reload-plugins`. Then invoke the writing skill by name.
 
-To connect the MCP Server in Claude Code after installing the CLI:
-
-```bash
-claude mcp add --transport stdio sesame-street-reader -- /path/to/sesame-street-reader mcp --read-only "/path/to/docs"
-```
-
-Replace `/path/to/sesame-street-reader` with your installed binary path. Claude Code v2.1.331+ also loads the bundled skills natively over MCP.
+The bundled `setup` skill targets Codex onboarding. Claude users should follow the CLI steps above and [Register in Claude Code](#register-in-claude-code) instead.
 
 ## 6. Prepare a Development Checkout
 
@@ -600,6 +594,16 @@ Restart the host afterwards.
 2. Merge only the `sesame-street-reader` entry. Keep its siblings.
 3. Leave an identical entry alone. Stop on a different one.
 4. Restart the profile. Run `/mcp test sesame-street-reader` interactively.
+
+#### Register in Claude Code
+
+After installing the CLI, add the MCP Server over stdio:
+
+```bash
+claude mcp add --transport stdio sesame-street-reader -- /path/to/sesame-street-reader mcp --read-only "/path/to/docs"
+```
+
+Replace `/path/to/sesame-street-reader` with your installed binary path. Claude Code v2.1.331+ also loads the bundled skills natively over MCP.
 
 #### Avoid duplicates
 
