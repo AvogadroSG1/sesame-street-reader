@@ -5,13 +5,12 @@ author: Peter O'Connor
 license: MIT
 includes: auto
 dependencies:
-  apm: []
+  apm: [/Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder]
   mcp: []
 targets:
   - codex
 devDependencies:
   apm:
-    - ./skills/cognitive-load-writer
     - ./skills/mermaid-base
     - ./skills/mermaid-diagram-builder
     - ./skills/mermaid-preview-refinement
@@ -19,8 +18,6 @@ devDependencies:
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/herdr
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
     - /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
-    - git: https://github.com/avogadrosg1/sesame-street-reader.git
-      ref: 7d8232c8c78aa1fec19d63da5d270f9dc170d1c1
     - git: https://github.com/avogadrosg1/python-skills.git
       ref: 39c8f5eab66ec50324c3efb1e473612c6d4a9545
     - git: https://github.com/avogadrosg1/go-skills.git

@@ -1,0 +1,12 @@
+{
+  "name": "apm-p-8ec38e05",
+  "owner": {
+    "name": "APM"
+  },
+  "plugins": [
+    {
+      "name": "mattpocock-skills",
+      "source": "./mattpocock-skills"
+    }
+  ]
+}

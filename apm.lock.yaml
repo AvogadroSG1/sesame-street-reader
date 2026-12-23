@@ -1,39 +1,58 @@
 lockfile_version: '4'
-apm_version: 0.39.2
+apm_version: 1.0.0
 manifest_targets:
 - codex
 dependencies:
-- repo_url: _local/cognitive-load-writer
-  name: cognitive-load-writer
+- repo_url: _local/auto-wayfinder
+  name: auto-wayfinder
   version: unknown
   package_type: claude_skill
   deployed_files:
-  - .agents/skills/cognitive-load-writer
-  - .agents/skills/cognitive-load-writer/SKILL.md
-  - .agents/skills/cognitive-load-writer/evals/evals.json
-  - .agents/skills/cognitive-load-writer/references/diagram-rewrites.md
-  - .agents/skills/cognitive-load-writer/references/examples.md
-  - .agents/skills/cognitive-load-writer/references/glossary.md
-  - .agents/skills/cognitive-load-writer/references/measure-with-cli.md
-  - .agents/skills/cognitive-load-writer/references/measure-with-mcp.md
-  - .agents/skills/cognitive-load-writer/references/metrics-reference.md
-  - .agents/skills/cognitive-load-writer/references/reader-profiles.md
-  - .agents/skills/cognitive-load-writer/references/targets-and-preferences.md
+  - .agents/skills/auto-wayfinder
+  - .agents/skills/auto-wayfinder/SKILL.md
+  - .agents/skills/auto-wayfinder/eval/calibration/cases.md
+  - .agents/skills/auto-wayfinder/eval/calibration/held-out.md
+  - .agents/skills/auto-wayfinder/profile/architecture-and-systems/index.md
+  - .agents/skills/auto-wayfinder/profile/architecture-and-systems/local-first-and-boundaries/guide.md
+  - .agents/skills/auto-wayfinder/profile/baseline.md
+  - .agents/skills/auto-wayfinder/profile/decision-heuristics/even-over-and-triage/guide.md
+  - .agents/skills/auto-wayfinder/profile/decision-heuristics/index.md
+  - .agents/skills/auto-wayfinder/profile/index.md
+  - .agents/skills/auto-wayfinder/profile/workflow-and-verification/ecosystem-and-bdd/guide.md
+  - .agents/skills/auto-wayfinder/profile/workflow-and-verification/index.md
+  - .agents/skills/auto-wayfinder/references/beads-handoff.md
+  - .agents/skills/auto-wayfinder/references/profile-refresh.md
+  - .agents/skills/auto-wayfinder/references/recovery-and-resumption.md
+  - .agents/skills/auto-wayfinder/references/schemas.md
+  - .agents/skills/auto-wayfinder/references/worker-protocol.md
+  - .agents/skills/auto-wayfinder/scripts/extract_recent_logs.py
+  - .agents/skills/auto-wayfinder/scripts/prepare_scratch_run.py
+  - .agents/skills/auto-wayfinder/scripts/run_prototype_sandbox.py
+  - .agents/skills/auto-wayfinder/scripts/validate_profile.py
   deployed_file_hashes:
-    .agents/skills/cognitive-load-writer/SKILL.md: sha256:1ce46e23e7b2f00859f78ad1071ca001bdb5e7299db8e879ad2b19af1b169eed
-    .agents/skills/cognitive-load-writer/evals/evals.json: sha256:981b3ba4ba144f8efa9b862e075dab3b3793e8211d2c7da3a872d1fd2d50cb12
-    .agents/skills/cognitive-load-writer/references/diagram-rewrites.md: sha256:2c1ae045815a4512d50787472cd2f0b9478c69402787860aea3b4ab541eb52cf
-    .agents/skills/cognitive-load-writer/references/examples.md: sha256:b41517f61b438358a78a1c2a49135206e15b8e6ef0a0fcbc47a57a28b38a4b6c
-    .agents/skills/cognitive-load-writer/references/glossary.md: sha256:0bdb1bbc699ab79efb898e6973bae7c058f665768b0e5ba056aea2cc86c37ee7
-    .agents/skills/cognitive-load-writer/references/measure-with-cli.md: sha256:5ff8ed847b6d35e12db7e773ff81f508a1b018be4b88c81d5407d2a14f6e6c78
-    .agents/skills/cognitive-load-writer/references/measure-with-mcp.md: sha256:417e6ea7e2ff3e54c77e696f81d5e25f64ccfdb6d955875b844ad089a51ac0f6
-    .agents/skills/cognitive-load-writer/references/metrics-reference.md: sha256:8240369654b1539644afebb1531a033a05d2f017dadcdc393a86db91114d698f
-    .agents/skills/cognitive-load-writer/references/reader-profiles.md: sha256:2ffe6bfa23524338f88fe4f7e29ef3e896c25875b9f4913c369a4588ac46c592
-    .agents/skills/cognitive-load-writer/references/targets-and-preferences.md: sha256:e8a63ab7f9f3e30a1f0215bb36b16d26104163064c974e6bfc46bf976a56f70a
+    .agents/skills/auto-wayfinder/SKILL.md: sha256:c239f2f356ea2a24e66f4b38d30d152f9a9ef2f37d7fc302836703467f172e2d
+    .agents/skills/auto-wayfinder/eval/calibration/cases.md: sha256:43c77801e5c13effabece9c3175a95134766305205bf5e332977e6df203f3582
+    .agents/skills/auto-wayfinder/eval/calibration/held-out.md: sha256:210a93996dc2cab4d77fa9b2bf5936ab020ddec91b7e412db2699df2b9130133
+    .agents/skills/auto-wayfinder/profile/architecture-and-systems/index.md: sha256:d1099c35e8987cc9dd5abade694cbea06520b6a243fbc72d0e66ca41fea996f6
+    .agents/skills/auto-wayfinder/profile/architecture-and-systems/local-first-and-boundaries/guide.md: sha256:232bb303b906f5765ef90ffc5d73a6c8dac7f40a493b9e6e0ac93f0b6f5e3bcc
+    .agents/skills/auto-wayfinder/profile/baseline.md: sha256:f13c4e8b1c8771c94c614bcfb82b2b6b46e35b188ff550f5ed5954861538daee
+    .agents/skills/auto-wayfinder/profile/decision-heuristics/even-over-and-triage/guide.md: sha256:41b1fb537385462860ae5f8c13366a88a3aaad3997c7679a60f8a9b3898469d5
+    .agents/skills/auto-wayfinder/profile/decision-heuristics/index.md: sha256:e56acdc3143a3645117e6cc67e2f73d37a14b8424acfa8ffe74cb596480e3522
+    .agents/skills/auto-wayfinder/profile/index.md: sha256:6c58941d0a7b29c441a89f9e4d5574f53ac49238dfbc00828b57898a6b70516a
+    .agents/skills/auto-wayfinder/profile/workflow-and-verification/ecosystem-and-bdd/guide.md: sha256:963563cd9dfae601e34a91804917a9502b9ae62a47e73979e5ad771eea3f3e64
+    .agents/skills/auto-wayfinder/profile/workflow-and-verification/index.md: sha256:ea6e43c4d5659f40db7325c480469a208ce1e36ac2bc9456f851bc8a0a9f880f
+    .agents/skills/auto-wayfinder/references/beads-handoff.md: sha256:8dc93934d54dd6a705b8d13b42647634234af6f559075c2af5b91c54e5d784bb
+    .agents/skills/auto-wayfinder/references/profile-refresh.md: sha256:946b031a6f118580223afa6e8f0a88f7850cf0ec7e2edb4860bc16c1dcf69f0f
+    .agents/skills/auto-wayfinder/references/recovery-and-resumption.md: sha256:629d3f3c92d2c2d940b364aaed985174362e14f6349276389346590bc1c11e7f
+    .agents/skills/auto-wayfinder/references/schemas.md: sha256:83a0809e445ccb07cb64550310348ccf4f2c3c87ba9c10674b8b633ef8bc046f
+    .agents/skills/auto-wayfinder/references/worker-protocol.md: sha256:720240469eb9b5a9066e98046a02bf1f3fbcd952f06a2acfa6bda0abecdc5065
+    .agents/skills/auto-wayfinder/scripts/extract_recent_logs.py: sha256:70388a47defc77f1bbd842f0cc79e2f207ac59d7308efaa28d4bb826473811cd
+    .agents/skills/auto-wayfinder/scripts/prepare_scratch_run.py: sha256:f02bb144b27caf5f68478f6ebf6d31cd7fb45127966d5b69f8a6376c15e51f37
+    .agents/skills/auto-wayfinder/scripts/run_prototype_sandbox.py: sha256:e801ab8e436eea2655f0bb27d17a9138b9ff9e3e257e3ac3264c5962c8425e58
+    .agents/skills/auto-wayfinder/scripts/validate_profile.py: sha256:4f074ee6c9fce8a7f488a30775a0f61f3df6ca0e824a9057c53f38155c03469a
   source: local
-  local_path: ./skills/cognitive-load-writer
-  content_hash: sha256:47b421e306495859112824ea57d078dbdaaf349afde77ab902ec3c612f23b6be
-  is_dev: true
+  local_path: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:5c699ad4f71e1c8808989b7cb9bf0061f9d1c421f153132cd2094601217bae69
 - repo_url: _local/herdr
   name: herdr
   version: unknown
@@ -243,6 +262,14 @@ dependencies:
   content_hash: sha256:d2f82d5eb9652636f1e34c2763a0a588524443c1b63fc07bc552f3568ea882e6
   is_dev: true
   declared_license: MIT
+  native_plugin:
+    name: mattpocock-skills
+    root: .agents/plugins/mattpocock-skills
+    fingerprint: sha256:d2f82d5eb9652636f1e34c2763a0a588524443c1b63fc07bc552f3568ea882e6
+    marketplace:
+      name: apm-p-8ec38e05
+      path: ./.agents/plugins
+  native_declared: []
 - repo_url: _local/mermaid-base
   name: mermaid-base
   version: unknown
@@ -319,45 +346,6 @@ dependencies:
   name: skill-creator
   version: unknown
   package_type: claude_skill
-  deployed_files:
-  - .agents/skills/skill-creator
-  - .agents/skills/skill-creator/LICENSE.txt
-  - .agents/skills/skill-creator/SKILL.md
-  - .agents/skills/skill-creator/agents/analyzer.md
-  - .agents/skills/skill-creator/agents/comparator.md
-  - .agents/skills/skill-creator/agents/grader.md
-  - .agents/skills/skill-creator/assets/eval_review.html
-  - .agents/skills/skill-creator/eval-viewer/generate_review.py
-  - .agents/skills/skill-creator/eval-viewer/viewer.html
-  - .agents/skills/skill-creator/references/schemas.md
-  - .agents/skills/skill-creator/scripts/__init__.py
-  - .agents/skills/skill-creator/scripts/aggregate_benchmark.py
-  - .agents/skills/skill-creator/scripts/generate_report.py
-  - .agents/skills/skill-creator/scripts/improve_description.py
-  - .agents/skills/skill-creator/scripts/package_skill.py
-  - .agents/skills/skill-creator/scripts/quick_validate.py
-  - .agents/skills/skill-creator/scripts/run_eval.py
-  - .agents/skills/skill-creator/scripts/run_loop.py
-  - .agents/skills/skill-creator/scripts/utils.py
-  deployed_file_hashes:
-    .agents/skills/skill-creator/LICENSE.txt: sha256:58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd
-    .agents/skills/skill-creator/SKILL.md: sha256:dcd4803e61e913e6fc27294184cd3a71f09f5e924ff20c8a9a20173e7b3c2bcf
-    .agents/skills/skill-creator/agents/analyzer.md: sha256:bf68f4cac5a56c673a928c2e6d619586c5b93ea364026ab37547772cb45a663a
-    .agents/skills/skill-creator/agents/comparator.md: sha256:fe1fc9787c495d864c5d6eada47396478572325fde1b33a96d78bf4b849b7a3e
-    .agents/skills/skill-creator/agents/grader.md: sha256:57134da0c1a4eea33fbd74a1c9c44aa814f07d6bc64de303edb586f941e5d21a
-    .agents/skills/skill-creator/assets/eval_review.html: sha256:ce477dcc74dc1c0d1d3352646a79167b5a63634e936b1019160025065974e452
-    .agents/skills/skill-creator/eval-viewer/generate_review.py: sha256:fc9d1b9243fe5ab6012ebd579bd76d0035de1b79fd3b969de114defab26478fb
-    .agents/skills/skill-creator/eval-viewer/viewer.html: sha256:a53213426ee1100441d701a3a0d49cda7a842f992d2c36463f4d3cc0258575fa
-    .agents/skills/skill-creator/references/schemas.md: sha256:8e8876180a8989b406a4d3edddf875b04cdfd5805cc8616686d552b11ce4455f
-    .agents/skills/skill-creator/scripts/__init__.py: sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-    .agents/skills/skill-creator/scripts/aggregate_benchmark.py: sha256:123ef128ea5ccc01a4b1ac212ef5567f21e9c13d3d240609780beeb3200c49aa
-    .agents/skills/skill-creator/scripts/generate_report.py: sha256:13df7118a3c50c83c4c3250a606d5f2b20b25a3d44cbc392b3d669ec75281453
-    .agents/skills/skill-creator/scripts/improve_description.py: sha256:87d864570220b699fac52da309d2d6efdb060647bfebc74f768128e646accf80
-    .agents/skills/skill-creator/scripts/package_skill.py: sha256:1a33059b0db1ef73375d46d513e5ea81369d2e8838c970597b0d52ddef8d1c0f
-    .agents/skills/skill-creator/scripts/quick_validate.py: sha256:67cf5703402013936c8fb75ad6a1afecd8841d45cc5e606b634eb05825fde365
-    .agents/skills/skill-creator/scripts/run_eval.py: sha256:43e3b8f80dbf69c343967ba77e268fae991d9fa3ed68b32a0ff02532cd48657f
-    .agents/skills/skill-creator/scripts/run_loop.py: sha256:7bd6f674203168520517eec94c55f493c0d154339b061b4d7c0f0dad187d0f21
-    .agents/skills/skill-creator/scripts/utils.py: sha256:3af8ae62c40c73ab712207436a0d9a981e845f25c5a7040229eb189cc8e45bb1
   source: local
   local_path: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
   content_hash: sha256:c72bdb540a3d119e2b27eae5f45d991e91434627857267bb8e7e63baf4792d41
@@ -948,133 +936,6 @@ dependencies:
   package_targets:
   - claude
   - codex
-- repo_url: avogadrosg1/sesame-street-reader
-  name: sesame-street-reader
-  host: github.com
-  resolved_commit: 7d8232c8c78aa1fec19d63da5d270f9dc170d1c1
-  resolved_ref: 7d8232c8c78aa1fec19d63da5d270f9dc170d1c1
-  version: 0.1.0
-  package_type: skill_bundle
-  content_hash: sha256:570943924c77b0c14d8341d8487fcd1f6d617764cc50404daeca2c12c19f1348
-  is_dev: true
-  package_targets:
-  - agent-skills
-  declared_license: MIT
-  carried_licenses:
-  - path: .agents/skills/ask-matt/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/code-review/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/codebase-design/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/cognitive-load-writer/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/diagnosing-bugs/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/domain-modeling/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/grill-me/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/grill-with-docs/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/grilling/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/handoff/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/herdr/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/implement-spec/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/implement/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/improve-codebase-architecture/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/mermaid-base/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/mermaid-diagram-builder/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/mermaid-preview-refinement/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/mermaid-publishing/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/pr/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/prototype/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/research/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/retro/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/setup-matt-pocock-skills/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/tdd/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/teach/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/to-questionnaire/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/to-spec/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/to-tickets/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/triage/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/wait-what/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/wayfinder/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/wizard/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: .agents/skills/writing-for-agents/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: skills/cognitive-load-writer/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: skills/mermaid-base/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: skills/mermaid-diagram-builder/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: skills/mermaid-preview-refinement/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
-  - path: skills/mermaid-publishing/LICENSE
-    source: LICENSE
-    hash: sha256:b50b7aa70271de435b03149a4b7215a2910c873b89b46be7bfd005fbf373211b
 deployments:
 - kind: project-relative
   target: codex
@@ -1112,6 +973,195 @@ deployments:
   - /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
   active_owner: /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
   content_hash: sha256:bdffbc5a0a99ed1b6ef3253d251d755fd18162b9845972e380007f844b09b05c
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:c239f2f356ea2a24e66f4b38d30d152f9a9ef2f37d7fc302836703467f172e2d
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/eval/calibration/cases.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:43c77801e5c13effabece9c3175a95134766305205bf5e332977e6df203f3582
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/eval/calibration/held-out.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:210a93996dc2cab4d77fa9b2bf5936ab020ddec91b7e412db2699df2b9130133
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/profile/architecture-and-systems/index.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:d1099c35e8987cc9dd5abade694cbea06520b6a243fbc72d0e66ca41fea996f6
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/profile/architecture-and-systems/local-first-and-boundaries/guide.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:232bb303b906f5765ef90ffc5d73a6c8dac7f40a493b9e6e0ac93f0b6f5e3bcc
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/profile/baseline.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:f13c4e8b1c8771c94c614bcfb82b2b6b46e35b188ff550f5ed5954861538daee
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/profile/decision-heuristics/even-over-and-triage/guide.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:41b1fb537385462860ae5f8c13366a88a3aaad3997c7679a60f8a9b3898469d5
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/profile/decision-heuristics/index.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:e56acdc3143a3645117e6cc67e2f73d37a14b8424acfa8ffe74cb596480e3522
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/profile/index.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:6c58941d0a7b29c441a89f9e4d5574f53ac49238dfbc00828b57898a6b70516a
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/profile/workflow-and-verification/ecosystem-and-bdd/guide.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:963563cd9dfae601e34a91804917a9502b9ae62a47e73979e5ad771eea3f3e64
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/profile/workflow-and-verification/index.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:ea6e43c4d5659f40db7325c480469a208ce1e36ac2bc9456f851bc8a0a9f880f
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/references/beads-handoff.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:8dc93934d54dd6a705b8d13b42647634234af6f559075c2af5b91c54e5d784bb
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/references/profile-refresh.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:946b031a6f118580223afa6e8f0a88f7850cf0ec7e2edb4860bc16c1dcf69f0f
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/references/recovery-and-resumption.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:629d3f3c92d2c2d940b364aaed985174362e14f6349276389346590bc1c11e7f
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/references/schemas.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:83a0809e445ccb07cb64550310348ccf4f2c3c87ba9c10674b8b633ef8bc046f
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/references/worker-protocol.md
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:720240469eb9b5a9066e98046a02bf1f3fbcd952f06a2acfa6bda0abecdc5065
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/scripts/extract_recent_logs.py
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:70388a47defc77f1bbd842f0cc79e2f207ac59d7308efaa28d4bb826473811cd
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/scripts/prepare_scratch_run.py
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:f02bb144b27caf5f68478f6ebf6d31cd7fb45127966d5b69f8a6376c15e51f37
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/scripts/run_prototype_sandbox.py
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:e801ab8e436eea2655f0bb27d17a9138b9ff9e3e257e3ac3264c5962c8425e58
+- kind: project-relative
+  target: codex
+  value: .agents/skills/auto-wayfinder/scripts/validate_profile.py
+  runtime: null
+  scope: project
+  owners:
+  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder
+  content_hash: sha256:4f074ee6c9fce8a7f488a30775a0f61f3df6ca0e824a9057c53f38155c03469a
 - kind: project-relative
   target: codex
   value: .agents/skills/code-review
@@ -1184,87 +1234,6 @@ deployments:
   - /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
   active_owner: /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
   content_hash: sha256:edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f
-- kind: project-relative
-  target: codex
-  value: .agents/skills/cognitive-load-writer
-  runtime: null
-  scope: project
-  owners:
-  - ./skills/cognitive-load-writer
-  active_owner: ./skills/cognitive-load-writer
-  content_hash: null
-- kind: project-relative
-  target: codex
-  value: .agents/skills/cognitive-load-writer/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - ./skills/cognitive-load-writer
-  active_owner: ./skills/cognitive-load-writer
-  content_hash: sha256:8d7eadc0c90c4d80446aaea84cb0ab1f10df5b76453fe23c8913f10ffc0e9aa7
-- kind: project-relative
-  target: codex
-  value: .agents/skills/cognitive-load-writer/evals/evals.json
-  runtime: null
-  scope: project
-  owners:
-  - ./skills/cognitive-load-writer
-  active_owner: ./skills/cognitive-load-writer
-  content_hash: sha256:981b3ba4ba144f8efa9b862e075dab3b3793e8211d2c7da3a872d1fd2d50cb12
-- kind: project-relative
-  target: codex
-  value: .agents/skills/cognitive-load-writer/references/diagram-rewrites.md
-  runtime: null
-  scope: project
-  owners:
-  - ./skills/cognitive-load-writer
-  active_owner: ./skills/cognitive-load-writer
-  content_hash: sha256:2ef475a345165500d9069cedfa4c4345ecd45ae03b6ecefc5d344b1440b776a6
-- kind: project-relative
-  target: codex
-  value: .agents/skills/cognitive-load-writer/references/examples.md
-  runtime: null
-  scope: project
-  owners:
-  - ./skills/cognitive-load-writer
-  active_owner: ./skills/cognitive-load-writer
-  content_hash: sha256:890124cadbe17881d1a1a1fc54de75ddfb52c84a17e699d53fca9b0feef58d13
-- kind: project-relative
-  target: codex
-  value: .agents/skills/cognitive-load-writer/references/glossary.md
-  runtime: null
-  scope: project
-  owners:
-  - ./skills/cognitive-load-writer
-  active_owner: ./skills/cognitive-load-writer
-  content_hash: sha256:0bdb1bbc699ab79efb898e6973bae7c058f665768b0e5ba056aea2cc86c37ee7
-- kind: project-relative
-  target: codex
-  value: .agents/skills/cognitive-load-writer/references/metrics-reference.md
-  runtime: null
-  scope: project
-  owners:
-  - ./skills/cognitive-load-writer
-  active_owner: ./skills/cognitive-load-writer
-  content_hash: sha256:8240369654b1539644afebb1531a033a05d2f017dadcdc393a86db91114d698f
-- kind: project-relative
-  target: codex
-  value: .agents/skills/cognitive-load-writer/references/reader-profiles.md
-  runtime: null
-  scope: project
-  owners:
-  - ./skills/cognitive-load-writer
-  active_owner: ./skills/cognitive-load-writer
-  content_hash: sha256:735d197176a2783766c869f80f4f92d02a63acf208fef513b833033fba0931d9
-- kind: project-relative
-  target: codex
-  value: .agents/skills/cognitive-load-writer/references/targets-and-preferences.md
-  runtime: null
-  scope: project
-  owners:
-  - ./skills/cognitive-load-writer
-  active_owner: ./skills/cognitive-load-writer
-  content_hash: sha256:1c75841918cb9fba0b98aa8d4e3679392ed24aaa6111ddbffca8a2dacf2ce61c
 - kind: project-relative
   target: codex
   value: .agents/skills/diagnosing-bugs
@@ -4379,177 +4348,6 @@ deployments:
   - /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
   active_owner: /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
   content_hash: sha256:ae512af838c78b8750471c42cd2b20fa32319553e61d84c9a23d171b40ce14aa
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: null
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/LICENSE.txt
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:dcd4803e61e913e6fc27294184cd3a71f09f5e924ff20c8a9a20173e7b3c2bcf
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/agents/analyzer.md
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:bf68f4cac5a56c673a928c2e6d619586c5b93ea364026ab37547772cb45a663a
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/agents/comparator.md
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:fe1fc9787c495d864c5d6eada47396478572325fde1b33a96d78bf4b849b7a3e
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/agents/grader.md
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:57134da0c1a4eea33fbd74a1c9c44aa814f07d6bc64de303edb586f941e5d21a
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/assets/eval_review.html
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:ce477dcc74dc1c0d1d3352646a79167b5a63634e936b1019160025065974e452
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/eval-viewer/generate_review.py
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:fc9d1b9243fe5ab6012ebd579bd76d0035de1b79fd3b969de114defab26478fb
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/eval-viewer/viewer.html
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:a53213426ee1100441d701a3a0d49cda7a842f992d2c36463f4d3cc0258575fa
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/references/schemas.md
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:8e8876180a8989b406a4d3edddf875b04cdfd5805cc8616686d552b11ce4455f
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/scripts/__init__.py
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/scripts/aggregate_benchmark.py
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:123ef128ea5ccc01a4b1ac212ef5567f21e9c13d3d240609780beeb3200c49aa
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/scripts/generate_report.py
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:13df7118a3c50c83c4c3250a606d5f2b20b25a3d44cbc392b3d669ec75281453
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/scripts/improve_description.py
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:87d864570220b699fac52da309d2d6efdb060647bfebc74f768128e646accf80
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/scripts/package_skill.py
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:1a33059b0db1ef73375d46d513e5ea81369d2e8838c970597b0d52ddef8d1c0f
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/scripts/quick_validate.py
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:67cf5703402013936c8fb75ad6a1afecd8841d45cc5e606b634eb05825fde365
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/scripts/run_eval.py
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:43e3b8f80dbf69c343967ba77e268fae991d9fa3ed68b32a0ff02532cd48657f
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/scripts/run_loop.py
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:7bd6f674203168520517eec94c55f493c0d154339b061b4d7c0f0dad187d0f21
-- kind: project-relative
-  target: codex
-  value: .agents/skills/skill-creator/scripts/utils.py
-  runtime: null
-  scope: project
-  owners:
-  - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  active_owner: /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
-  content_hash: sha256:3af8ae62c40c73ab712207436a0d9a981e845f25c5a7040229eb189cc8e45bb1
 - kind: project-relative
   target: codex
   value: .agents/skills/tdd
