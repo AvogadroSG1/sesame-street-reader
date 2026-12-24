@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -262,28 +263,66 @@ func mkdirPreferencesParent(path string, user bool) error {
 	return nil
 }
 
+// lockScopeTarget resolves scope's target and canonical destination, acquires
+// the cooperating cross-process write lock for that canonical key, and
+// re-verifies inside the lock that neither the target nor canonical destination
+// shifted while waiting. Callers then perform all I/O directly against
+// dest.resolved without re-resolving ancestor symlinks.
+func lockScopeTarget(scope WriteScope) (string, resolvedTarget, *WriteLock, error) {
+	for range 4 {
+		path, _, err := scope.target()
+		if err != nil {
+			return "", resolvedTarget{}, nil, err
+		}
+		dest, err := resolveTargetDestination(path)
+		if err != nil {
+			return path, resolvedTarget{}, nil, fmt.Errorf("resolve preferences path %s: %w", path, err)
+		}
+		lock, err := acquireWriteLockForCanonicalKey(context.Background(), dest.canonicalKey)
+		if err != nil {
+			return path, resolvedTarget{}, nil, err
+		}
+		curPath, _, err := scope.target()
+		if err != nil {
+			_ = lock.Release()
+			return path, resolvedTarget{}, nil, err
+		}
+		curDest, err := resolveTargetDestination(curPath)
+		if err != nil {
+			_ = lock.Release()
+			return curPath, resolvedTarget{}, nil, fmt.Errorf("resolve preferences path %s: %w", curPath, err)
+		}
+		if curDest.canonicalKey == dest.canonicalKey {
+			return curPath, curDest, lock, nil
+		}
+		_ = lock.Release()
+	}
+	return "", resolvedTarget{}, nil, errors.New("preferences destination changed repeatedly while acquiring lock")
+}
+
 // Init creates a starter template exclusively and reports whether it was created.
 func Init(scope WriteScope) (path string, created bool, err error) {
-	path, _, err = scope.target()
+	path, dest, lock, err := lockScopeTarget(scope)
 	if err != nil {
 		return path, false, err
 	}
-	if err := mkdirPreferencesParent(path, !scope.DirSet); err != nil {
+	defer func() { _ = lock.Release() }()
+	if err := mkdirPreferencesParent(dest.resolved, !scope.DirSet); err != nil {
 		return path, false, err
 	}
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil && (errors.Is(err, os.ErrExist) || isDirectory(path)) {
+	file, err := os.OpenFile(dest.resolved, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil && (errors.Is(err, os.ErrExist) || isDirectory(dest.resolved)) {
 		return path, false, nil
 	}
 	if err != nil {
 		return path, false, fmt.Errorf("create preferences %s: %w", path, err)
 	}
 	if _, err := io.WriteString(file, starterTemplate); err != nil {
-		return path, false, errors.Join(fmt.Errorf("write preferences %s: %w", path, err), file.Close(), os.Remove(path))
+		return path, false, errors.Join(fmt.Errorf("write preferences %s: %w", path, err), file.Close(), os.Remove(dest.resolved))
 	}
 	info, err := file.Stat()
 	if err != nil {
-		return path, false, errors.Join(fmt.Errorf("inspect created preferences %s: %w", path, err), file.Close(), os.Remove(path))
+		return path, false, errors.Join(fmt.Errorf("inspect created preferences %s: %w", path, err), file.Close(), os.Remove(dest.resolved))
 	}
 	if err := file.Close(); err != nil {
 		return path, false, fmt.Errorf("close preferences %s: %w", path, err)
@@ -379,15 +418,16 @@ func Set(scope WriteScope, args []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path, _, err := scope.target()
-	if err != nil {
-		return "", err
-	}
-	values, resolved, info, err := readTarget(path)
+	path, dest, lock, err := lockScopeTarget(scope)
 	if err != nil {
 		return path, err
 	}
-	if err := mkdirPreferencesParent(resolved, !scope.DirSet); err != nil {
+	defer func() { _ = lock.Release() }()
+	values, info, err := readTargetResolved(path, dest.resolved)
+	if err != nil {
+		return path, err
+	}
+	if err := mkdirPreferencesParent(dest.resolved, !scope.DirSet); err != nil {
 		return path, err
 	}
 	if info == nil {
@@ -396,7 +436,7 @@ func Set(scope WriteScope, args []string) (string, error) {
 	for key, value := range assignments {
 		values[key] = value
 	}
-	created, err := writeCanonical(resolved, values, info)
+	created, err := writeCanonical(dest.resolved, values, info)
 	if err == nil && created != nil {
 		err = scope.checkPlacement(path, created)
 	}
@@ -421,11 +461,12 @@ func Unset(scope WriteScope, keys []string, all bool) (string, bool, error) {
 		}
 		seen[key] = struct{}{}
 	}
-	path, _, err := scope.target()
+	path, dest, lock, err := lockScopeTarget(scope)
 	if err != nil {
-		return "", false, err
+		return path, false, err
 	}
-	values, resolved, info, err := readTarget(path)
+	defer func() { _ = lock.Release() }()
+	values, info, err := readTargetResolved(path, dest.resolved)
 	if err != nil || info == nil {
 		return path, false, err
 	}
@@ -446,30 +487,32 @@ func Unset(scope WriteScope, keys []string, all bool) (string, bool, error) {
 	if !changed {
 		return path, false, nil
 	}
-	_, err = writeCanonical(resolved, values, info)
+	_, err = writeCanonical(dest.resolved, values, info)
 	return path, true, err
 }
 
 func readTarget(path string) (map[string]any, string, os.FileInfo, error) {
-	resolved := path
-	parent, resolveErr := filepath.EvalSymlinks(filepath.Dir(path))
-	if resolveErr == nil {
-		resolved = filepath.Join(parent, filepath.Base(path))
-	} else if !missing(resolveErr) {
-		return nil, path, nil, fmt.Errorf("resolve preferences directory %s: %w", filepath.Dir(path), resolveErr)
+	dest, err := resolveTargetDestination(path)
+	if err != nil {
+		return nil, path, nil, err
 	}
+	values, info, err := readTargetResolved(path, dest.resolved)
+	return values, dest.resolved, info, err
+}
+
+func readTargetResolved(path, resolved string) (map[string]any, os.FileInfo, error) {
 	lstatInfo, err := os.Lstat(resolved)
 	if err != nil {
 		if missing(err) {
-			return nil, resolved, nil, nil
+			return nil, nil, nil
 		}
-		return nil, resolved, nil, fmt.Errorf("inspect preferences %s: %w", path, err)
+		return nil, nil, fmt.Errorf("inspect preferences %s: %w", path, err)
 	}
 	if lstatInfo.Mode()&os.ModeSymlink != 0 {
-		return nil, resolved, nil, fmt.Errorf("preferences %s is a symlink; refusing to write", path)
+		return nil, nil, fmt.Errorf("preferences %s is a symlink; refusing to write", path)
 	}
 	if !lstatInfo.Mode().IsRegular() {
-		return nil, resolved, nil, fmt.Errorf("preferences %s is not a regular file", path)
+		return nil, nil, fmt.Errorf("preferences %s is not a regular file", path)
 	}
 	// Eagerly capture file identity before opening; on Windows os.Lstat defers
 	// fetching the file ID until os.SameFile is called.
@@ -477,15 +520,15 @@ func readTarget(path string) (map[string]any, string, os.FileInfo, error) {
 	data, info, err := readPreferencesFile(resolved, true)
 	if err != nil {
 		if resolved != path && !strings.Contains(err.Error(), path) {
-			return nil, resolved, nil, fmt.Errorf("preferences %s: %w", path, err)
+			return nil, nil, fmt.Errorf("preferences %s: %w", path, err)
 		}
-		return nil, resolved, nil, err
+		return nil, nil, err
 	}
 	if !os.SameFile(lstatInfo, info) {
-		return nil, resolved, nil, fmt.Errorf("preferences %s changed during update", path)
+		return nil, nil, fmt.Errorf("preferences %s changed during update", path)
 	}
 	values, err := parseBytes(path, data)
-	return values, resolved, info, err
+	return values, info, err
 }
 
 func canonical(values map[string]any) string {

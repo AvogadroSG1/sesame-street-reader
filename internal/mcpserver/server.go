@@ -136,6 +136,7 @@ func New(cfg Config) *Server {
 			Logger:       nil,
 		},
 	)
+	s.mcp.AddReceivingMiddleware(s.guardUpdateIfMatch)
 	s.mcp.AddReceivingMiddleware(s.containPanics)
 	// Added last, so it is outermost and sees what the others return.
 	s.mcp.AddReceivingMiddleware(s.boundResults)

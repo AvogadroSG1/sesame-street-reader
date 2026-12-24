@@ -12,5 +12,6 @@
   "scope_description": "Required destination. user selects User Preferences. project selects one Project Config.",
   "directory_description": "Directory containing the Project Config. Required for project and omitted for user.",
   "set_description": "Map of metric keys to numeric Target Values, such as mean_sentence_length set to 15. Defaults to an empty map.",
-  "unset_description": "List of metric keys to remove from this scope. Inherited values may become effective again. Defaults to an empty list."
+  "unset_description": "List of metric keys to remove from this scope. Inherited values may become effective again. Defaults to an empty list.",
+  "if_match_description": "Optional precondition token from a User Preferences snapshot. When supplied, the write succeeds only if User Preferences at that destination still match; otherwise nothing is written."
 }

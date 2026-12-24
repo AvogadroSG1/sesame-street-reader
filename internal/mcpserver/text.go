@@ -88,6 +88,8 @@ const (
 
 	updateUnsetDescription = "List of metric keys to remove from this scope. Inherited values may become effective again. Defaults to an empty list."
 
+	updateIfMatchDescription = "Optional precondition token from a User Preferences snapshot. When supplied, the write succeeds only if User Preferences at that destination still match; otherwise nothing is written."
+
 	updateTargetValuesTitle = "Update Target Values"
 )
 

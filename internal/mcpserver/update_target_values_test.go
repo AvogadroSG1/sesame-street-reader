@@ -20,7 +20,10 @@ import (
 // Target Value edit, typed from the decision.
 const editTooLargeHint = "Nothing changed. Shorten source paths or reduce the resulting settings before retrying."
 
-var updateParameters = []string{"scope", "directory", "set", "unset"}
+var (
+	updateDecision12Parameters = []string{"scope", "directory", "set", "unset"}
+	updateParameters           = []string{"scope", "directory", "set", "unset", "if_match"}
+)
 
 // Both discovery paths list update_target_values with the approved text, schema
 // and annotations from a fixture typed from decision 12. It is not read-only.
@@ -82,7 +85,7 @@ func TestUpdateFixtureQuotesDecision12(t *testing.T) {
 		if text, ok := strings.CutPrefix(line, "> "); ok {
 			quote = text
 		}
-		for _, name := range updateParameters {
+		for _, name := range updateDecision12Parameters {
 			if text, ok := strings.CutPrefix(line, "- `"+name+"` — "); ok {
 				bullets[name] = text
 			}
@@ -96,10 +99,13 @@ func TestUpdateFixtureQuotesDecision12(t *testing.T) {
 	if got := gjson.GetBytes(fixture, "description").String(); quote == "" || got != quote+" "+limit {
 		t.Errorf("fixture description = %q, decision 12 says %q plus the limit sentence", got, quote)
 	}
-	for _, name := range updateParameters {
+	for _, name := range updateDecision12Parameters {
 		if got := gjson.GetBytes(fixture, name+"_description").String(); bullets[name] == "" || got != bullets[name] {
 			t.Errorf("fixture %s description = %q, decision 12 says %q", name, got, bullets[name])
 		}
+	}
+	if got := gjson.GetBytes(fixture, "if_match_description").String(); got == "" {
+		t.Error("fixture if_match_description is empty")
 	}
 }
 
@@ -620,4 +626,115 @@ func TestUpdateProjectScopeWritableAnywhere(t *testing.T) {
 	}
 	requireEditError(t, callUpdate(t, h, true, map[string]any{"scope": "project", "directory": linkedFile, "set": map[string]any{"mtld": 60}}),
 		"passes through a link")
+}
+
+// Malformed non-string if_match values are intercepted before SDK schema
+// validation so raw values are never echoed in error text or stderr.
+func TestUpdateTargetValuesRedactsNonStringIfMatchWithoutEchoing(t *testing.T) {
+	secret := "secret-token-leak-test"
+	cases := []struct {
+		name    string
+		ifMatch any
+	}{
+		{"array", []any{secret}},
+		{"object", map[string]any{"token": secret}},
+		{"null", nil},
+		{"number", 12345},
+		{"bool", true},
+	}
+	for _, protocol := range protocols {
+		t.Run(protocol.name, func(t *testing.T) {
+			home, _, vars := editTree(t)
+			before := snapshotTree(t, home)
+			h := protocolHost(t, protocol.modern, vars, nil)
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					resp := callUpdate(t, h, protocol.modern, map[string]any{
+						"scope":    "user",
+						"set":      map[string]any{"max_sentence_length": 18},
+						"if_match": tc.ifMatch,
+					})
+					if !gjson.Get(resp, "result.isError").Bool() {
+						t.Fatalf("expected isError=true: %s", resp)
+					}
+					if got := gjson.Get(resp, "result.structuredContent.code").String(); got != "if_match_mismatch" {
+						t.Errorf("code = %q, want if_match_mismatch (resp=%s)", got, resp)
+					}
+					if stale := gjson.Get(resp, "result.structuredContent.stale_preview"); stale.Type != gjson.True {
+						t.Errorf("stale_preview = %s (%v), want JSON boolean true", stale.Raw, stale.Type)
+					}
+					if text := gjson.Get(resp, "result.content.0.text").String(); !strings.Contains(text, "Nothing was written") {
+						t.Errorf("error text missing 'Nothing was written': %q", text)
+					}
+					if strings.Contains(resp, secret) {
+						t.Errorf("response leaked non-string if_match value: %s", resp)
+					}
+					if strings.Contains(h.stderrText(), secret) {
+						t.Errorf("stderr leaked non-string if_match value: %s", h.stderrText())
+					}
+				})
+			}
+			requireUnchanged(t, before, home)
+		})
+	}
+}
+
+// Project-scope calls supplying if_match and malformed string if_match values
+// fail closed with structured if_match_mismatch before SDK schema, directory,
+// or edit validation runs.
+func TestUpdateTargetValuesProjectScopeWithIfMatchRefusedBeforeValidation(t *testing.T) {
+	home, _, vars := editTree(t)
+	before := snapshotTree(t, home)
+	h := protocolHost(t, true, vars, nil)
+
+	validSyntax := "v1:" + strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+	}{
+		{
+			name: "project missing directory and edit",
+			args: map[string]any{
+				"scope":    "project",
+				"if_match": validSyntax,
+			},
+		},
+		{
+			name: "project invalid directory and set types",
+			args: map[string]any{
+				"scope":     "project",
+				"directory": 123,
+				"set":       "not-an-object",
+				"if_match":  validSyntax,
+			},
+		},
+		{
+			name: "malformed string if_match with invalid set type",
+			args: map[string]any{
+				"scope":    "user",
+				"set":      "not-an-object",
+				"if_match": "not-a-valid-secret-token",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := callUpdate(t, h, true, tc.args)
+			if !gjson.Get(resp, "result.isError").Bool() {
+				t.Fatalf("expected isError=true: %s", resp)
+			}
+			if got := gjson.Get(resp, "result.structuredContent.code").String(); got != "if_match_mismatch" {
+				t.Errorf("code = %q, want if_match_mismatch (resp=%s)", got, resp)
+			}
+			if stale := gjson.Get(resp, "result.structuredContent.stale_preview"); stale.Type != gjson.True {
+				t.Errorf("stale_preview = %s (%v), want JSON boolean true", stale.Raw, stale.Type)
+			}
+			if text := gjson.Get(resp, "result.content.0.text").String(); !strings.Contains(text, "Nothing was written") {
+				t.Errorf("error text missing 'Nothing was written': %q", text)
+			}
+			if strings.Contains(resp, "not-a-valid-secret-token") {
+				t.Errorf("response leaked malformed string if_match token: %s", resp)
+			}
+		})
+	}
+	requireUnchanged(t, before, home)
 }

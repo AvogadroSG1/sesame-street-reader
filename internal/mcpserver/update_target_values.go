@@ -1,7 +1,9 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.opentelemetry.io/otel/codes"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
@@ -35,6 +38,9 @@ type UpdateTargetValuesInput struct {
 	Directory *string        `json:"directory,omitempty"`
 	Set       map[string]any `json:"set,omitempty"`
 	Unset     []string       `json:"unset,omitempty"`
+	// IfMatch is a pointer so an explicit "" is distinguished from an omitted
+	// precondition and fails closed with if_match_mismatch.
+	IfMatch *string `json:"if_match,omitempty"`
 }
 
 func updateAnnotations() *mcp.ToolAnnotations {
@@ -61,11 +67,12 @@ func updateInputSchema() *jsonschema.Schema {
     "scope": {"type": "string", "enum": ["user", "project"], "description": %q},
     "directory": {"type": "string", "description": %q},
     "set": {"type": "object", "default": {}, "description": %q},
-    "unset": {"type": "array", "items": {"type": "string"}, "default": [], "description": %q}
+    "unset": {"type": "array", "items": {"type": "string"}, "default": [], "description": %q},
+    "if_match": {"type": "string", "description": %q}
   },
   "required": ["scope"],
   "additionalProperties": false
-}`, updateScopeDescription, updateDirectoryDescription, updateSetDescription, updateUnsetDescription))
+}`, updateScopeDescription, updateDirectoryDescription, updateSetDescription, updateUnsetDescription, updateIfMatchDescription))
 }
 
 func (s *Server) addUpdateTargetValues() {
@@ -113,6 +120,55 @@ func deniedProjectEdit(set *grants.Set) *toolError {
 	return newToolError("directory is outside every folder this server may write.", hint)
 }
 
+// ifMatchMismatchResult is the structured refusal returned when an if_match
+// precondition is stale, retargeted, empty, or sent with scope project. It
+// never echoes or logs any raw token value.
+func ifMatchMismatchResult() *mcp.CallToolResult {
+	return &mcp.CallToolResult{
+		IsError: true,
+		Content: []mcp.Content{&mcp.TextContent{
+			Text: "User Preferences precondition did not match the current file. Nothing was written. Refresh the preview and approve again.",
+		}},
+		StructuredContent: map[string]any{
+			"code":          "if_match_mismatch",
+			"stale_preview": true,
+		},
+	}
+}
+
+// guardUpdateIfMatch intercepts non-string if_match values, malformed if_match
+// strings, and project-scope if_match preconditions on update_target_values
+// before the SDK's JSON Schema validator or any filesystem/lock work runs,
+// returning the structured if_match_mismatch refusal without echoing raw values.
+func (s *Server) guardUpdateIfMatch(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if method == "tools/call" {
+			if call, ok := req.(*mcp.CallToolRequest); ok && mcp.HasParams(req) && call.Params.Name == "update_target_values" && len(call.Params.Arguments) > 0 {
+				var args map[string]json.RawMessage
+				if err := json.Unmarshal(call.Params.Arguments, &args); err == nil {
+					if raw, present := args["if_match"]; present {
+						trimmed := bytes.TrimSpace(raw)
+						if len(trimmed) == 0 || trimmed[0] != '"' {
+							return ifMatchMismatchResult(), nil
+						}
+						var tok string
+						if err := json.Unmarshal(trimmed, &tok); err != nil || !preferences.IsValidIfMatchToken(tok) {
+							return ifMatchMismatchResult(), nil
+						}
+						if rawScope, hasScope := args["scope"]; hasScope {
+							var scope string
+							if err := json.Unmarshal(rawScope, &scope); err == nil && scope == scopeProject {
+								return ifMatchMismatchResult(), nil
+							}
+						}
+					}
+				}
+			}
+		}
+		return next(ctx, method, req)
+	}
+}
+
 // updateTargetValues sets and removes Target Values in one preferences file. It
 // validates the whole change and the size of the full result before it writes,
 // then replaces the file atomically. It keeps nothing between calls.
@@ -123,6 +179,10 @@ func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolReques
 
 	if in.Scope != scopeUser && in.Scope != scopeProject {
 		return nil, nil, newToolError("scope is missing or unknown.", "Nothing was written. Pass scope user for User Preferences, or project with a directory for one Project Config.")
+	}
+	if in.Scope == scopeProject && in.IfMatch != nil {
+		span.SetStatus(codes.Error, "")
+		return ifMatchMismatchResult(), nil, nil
 	}
 	if in.Scope == scopeUser && in.Directory != nil {
 		return nil, nil, newToolError("directory is not allowed with scope user.", "Nothing was written. Omit directory to edit User Preferences, or pass scope project to edit a Project Config.")
@@ -145,19 +205,46 @@ func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolReques
 		}
 		return nil, nil, err
 	}
+	if err := ctx.Err(); err != nil {
+		noteOf(ctx).Cancelled()
+		return nil, nil, newToolError("the request was cancelled before writing.", "Nothing was written. Call update_target_values again if you still want to apply the change.")
+	}
 
-	// One edit at a time, so two calls never race over the same file.
+	// One edit at a time in this process, plus the cooperating cross-process
+	// write lock for user scope so CLI and MCP writers serialize cleanly.
 	s.editMu.Lock()
 	defer s.editMu.Unlock()
 
 	var (
-		pending *preferences.Pending
-		bound   *grants.Bound
-		ceiling string
+		pending  *preferences.Pending
+		bound    *grants.Bound
+		userLock *preferences.WriteLock
+		ceiling  string
 	)
 	if in.Scope == scopeUser {
-		if pending, err = preferences.PlanUser(s.cfg.Env, edit); err != nil {
-			return nil, nil, planFailure(err, s.cfg.Grants)
+		userLock, err = preferences.AcquireUserWriteLockContext(ctx, s.cfg.Env)
+		if err != nil {
+			if ctx.Err() != nil {
+				noteOf(ctx).Cancelled()
+				return nil, nil, newToolError("the request was cancelled while waiting for the preferences lock.", "Nothing was written. Call update_target_values again if you still want to apply the change.")
+			}
+			return nil, nil, newToolError(fmt.Sprintf("the preferences lock could not be acquired: %s.", display(err.Error())), "Nothing was written. Retry update_target_values once other preference writes finish.")
+		}
+		defer func() { _ = userLock.Release() }()
+
+		if in.IfMatch != nil {
+			pending, err = preferences.PlanUserWithIfMatch(s.cfg.Env, edit, *in.IfMatch)
+			if errors.Is(err, preferences.ErrIfMatchMismatch) {
+				span.SetStatus(codes.Error, "")
+				return ifMatchMismatchResult(), nil, nil
+			}
+			if err != nil {
+				return nil, nil, planFailure(err, s.cfg.Grants)
+			}
+		} else {
+			if pending, err = preferences.PlanUser(s.cfg.Env, edit); err != nil {
+				return nil, nil, planFailure(err, s.cfg.Grants)
+			}
 		}
 	} else {
 		resolved, terr := resolveInside(s.cfg.Env, s.cfg.Grants, "directory", directory, func() *toolError { return deniedProjectEdit(s.cfg.Grants) })
@@ -197,8 +284,26 @@ func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolReques
 	if !fits {
 		return nil, nil, newSizeError("the Target Values after the change are too large to return within the result limit.", editTooLargeHint)
 	}
-	if err := pending.Commit(); err != nil {
-		return nil, nil, newToolError(fmt.Sprintf("the preferences could not be written: %s.", display(err.Error())), "Nothing was changed. Check the folder and its permissions, then call update_target_values again.")
+	if err := ctx.Err(); err != nil {
+		noteOf(ctx).Cancelled()
+		return nil, nil, newToolError("the request was cancelled before writing.", "Nothing was written. Call update_target_values again if you still want to apply the change.")
+	}
+	var commitErr error
+	if userLock != nil {
+		commitErr = pending.CommitLockedContext(ctx, userLock)
+	} else {
+		commitErr = pending.CommitContext(ctx)
+	}
+	if commitErr != nil && (ctx.Err() != nil || errors.Is(commitErr, context.Canceled) || errors.Is(commitErr, context.DeadlineExceeded)) {
+		noteOf(ctx).Cancelled()
+		return nil, nil, newToolError("the request was cancelled before writing.", "Nothing was written. Call update_target_values again if you still want to apply the change.")
+	}
+	if errors.Is(commitErr, preferences.ErrIfMatchMismatch) {
+		span.SetStatus(codes.Error, "")
+		return ifMatchMismatchResult(), nil, nil
+	}
+	if commitErr != nil {
+		return nil, nil, newToolError(fmt.Sprintf("the preferences could not be written: %s.", display(commitErr.Error())), "Nothing was changed. Check the folder and its permissions, then call update_target_values again.")
 	}
 	return res, nil, nil
 }

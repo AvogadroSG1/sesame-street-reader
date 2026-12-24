@@ -85,6 +85,7 @@ func registerMCPSteps(sc *godog.ScenarioContext, w *world) {
 	registerMCPSectionSteps(sc, w)
 	registerMCPSettingsSteps(sc, w)
 	registerMCPUpdateSteps(sc, w)
+	registerMCPIfMatchSteps(sc, w)
 	registerMCPWorkflowSteps(sc, w)
 	registerMCPConsentSteps(sc, w)
 	registerMCPSkillSteps(sc, w)

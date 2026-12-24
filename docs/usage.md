@@ -368,6 +368,8 @@ Start with the destination. Then measure, inspect, edit, and measure again.
 { "name": "update_target_values", "arguments": { "scope": "user", "set": { "mean_sentence_length": 15 } } }
 ```
 
+   On `scope: "user"` edits, you may pass an optional `if_match` token. The write succeeds only if User Preferences still match that snapshot. Stale, retargeted, or `scope: "project"` tokens return `if_match_mismatch` with `Nothing was written`. Cross-process locking serializes cooperating CLI (`preferences`) and MCP (`update_target_values`) writers. It does not lock arbitrary external text editors.
+
 6. Read guidance only when you lack it. With no `file`, the tool returns the writer skill and an index.
 
 ```json

@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -69,25 +70,44 @@ func NewEdit(set map[string]any, unset []string) (Edit, error) {
 	return edit, nil
 }
 
-// editValue converts a JSON number to the leaf's type and checks its range.
+// editValue converts a JSON or Go number to the leaf's type and checks its range.
 func editValue(metric Metric, raw any) (any, error) {
-	number, ok := raw.(float64)
-	if !ok || math.IsNaN(number) || math.IsInf(number, 0) {
+	switch v := raw.(type) {
+	case int64:
+		if metric.Integer {
+			if (metric.Min == 0 && v < 0) || float64(v) < metric.Min || float64(v) > metric.Max {
+				return nil, usage("%s is outside its valid range", metric.Key)
+			}
+			return v, nil
+		}
+		number := float64(v)
+		if number < metric.Min || number > metric.Max {
+			return nil, usage("%s is outside its valid range", metric.Key)
+		}
+		if number == 0 {
+			number = 0
+		}
+		return number, nil
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, usage("%s must be a finite number", metric.Key)
+		}
+		if v < metric.Min || v > metric.Max {
+			return nil, usage("%s is outside its valid range", metric.Key)
+		}
+		if metric.Integer {
+			if v != math.Trunc(v) || v >= 1<<63 || v < -1<<63 {
+				return nil, usage("%s must be a whole number", metric.Key)
+			}
+			return int64(v), nil
+		}
+		if v == 0 {
+			v = 0 // never a signed zero
+		}
+		return v, nil
+	default:
 		return nil, usage("%s must be a finite number", metric.Key)
 	}
-	if number < metric.Min || number > metric.Max {
-		return nil, usage("%s is outside its valid range", metric.Key)
-	}
-	if metric.Integer {
-		if number != math.Trunc(number) || number >= 1<<63 {
-			return nil, usage("%s must be a whole number", metric.Key)
-		}
-		return int64(number), nil
-	}
-	if number == 0 {
-		number = 0 // never a signed zero
-	}
-	return number, nil
 }
 
 // apply returns the leaves after the edit and whether the file must be written.
@@ -128,15 +148,19 @@ func (o boundOps) remove(path string) error               { return o.bound.Remov
 // computes the values the host will see, so the caller can check them before
 // Commit touches the disk.
 type Pending struct {
-	bound    *grants.Bound // nil for User Preferences
-	dir      string        // the project folder; empty for User Preferences
-	dirInfo  os.FileInfo   // identity of dir captured in PlanProject for anywhere mode
-	path     string        // where the file lives, or will live, as the CLI lists it
-	target   string        // the file Commit replaces: path with its parent links resolved
-	values   map[string]any
-	existing os.FileInfo // nil when the file does not exist yet
-	write    bool
-	mkdir    string // a folder Commit creates first; empty when none
+	bound        *grants.Bound // nil for User Preferences
+	dir          string        // the project folder; empty for User Preferences
+	dirInfo      os.FileInfo   // identity of dir captured in PlanProject for anywhere mode
+	path         string        // where the file lives, or will live, as the CLI lists it
+	target       string        // the resolved canonical destination file Commit replaces
+	canonicalKey string        // canonical identity key for locking and destination binding
+	values       map[string]any
+	existing     os.FileInfo // nil when the file does not exist yet
+	write        bool
+	mkdir        string      // a folder Commit creates first; empty when none
+	env          hostenv.Env // environment captured for if_match re-verification on commit
+	ifMatch      string
+	hasIfMatch   bool
 }
 
 // Path is the file the edit writes.
@@ -175,7 +199,11 @@ func PlanUser(env hostenv.Env, edit Edit) (*Pending, error) {
 	if err != nil {
 		return nil, err
 	}
-	current, resolved, info, err := readTarget(path)
+	dest, err := resolveTargetDestination(path)
+	if err != nil {
+		return nil, fmt.Errorf("resolve preferences path %s: %w", path, err)
+	}
+	current, info, err := readTargetResolved(path, dest.resolved)
 	if err != nil {
 		return nil, err
 	}
@@ -186,10 +214,18 @@ func PlanUser(env hostenv.Env, edit Edit) (*Pending, error) {
 	if info == nil && len(edit.set) == 0 {
 		write = false
 	}
-	pending := &Pending{path: path, target: resolved, values: values, existing: info, write: write}
+	pending := &Pending{
+		path:         path,
+		target:       dest.resolved,
+		canonicalKey: dest.canonicalKey,
+		values:       values,
+		existing:     info,
+		write:        write,
+		env:          env,
+	}
 	if write && info == nil {
-		if _, err := os.Lstat(filepath.Dir(resolved)); err != nil && missing(err) {
-			pending.mkdir = filepath.Dir(resolved)
+		if _, err := os.Lstat(filepath.Dir(dest.resolved)); err != nil && missing(err) {
+			pending.mkdir = filepath.Dir(dest.resolved)
 		}
 	}
 	return pending, nil
@@ -393,8 +429,114 @@ func plainEntry(bound *grants.Bound, path string, wantDir bool) (bool, error) {
 // Commit writes the planned file atomically: a temporary file in the same
 // folder is written, synced and renamed over the destination. On failure the
 // original is untouched, the temporary file is gone, and a folder this call
-// created is removed again. An edit that writes nothing does nothing.
-func (p *Pending) Commit() (err error) {
+// created is removed again. An edit that writes nothing does nothing unless an
+// if_match precondition fails.
+//
+// Commit acquires the cooperating cross-process write lock for the destination
+// and, when the edit carries an if_match precondition, re-verifies it inside
+// the lock before creating any directory or writing any byte.
+func (p *Pending) Commit() error {
+	return p.CommitContext(context.Background())
+}
+
+// CommitContext is Commit with context cancellation propagated to the
+// cooperating cross-process lock wait and checked again immediately before any
+// directory creation or file write.
+func (p *Pending) CommitContext(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return p.commit(ctx, nil)
+}
+
+// CommitLocked commits p while the caller already holds lock for p's
+// resolved destination (for example via AcquireWriteLock or
+// AcquireUserWriteLockContext).
+//
+// When p carries an if_match precondition and the destination or snapshot has
+// changed (including an ancestor symlink being retargeted after planning),
+// CommitLocked returns ErrIfMatchMismatch before opening the new path or
+// checking lock-key equality, and still refuses to write unless lock matches
+// the resolved destination.
+func (p *Pending) CommitLocked(lock *WriteLock) error {
+	return p.CommitLockedContext(context.Background(), lock)
+}
+
+func (p *Pending) CommitLockedContext(ctx context.Context, lock *WriteLock) error {
+	if lock == nil || lock.released {
+		return fmt.Errorf("preferences write lock is not held for %s", p.path)
+	}
+	return p.commit(ctx, lock)
+}
+
+func (p *Pending) commit(ctx context.Context, held *WriteLock) (err error) {
+	if !p.write && !p.hasIfMatch {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	targetKey := p.canonicalKey
+	if targetKey == "" {
+		dest, destErr := resolveTargetDestination(p.path)
+		if destErr != nil {
+			return fmt.Errorf("resolve preferences path %s: %w", p.path, destErr)
+		}
+		targetKey = dest.canonicalKey
+	}
+	if held == nil {
+		acquired, lockErr := acquireWriteLockForCanonicalKey(ctx, targetKey)
+		if lockErr != nil {
+			return lockErr
+		}
+		defer func() { _ = acquired.Release() }()
+		held = acquired
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if p.hasIfMatch {
+		// Compare the resolved destination to the planned destination before
+		// opening or reading the new path, so retargeting an ancestor symlink
+		// to a symlinked or oversized file still yields ErrIfMatchMismatch.
+		userPath, pathErr := UserFileIn(p.env)
+		if pathErr != nil {
+			return pathErr
+		}
+		curDest, destErr := resolveTargetDestination(userPath)
+		if destErr != nil {
+			return fmt.Errorf("resolve preferences path %s: %w", userPath, destErr)
+		}
+		if curDest.canonicalKey != targetKey || curDest.resolved != p.target {
+			return ErrIfMatchMismatch
+		}
+		if !held.matchesCanonicalKey(curDest.canonicalKey) {
+			return fmt.Errorf("preferences write lock does not match destination %s", p.path)
+		}
+		currentTok, _, _, tokErr := readSnapshotAtDestination(userPath, curDest)
+		if tokErr != nil {
+			return tokErr
+		}
+		if !ifMatchEqual(p.ifMatch, currentTok) {
+			return ErrIfMatchMismatch
+		}
+	} else {
+		if p.bound == nil {
+			curDest, destErr := resolveTargetDestination(p.path)
+			if destErr != nil {
+				return fmt.Errorf("resolve preferences path %s: %w", p.path, destErr)
+			}
+			if curDest.canonicalKey != targetKey || curDest.resolved != p.target {
+				return fmt.Errorf("preferences %s changed during update", p.path)
+			}
+		}
+		if !held.matchesCanonicalKey(targetKey) {
+			return fmt.Errorf("preferences write lock does not match destination %s", p.path)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if !p.write {
 		return nil
 	}
@@ -456,9 +598,23 @@ func (p *Pending) makeFolder(ops fileOps, bound *grants.Bound) (made []madeFolde
 			chain = append([]string{dir}, chain...)
 		}
 	}
-	for _, dir := range chain {
+	var aliasChain []string
+	if bound == nil && commitFault != nil && p.path != "" {
+		aliasDir := filepath.Dir(p.path)
+		aliasChain = make([]string, len(chain))
+		for i := len(chain) - 1; i >= 0; i-- {
+			aliasChain[i] = aliasDir
+			aliasDir = filepath.Dir(aliasDir)
+		}
+	}
+	for idx, dir := range chain {
 		if err := fault("mkdir:" + dir); err != nil {
 			return made, fmt.Errorf("create preferences directory: %w", err)
+		}
+		if len(aliasChain) == len(chain) && aliasChain[idx] != dir {
+			if err := fault("mkdir:" + aliasChain[idx]); err != nil {
+				return made, fmt.Errorf("create preferences directory: %w", err)
+			}
 		}
 		var mkErr error
 		if bound != nil {
