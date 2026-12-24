@@ -1,11 +1,13 @@
 name: ci
 
 # Pull requests run on `pull_request`; `push` covers only `main`, so a branch
-# with an open pull request does not run twice.
+# with an open pull request does not run twice. `workflow_dispatch` lets feature
+# branches run the full Ubuntu and Windows jobs on demand without opening a PR.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

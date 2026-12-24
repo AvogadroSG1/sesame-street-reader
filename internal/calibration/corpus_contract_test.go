@@ -283,12 +283,19 @@ func TestFirstWinPairSizingAndPureGoDeltas(t *testing.T) {
 	}
 }
 
+const (
+	pinnedSpacyModel     = "en_core_web_trf"
+	pinnedGlinerModel    = "urchade/gliner_medium-v2.1"
+	pinnedGlinerRevision = "40ec419335d09393f298636f471328b722c6da9e"
+)
+
 func TestCuratedCorpusCIWorkflowWired(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatalf("read ci.yml: %v", err)
 	}
 	var wf struct {
+		On   map[string]any `yaml:"on"`
 		Jobs map[string]struct {
 			Steps []struct {
 				Name string            `yaml:"name"`
@@ -299,6 +306,9 @@ func TestCuratedCorpusCIWorkflowWired(t *testing.T) {
 	}
 	if err := yaml.Unmarshal(raw, &wf); err != nil {
 		t.Fatalf("parse ci.yml: %v", err)
+	}
+	if _, hasDispatch := wf.On["workflow_dispatch"]; !hasDispatch {
+		t.Error("ci.yml must enable workflow_dispatch so Ubuntu and Windows CI can run on feature branches without opening a PR")
 	}
 
 	for _, tc := range []struct {
@@ -335,6 +345,36 @@ func TestCuratedCorpusCIWorkflowWired(t *testing.T) {
 			t.Errorf("job %q missing positive dedicated TestCuratedCorpusPinnedModels step", tc.job)
 		} else if setupIdx >= 0 && pinnedIdx <= setupIdx {
 			t.Errorf("job %q pinned-model step (index %d) must run after setup step (index %d)", tc.job, pinnedIdx, setupIdx)
+		}
+	}
+
+	// Verify prefetcher and Sidecar runtime agree with the fixture's active top-level model and revision pins.
+	for _, rel := range []string{
+		filepath.Join("..", "..", "sidecar", "prefetch_gliner.py"),
+		filepath.Join("..", "..", "internal", "sidecar", "tunits.py"),
+	} {
+		src, err := os.ReadFile(rel)
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		var gotModel, gotRevision string
+		var modelCount, revCount int
+		for _, line := range strings.Split(string(src), "\n") {
+			line = strings.TrimRight(line, "\r")
+			if strings.HasPrefix(line, "GLINER_MODEL = ") {
+				gotModel = strings.TrimSpace(strings.TrimPrefix(line, "GLINER_MODEL = "))
+				modelCount++
+			}
+			if strings.HasPrefix(line, "GLINER_REVISION = ") {
+				gotRevision = strings.TrimSpace(strings.TrimPrefix(line, "GLINER_REVISION = "))
+				revCount++
+			}
+		}
+		if modelCount != 1 || gotModel != `"`+pinnedGlinerModel+`"` {
+			t.Errorf("%s active top-level GLINER_MODEL = (%d, %q), want (1, %q)", rel, modelCount, gotModel, `"`+pinnedGlinerModel+`"`)
+		}
+		if revCount != 1 || gotRevision != `"`+pinnedGlinerRevision+`"` {
+			t.Errorf("%s active top-level GLINER_REVISION = (%d, %q), want (1, %q)", rel, revCount, gotRevision, `"`+pinnedGlinerRevision+`"`)
 		}
 	}
 }
@@ -389,13 +429,16 @@ func TestCuratedCorpusPinnedModels(t *testing.T) {
 		if err != nil {
 			t.Fatalf("MeasureLive(%s): %v", s.ID, err)
 		}
-		if !r.SyntaxCapabilities.Spacy.Available || r.SyntaxCapabilities.Spacy.Model != "en_core_web_trf" {
-			t.Fatalf("%s missing required pinned spaCy model en_core_web_trf: spacy=(avail=%v, model=%q, reason=%q)",
-				s.ID, r.SyntaxCapabilities.Spacy.Available, r.SyntaxCapabilities.Spacy.Model, r.SyntaxCapabilities.Spacy.Reason)
+		if !r.SyntaxCapabilities.Spacy.Available || r.SyntaxCapabilities.Spacy.Model != pinnedSpacyModel {
+			t.Fatalf("%s missing required pinned spaCy model %s: spacy=(avail=%v, model=%q, reason=%q)",
+				s.ID, pinnedSpacyModel, r.SyntaxCapabilities.Spacy.Available, r.SyntaxCapabilities.Spacy.Model, r.SyntaxCapabilities.Spacy.Reason)
 		}
-		if !r.SyntaxCapabilities.Gliner.Available || r.SyntaxCapabilities.Gliner.Model != "urchade/gliner_medium-v2.1" {
-			t.Fatalf("%s missing required pinned GLiNER model urchade/gliner_medium-v2.1: gliner=(avail=%v, model=%q, reason=%q)",
-				s.ID, r.SyntaxCapabilities.Gliner.Available, r.SyntaxCapabilities.Gliner.Model, r.SyntaxCapabilities.Gliner.Reason)
+		if !r.SyntaxCapabilities.Gliner.Available ||
+			r.SyntaxCapabilities.Gliner.Model != pinnedGlinerModel ||
+			r.SyntaxCapabilities.Gliner.Revision != pinnedGlinerRevision {
+			t.Fatalf("%s missing required pinned GLiNER model %s@%s: gliner=(avail=%v, model=%q, rev=%q, reason=%q)",
+				s.ID, pinnedGlinerModel, pinnedGlinerRevision,
+				r.SyntaxCapabilities.Gliner.Available, r.SyntaxCapabilities.Gliner.Model, r.SyntaxCapabilities.Gliner.Revision, r.SyntaxCapabilities.Gliner.Reason)
 		}
 		reports[s.ID] = r
 		samples[s.ID] = s
@@ -455,6 +498,76 @@ func TestCuratedCorpusPinnedModels(t *testing.T) {
 	if len(res.Proposed()) != 15 {
 		t.Fatalf("spacy+gliner proposed count = %d, want 15; omitted=%+v", len(res.Proposed()), res.Omitted())
 	}
+
+	// Verify live spaCy-only tier (en_core_web_trf available, GLiNER absent via empty SESAME_MODEL_CACHE):
+	// S1-S6 satisfy all 12 Pure-Go + spaCy contrasts, propose 12 leaves, and mark the 3 GLiNER leaves unavailable.
+	t.Run("spacy_only_tier", func(t *testing.T) {
+		emptyCache := t.TempDir()
+		spacyReuse := syntaxsidecar.NewReuse(syntaxsidecar.ReuseOptions{})
+		t.Cleanup(spacyReuse.Close)
+		spacyOpts := measure.Options{
+			Env: isolatedMeasureEnv(t, map[string]string{
+				"SESAME_SIDECAR_PYTHON":    py,
+				"SESAME_SIDECAR_NO_DAEMON": "1",
+				"SESAME_MODEL_CACHE":       emptyCache,
+			}),
+			Reuse: spacyReuse,
+		}
+		queue, err := calibration.QueueForTier(calibration.TierSpacy)
+		if err != nil {
+			t.Fatalf("QueueForTier(spacy): %v", err)
+		}
+		spacyReports := make(map[string]cogload.Report, len(queue))
+		spacySamples := make(map[string]calibration.CuratedSample, len(queue))
+		for _, s := range queue {
+			r, err := calibration.MeasureLive(ctx, spacyOpts, s.Markdown)
+			if err != nil {
+				t.Fatalf("MeasureLive(%s, spacy-only): %v", s.ID, err)
+			}
+			if !r.SyntaxCapabilities.Spacy.Available || r.SyntaxCapabilities.Spacy.Model != pinnedSpacyModel {
+				t.Fatalf("%s spacy-only missing %s: %+v", s.ID, pinnedSpacyModel, r.SyntaxCapabilities.Spacy)
+			}
+			if r.SyntaxCapabilities.Gliner.Available {
+				t.Fatalf("%s spacy-only unexpectedly reported GLiNER available with empty cache", s.ID)
+			}
+			if tier := calibration.DetectRuntimeTier(r); tier != calibration.TierSpacy {
+				t.Fatalf("%s DetectRuntimeTier = %q, want spacy", s.ID, tier)
+			}
+			spacyReports[s.ID] = r
+			spacySamples[s.ID] = s
+		}
+
+		assertThreeLevel(t, "mean_t_unit_length", spacyReports["S1"].MeanTUnitLength.Value, spacyReports["S2"].MeanTUnitLength.Value, spacyReports["S3"].MeanTUnitLength.Value)
+		assertThreeLevel(t, "clauses_per_t_unit", spacyReports["S1"].ClausesPerTUnit.Value, spacyReports["S2"].ClausesPerTUnit.Value, spacyReports["S3"].ClausesPerTUnit.Value)
+		assertThreeLevel(t, "requirement_action_density", spacyReports["S1"].RequirementActionDensity.Value, spacyReports["S2"].RequirementActionDensity.Value, spacyReports["S6"].RequirementActionDensity.Value)
+		assertTwoLevel(t, "list_as_prose", spacyReports["S2"].ListAsProse.Value, spacyReports["S6"].ListAsProse.Value)
+
+		spacyObs := []calibration.Observation{
+			{Report: spacyReports["S1"], Rating: calibration.RatingTooEasy, FocusLeaves: spacySamples["S1"].FocusLeaves},
+			{Report: spacyReports["S2"], Rating: calibration.RatingLikeReading, FocusLeaves: spacySamples["S2"].FocusLeaves},
+			{Report: spacyReports["S3"], Rating: calibration.RatingHardToRead, FocusLeaves: spacySamples["S3"].FocusLeaves},
+			{Report: spacyReports["S4"], Rating: calibration.RatingHardToRead, FocusLeaves: spacySamples["S4"].FocusLeaves},
+			{Report: spacyReports["S5"], Rating: calibration.RatingHardToRead, FocusLeaves: spacySamples["S5"].FocusLeaves},
+			{Report: spacyReports["S6"], Rating: calibration.RatingHardToRead, FocusLeaves: spacySamples["S6"].FocusLeaves},
+		}
+		spacyRes, err := calibration.Derive(spacyObs)
+		if err != nil {
+			t.Fatalf("Derive(spacy): %v", err)
+		}
+		if len(spacyRes.Proposed()) != 12 {
+			t.Fatalf("spacy-only proposed count = %d, want 12; omitted=%+v", len(spacyRes.Proposed()), spacyRes.Omitted())
+		}
+		for _, leafKey := range []string{
+			"entity_layer_churn.mean_distinct_entities",
+			"entity_layer_churn.transition_rate",
+			"diagrammable_prose",
+		} {
+			leaf, ok := spacyRes.Leaf(leafKey)
+			if !ok || leaf.State != calibration.StateUnavailable || leaf.Value != nil {
+				t.Errorf("spacy-only GLiNER leaf %s = (%+v, ok=%v), want (unavailable, Value=nil)", leafKey, leaf, ok)
+			}
+		}
+	})
 }
 
 func assertThreeLevel(t *testing.T, leaf string, low, mid, high float64) {

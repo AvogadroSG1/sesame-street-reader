@@ -3,9 +3,12 @@ package calibration_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -205,5 +208,100 @@ func TestMeasureLiveInDirHonorsProjectVocabulary(t *testing.T) {
 	if !(withDir.NominalizationDensity.Value < withoutDir.NominalizationDensity.Value) {
 		t.Errorf("MeasureLiveInDir NominalizationDensity.Value = %.4f, want < %.4f",
 			withDir.NominalizationDensity.Value, withoutDir.NominalizationDensity.Value)
+	}
+}
+
+func TestCuratedCorpusPinnedModelsEnvGate(t *testing.T) {
+	t.Parallel()
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+
+	baseEnv := make([]string, 0, len(os.Environ()))
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.EqualFold(k, "CI") || strings.EqualFold(k, "SESAME_SIDECAR_PYTHON") {
+			continue
+		}
+		baseEnv = append(baseEnv, kv)
+	}
+	missingPython := filepath.Join(t.TempDir(), "missing-python")
+	cases := []struct {
+		name           string
+		ci             string
+		python         string
+		wantFail       bool
+		wantStatusLine string
+		wantMessage    string
+		forbidLine     string
+	}{
+		{
+			name:           "ci_unset_python_fails_hard",
+			ci:             "true",
+			python:         "",
+			wantFail:       true,
+			wantStatusLine: "--- FAIL: TestCuratedCorpusPinnedModels",
+			wantMessage:    "CI requires SESAME_SIDECAR_PYTHON",
+			forbidLine:     "--- SKIP: TestCuratedCorpusPinnedModels",
+		},
+		{
+			name:           "ci_missing_python_fails_hard",
+			ci:             "true",
+			python:         missingPython,
+			wantFail:       true,
+			wantStatusLine: "--- FAIL: TestCuratedCorpusPinnedModels",
+			wantMessage:    fmt.Sprintf("CI SESAME_SIDECAR_PYTHON %q is unusable", missingPython),
+			forbidLine:     "--- SKIP: TestCuratedCorpusPinnedModels",
+		},
+		{
+			name:           "local_unset_python_skips",
+			ci:             "",
+			python:         "",
+			wantFail:       false,
+			wantStatusLine: "--- SKIP: TestCuratedCorpusPinnedModels",
+			wantMessage:    "skipping pinned-model corpus test locally: SESAME_SIDECAR_PYTHON is unset",
+			forbidLine:     "--- FAIL: TestCuratedCorpusPinnedModels",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			env := make([]string, len(baseEnv), len(baseEnv)+2)
+			copy(env, baseEnv)
+			if tc.ci != "" {
+				env = append(env, "CI="+tc.ci)
+			}
+			if tc.python != "" {
+				env = append(env, "SESAME_SIDECAR_PYTHON="+tc.python)
+			}
+
+			cmd := exec.CommandContext(t.Context(), exe, "-test.v", "-test.run=^TestCuratedCorpusPinnedModels$")
+			cmd.Env = env
+			out, runErr := cmd.CombinedOutput()
+			output := string(out)
+
+			if tc.wantFail {
+				var exitErr *exec.ExitError
+				if !errors.As(runErr, &exitErr) || exitErr.ExitCode() == 0 {
+					t.Fatalf("expected non-zero exit from TestCuratedCorpusPinnedModels, got err=%v\noutput:\n%s", runErr, output)
+				}
+			} else if runErr != nil {
+				t.Fatalf("expected clean exit from TestCuratedCorpusPinnedModels, got err=%v\noutput:\n%s", runErr, output)
+			}
+
+			if !strings.Contains(output, tc.wantStatusLine) {
+				t.Errorf("output missing %q:\n%s", tc.wantStatusLine, output)
+			}
+			if !strings.Contains(output, tc.wantMessage) {
+				t.Errorf("output missing %q:\n%s", tc.wantMessage, output)
+			}
+			if strings.Contains(output, tc.forbidLine) {
+				t.Errorf("output unexpectedly contained %q:\n%s", tc.forbidLine, output)
+			}
+		})
 	}
 }
