@@ -214,6 +214,18 @@ _Avoid_: repo preferences, folder profile
 An optional numeric goal for one Cognitive Load Reading and Writing Metric (or composite sub-metric) set in User Preferences or Project Config. Target Values are purely diagnostic, with zero built-in defaults and no pass/fail exit gating. Each configured target reports a signed `Measured - Target` difference and its winning source. See `docs/adr/0005-layered-toml-metric-preferences.md`.
 _Avoid_: threshold, limit, gate, rule, budget
 
+### Calibration Session
+
+A bounded, interactive onboarding or tuning flow that accepts either user-provided Documents or Curated Samples, previews proposed Target Values derived from the resulting Calibration Evidence, and offers an explicit save to User Preferences.
+
+### Calibration Evidence
+
+Available Cognitive Load Reading and Writing Metric measurements paired with a reader's stated fit for the current Reading Load Posture. Calibration Evidence informs proposed Target Values and is not persisted as universal quality bands.
+
+### Curated Sample
+
+A compact, bundled Markdown excerpt crafted to highlight specific Cognitive Load Reading and Writing Metric characteristics so a reader can calibrate Target Values without supplying their own Documents or relying on prescribed Target Values.
+
 ### Release Artifact
 
 The prebuilt archive attached to a GitHub Release containing the compiled CLI binary and its required runtime companions (for example, `sesame-street-reader_windows_amd64.zip`). Distinct from companion release assets such as checksum files, build-provenance attestations, and an Install Script.
