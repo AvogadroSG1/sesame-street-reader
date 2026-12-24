@@ -48,6 +48,10 @@ jobs:
       - uses: jdx/mise-action@v2
       - run: mise run setup
       - run: mise run ci
+      - name: Curated corpus pinned-model reference checks
+        env:
+          SESAME_SIDECAR_PYTHON: ${{ github.workspace }}/sidecar/.venv/bin/python
+        run: go test -count=1 -run '^TestCuratedCorpusPinnedModels$' ./internal/calibration/...
       - run: mise run test:sidecar
 
   # Windows x64 verification (docs/plans/windows-x64-distribution.md, "PR and
@@ -101,7 +105,11 @@ jobs:
           set -euo pipefail
           pkgs=$(go list ./... | grep -v /features)
           test -n "$pkgs"
-          go test -count=1 $pkgs
+          go test -count=1 -skip '^TestCuratedCorpusPinnedModels$' $pkgs
+      - name: Curated corpus pinned-model reference checks
+        env:
+          SESAME_SIDECAR_PYTHON: ${{ github.workspace }}\sidecar\.venv\Scripts\python.exe
+        run: go test -count=1 -run '^TestCuratedCorpusPinnedModels$' ./internal/calibration/...
       # Fast local Install Script tests: a real exe stamped with a test version,
       # a fake uv, and a local HttpListener via -BaseUrl. No Sidecar download.
       - name: Install Script tests (local HttpListener)
