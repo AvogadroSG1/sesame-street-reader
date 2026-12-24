@@ -207,6 +207,10 @@ func PlanUser(env hostenv.Env, edit Edit) (*Pending, error) {
 	if err != nil {
 		return nil, err
 	}
+	return buildUserPending(env, path, dest, edit, current, info), nil
+}
+
+func buildUserPending(env hostenv.Env, path string, dest resolvedTarget, edit Edit, current map[string]any, info os.FileInfo) *Pending {
 	if info == nil {
 		current = map[string]any{}
 	}
@@ -228,7 +232,7 @@ func PlanUser(env hostenv.Env, edit Edit) (*Pending, error) {
 			pending.mkdir = filepath.Dir(dest.resolved)
 		}
 	}
-	return pending, nil
+	return pending
 }
 
 // PlanProject plans an edit of the Project Config in dir, an absolute existing
@@ -498,16 +502,20 @@ func (p *Pending) commit(ctx context.Context, held *WriteLock) (err error) {
 	if p.hasIfMatch {
 		// Compare the resolved destination to the planned destination before
 		// opening or reading the new path, so retargeting an ancestor symlink
-		// to a symlinked or oversized file still yields ErrIfMatchMismatch.
+		// to a symlinked, oversized, or non-directory path still yields
+		// ErrIfMatchMismatch.
 		userPath, pathErr := UserFileIn(p.env)
 		if pathErr != nil {
-			return pathErr
+			return ErrIfMatchMismatch
 		}
 		curDest, destErr := resolveTargetDestination(userPath)
 		if destErr != nil {
-			return fmt.Errorf("resolve preferences path %s: %w", userPath, destErr)
+			return ErrIfMatchMismatch
 		}
-		if curDest.canonicalKey != targetKey || curDest.resolved != p.target {
+		if curDest.canonicalKey != targetKey || curDest.resolved != p.target || !ifMatchDestEqual(p.ifMatch, curDest.canonicalKey) {
+			return ErrIfMatchMismatch
+		}
+		if err := checkManagedDir(filepath.Dir(userPath)); err != nil {
 			return ErrIfMatchMismatch
 		}
 		if !held.matchesCanonicalKey(curDest.canonicalKey) {
@@ -515,7 +523,7 @@ func (p *Pending) commit(ctx context.Context, held *WriteLock) (err error) {
 		}
 		currentTok, _, _, tokErr := readSnapshotAtDestination(userPath, curDest)
 		if tokErr != nil {
-			return tokErr
+			return ErrIfMatchMismatch
 		}
 		if !ifMatchEqual(p.ifMatch, currentTok) {
 			return ErrIfMatchMismatch

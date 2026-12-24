@@ -245,3 +245,78 @@ func TestCrossProcessLockSerializesSubprocesses(t *testing.T) {
 		t.Errorf("User Preferences directory %s was created/polluted by locking", filepath.Dir(userPath))
 	}
 }
+
+func TestIfMatchRetargetedOrUnobservableSnapshotFailsWithMismatch(t *testing.T) {
+	envA := isolatedEnv(t)
+	if _, err := preferences.Set(preferences.WriteScope{User: true, Env: envA}, []string{"nominalization_density=4.5"}); err != nil {
+		t.Fatalf("seed envA: %v", err)
+	}
+	tokOld, pathA, existsA, err := preferences.UserIfMatch(envA)
+	if err != nil || !existsA {
+		t.Fatalf("UserIfMatch(envA): exists=%v err=%v", existsA, err)
+	}
+	origA, err := os.ReadFile(pathA)
+	if err != nil {
+		t.Fatalf("ReadFile(pathA): %v", err)
+	}
+	edit, err := preferences.NewEdit(map[string]any{"max_sentence_length": int64(18)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Retargeted destination whose file exceeds the 1 MiB read cap must return ErrIfMatchMismatch.
+	envB := isolatedEnv(t)
+	pathB, err := preferences.UserFileIn(envB)
+	if err != nil {
+		t.Fatalf("UserFileIn(envB): %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(pathB), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oversized := append([]byte("[targets]\n# "), make([]byte, (1<<20)+128)...)
+	for i := 12; i < len(oversized); i++ {
+		oversized[i] = 'a'
+	}
+	if err := os.WriteFile(pathB, oversized, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := preferences.PlanUserWithIfMatch(envB, edit, tokOld); !errors.Is(err, preferences.ErrIfMatchMismatch) {
+		t.Errorf("PlanUserWithIfMatch(retargeted oversized) err = %v, want ErrIfMatchMismatch", err)
+	} else if strings.Contains(err.Error(), tokOld) {
+		t.Errorf("error leaked raw token: %q", err.Error())
+	}
+
+	// 2. Retargeted destination where cogload-preferences.toml is a directory (unobservable snapshot).
+	envC := isolatedEnv(t)
+	pathC, err := preferences.UserFileIn(envC)
+	if err != nil {
+		t.Fatalf("UserFileIn(envC): %v", err)
+	}
+	if err := os.MkdirAll(pathC, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := preferences.PlanUserWithIfMatch(envC, edit, tokOld); !errors.Is(err, preferences.ErrIfMatchMismatch) {
+		t.Errorf("PlanUserWithIfMatch(retargeted dir) err = %v, want ErrIfMatchMismatch", err)
+	}
+
+	// 3. Same canonical destination replaced with an oversized (> 1 MiB) unobservable file after preview.
+	if err := os.WriteFile(pathA, oversized, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := preferences.PlanUserWithIfMatch(envA, edit, tokOld); !errors.Is(err, preferences.ErrIfMatchMismatch) {
+		t.Errorf("PlanUserWithIfMatch(same dest oversized) err = %v, want ErrIfMatchMismatch", err)
+	}
+	afterOversizedA, err := os.ReadFile(pathA)
+	if err != nil || len(afterOversizedA) != len(oversized) {
+		t.Fatalf("destination A was unexpectedly mutated: len=%d err=%v", len(afterOversizedA), err)
+	}
+	// Restore A and verify B was never touched.
+	if err := os.WriteFile(pathA, origA, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	afterB, err := os.ReadFile(pathB)
+	if err != nil || len(afterB) != len(oversized) {
+		t.Fatalf("destination B was unexpectedly mutated: len=%d err=%v", len(afterB), err)
+	}
+}

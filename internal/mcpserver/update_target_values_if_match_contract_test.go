@@ -143,3 +143,112 @@ func TestUpdateTargetValuesIfMatchContract(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateTargetValuesRetargetedUnreadableSnapshotReturnsStructuredMismatch(t *testing.T) {
+	root := t.TempDir()
+	dirA := filepath.Join(root, "cfgA")
+	dirB := filepath.Join(root, "cfgB")
+	linkCfg := filepath.Join(root, "cfgLink")
+	if err := os.MkdirAll(filepath.Join(dirA, "sesame-street-reader"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dirB, "sesame-street-reader"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fileA := filepath.Join(dirA, "sesame-street-reader", "cogload-preferences.toml")
+	fileB := filepath.Join(dirB, "sesame-street-reader", "cogload-preferences.toml")
+	origA := "[targets]\nnominalization_density = 4.5\n"
+	if err := os.WriteFile(fileA, []byte(origA), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oversized := append([]byte("[targets]\n# "), make([]byte, (1<<20)+128)...)
+	for i := 12; i < len(oversized); i++ {
+		oversized[i] = 'b'
+	}
+	if err := os.WriteFile(fileB, oversized, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dirA, linkCfg); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+
+	vars := map[string]string{
+		"HOME":            root,
+		"USERPROFILE":     root,
+		"XDG_CONFIG_HOME": linkCfg,
+		"XDG_DATA_HOME":   filepath.Join(root, "data"),
+		"XDG_CACHE_HOME":  filepath.Join(root, "cache"),
+		"AppData":         linkCfg,
+		"LocalAppData":    filepath.Join(root, "localappdata"),
+	}
+	env := hostenv.New(root, vars)
+	tokOld, _, exists, err := preferences.UserIfMatch(env)
+	if err != nil || !exists {
+		t.Fatalf("UserIfMatch(dirA): exists=%v err=%v", exists, err)
+	}
+
+	h := protocolHost(t, true, vars, nil)
+
+	// Retarget the logically identical XDG_CONFIG_HOME symlink to dirB (oversized > 1 MiB file).
+	if err := os.Remove(linkCfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dirB, linkCfg); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := callUpdate(t, h, true, map[string]any{
+		"scope":    "user",
+		"set":      map[string]any{"max_sentence_length": 18},
+		"if_match": tokOld,
+	})
+	if gjson.Get(resp, "result.isError").Type != gjson.True {
+		t.Fatalf("expected JSON boolean isError=true for retargeted oversized file: %s", resp)
+	}
+	if got := gjson.Get(resp, "result.structuredContent.code").String(); got != "if_match_mismatch" {
+		t.Errorf("structuredContent.code = %q, want if_match_mismatch (resp=%s)", got, resp)
+	}
+	if gjson.Get(resp, "result.structuredContent.stale_preview").Type != gjson.True {
+		t.Errorf("structuredContent.stale_preview = %s, want JSON boolean true", gjson.Get(resp, "result.structuredContent.stale_preview").Raw)
+	}
+	if text := gjson.Get(resp, "result.content.0.text").String(); !strings.Contains(text, "Nothing was written") {
+		t.Errorf("error text missing 'Nothing was written': %q", text)
+	}
+	if strings.Contains(resp, tokOld) || strings.Contains(h.stderrText(), tokOld) {
+		t.Errorf("raw if_match token leaked in response or stderr")
+	}
+
+	// Also verify retargeting to a non-directory file (unresolvable ancestor) returns structured mismatch.
+	plainFile := filepath.Join(root, "plain-file")
+	if err := os.WriteFile(plainFile, []byte("not a dir"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(linkCfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(plainFile, linkCfg); err != nil {
+		t.Fatal(err)
+	}
+	resp2 := callUpdate(t, h, true, map[string]any{
+		"scope":    "user",
+		"set":      map[string]any{"max_sentence_length": 18},
+		"if_match": tokOld,
+	})
+	if gjson.Get(resp2, "result.isError").Type != gjson.True ||
+		gjson.Get(resp2, "result.structuredContent.code").String() != "if_match_mismatch" ||
+		gjson.Get(resp2, "result.structuredContent.stale_preview").Type != gjson.True ||
+		!strings.Contains(gjson.Get(resp2, "result.content.0.text").String(), "Nothing was written") {
+		t.Fatalf("expected structured if_match_mismatch on unresolvable retargeted ancestor: %s", resp2)
+	}
+	if strings.Contains(resp2, tokOld) || strings.Contains(h.stderrText(), tokOld) {
+		t.Errorf("raw if_match token leaked on unresolvable ancestor refusal")
+	}
+
+	// Verify neither dirA nor dirB changed.
+	if gotA, err := os.ReadFile(fileA); err != nil || string(gotA) != origA {
+		t.Errorf("dirA was modified: err=%v got=%q", err, string(gotA))
+	}
+	if gotB, err := os.ReadFile(fileB); err != nil || len(gotB) != len(oversized) {
+		t.Errorf("dirB was modified: err=%v len=%d", err, len(gotB))
+	}
+}

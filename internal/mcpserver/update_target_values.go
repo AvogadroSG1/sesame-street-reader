@@ -222,7 +222,15 @@ func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolReques
 		ceiling  string
 	)
 	if in.Scope == scopeUser {
-		userLock, err = preferences.AcquireUserWriteLockContext(ctx, s.cfg.Env)
+		if in.IfMatch != nil {
+			userLock, err = preferences.AcquireUserWriteLockWithIfMatchContext(ctx, s.cfg.Env, *in.IfMatch)
+			if errors.Is(err, preferences.ErrIfMatchMismatch) {
+				span.SetStatus(codes.Error, "")
+				return ifMatchMismatchResult(), nil, nil
+			}
+		} else {
+			userLock, err = preferences.AcquireUserWriteLockContext(ctx, s.cfg.Env)
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				noteOf(ctx).Cancelled()
@@ -231,7 +239,6 @@ func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolReques
 			return nil, nil, newToolError(fmt.Sprintf("the preferences lock could not be acquired: %s.", display(err.Error())), "Nothing was written. Retry update_target_values once other preference writes finish.")
 		}
 		defer func() { _ = userLock.Release() }()
-
 		if in.IfMatch != nil {
 			pending, err = preferences.PlanUserWithIfMatch(s.cfg.Env, edit, *in.IfMatch)
 			if errors.Is(err, preferences.ErrIfMatchMismatch) {

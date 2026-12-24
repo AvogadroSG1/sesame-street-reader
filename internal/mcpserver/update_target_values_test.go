@@ -687,7 +687,7 @@ func TestUpdateTargetValuesProjectScopeWithIfMatchRefusedBeforeValidation(t *tes
 	before := snapshotTree(t, home)
 	h := protocolHost(t, true, vars, nil)
 
-	validSyntax := "v1:" + strings.Repeat("a", 64)
+	validSyntax := "v1:" + strings.Repeat("a", 64) + "." + strings.Repeat("b", 64)
 	for _, tc := range []struct {
 		name string
 		args map[string]any

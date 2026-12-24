@@ -225,10 +225,40 @@ func TestPlanUserWithIfMatchRejectsMalformedTokenWithoutReadingFile(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"", "not-a-token", "v1:short", "v1:" + strings.Repeat("A", 64), "v2:" + strings.Repeat("a", 64)} {
+	syntaxPassed := 0
+	snapshotRead := 0
+	prevSyntax := afterIfMatchSyntaxCheck
+	prevRead := onReadSnapshotAttempt
+	afterIfMatchSyntaxCheck = func() { syntaxPassed++ }
+	onReadSnapshotAttempt = func() { snapshotRead++ }
+	t.Cleanup(func() {
+		afterIfMatchSyntaxCheck = prevSyntax
+		onReadSnapshotAttempt = prevRead
+	})
+	for _, bad := range []string{
+		"",
+		"not-a-token",
+		"v1:short",
+		"v1:" + strings.Repeat("a", 64),
+		"v1:" + strings.Repeat("A", 64) + "." + strings.Repeat("a", 64),
+		"v1:" + strings.Repeat("a", 64) + "." + strings.Repeat("A", 64),
+		"v2:" + strings.Repeat("a", 64) + "." + strings.Repeat("a", 64),
+	} {
 		if _, err := PlanUserWithIfMatch(env, edit, bad); !errors.Is(err, ErrIfMatchMismatch) {
 			t.Errorf("PlanUserWithIfMatch(%q) = %v, want ErrIfMatchMismatch without reading file", bad, err)
 		}
+	}
+	if syntaxPassed != 0 || snapshotRead != 0 {
+		t.Fatalf("malformed tokens triggered post-syntax or snapshot I/O: syntaxPassed=%d snapshotRead=%d", syntaxPassed, snapshotRead)
+	}
+	// A syntactically valid token for another destination must fail destination
+	// binding before attempting any snapshot read.
+	retargeted := "v1:" + strings.Repeat("a", 64) + "." + strings.Repeat("b", 64)
+	if _, err := PlanUserWithIfMatch(env, edit, retargeted); !errors.Is(err, ErrIfMatchMismatch) {
+		t.Errorf("PlanUserWithIfMatch(retargeted) = %v, want ErrIfMatchMismatch", err)
+	}
+	if syntaxPassed != 1 || snapshotRead != 0 {
+		t.Fatalf("retargeted token attempted snapshot I/O: syntaxPassed=%d snapshotRead=%d", syntaxPassed, snapshotRead)
 	}
 }
 
@@ -314,5 +344,201 @@ func TestCommitLockedReturnsIfMatchMismatchOnRetargetedAncestorSymlink(t *testin
 	}
 	if _, err := os.Stat(filepath.Join(dirA, "sesame-street-reader", filename)); !os.IsNotExist(err) {
 		t.Errorf("dirA file should not have been created after retarget refusal")
+	}
+}
+
+func TestCommitLockedReturnsIfMatchMismatchOnUnobservableSnapshotOrNonDirAncestor(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation requires elevated privilege on Windows")
+	}
+	root := t.TempDir()
+	dirA := filepath.Join(root, "dirA")
+	if err := os.MkdirAll(filepath.Join(dirA, "sesame-street-reader"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fileA := filepath.Join(dirA, "sesame-street-reader", filename)
+	if err := os.WriteFile(fileA, []byte("[targets]\nnominalization_density = 4.5\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	linkCfg := filepath.Join(root, "cfg-link")
+	if err := os.Symlink(dirA, linkCfg); err != nil {
+		t.Fatal(err)
+	}
+	env := hostenv.New(root, map[string]string{
+		"HOME":            root,
+		"XDG_CONFIG_HOME": linkCfg,
+	})
+	tokA, _, exists, err := UserIfMatch(env)
+	if err != nil || !exists {
+		t.Fatalf("UserIfMatch: exists=%v err=%v", exists, err)
+	}
+	edit, err := NewEdit(map[string]any{"max_sentence_length": int64(18)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, err := PlanUserWithIfMatch(env, edit, tokA)
+	if err != nil {
+		t.Fatalf("PlanUserWithIfMatch: %v", err)
+	}
+	lockA, err := AcquireWriteLock(fileA)
+	if err != nil {
+		t.Fatalf("AcquireWriteLock: %v", err)
+	}
+	defer func() { _ = lockA.Release() }()
+
+	// 1. Same destination replaced with an oversized (> 1 MiB) file before CommitLocked.
+	oversized := strings.Repeat("x", maxPreferenceBytes+32)
+	if err := os.WriteFile(fileA, []byte(oversized), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := pending.CommitLocked(lockA); !errors.Is(err, ErrIfMatchMismatch) {
+		t.Errorf("CommitLocked(oversized) = %v, want ErrIfMatchMismatch", err)
+	}
+
+	// 2. Ancestor symlink retargeted to a non-directory regular file before CommitLocked.
+	plainFile := filepath.Join(root, "plain-file")
+	if err := os.WriteFile(plainFile, []byte("not a dir"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(linkCfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(plainFile, linkCfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := pending.CommitLocked(lockA); !errors.Is(err, ErrIfMatchMismatch) {
+		t.Errorf("CommitLocked(non-dir ancestor) = %v, want ErrIfMatchMismatch", err)
+	}
+}
+
+func TestIfMatchEmptyConfigEnvReturnsMismatch(t *testing.T) {
+	root := t.TempDir()
+	emptyEnv := hostenv.New(root, map[string]string{
+		"HOME":            "",
+		"USERPROFILE":     "",
+		"XDG_CONFIG_HOME": "",
+		"AppData":         "",
+		"LocalAppData":    "",
+	})
+	if _, err := UserFileIn(emptyEnv); err == nil {
+		t.Fatal("expected UserFileIn(emptyEnv) to fail")
+	}
+	validTok := "v1:" + strings.Repeat("a", 64) + "." + strings.Repeat("b", 64)
+	edit, err := NewEdit(map[string]any{"max_sentence_length": int64(18)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyUserIfMatchDestination(emptyEnv, validTok); !errors.Is(err, ErrIfMatchMismatch) {
+		t.Errorf("VerifyUserIfMatchDestination(emptyEnv) = %v, want ErrIfMatchMismatch", err)
+	}
+	if _, err := PlanUserWithIfMatch(emptyEnv, edit, validTok); !errors.Is(err, ErrIfMatchMismatch) {
+		t.Errorf("PlanUserWithIfMatch(emptyEnv) = %v, want ErrIfMatchMismatch", err)
+	}
+	if lock, err := AcquireUserWriteLockWithIfMatchContext(context.Background(), emptyEnv, validTok); !errors.Is(err, ErrIfMatchMismatch) {
+		if lock != nil {
+			_ = lock.Release()
+		}
+		t.Errorf("AcquireUserWriteLockWithIfMatchContext(emptyEnv) = %v, want ErrIfMatchMismatch", err)
+	}
+
+	// Also verify Pending.Commit classifies UserFileIn lookup failure as ErrIfMatchMismatch.
+	goodEnv := hostenv.New(root, map[string]string{
+		"HOME":            root,
+		"USERPROFILE":     root,
+		"XDG_CONFIG_HOME": filepath.Join(root, "config"),
+	})
+	tok, _, _, err := UserIfMatch(goodEnv)
+	if err != nil {
+		t.Fatalf("UserIfMatch(goodEnv): %v", err)
+	}
+	pending, err := PlanUserWithIfMatch(goodEnv, edit, tok)
+	if err != nil {
+		t.Fatalf("PlanUserWithIfMatch(goodEnv): %v", err)
+	}
+	pending.env = emptyEnv
+	if err := pending.Commit(); !errors.Is(err, ErrIfMatchMismatch) {
+		t.Errorf("Pending.Commit(emptyEnv) = %v, want ErrIfMatchMismatch", err)
+	}
+}
+
+func TestAcquireUserWriteLockWithIfMatchRejectsRetargetDuringWait(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation requires elevated privilege on Windows")
+	}
+	root := t.TempDir()
+	dirA := filepath.Join(root, "dirA")
+	dirB := filepath.Join(root, "dirB")
+	for _, d := range []string{dirA, dirB} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linkCfg := filepath.Join(root, "cfg-link")
+	if err := os.Symlink(dirA, linkCfg); err != nil {
+		t.Fatal(err)
+	}
+	env := hostenv.New(root, map[string]string{
+		"HOME":            root,
+		"XDG_CONFIG_HOME": linkCfg,
+	})
+	tokA, _, _, err := UserIfMatch(env)
+	if err != nil {
+		t.Fatalf("UserIfMatch(dirA): %v", err)
+	}
+
+	fileA := filepath.Join(dirA, "sesame-street-reader", filename)
+	fileB := filepath.Join(dirB, "sesame-street-reader", filename)
+	lockA, err := AcquireWriteLock(fileA)
+	if err != nil {
+		t.Fatalf("AcquireWriteLock(dirA): %v", err)
+	}
+	lockB, err := AcquireWriteLock(fileB)
+	if err != nil {
+		_ = lockA.Release()
+		t.Fatalf("AcquireWriteLock(dirB): %v", err)
+	}
+	defer func() { _ = lockB.Release() }()
+
+	preflightPassed := make(chan struct{})
+	prevHook := afterIfMatchLockPreflight
+	afterIfMatchLockPreflight = func() { close(preflightPassed) }
+	t.Cleanup(func() { afterIfMatchLockPreflight = prevHook })
+
+	done := make(chan error, 1)
+	go func() {
+		lock, lockErr := AcquireUserWriteLockWithIfMatchContext(context.Background(), env, tokA)
+		if lock != nil {
+			_ = lock.Release()
+		}
+		done <- lockErr
+	}()
+
+	select {
+	case <-preflightPassed:
+	case <-time.After(2 * time.Second):
+		_ = lockA.Release()
+		t.Fatal("timed out waiting for AcquireUserWriteLockWithIfMatchContext to pass preflight")
+	}
+	if err := os.Remove(linkCfg); err != nil {
+		_ = lockA.Release()
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dirB, linkCfg); err != nil {
+		_ = lockA.Release()
+		t.Fatal(err)
+	}
+	if err := lockA.Release(); err != nil {
+		t.Fatalf("Release(lockA): %v", err)
+	}
+
+	// Because lockB is still held, returning promptly proves
+	// AcquireUserWriteLockWithIfMatchContext refused to retry on dirB.
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrIfMatchMismatch) {
+			t.Fatalf("AcquireUserWriteLockWithIfMatchContext after retarget = %v, want ErrIfMatchMismatch", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("AcquireUserWriteLockWithIfMatchContext hung (retried onto dirB instead of failing with ErrIfMatchMismatch)")
 	}
 }

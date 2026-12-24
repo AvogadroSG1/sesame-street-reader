@@ -129,6 +129,45 @@ func AcquireUserWriteLockContext(ctx context.Context, env hostenv.Env) (*WriteLo
 	return nil, errors.New("preferences destination changed repeatedly while acquiring lock")
 }
 
+// afterIfMatchLockPreflight is a test-only hook invoked immediately after
+// AcquireUserWriteLockWithIfMatchContext passes initial destination checks and
+// right before waiting for the destination lock. Nil in production.
+var afterIfMatchLockPreflight func()
+
+// AcquireUserWriteLockWithIfMatchContext verifies that ifMatch binds the
+// current canonical User Preferences destination and acquires the cooperating
+// cross-process write lock for that destination only. If ifMatch is malformed,
+// retargeted, or the destination cannot be resolved—either before or while
+// waiting for the lock—it releases any acquired lock and returns
+// ErrIfMatchMismatch without retrying on a new destination.
+func AcquireUserWriteLockWithIfMatchContext(ctx context.Context, env hostenv.Env, ifMatch string) (*WriteLock, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	_, dest, err := verifyUserIfMatchDestination(env, ifMatch)
+	if err != nil {
+		return nil, err
+	}
+	if afterIfMatchLockPreflight != nil {
+		afterIfMatchLockPreflight()
+	}
+	lock, err := acquireWriteLockForCanonicalKey(ctx, dest.canonicalKey)
+	if err != nil {
+		if ctx.Err() == nil {
+			if _, curDest, checkErr := verifyUserIfMatchDestination(env, ifMatch); checkErr != nil || curDest.canonicalKey != dest.canonicalKey {
+				return nil, ErrIfMatchMismatch
+			}
+		}
+		return nil, err
+	}
+	_, curDest, err := verifyUserIfMatchDestination(env, ifMatch)
+	if err != nil || curDest.canonicalKey != dest.canonicalKey {
+		_ = lock.Release()
+		return nil, ErrIfMatchMismatch
+	}
+	return lock, nil
+}
+
 func acquireWriteLockForCanonicalKey(ctx context.Context, canonicalKey string) (*WriteLock, error) {
 	if ctx == nil {
 		ctx = context.Background()
