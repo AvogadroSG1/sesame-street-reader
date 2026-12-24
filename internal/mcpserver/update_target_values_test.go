@@ -738,3 +738,87 @@ func TestUpdateTargetValuesProjectScopeWithIfMatchRefusedBeforeValidation(t *tes
 	}
 	requireUnchanged(t, before, home)
 }
+
+func TestUpdateTargetValuesProjectScopeExactInt64AndNonNumericSetValues(t *testing.T) {
+	home, proj, vars := editTree(t)
+	h, _ := grantHost(t, home, grants.Folders{Writable: []string{proj}}, vars)
+	projFile := filepath.Join(proj, ".sesame-street-reader", "cogload-preferences.toml")
+
+	params := fmt.Sprintf(
+		`{"name":"update_target_values","arguments":{"scope":"project","directory":%q,"set":{"max_sentence_length":9007199254740993,"paragraph_length.max":9223372036854775807}}}`,
+		proj,
+	)
+	resp := h.call("tools/call", params, true)
+	if gjson.Get(resp, "result.isError").Bool() {
+		t.Fatalf("project exact int64 call failed: %s", resp)
+	}
+	if got := gjson.Get(resp, "result.structuredContent.targets.max_sentence_length.value").Raw; got != "9007199254740993" {
+		t.Errorf("structuredContent max_sentence_length.value = %s, want 9007199254740993", got)
+	}
+	if got := gjson.Get(resp, "result.structuredContent.targets.paragraph_length.max.value").Raw; got != "9223372036854775807" {
+		t.Errorf("structuredContent paragraph_length.max.value = %s, want 9223372036854775807", got)
+	}
+	textPayload := gjson.Get(resp, "result.content.0.text").String()
+	if got := gjson.Get(textPayload, "targets.max_sentence_length.value").Raw; got != "9007199254740993" {
+		t.Errorf("content[0].text max_sentence_length.value = %s, want 9007199254740993", got)
+	}
+	if got := gjson.Get(textPayload, "targets.paragraph_length.max.value").Raw; got != "9223372036854775807" {
+		t.Errorf("content[0].text paragraph_length.max.value = %s, want 9223372036854775807", got)
+	}
+	tomlText := readFile(t, projFile)
+	for _, want := range []string{"max_sentence_length = 9007199254740993", "max = 9223372036854775807"} {
+		if !strings.Contains(tomlText, want) {
+			t.Errorf("project TOML missing %q:\n%s", want, tomlText)
+		}
+	}
+
+	before := snapshotTree(t, home)
+	for _, rawVal := range []string{`"50"`, `true`, `[1]`, `{"a":1}`, `null`} {
+		badParams := fmt.Sprintf(
+			`{"name":"update_target_values","arguments":{"scope":"project","directory":%q,"set":{"mtld":%s}}}`,
+			proj,
+			rawVal,
+		)
+		badResp := h.call("tools/call", badParams, true)
+		requireEditError(t, badResp, "must be a finite number", "Nothing was written", "Valid keys:")
+	}
+	requireUnchanged(t, before, home)
+}
+
+func TestUpdateTargetValuesCompensatingExponentExactInt64(t *testing.T) {
+	vars := isolated(t)
+	home := vars["HOME"]
+	userFile := filepath.Join(home, "config", "sesame-street-reader", "cogload-preferences.toml")
+	h := protocolHost(t, true, vars, nil)
+
+	longNegExp := "9007199254740993" + strings.Repeat("0", 100000) + "e-100000"
+	longPosExp := "0." + strings.Repeat("0", 100000) + "9223372036854775807e100019"
+	params := fmt.Sprintf(
+		`{"name":"update_target_values","arguments":{"scope":"user","set":{"max_sentence_length":%s,"paragraph_length.max":%s}}}`,
+		longNegExp,
+		longPosExp,
+	)
+	resp := h.call("tools/call", params, true)
+	if gjson.Get(resp, "result.isError").Bool() {
+		t.Fatalf("compensating-exponent exact int64 call failed: %s", resp)
+	}
+	if got := gjson.Get(resp, "result.structuredContent.targets.max_sentence_length.value").Raw; got != "9007199254740993" {
+		t.Errorf("structuredContent max_sentence_length.value = %s, want 9007199254740993", got)
+	}
+	if got := gjson.Get(resp, "result.structuredContent.targets.paragraph_length.max.value").Raw; got != "9223372036854775807" {
+		t.Errorf("structuredContent paragraph_length.max.value = %s, want 9223372036854775807", got)
+	}
+	textPayload := gjson.Get(resp, "result.content.0.text").String()
+	if got := gjson.Get(textPayload, "targets.max_sentence_length.value").Raw; got != "9007199254740993" {
+		t.Errorf("content[0].text max_sentence_length.value = %s, want 9007199254740993", got)
+	}
+	if got := gjson.Get(textPayload, "targets.paragraph_length.max.value").Raw; got != "9223372036854775807" {
+		t.Errorf("content[0].text paragraph_length.max.value = %s, want 9223372036854775807", got)
+	}
+	tomlText := readFile(t, userFile)
+	for _, want := range []string{"max_sentence_length = 9007199254740993", "max = 9223372036854775807"} {
+		if !strings.Contains(tomlText, want) {
+			t.Errorf("TOML missing %q:\n%s", want, tomlText)
+		}
+	}
+}

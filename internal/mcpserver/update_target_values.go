@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -162,11 +163,85 @@ func (s *Server) guardUpdateIfMatch(next mcp.MethodHandler) mcp.MethodHandler {
 							}
 						}
 					}
+					if canonicalizeUpdateSet(args) {
+						if encoded, err := json.Marshal(args); err == nil {
+							call.Params.Arguments = encoded
+						}
+					}
 				}
 			}
 		}
 		return next(ctx, method, req)
 	}
+}
+
+// canonicalizeUpdateSet rewrites non-plain exact-integer JSON number literals
+// for integer target keys (such as long compensating scientific notation) to
+// canonical decimal int64 literals before go-sdk's schema validator converts
+// numbers through float64. Non-integer, unknown, and invalid entries are left
+// untouched so updateTargetValues keeps its recovery hints intact.
+func canonicalizeUpdateSet(args map[string]json.RawMessage) bool {
+	rawSet, present := args["set"]
+	if !present {
+		return false
+	}
+	var setMap map[string]json.RawMessage
+	if err := json.Unmarshal(rawSet, &setMap); err != nil || len(setMap) == 0 {
+		return false
+	}
+	rewritten := false
+	for key, rawVal := range setMap {
+		metric, ok := preferences.Lookup(key)
+		if !ok || !metric.Integer {
+			continue
+		}
+		trimmed := bytes.TrimSpace(rawVal)
+		if !bytes.ContainsAny(trimmed, ".eE") {
+			continue
+		}
+		if n, ok := preferences.CanonicalJSONInt64(string(trimmed)); ok {
+			setMap[key] = json.RawMessage(strconv.FormatInt(n, 10))
+			rewritten = true
+		}
+	}
+	if !rewritten {
+		return false
+	}
+	encoded, err := json.Marshal(setMap)
+	if err != nil {
+		return false
+	}
+	args["set"] = encoded
+	return true
+}
+
+// decodeUpdateSet extracts the raw "set" object from req.Params.Arguments using
+// json.Decoder.UseNumber so integer values above 2^53 preserve exact int64
+// precision rather than rounding through float64. Falls back to fallback when
+// raw JSON arguments are unavailable.
+func decodeUpdateSet(req *mcp.CallToolRequest, fallback map[string]any) (map[string]any, error) {
+	if req == nil || !mcp.HasParams(req) || len(req.Params.Arguments) == 0 {
+		return fallback, nil
+	}
+	var rawArgs map[string]json.RawMessage
+	if err := json.Unmarshal(req.Params.Arguments, &rawArgs); err != nil {
+		return nil, err
+	}
+	rawSet, present := rawArgs["set"]
+	if !present {
+		return nil, nil
+	}
+	trimmed := bytes.TrimSpace(rawSet)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	var set map[string]any
+	if err := dec.Decode(&set); err != nil {
+		return nil, err
+	}
+	return set, nil
 }
 
 // updateTargetValues sets and removes Target Values in one preferences file. It
@@ -194,10 +269,14 @@ func (s *Server) updateTargetValues(ctx context.Context, req *mcp.CallToolReques
 	if in.Scope == scopeProject && strings.TrimSpace(directory) == "" {
 		return nil, nil, newToolError("directory is required with scope project.", "Nothing was written. Pass the existing directory that holds the Project Config, or pass scope user.")
 	}
-	if len(in.Set) == 0 && len(in.Unset) == 0 {
+	setValues, err := decodeUpdateSet(req, in.Set)
+	if err != nil {
+		return nil, nil, invalidEdit(display(err.Error()) + ".")
+	}
+	if len(setValues) == 0 && len(in.Unset) == 0 {
 		return nil, nil, newToolError("the change is empty.", "Nothing was written. Pass at least one key in set or unset, and call update_target_values again.")
 	}
-	edit, err := preferences.NewEdit(in.Set, in.Unset)
+	edit, err := preferences.NewEdit(setValues, in.Unset)
 	if err != nil {
 		var usage *preferences.UsageError
 		if errors.As(err, &usage) {

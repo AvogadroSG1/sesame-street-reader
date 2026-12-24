@@ -1,7 +1,9 @@
 package preferences
 
 import (
+	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -644,5 +646,103 @@ func TestPendingCheckPlacementKeepsAnInspectionError(t *testing.T) {
 	}
 	if _, statErr := os.Lstat(hidden); !os.IsNotExist(statErr) {
 		t.Fatalf("the file just created remains: %v", statErr)
+	}
+}
+
+func TestNewEditJSONNumberEdgeCases(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  string
+		raw  json.Number
+		want any
+	}{
+		{"exact int above 2^53", "max_sentence_length", "9007199254740993", int64(9007199254740993)},
+		{"max int64", "paragraph_length.max", "9223372036854775807", int64(math.MaxInt64)},
+		{"negative zero int", "max_sentence_length", "-0", int64(0)},
+		{"negative zero decimal int", "max_sentence_length", "-0.0", int64(0)},
+		{"zero with huge exponent int", "max_sentence_length", "0e99999999", int64(0)},
+		{"whole decimal int", "max_sentence_length", "18.0", int64(18)},
+		{"exact decimal above 2^53", "max_sentence_length", "9007199254740993.0", int64(9007199254740993)},
+		{"scientific integer", "max_sentence_length", "1e2", int64(100)},
+		{"scientific max int64", "max_sentence_length", "9.223372036854775807e18", int64(math.MaxInt64)},
+		{"scientific negative exp whole", "max_sentence_length", "1200e-2", int64(12)},
+		{"fractional mantissa positive exp whole", "max_sentence_length", "0.0012e4", int64(12)},
+		{"long compensating negative exp", "max_sentence_length", json.Number("9007199254740993" + strings.Repeat("0", 100000) + "e-100000"), int64(9007199254740993)},
+		{"long compensating positive exp", "paragraph_length.max", json.Number("0." + strings.Repeat("0", 100000) + "9223372036854775807e100019"), int64(math.MaxInt64)},
+		{"small float", "prose_comparison", "0.00125", float64(0.00125)},
+		{"negative zero float", "prose_comparison", "-0.0", float64(0)},
+		{"negative grade float", "flesch_kincaid_grade", "-2.5", float64(-2.5)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			edit, err := NewEdit(map[string]any{tc.key: tc.raw}, nil)
+			if err != nil {
+				t.Fatalf("NewEdit(%s=%q): %v", tc.key, tc.raw, err)
+			}
+			got := edit.set[tc.key]
+			if got != tc.want {
+				t.Fatalf("edit.set[%q] = %#v (%T), want %#v (%T)", tc.key, got, got, tc.want, tc.want)
+			}
+			if f, ok := got.(float64); ok && f == 0 && math.Signbit(f) {
+				t.Fatalf("edit.set[%q] preserved negative zero", tc.key)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name string
+		key  string
+		raw  json.Number
+		want string
+	}{
+		{"empty", "max_sentence_length", "", "must be a finite number"},
+		{"NaN", "prose_comparison", "NaN", "must be a finite number"},
+		{"Inf", "prose_comparison", "Inf", "must be a finite number"},
+		{"fraction literal", "prose_comparison", "1/2", "must be a finite number"},
+		{"leading whitespace", "max_sentence_length", " 18", "must be a finite number"},
+		{"trailing whitespace", "max_sentence_length", "18 ", "must be a finite number"},
+		{"leading plus", "max_sentence_length", "+18", "must be a finite number"},
+		{"hex", "max_sentence_length", "0x10", "must be a finite number"},
+		{"underscore", "max_sentence_length", "1_000", "must be a finite number"},
+		{"leading zero", "max_sentence_length", "01", "must be a finite number"},
+		{"leading dot", "prose_comparison", ".5", "must be a finite number"},
+		{"trailing dot", "prose_comparison", "1.", "must be a finite number"},
+		{"incomplete exp", "max_sentence_length", "1e", "must be a finite number"},
+		{"float overflow", "prose_comparison", "1e500", "must be a finite number"},
+		{"float out of range", "list_as_prose", "100.5", "outside its valid range"},
+		{"int64 overflow +1", "max_sentence_length", "9223372036854775808", "outside its valid range"},
+		{"scientific int64 overflow", "max_sentence_length", "9.223372036854775808e18", "outside its valid range"},
+		{"huge integer", "max_sentence_length", "99999999999999999999999999999", "outside its valid range"},
+		{"hostile positive exponent", "max_sentence_length", "1e99999999", "outside its valid range"},
+		{"hostile huge exponent", "max_sentence_length", "1e99999999999999999999999", "outside its valid range"},
+		{"negative int", "max_sentence_length", "-1", "outside its valid range"},
+		{"negative fraction", "max_sentence_length", "-1.5", "outside its valid range"},
+		{"fraction above 2^53", "max_sentence_length", "9007199254740993.5", "must be a whole number"},
+		{"scientific fraction", "max_sentence_length", "1200e-3", "must be a whole number"},
+		{"hostile negative exponent", "max_sentence_length", "1e-99999999", "must be a whole number"},
+		{"long compensating exp fraction", "max_sentence_length", json.Number("9007199254740993" + strings.Repeat("0", 100000) + "e-100001"), "must be a whole number"},
+		{"long compensating exp overflow", "max_sentence_length", json.Number("9007199254740993" + strings.Repeat("0", 100000) + "e-99990"), "outside its valid range"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := NewEdit(map[string]any{tc.key: tc.raw}, nil)
+			var usageErr *UsageError
+			if !errors.As(err, &usageErr) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("NewEdit(%s=%q) err = %v, want UsageError containing %q", tc.key, tc.raw, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestCanonicalJSONInt64(t *testing.T) {
+	longCompensating := "9007199254740993" + strings.Repeat("0", 100000) + "e-100000"
+	if got, ok := CanonicalJSONInt64(longCompensating); !ok || got != 9007199254740993 {
+		t.Fatalf("CanonicalJSONInt64(longCompensating) = (%d, %v), want (9007199254740993, true)", got, ok)
+	}
+	if got, ok := CanonicalJSONInt64("-0.0"); !ok || got != 0 {
+		t.Fatalf("CanonicalJSONInt64(-0.0) = (%d, %v), want (0, true)", got, ok)
+	}
+	for _, bad := range []string{"", "9223372036854775808", "9007199254740993.5", "1e99999999", "1e-99999999", `"50"`, "true"} {
+		if got, ok := CanonicalJSONInt64(bad); ok {
+			t.Errorf("CanonicalJSONInt64(%q) = (%d, true), want (_, false)", bad, got)
+		}
 	}
 }

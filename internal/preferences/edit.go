@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
@@ -105,8 +107,240 @@ func editValue(metric Metric, raw any) (any, error) {
 			v = 0 // never a signed zero
 		}
 		return v, nil
+	case json.Number:
+		return editJSONNumber(metric, string(v))
 	default:
 		return nil, usage("%s must be a finite number", metric.Key)
+	}
+}
+
+// parsedJSONNumber holds the syntactic components of an RFC 8259 JSON number.
+type parsedJSONNumber struct {
+	neg      bool
+	intPart  string
+	fracPart string
+	expPart  string
+}
+
+// parseJSONNumber validates standard JSON number syntax
+// (^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$) and splits its parts.
+func parseJSONNumber(s string) (parsedJSONNumber, bool) {
+	if s == "" {
+		return parsedJSONNumber{}, false
+	}
+	var out parsedJSONNumber
+	i := 0
+	if s[i] == '-' {
+		out.neg = true
+		i++
+		if i == len(s) {
+			return parsedJSONNumber{}, false
+		}
+	}
+	intStart := i
+	switch {
+	case s[i] == '0':
+		i++
+	case s[i] >= '1' && s[i] <= '9':
+		i++
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+	default:
+		return parsedJSONNumber{}, false
+	}
+	out.intPart = s[intStart:i]
+	if i < len(s) && s[i] == '.' {
+		i++
+		fracStart := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		if i == fracStart {
+			return parsedJSONNumber{}, false
+		}
+		out.fracPart = s[fracStart:i]
+	}
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		i++
+		expStart := i
+		if i < len(s) && (s[i] == '+' || s[i] == '-') {
+			i++
+		}
+		expDigitStart := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		if i == expDigitStart {
+			return parsedJSONNumber{}, false
+		}
+		out.expPart = s[expStart:i]
+	}
+	if i != len(s) {
+		return parsedJSONNumber{}, false
+	}
+	return out, true
+}
+
+// editJSONNumber converts a raw JSON number literal to metric's exact target
+// type without losing int64 precision through float64 or risking big-exponent
+// allocations.
+func editJSONNumber(metric Metric, s string) (any, error) {
+	parsed, ok := parseJSONNumber(s)
+	if !ok {
+		return nil, usage("%s must be a finite number", metric.Key)
+	}
+	if metric.Integer {
+		return parseJSONInt64(metric, s, parsed)
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil, usage("%s must be a finite number", metric.Key)
+	}
+	if v < metric.Min || v > metric.Max {
+		return nil, usage("%s is outside its valid range", metric.Key)
+	}
+	if v == 0 {
+		v = 0 // never a signed zero
+	}
+	return v, nil
+}
+
+type exactIntKind uint8
+
+const (
+	exactIntOK exactIntKind = iota
+	exactIntNotWhole
+	exactIntOverflow
+)
+
+// CanonicalJSONInt64 parses raw as an RFC 8259 JSON number and returns its
+// exact int64 value when it represents a whole integer within
+// [math.MinInt64, math.MaxInt64]. Leading and trailing zeros in the mantissa
+// are stripped before combining with the exponent so compensating exponents
+// (such as 9007199254740993 followed by 100,000 zeros and e-100000) resolve in
+// O(len(raw)) time and O(1) memory while rejecting uncompensated huge exponents.
+func CanonicalJSONInt64(raw string) (int64, bool) {
+	parsed, ok := parseJSONNumber(raw)
+	if !ok {
+		return 0, false
+	}
+	val, kind := parseExactJSONInt64(raw, parsed)
+	if kind != exactIntOK {
+		return 0, false
+	}
+	return val, true
+}
+
+func parseExactJSONInt64(s string, p parsedJSONNumber) (int64, exactIntKind) {
+	if p.fracPart == "" && p.expPart == "" {
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			return 0, exactIntOverflow
+		}
+		return n, exactIntOK
+	}
+
+	intLen := len(p.intPart)
+	totalDigits := intLen + len(p.fracPart)
+	digitAt := func(idx int) byte {
+		if idx < intLen {
+			return p.intPart[idx]
+		}
+		return p.fracPart[idx-intLen]
+	}
+	firstNZ := -1
+	lastNZ := -1
+	for i := range totalDigits {
+		if digitAt(i) != '0' {
+			if firstNZ < 0 {
+				firstNZ = i
+			}
+			lastNZ = i
+		}
+	}
+	if firstNZ < 0 {
+		return 0, exactIntOK
+	}
+
+	// Stripping leading and trailing zeros leaves significant digits
+	// digits[firstNZ..lastNZ] with place-value shift baseShift = intLen - 1 - lastNZ.
+	baseShift := int64(intLen - 1 - lastNZ)
+	var exp int64
+	if p.expPart != "" {
+		var err error
+		exp, err = strconv.ParseInt(p.expPart, 10, 64)
+		if err != nil {
+			if p.expPart[0] == '-' {
+				return 0, exactIntNotWhole
+			}
+			return 0, exactIntOverflow
+		}
+	}
+
+	// Guard against baseShift+exp overflow and oversized magnitudes before
+	// reconstructing the exact decimal integer.
+	if exp > int64(totalDigits)+20 {
+		return 0, exactIntOverflow
+	}
+	if exp < -int64(totalDigits)-1 {
+		return 0, exactIntNotWhole
+	}
+
+	totalShift := baseShift + exp
+	if totalShift < 0 {
+		return 0, exactIntNotWhole
+	}
+
+	sigLen := int64(lastNZ - firstNZ + 1)
+	if sigLen+totalShift > 19 {
+		return 0, exactIntOverflow
+	}
+
+	var buf [20]byte
+	n := 0
+	if p.neg {
+		buf[n] = '-'
+		n++
+	}
+	for i := firstNZ; i <= lastNZ; i++ {
+		buf[n] = digitAt(i)
+		n++
+	}
+	for range totalShift {
+		buf[n] = '0'
+		n++
+	}
+	val, err := strconv.ParseInt(string(buf[:n]), 10, 64)
+	if err != nil {
+		return 0, exactIntOverflow
+	}
+	return val, exactIntOK
+}
+
+func parseJSONInt64(metric Metric, s string, p parsedJSONNumber) (int64, error) {
+	val, kind := parseExactJSONInt64(s, p)
+	switch kind {
+	case exactIntOK:
+		if (metric.Min == 0 && val < 0) || float64(val) < metric.Min || float64(val) > metric.Max {
+			return 0, usage("%s is outside its valid range", metric.Key)
+		}
+		return val, nil
+	case exactIntOverflow:
+		return 0, usage("%s is outside its valid range", metric.Key)
+	default:
+		if p.neg && metric.Min == 0 {
+			return 0, usage("%s is outside its valid range", metric.Key)
+		}
+		if !p.neg && metric.Min > 0 {
+			if v, err := strconv.ParseFloat(s, 64); err != nil || v < metric.Min {
+				return 0, usage("%s is outside its valid range", metric.Key)
+			}
+		}
+		if v, err := strconv.ParseFloat(s, 64); err == nil && (v < metric.Min || v > metric.Max) {
+			return 0, usage("%s is outside its valid range", metric.Key)
+		}
+		return 0, usage("%s must be a whole number", metric.Key)
 	}
 }
 

@@ -149,9 +149,9 @@ func TestCanonicalTargetPathCaseAliasEquivalence(t *testing.T) {
 
 	isCI := caseInsensitiveDir(mixedAncestor)
 
-	envMixed := hostenv.New(root, map[string]string{"HOME": root, "XDG_CONFIG_HOME": filepath.Join(mixedAncestor, "SubDir")})
-	envUpper := hostenv.New(root, map[string]string{"HOME": root, "XDG_CONFIG_HOME": filepath.Join(upperAncestor, "SUBDIR")})
-	envLower := hostenv.New(root, map[string]string{"HOME": root, "XDG_CONFIG_HOME": filepath.Join(lowerAncestor, "subdir")})
+	envMixed := hostenv.New(root, map[string]string{"HOME": root, "USERPROFILE": root, "XDG_CONFIG_HOME": filepath.Join(mixedAncestor, "SubDir"), "AppData": filepath.Join(mixedAncestor, "SubDir")})
+	envUpper := hostenv.New(root, map[string]string{"HOME": root, "USERPROFILE": root, "XDG_CONFIG_HOME": filepath.Join(upperAncestor, "SUBDIR"), "AppData": filepath.Join(upperAncestor, "SUBDIR")})
+	envLower := hostenv.New(root, map[string]string{"HOME": root, "USERPROFILE": root, "XDG_CONFIG_HOME": filepath.Join(lowerAncestor, "subdir"), "AppData": filepath.Join(lowerAncestor, "subdir")})
 
 	tokMixed, pathMixed, existsMixed, err := UserIfMatch(envMixed)
 	if err != nil || existsMixed {
@@ -209,6 +209,7 @@ func TestPlanUserWithIfMatchRejectsMalformedTokenWithoutReadingFile(t *testing.T
 		"HOME":            root,
 		"USERPROFILE":     root,
 		"XDG_CONFIG_HOME": filepath.Join(root, "config"),
+		"AppData":         filepath.Join(root, "config"),
 	})
 	userFile, err := UserFileIn(env)
 	if err != nil {
@@ -446,6 +447,7 @@ func TestIfMatchEmptyConfigEnvReturnsMismatch(t *testing.T) {
 		"HOME":            root,
 		"USERPROFILE":     root,
 		"XDG_CONFIG_HOME": filepath.Join(root, "config"),
+		"AppData":         filepath.Join(root, "config"),
 	})
 	tok, _, _, err := UserIfMatch(goodEnv)
 	if err != nil {

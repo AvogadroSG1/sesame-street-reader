@@ -1,6 +1,7 @@
 package preferences_test
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -318,5 +319,63 @@ func TestIfMatchRetargetedOrUnobservableSnapshotFailsWithMismatch(t *testing.T) 
 	afterB, err := os.ReadFile(pathB)
 	if err != nil || len(afterB) != len(oversized) {
 		t.Fatalf("destination B was unexpectedly mutated: len=%d err=%v", len(afterB), err)
+	}
+}
+
+func TestNewEditPreservesExactJSONNumberInt64(t *testing.T) {
+	env := isolatedEnv(t)
+	edit, err := preferences.NewEdit(map[string]any{
+		"max_sentence_length":  json.Number("9007199254740993"),
+		"paragraph_length.max": json.Number("9223372036854775807"),
+		"prose_comparison":     json.Number("0.00125"),
+	}, nil)
+	if err != nil {
+		t.Fatalf("NewEdit(exact json.Number): %v", err)
+	}
+	pending, err := preferences.PlanUser(env, edit)
+	if err != nil {
+		t.Fatalf("PlanUser: %v", err)
+	}
+	if err := pending.Commit(); err != nil {
+		t.Fatalf("Commit: %v", err)
+	}
+	userPath, err := preferences.UserFileIn(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(userPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		"max_sentence_length = 9007199254740993",
+		"max = 9223372036854775807",
+		"prose_comparison = 0.00125",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("TOML missing %q:\n%s", want, text)
+		}
+	}
+	payload, err := preferences.LoadUserIn(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := payload.Get("max_sentence_length"); !ok || got.Value != int64(9007199254740993) {
+		t.Errorf("loaded max_sentence_length = %#v (%T), want int64(9007199254740993)", got.Value, got.Value)
+	}
+	if got, ok := payload.Get("paragraph_length.max"); !ok || got.Value != int64(9223372036854775807) {
+		t.Errorf("loaded paragraph_length.max = %#v (%T), want int64(9223372036854775807)", got.Value, got.Value)
+	}
+
+	for _, bad := range []json.Number{
+		"9223372036854775808",
+		"99999999999999999999999999999",
+		"-1",
+		"9007199254740993.5",
+	} {
+		if _, err := preferences.NewEdit(map[string]any{"max_sentence_length": bad}, nil); err == nil {
+			t.Errorf("NewEdit(max_sentence_length=%s) succeeded, want error", bad)
+		}
 	}
 }

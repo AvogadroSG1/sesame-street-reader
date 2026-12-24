@@ -53,7 +53,7 @@ type resolvedTarget struct {
 // It serializes cooperating CLI (`preferences`) and MCP Server
 // (`update_target_values`) writers against the same canonical destination path,
 // both across goroutines within one process and across separate OS processes.
-// Lock files live in a shared user-owned cache directory (independent of
+// Lock files live in a shared per-user directory (independent of
 // TMPDIR/TMP/TEMP) outside the preferences and project trees so locking never
 // creates or modifies target directories.
 //

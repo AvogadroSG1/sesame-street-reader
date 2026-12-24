@@ -1,6 +1,7 @@
 package mcpserver_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -250,5 +251,87 @@ func TestUpdateTargetValuesRetargetedUnreadableSnapshotReturnsStructuredMismatch
 	}
 	if gotB, err := os.ReadFile(fileB); err != nil || len(gotB) != len(oversized) {
 		t.Errorf("dirB was modified: err=%v len=%d", err, len(gotB))
+	}
+}
+
+func TestUpdateTargetValuesExactInt64RoundTrip(t *testing.T) {
+	vars := isolated(t)
+	home := vars["HOME"]
+	env := hostenv.New(home, vars)
+	h := protocolHost(t, true, vars, nil)
+
+	tok, userPath, _, err := preferences.UserIfMatch(env)
+	if err != nil {
+		t.Fatalf("UserIfMatch: %v", err)
+	}
+
+	// 1. Guarded (if_match) raw JSON integer 9007199254740993 (2^53 + 1) must survive verbatim.
+	guardedParams := fmt.Sprintf(
+		`{"name":"update_target_values","arguments":{"scope":"user","set":{"max_sentence_length":9007199254740993,"prose_comparison":0.00125},"if_match":%q}}`,
+		tok,
+	)
+	resp := h.call("tools/call", guardedParams, true)
+	if gjson.Get(resp, "result.isError").Bool() {
+		t.Fatalf("guarded exact int64 call failed: %s", resp)
+	}
+	if got := gjson.Get(resp, "result.structuredContent.targets.max_sentence_length.value").Raw; got != "9007199254740993" {
+		t.Errorf("structuredContent max_sentence_length.value = %s, want 9007199254740993", got)
+	}
+	textPayload := gjson.Get(resp, "result.content.0.text").String()
+	if got := gjson.Get(textPayload, "targets.max_sentence_length.value").Raw; got != "9007199254740993" {
+		t.Errorf("content[0].text max_sentence_length.value = %s, want 9007199254740993", got)
+	}
+	rawTOML, err := os.ReadFile(userPath)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	for _, want := range []string{"max_sentence_length = 9007199254740993", "prose_comparison = 0.00125"} {
+		if !strings.Contains(string(rawTOML), want) {
+			t.Errorf("TOML missing %q:\n%s", want, string(rawTOML))
+		}
+	}
+
+	// 2. Unguarded call also preserves exact int64 values including MaxInt64.
+	unguardedParams := `{"name":"update_target_values","arguments":{"scope":"user","set":{"paragraph_length.max":9223372036854775807}}}`
+	resp2 := h.call("tools/call", unguardedParams, true)
+	if gjson.Get(resp2, "result.isError").Bool() {
+		t.Fatalf("unguarded exact int64 call failed: %s", resp2)
+	}
+	if got := gjson.Get(resp2, "result.structuredContent.targets.paragraph_length.max.value").Raw; got != "9223372036854775807" {
+		t.Errorf("structuredContent paragraph_length.max.value = %s, want 9223372036854775807", got)
+	}
+	beforeBad, err := os.ReadFile(userPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(beforeBad), "max = 9223372036854775807") {
+		t.Errorf("TOML missing max = 9223372036854775807:\n%s", string(beforeBad))
+	}
+
+	// 3. Values outside int64 (2^63, huge integer, negative, fraction above 2^53) are rejected without a write.
+	for _, badLiteral := range []string{
+		"9223372036854775808",
+		"99999999999999999999999999999",
+		"-1",
+		"9007199254740993.5",
+	} {
+		badParams := fmt.Sprintf(
+			`{"name":"update_target_values","arguments":{"scope":"user","set":{"max_sentence_length":%s}}}`,
+			badLiteral,
+		)
+		badResp := h.call("tools/call", badParams, true)
+		if !gjson.Get(badResp, "result.isError").Bool() {
+			t.Errorf("bad literal %s unexpectedly succeeded: %s", badLiteral, badResp)
+		}
+		if text := gjson.Get(badResp, "result.content.0.text").String(); !strings.Contains(text, "Nothing was written") {
+			t.Errorf("bad literal %s missing 'Nothing was written': %q", badLiteral, text)
+		}
+		afterBad, err := os.ReadFile(userPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(afterBad) != string(beforeBad) {
+			t.Fatalf("TOML mutated after rejected literal %s", badLiteral)
+		}
 	}
 }
