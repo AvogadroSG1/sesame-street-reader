@@ -134,7 +134,7 @@ func TestUpdateTargetValuesIfMatchContract(t *testing.T) {
 	tokens := []string{tokAbsent, otherTok, tokCurrent}
 	for _, span := range rig.spans.GetSpans() {
 		for _, attr := range span.Attributes {
-			val := attr.Value.Emit()
+			val := attr.Value.String()
 			for _, tok := range tokens {
 				if strings.Contains(val, tok) {
 					t.Errorf("span %q attribute %q leaked if_match token", span.Name, attr.Key)

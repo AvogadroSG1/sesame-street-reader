@@ -272,7 +272,7 @@ func TestFirstWinPairSizingAndPureGoDeltas(t *testing.T) {
 	if !(after.MeanSentenceLength() < before.MeanSentenceLength()) {
 		t.Errorf("FirstWin MeanSentenceLength did not decrease: before=%.2f after=%.2f", before.MeanSentenceLength(), after.MeanSentenceLength())
 	}
-	if !(after.LongestSentence().Words < before.LongestSentence().Words) {
+	if after.LongestSentence().Words >= before.LongestSentence().Words {
 		t.Errorf("FirstWin MaxSentenceLength did not decrease: before=%d after=%d", before.LongestSentence().Words, after.LongestSentence().Words)
 	}
 	if !(after.FleschKincaidGrade() < before.FleschKincaidGrade()) {

@@ -21,7 +21,7 @@ const (
 // ErrIfMatchMismatch reports that the User Preferences destination or snapshot
 // no longer matches the supplied if_match precondition token. Its message never
 // includes any raw token value.
-var ErrIfMatchMismatch = errors.New("User Preferences changed since preview")
+var ErrIfMatchMismatch = errors.New("user preferences changed since preview")
 
 // UserIfMatch computes an opaque, versioned destination+snapshot freshness
 // token for the User Preferences file resolved from env.
@@ -140,7 +140,7 @@ func IsValidIfMatchToken(token string) bool {
 	}
 	for i := range len(hexPart) {
 		c := hexPart[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}

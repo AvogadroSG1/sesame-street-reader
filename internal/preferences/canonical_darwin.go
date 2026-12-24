@@ -29,8 +29,8 @@ func canonicalizeDestination(resolvedDir string, missingDirs []string, base stri
 
 	var buf [4096]byte
 	for {
-		_, _, errno := unix.Syscall(unix.SYS_FCNTL, uintptr(fd), unix.F_GETPATH, uintptr(unsafe.Pointer(&buf[0])))
-		if errno == unix.EINTR {
+		_, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETPATH, uintptr(unsafe.Pointer(&buf[0])))
+		if errno == syscall.EINTR {
 			continue
 		}
 		if errno != 0 {
@@ -49,7 +49,7 @@ func canonicalizeDestination(resolvedDir string, missingDirs []string, base stri
 	parts = append(parts, base)
 	resolved := filepath.Clean(filepath.Join(parts...))
 
-	caseSensitive := true
+	var caseSensitive bool
 	if val, confErr := unix.Fpathconf(fd, pcCaseSensitive); confErr == nil {
 		caseSensitive = val != 0
 	} else {
