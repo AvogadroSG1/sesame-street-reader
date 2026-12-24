@@ -78,11 +78,6 @@ func TestCuratedCorpusManifestSizingNeutralityAndQueue(t *testing.T) {
 		"S8": {"diagrammable_prose"},
 	}
 
-	evaluativeTerms := []string{
-		"good", "bad", "better", "ideal", "recommended",
-		"target", "threshold", "grade level", "difficulty",
-		"easy", "hard", "hotspot", "anchor", "baseline",
-	}
 	forbiddenJargon := []string{
 		"microsoft", "stack internal", "sesame-street-reader", "avogadrosg1",
 	}
@@ -106,11 +101,8 @@ func TestCuratedCorpusManifestSizingNeutralityAndQueue(t *testing.T) {
 			}
 		}
 
-		metaLower := strings.ToLower(s.Title + " " + s.Genre)
-		for _, bad := range evaluativeTerms {
-			if containsWordOrPhrase(metaLower, bad) {
-				t.Errorf("%s metadata (%q / %q) contains evaluative/prescriptive framing %q", s.ID, s.Title, s.Genre, bad)
-			}
+		if err := calibration.ValidateMetadataNeutrality(s.Title, s.Genre); err != nil {
+			t.Errorf("%s metadata (%q / %q) failed neutrality check: %v", s.ID, s.Title, s.Genre, err)
 		}
 		bodyLower := strings.ToLower(s.Markdown)
 		for _, jargon := range forbiddenJargon {
@@ -154,6 +146,45 @@ func TestCuratedCorpusManifestSizingNeutralityAndQueue(t *testing.T) {
 	}
 	if _, err := calibration.QueueForTier("unknown_tier"); err == nil {
 		t.Error("QueueForTier(unknown) should fail")
+	}
+}
+
+func TestCuratedCorpusMetadataNeutralityContextualFraming(t *testing.T) {
+	// Neutral technical titles containing words like "limits", "target", "threshold", or "baseline"
+	// MUST be accepted (no context-free word blacklist).
+	for _, tc := range []struct {
+		title string
+		genre string
+	}{
+		{"API Rate Limits", "Platform engineering note"},
+		{"Build Target Selection", "CI pipeline specification"},
+		{"Alert Threshold Configuration", "Observability runbook"},
+		{"Performance Baseline Capture", "Load testing procedure"},
+		{"Deployment Target Routing", "Release engineering guide"},
+	} {
+		if err := calibration.ValidateMetadataNeutrality(tc.title, tc.genre); err != nil {
+			t.Errorf("neutral technical metadata (%q / %q) rejected: %v", tc.title, tc.genre, err)
+		}
+	}
+
+	// Evaluative or prescriptive reading/calibration framing MUST be rejected.
+	for _, tc := range []struct {
+		title string
+		genre string
+	}{
+		{"Ideal Reading Target Guide", "Technical guide"},
+		{"Recommended Prose Threshold", "Engineering memo"},
+		{"High Reading Difficulty Specification", "Architecture note"},
+		{"Easy to Read Gateway Rollout", "Platform note"},
+		{"Good API Documentation", "Reference guide"},
+		{"Bad Wall of Text Example", "Technical spec"},
+		{"Grade Level 8 Rollout Guide", "Engineering note"},
+		{"Calibration Hotspot: Service Comparison", "Technical note"},
+		{"Gateway Rollout (MSL 14.2)", "Platform note"},
+	} {
+		if err := calibration.ValidateMetadataNeutrality(tc.title, tc.genre); err == nil {
+			t.Errorf("evaluative/prescriptive metadata (%q / %q) unexpectedly accepted", tc.title, tc.genre)
+		}
 	}
 }
 
@@ -599,26 +630,4 @@ func sameKeySet(got, want []string) bool {
 		}
 	}
 	return true
-}
-
-func containsWordOrPhrase(text, phrase string) bool {
-	idx := 0
-	for {
-		pos := strings.Index(text[idx:], phrase)
-		if pos < 0 {
-			return false
-		}
-		start := idx + pos
-		end := start + len(phrase)
-		leftOK := start == 0 || !isASCIILetter(text[start-1])
-		rightOK := end == len(text) || !isASCIILetter(text[end])
-		if leftOK && rightOK {
-			return true
-		}
-		idx = start + 1
-	}
-}
-
-func isASCIILetter(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }

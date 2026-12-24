@@ -183,6 +183,9 @@ func init() {
 
 	curatedSamples = make([]CuratedSample, len(specs))
 	for i, spec := range specs {
+		if err := ValidateMetadataNeutrality(spec.title, spec.genre); err != nil {
+			panic(fmt.Sprintf("calibration: embedded sample %s metadata neutrality: %v", spec.id, err))
+		}
 		raw, err := corpusFS.ReadFile(spec.file)
 		if err != nil {
 			panic(fmt.Sprintf("calibration: read embedded sample %s: %v", spec.file, err))
