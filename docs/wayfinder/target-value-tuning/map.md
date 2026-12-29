@@ -60,11 +60,11 @@ Implementation is a separate effort.
 
 ```mermaid
 flowchart TD
-    T01[01 Preference elicitation prior art]:::open
+    T01[01 Preference elicitation prior art]:::done
     T02[02 Visual UI on MCP Hosts]:::open
     T03[03 Which metrics a reader can perceive]:::done
     T04[04 Where users meet Target Values today]:::done
-    T05[05 Elicitation approach]:::blocked
+    T05[05 Elicitation approach]:::open
     T06[06 Visual page delivery]:::blocked
     T07[07 Discovery touchpoints]:::open
     T08[08 Tuning page prototype]:::blocked
@@ -83,6 +83,7 @@ Blue tickets are on the frontier. Amber tickets are blocked. Grey tickets are re
 
 ## Decisions so far
 
+- [Preference elicitation prior art](issues/01-preference-elicitation-prior-art.md): Seed from liked documents, refine with a few grouped dials, settle doubts with pairs. Ratings alone are the weakest method.
 - [Where users meet Target Values today](issues/04-current-target-value-touchpoints.md): Nothing at run time points an unconfigured user to tuning. No guide gives a method for numbers.
 - [Which metrics a reader can perceive](issues/03-perceptible-metrics.md): Thirteen keys fit five dials. Two keys cannot be judged from samples. Cropped samples mislead.
 
