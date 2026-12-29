@@ -62,7 +62,7 @@ Implementation is a separate effort.
 flowchart TD
     T01[01 Preference elicitation prior art]:::open
     T02[02 Visual UI on MCP Hosts]:::open
-    T03[03 Which metrics a reader can perceive]:::open
+    T03[03 Which metrics a reader can perceive]:::done
     T04[04 Where users meet Target Values today]:::done
     T05[05 Elicitation approach]:::blocked
     T06[06 Visual page delivery]:::blocked
@@ -84,6 +84,7 @@ Blue tickets are on the frontier. Amber tickets are blocked. Grey tickets are re
 ## Decisions so far
 
 - [Where users meet Target Values today](issues/04-current-target-value-touchpoints.md): Nothing at run time points an unconfigured user to tuning. No guide gives a method for numbers.
+- [Which metrics a reader can perceive](issues/03-perceptible-metrics.md): Thirteen keys fit five dials. Two keys cannot be judged from samples. Cropped samples mislead.
 
 ## Not yet specified
 
