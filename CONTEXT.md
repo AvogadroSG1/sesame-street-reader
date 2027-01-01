@@ -214,6 +214,15 @@ _Avoid_: repo preferences, folder profile
 An optional numeric goal for one Cognitive Load Reading and Writing Metric (or composite sub-metric) set in User Preferences or Project Config. Target Values are purely diagnostic, with zero built-in defaults and no pass/fail exit gating. Each configured target reports a signed `Measured - Target` difference and its winning source. See `docs/adr/0005-layered-toml-metric-preferences.md`.
 _Avoid_: threshold, limit, gate, rule, budget
 
+### Target Value tuning
+
+The opt-in flow for choosing personal Target Values by comparing writing samples.
+
+### Tuning Dial
+
+A grouped control for one aspect of how a Document reads. Moving to a labeled stop sets one or more rewrite goals without saving a Target Value.
+_Avoid_: preset
+
 ### Release Artifact
 
 The prebuilt archive attached to a GitHub Release containing the compiled CLI binary and its required runtime companions (for example, `sesame-street-reader_windows_amd64.zip`). Distinct from companion release assets such as checksum files, build-provenance attestations, and an Install Script.

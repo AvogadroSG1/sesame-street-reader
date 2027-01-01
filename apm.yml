@@ -5,7 +5,7 @@ author: Peter O'Connor
 license: MIT
 includes: auto
 dependencies:
-  apm: [/Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder]
+  apm: [/Users/poconnor/peter_code/ai_support/skills/ai-workflow/auto-wayfinder, /Users/poconnor/peter_code/ai_support/plugins/marketplaces/impeccable/plugin]
   mcp: []
 targets:
   - codex
@@ -18,7 +18,5 @@ devDependencies:
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/herdr
     - /Users/poconnor/peter_code/ai_support/skills/ai-workflow/skill-creator
     - /Users/poconnor/peter_code/ai_support/plugins/marketplaces/mattpocock
-    - git: https://github.com/avogadrosg1/python-skills.git
-      ref: 39c8f5eab66ec50324c3efb1e473612c6d4a9545
-    - git: https://github.com/avogadrosg1/go-skills.git
-      ref: 26b727abaa774afc74834eb165d00121b154166e
+    - AvogadroSG1/go-skills
+    - AvogadroSG1/python-skills

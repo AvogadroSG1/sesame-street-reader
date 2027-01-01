@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calibration Session — Sesame Street Reader (Prototype)</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:var(--color-background-primary,light-dark(#fff,#14171c));
+  --bg2:var(--color-background-secondary,light-dark(#f5f7fa,#1c2128));
+  --bg3:var(--color-background-tertiary,light-dark(#eef2f6,#242b35));
+  --fg:var(--color-text-primary,light-dark(#171c22,#e6edf3));
+  --fg2:var(--color-text-secondary,light-dark(#4d5765,#9aa5b4));
+  --bd:var(--color-border-primary,light-dark(#d4dce6,#303947));
+  --ac:var(--color-accent,light-dark(#1d5fd6,#6ba4ff));
+  --ac-fg:var(--color-accent-foreground,#fff);
+  --ok-bg:light-dark(#eaf7ef,#152b20);--ok-fg:light-dark(#146c3a,#7ee2a8);
+  --wn-bg:light-dark(#fff6e5,#2f2513);--wn-fg:light-dark(#8a5300,#f5c26b);
+  --er-bg:light-dark(#fdecec,#33191b);--er-fg:light-dark(#a12329,#ff9499);
+  --r:var(--border-radius-md,10px);--rs:var(--border-radius-sm,6px);
+  --font:var(--font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);
+  --mono:var(--font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);
+}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font)}
+.card{max-width:780px;margin:0 auto;border:1px solid var(--bd);border-radius:var(--r);background:var(--bg);overflow:hidden}
+.proto{padding:7px 14px;background:var(--bg3);border-bottom:1px solid var(--bd);display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:12px;color:var(--fg2)}
+.hdr{padding:14px 16px 12px;border-bottom:1px solid var(--bd);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.hdr h1{margin:0;font-size:16px;font-weight:650}
+.sub{margin:2px 0 0;font-size:12.5px;color:var(--fg2)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row.between{justify-content:space-between}
+.pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid var(--bd);background:var(--bg2);font-size:11.5px;font-weight:550;color:var(--fg2)}
+.pill.ok{background:var(--ok-bg);color:var(--ok-fg);border-color:transparent}
+.pill.warn{background:var(--wn-bg);color:var(--wn-fg);border-color:transparent}
+.pill.err{background:var(--er-bg);color:var(--er-fg);border-color:transparent}
+.steps{display:flex;gap:4px;padding:8px 16px;background:var(--bg2);border-bottom:1px solid var(--bd);font-size:12px}
+.step{padding:4px 10px;border-radius:var(--rs);color:var(--fg2);font-weight:500}
+.step.active{background:var(--bg);color:var(--fg);border:1px solid var(--bd);font-weight:650}
+.body{padding:16px;display:grid;gap:12px}
+.notice{padding:10px 12px;border-radius:var(--rs);border:1px solid var(--bd);background:var(--bg2);font-size:13px}
+.notice.ok{background:var(--ok-bg);color:var(--ok-fg);border-color:transparent}
+.notice.warn{background:var(--wn-bg);color:var(--wn-fg);border-color:transparent}
+.notice.err{background:var(--er-bg);color:var(--er-fg);border-color:transparent}
+.notice strong{display:block;margin-bottom:2px}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.panel{border:1px solid var(--bd);border-radius:var(--rs);padding:12px;background:var(--bg2)}
+.panel h2,.panel h3{margin:0 0 8px;font-size:13.5px;font-weight:650}
+.excerpt{border:1px solid var(--bd);border-radius:var(--rs);padding:13px 15px;background:var(--bg);line-height:1.62}
+.excerpt p{margin:0 0 9px}.excerpt p:last-child{margin-bottom:0}
+.excerpt ul{margin:0 0 9px;padding-left:20px}.excerpt li{margin-bottom:4px}
+.ratings{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+button{font:inherit;cursor:pointer;border-radius:var(--rs);border:1px solid var(--bd);background:var(--bg);color:var(--fg);padding:7px 11px;font-weight:550}
+button:hover:not(:disabled){border-color:var(--ac)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary,button.selected{background:var(--ac);color:var(--ac-fg);border-color:var(--ac)}
+button.sm{padding:4px 8px;font-size:12px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid var(--bd)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--bd);vertical-align:top}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--fg2);font-weight:650}
+.mono{font-family:var(--mono);font-size:12.5px;word-break:break-word}
+.muted{color:var(--fg2);font-size:12.5px}
+details{border:1px solid var(--bd);border-radius:var(--rs);padding:7px 10px;background:var(--bg2);margin-bottom:6px}
+summary{cursor:pointer;font-weight:600;font-size:13px}
+.codebox{margin-top:8px;padding:9px;border-radius:var(--rs);border:1px solid var(--bd);background:var(--bg);font:12px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word}
+.list{margin:6px 0 0;padding-left:18px}.list li{margin-bottom:4px}
+</style>
+</head>
+<body>
+<div id="app" class="card" role="region" aria-label="Calibration Session Card"></div>
+
+<script id="calibration-card-core">
+((root) => {
+  "use strict";
+
+  const PROTOCOL_VERSION = "2026-01-26";
+  const VALID_RATINGS = Object.freeze(["hard_to_read", "like_reading", "too_easy", "skip"]);
+  const LEAF_LABELS = Object.freeze({
+    mean_sentence_length: "Mean Sentence Length",
+    flesch_kincaid_grade: "Flesch-Kincaid Grade Level",
+    max_sentence_length: "Max Sentence Length",
+    "paragraph_length.mean": "Paragraph Length (Mean)",
+    "paragraph_length.max": "Paragraph Length (Max)",
+    mtld: "MTLD (Lexical Diversity)",
+    nominalization_density: "Nominalization Density",
+    prose_comparison: "Prose Comparison Density",
+    mean_t_unit_length: "Mean T-Unit Length",
+    clauses_per_t_unit: "Clauses per T-Unit",
+    requirement_action_density: "Requirement / Action Density",
+    list_as_prose: "List-as-Prose Density",
+    "entity_layer_churn.mean_distinct_entities": "Entity Churn (Mean Distinct)",
+    "entity_layer_churn.transition_rate": "Entity Churn (Transition Rate)",
+    diagrammable_prose: "Diagrammable Prose Density"
+  });
+
+  const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
+
+  function hasServerTools(caps) {
+    if (!caps || typeof caps !== "object") return false;
+    return caps.serverTools === true || (Boolean(caps.serverTools) && typeof caps.serverTools === "object");
+  }
+
+  function canCallTool(caps, toolName) {
+    if (!hasServerTools(caps)) return false;
+    const st = caps.serverTools;
+    if (st && typeof st === "object" && Array.isArray(st.allowedTools)) {
+      return st.allowedTools.includes(toolName);
+    }
+    return true;
+  }
+
+  function formatFloatTarget(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return String(value);
+    const v = Object.is(value, -0) || value === 0 ? 0 : value;
+    const s = String(v);
+    return (!s.includes(".") && !s.includes("e") && !s.includes("E")) ? s + ".0" : s;
+  }
+
+  function createInitialState() {
+    return {
+      initialized: false,
+      view: "loading",
+      hostCapabilities: {},
+      hostContext: { theme: "light", displayMode: "inline", availableDisplayModes: ["inline"] },
+      tier: "pure_go",
+      unavailableDimensions: [],
+      sidecarSetupNote: "",
+      firstWin: null,
+      samples: [],
+      sampleIndex: 0,
+      sampleRatings: {},
+      userDocuments: [],
+      contextDirectory: null,
+      preview: null,
+      selectedLeaves: {},
+      previewStale: false,
+      saveState: "idle",
+      saveError: null,
+      verifiedPreferences: null,
+      sessionOnlySelection: null,
+      handoffSummary: null,
+      busy: false,
+      lastNotice: null
+    };
+  }
+
+  function normalizeStartPayload(payload) {
+    const p = payload && typeof payload === "object" ? payload : {};
+    const userDocuments = Array.isArray(p.user_documents)
+      ? p.user_documents.map((d, i) => ({
+          id: String(d.id || ("doc-" + (i + 1))),
+          label: String(d.label || d.basename || ("Document " + (i + 1))),
+          source_kind: d.source_kind === "path" ? "path" : "inline",
+          path: d.source_kind === "path" && typeof d.path === "string" ? d.path : undefined,
+          directory: typeof d.directory === "string" ? d.directory : undefined,
+          rating: VALID_RATINGS.includes(d.rating) ? d.rating : null
+        }))
+      : [];
+    return {
+      tier: typeof p.tier === "string" ? p.tier : "pure_go",
+      unavailableDimensions: Array.isArray(p.unavailable_dimensions) ? clone(p.unavailable_dimensions) : [],
+      sidecarSetupNote: typeof p.sidecar_setup_note === "string" ? p.sidecar_setup_note : "",
+      firstWin: p.first_win && typeof p.first_win === "object" ? clone(p.first_win) : null,
+      samples: Array.isArray(p.samples) ? clone(p.samples) : [],
+      userDocuments,
+      contextDirectory: typeof p.context_directory === "string" ? p.context_directory : null
+    };
+  }
+
+  function normalizePreviewPayload(payload) {
+    const p = payload && typeof payload === "object" ? payload : {};
+    return {
+      destination: p.destination && typeof p.destination === "object"
+        ? clone(p.destination)
+        : { path: "", exists: false, effect: "create", canonical_toml_rewrite: true },
+      if_match: typeof p.if_match === "string" ? p.if_match : "",
+      proposed: Array.isArray(p.proposed) ? clone(p.proposed) : [],
+      omitted: Array.isArray(p.omitted) ? clone(p.omitted) : [],
+      project_overrides: Array.isArray(p.project_overrides) ? clone(p.project_overrides) : [],
+      context_directory: typeof p.context_directory === "string" ? p.context_directory : null,
+      boundary_notices: Array.isArray(p.boundary_notices) ? clone(p.boundary_notices) : [],
+      user_preferences_patch: p.user_preferences_patch && typeof p.user_preferences_patch === "object"
+        ? clone(p.user_preferences_patch)
+        : {}
+    };
+  }
+
+  function buildObservations(state) {
+    const obs = [];
+    for (const s of state.samples) {
+      const rating = state.sampleRatings[s.id];
+      if (rating && rating !== "skip") {
+        obs.push({ kind: "curated_sample", sample_id: s.id, rating });
+      }
+    }
+    for (const d of state.userDocuments) {
+      if (d.rating && d.rating !== "skip" && d.source_kind === "path" && d.path) {
+        const entry = { kind: "document_path", path: d.path, rating: d.rating };
+        if (d.directory) entry.directory = d.directory;
+        obs.push(entry);
+      }
+    }
+    return obs;
+  }
+
+  function buildMinimalHandoffPayload(state) {
+    // Strictly minimal rating selections: never raw Document prose, never save approval.
+    const curated_ratings = [];
+    const skipped_sample_ids = [];
+    for (const s of state.samples) {
+      const r = state.sampleRatings[s.id];
+      if (r === "skip") skipped_sample_ids.push(s.id);
+      else if (r) curated_ratings.push({ sample_id: s.id, rating: r });
+    }
+    const document_ratings = state.userDocuments
+      .filter((d) => d.rating && d.rating !== "skip")
+      .map((d) => ({ id: d.id, label: d.label, rating: d.rating }));
+    return {
+      handoff_kind: "calibration_ratings_only",
+      auto_save: false,
+      save_approved: false,
+      tier: state.tier,
+      curated_ratings,
+      skipped_sample_ids,
+      document_ratings
+    };
+  }
+
+  function buildSelectedPatch(state) {
+    if (!state.preview || !Array.isArray(state.preview.proposed)) return {};
+    const patch = {};
+    for (const item of state.preview.proposed) {
+      if (!state.selectedLeaves[item.leaf]) continue;
+      // Preserve exact numeric value from structured payload; NEVER parse item.display text.
+      const exactValue = Object.prototype.hasOwnProperty.call(state.preview.user_preferences_patch, item.leaf)
+        ? state.preview.user_preferences_patch[item.leaf]
+        : item.value;
+      if (typeof exactValue !== "number" || !Number.isFinite(exactValue)) {
+        return { __precisionError: "Exact numeric value unavailable for " + item.leaf };
+      }
+      patch[item.leaf] = Object.is(exactValue, -0) ? 0 : exactValue;
+    }
+    return patch;
+  }
+
+  function getSelectedLeafCount(state) {
+    if (!state.preview || !Array.isArray(state.preview.proposed)) return 0;
+    return state.preview.proposed.reduce((n, item) => n + (state.selectedLeaves[item.leaf] ? 1 : 0), 0);
+  }
+
+  function canSaveSelected(state) {
+    if (state.view !== "preview" || state.busy || state.previewStale || state.saveState === "unknown") return false;
+    if (!state.preview || !state.preview.if_match) return false;
+    if (!canCallTool(state.hostCapabilities, "update_target_values")) return false;
+    if (getSelectedLeafCount(state) === 0) return false;
+    return !buildSelectedPatch(state).__precisionError;
+  }
+
+  function canUseSessionOnly(state) {
+    return state.view === "preview" && !state.busy && getSelectedLeafCount(state) > 0;
+  }
+
+  function groupOmittedLeaves(omitted) {
+    const g = {
+      unavailable: [],
+      contradictory_tie: [],
+      contradictory_conflict: [],
+      contradictory_midpoint: [],
+      insufficient_evidence: []
+    };
+    for (const o of (Array.isArray(omitted) ? omitted : [])) {
+      if (o.state === "unavailable") g.unavailable.push(o);
+      else if (o.state === "contradictory") {
+        if (o.subreason === "tie") g.contradictory_tie.push(o);
+        else if (o.subreason === "conflict") g.contradictory_conflict.push(o);
+        else g.contradictory_midpoint.push(o);
+      } else g.insufficient_evidence.push(o);
+    }
+    return g;
+  }
+
+  function isStalePreconditionError(errText, structured) {
+    if (structured && (structured.code === "if_match_mismatch" || structured.stale_preview === true)) return true;
+    const s = String(errText || "").toLowerCase();
+    return s.includes("if_match") || s.includes("stale") || s.includes("changed since preview") || s.includes("precondition");
+  }
+
+  function createBridge(transport) {
+    let nextId = 1;
+    const pending = new Map();
+    const listeners = new Set();
+    const timeoutMs = typeof transport.timeoutMs === "number" ? transport.timeoutMs : 15000;
+    const setTimer = transport.setTimeoutFn || setTimeout;
+    const clearTimer = transport.clearTimeoutFn || clearTimeout;
+
+    function handleMessage(msg) {
+      if (!msg || msg.jsonrpc !== "2.0") return;
+      if (Object.prototype.hasOwnProperty.call(msg, "id") && !msg.method) {
+        const entry = pending.get(msg.id);
+        if (!entry) return;
+        pending.delete(msg.id);
+        clearTimer(entry.timer);
+        if (msg.error) {
+          const e = new Error(msg.error.message || "JSON-RPC error");
+          e.kind = "rpc_error"; e.code = msg.error.code; e.data = msg.error.data;
+          entry.reject(e);
+        } else {
+          entry.resolve(msg.result);
+        }
+        return;
+      }
+      if (msg.method) listeners.forEach((fn) => fn(msg));
+    }
+
+    if (typeof transport.addMessageListener === "function") transport.addMessageListener(handleMessage);
+
+    return {
+      request(method, params, opts) {
+        const id = nextId++;
+        const limit = opts && typeof opts.timeoutMs === "number" ? opts.timeoutMs : timeoutMs;
+        return new Promise((resolve, reject) => {
+          const timer = setTimer(() => {
+            pending.delete(id);
+            const err = new Error("Request timed out waiting for host response (" + method + ")");
+            err.kind = "transport_unknown";
+            reject(err);
+          }, limit);
+          pending.set(id, { resolve, reject, timer });
+          try {
+            transport.postMessage({ jsonrpc: "2.0", id, method, params: params || {} });
+          } catch (sendErr) {
+            pending.delete(id);
+            clearTimer(timer);
+            const err = new Error(sendErr && sendErr.message ? sendErr.message : "Transport send failed");
+            err.kind = "transport_unknown";
+            reject(err);
+          }
+        });
+      },
+      notify: (method, params) => transport.postMessage({ jsonrpc: "2.0", method, params: params || {} }),
+      respond: (id, result) => transport.postMessage({ jsonrpc: "2.0", id, result: result || {} }),
+      onNotification(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+      receive: handleMessage
+    };
+  }
+
+  function createController(transport, onChange) {
+    const bridge = createBridge(transport);
+    let state = createInitialState();
+    const getState = () => clone(state);
+    const emit = () => { if (typeof onChange === "function") onChange(getState()); };
+
+    function applyPreviewResult(sc) {
+      const norm = normalizePreviewPayload(sc);
+      state.preview = norm;
+      state.selectedLeaves = {};
+      for (const item of norm.proposed) state.selectedLeaves[item.leaf] = true;
+      state.previewStale = false;
+      state.saveState = "idle";
+      state.saveError = null;
+      state.verifiedPreferences = null;
+      state.view = "preview";
+      emit();
+    }
+
+    function ingestToolResult(params) {
+      // Read ONLY from structuredContent (never depend on CallToolResult._meta — Cursor #158703).
+      const sc = params && params.structuredContent && typeof params.structuredContent === "object"
+        ? params.structuredContent : null;
+      if (!sc) return;
+      if (sc.kind === "calibration_start" || Array.isArray(sc.samples)) {
+        const norm = normalizeStartPayload(sc);
+        Object.assign(state, norm, {
+          sampleIndex: 0, sampleRatings: {}, preview: null, selectedLeaves: {},
+          previewStale: false, saveState: "idle", saveError: null,
+          verifiedPreferences: null, sessionOnlySelection: null, handoffSummary: null,
+          view: norm.firstWin ? "first_win" : "calibrate"
+        });
+        emit();
+      } else if (sc.kind === "calibration_preview" || (Array.isArray(sc.proposed) && sc.destination)) {
+        applyPreviewResult(sc);
+      }
+    }
+
+    bridge.onNotification((msg) => {
+      if (msg.method === "ui/notifications/tool-result") ingestToolResult(msg.params || {});
+      else if (msg.method === "ui/notifications/host-context-changed" && msg.params) {
+        state.hostContext = Object.assign({}, state.hostContext, msg.params);
+        emit();
+      } else if (msg.method === "ui/resource-teardown" && Object.prototype.hasOwnProperty.call(msg, "id")) {
+        bridge.respond(msg.id, {});
+      }
+    });
+
+    async function initialize() {
+      const res = await bridge.request("ui/initialize", {
+        protocolVersion: PROTOCOL_VERSION,
+        appInfo: { name: "sesame-street-reader-calibration-card", version: "0.1.0-prototype" },
+        appCapabilities: { availableDisplayModes: ["inline"] }
+      });
+      state.initialized = true;
+      state.hostCapabilities = (res && res.hostCapabilities) || {};
+      state.hostContext = Object.assign({}, state.hostContext, (res && res.hostContext) || {});
+      bridge.notify("ui/notifications/initialized", {});
+      emit();
+      return res;
+    }
+
+    async function handoffRatingsToChat() {
+      const payload = buildMinimalHandoffPayload(state);
+      const lines = ["Calibration ratings ready for preview (NOT a save approval — run preview_calibration and display the full preview before saving):"];
+      for (const r of payload.curated_ratings) lines.push("- " + r.sample_id + ": " + r.rating);
+      for (const d of payload.document_ratings) lines.push("- " + d.label + " (" + d.id + "): " + d.rating);
+      if (payload.skipped_sample_ids.length) lines.push("- Skipped: " + payload.skipped_sample_ids.join(", "));
+      const text = lines.join("\n");
+      const channelsUsed = [];
+      state.busy = true;
+      emit();
+      try {
+        if (state.hostCapabilities.updateModelContext) {
+          await bridge.request("ui/update-model-context", { content: [{ type: "text", text: JSON.stringify(payload) }] });
+          channelsUsed.push("ui/update-model-context");
+        }
+        if (state.hostCapabilities.message) {
+          await bridge.request("ui/message", { role: "user", content: [{ type: "text", text }] });
+          channelsUsed.push("ui/message");
+        }
+      } catch (err) {
+        state.lastNotice = { level: "warn", title: "Host chat handoff incomplete", body: ((err && err.message) || "") + " Copy the rating summary below into chat." };
+      }
+      state.busy = false;
+      state.handoffSummary = { payload, text, channelsUsed };
+      state.view = "handoff_sent";
+      emit();
+      return { ok: true, mode: "handoff", payload, channelsUsed };
+    }
+
+    async function requestPreview() {
+      const observations = buildObservations(state);
+      if (observations.length === 0) {
+        state.lastNotice = { level: "warn", title: "Rate at least one sample first", body: "Skipped samples contribute zero Calibration Evidence." };
+        emit();
+        return { ok: false, reason: "no_observations" };
+      }
+      if (!canCallTool(state.hostCapabilities, "preview_calibration")) return await handoffRatingsToChat();
+      state.busy = true; state.lastNotice = null; emit();
+      try {
+        const args = { observations };
+        if (state.contextDirectory) args.context_directory = state.contextDirectory;
+        const res = await bridge.request("tools/call", { name: "preview_calibration", arguments: args });
+        state.busy = false;
+        if (res && res.isError) {
+          const text = (res.content && res.content[0] && res.content[0].text) || "preview_calibration failed.";
+          state.lastNotice = { level: "err", title: "Preview failed", body: text };
+          emit();
+          return { ok: false, reason: "tool_error", error: text };
+        }
+        if (res && res.structuredContent) { applyPreviewResult(res.structuredContent); return { ok: true, preview: getState().preview }; }
+        state.lastNotice = { level: "err", title: "Preview payload missing", body: "Host returned no structuredContent from preview_calibration." };
+        emit();
+        return { ok: false, reason: "missing_structured_content" };
+      } catch (err) {
+        state.busy = false;
+        state.lastNotice = { level: "err", title: "Preview request failed", body: (err && err.message) || "Could not reach preview_calibration." };
+        emit();
+        return { ok: false, reason: err.kind || "error", error: err.message };
+      }
+    }
+
+    async function saveSelected() {
+      if (!canSaveSelected(state)) return { ok: false, reason: "guard_blocked" };
+      const patch = buildSelectedPatch(state);
+      if (patch.__precisionError) {
+        state.saveState = "rejected"; state.saveError = patch.__precisionError; emit();
+        return { ok: false, reason: "precision_error", error: patch.__precisionError };
+      }
+      state.busy = true; state.saveState = "saving"; state.saveError = null; emit();
+      try {
+        const res = await bridge.request("tools/call", {
+          name: "update_target_values",
+          arguments: { scope: "user", set: patch, if_match: state.preview.if_match }
+        });
+        state.busy = false;
+        if (res && res.isError) {
+          const text = (res.content && res.content[0] && res.content[0].text) || "Save rejected. Nothing was written.";
+          const stale = isStalePreconditionError(text, res.structuredContent);
+          state.saveState = "rejected"; state.saveError = text;
+          if (stale) state.previewStale = true;
+          emit();
+          return { ok: false, reason: stale ? "if_match_mismatch" : "tool_error", error: text };
+        }
+        state.saveState = "saved"; state.savedPatch = patch; state.view = "saved"; emit();
+        return { ok: true, savedPatch: patch };
+      } catch (err) {
+        state.busy = false;
+        if (err && err.kind === "transport_unknown") {
+          state.saveState = "unknown";
+          state.saveError = err.message || "Save timed out or disconnected before confirmation.";
+          emit();
+          return { ok: false, reason: "unknown_outcome", error: state.saveError };
+        }
+        const msg = (err && err.message) || "Host rejected update_target_values. Nothing was written.";
+        const stale = isStalePreconditionError(msg, err && err.data);
+        state.saveState = "rejected"; state.saveError = msg;
+        if (stale) state.previewStale = true;
+        emit();
+        return { ok: false, reason: stale ? "if_match_mismatch" : "rpc_rejected", error: msg };
+      }
+    }
+
+    async function verifyCurrentPreferencesReadOnly() {
+      if (!canCallTool(state.hostCapabilities, "list_target_values")) {
+        state.lastNotice = { level: "warn", title: "Manual read-only verification needed", body: "Ask your assistant to run list_target_values (read-only) before refreshing preview." };
+        emit();
+        return { ok: false, reason: "tool_unavailable" };
+      }
+      state.busy = true; emit();
+      try {
+        const res = await bridge.request("tools/call", { name: "list_target_values", arguments: {} });
+        state.busy = false;
+        state.verifiedPreferences = (res && res.structuredContent) || { text: (res && res.content && res.content[0] && res.content[0].text) || "" };
+        emit();
+        return { ok: true, verified: state.verifiedPreferences };
+      } catch (err) {
+        state.busy = false;
+        state.lastNotice = { level: "err", title: "Read-only verification failed", body: (err && err.message) || "Could not read User Preferences." };
+        emit();
+        return { ok: false, reason: "verify_failed", error: err && err.message };
+      }
+    }
+
+    async function useForSessionOnly() {
+      if (!canUseSessionOnly(state)) return { ok: false, reason: "empty_selection" };
+      const patch = buildSelectedPatch(state);
+      if (patch.__precisionError) return { ok: false, reason: "precision_error", error: patch.__precisionError };
+      state.sessionOnlySelection = {
+        patch,
+        leaves: state.preview.proposed.filter((p) => Boolean(state.selectedLeaves[p.leaf])),
+        syncedToModelContext: false
+      };
+      if (state.hostCapabilities.updateModelContext) {
+        try {
+          await bridge.request("ui/update-model-context", {
+            content: [{ type: "text", text: JSON.stringify({ kind: "calibration_session_only_posture", saved_to_disk: false, targets: patch }) }]
+          });
+          state.sessionOnlySelection.syncedToModelContext = true;
+        } catch (_err) {}
+      }
+      state.view = "session_only";
+      emit();
+      return { ok: true, sessionOnly: clone(state.sessionOnlySelection) };
+    }
+
+    return {
+      bridge, getState, initialize, ingestToolResult,
+      reportSize: (w, h) => { if (state.initialized) bridge.notify("ui/notifications/size-changed", { width: Math.round(w), height: Math.round(h) }); },
+      skipFirstWin: () => { state.view = "calibrate"; emit(); },
+      openFirstWin: () => { if (state.firstWin) { state.view = "first_win"; emit(); } },
+      goToSample: (idx) => { if (idx >= 0 && idx < state.samples.length) { state.sampleIndex = idx; emit(); } },
+      rateCurrentSample: (rating) => {
+        if (!VALID_RATINGS.includes(rating) || !state.samples[state.sampleIndex]) return;
+        state.sampleRatings[state.samples[state.sampleIndex].id] = rating;
+        if (state.sampleIndex < state.samples.length - 1) state.sampleIndex += 1;
+        emit();
+      },
+      rateSampleById: (id, rating) => { if (VALID_RATINGS.includes(rating)) { state.sampleRatings[id] = rating; emit(); } },
+      toggleLeaf: (leaf, checked) => { if (state.preview) { state.selectedLeaves[leaf] = Boolean(checked); emit(); } },
+      setAllLeaves: (checked) => { if (state.preview) { for (const p of state.preview.proposed) state.selectedLeaves[p.leaf] = Boolean(checked); emit(); } },
+      requestPreview, handoffRatingsToChat, saveSelected, verifyCurrentPreferencesReadOnly, useForSessionOnly,
+      cancelSession: () => { state.busy = false; state.sessionOnlySelection = null; state.view = "cancelled"; emit(); return { ok: true }; },
+      backToCalibrate: () => { state.view = "calibrate"; emit(); }
+    };
+  }
+
+  const exported = {
+    PROTOCOL_VERSION, VALID_RATINGS, LEAF_LABELS, formatFloatTarget, hasServerTools, canCallTool,
+    buildObservations, buildMinimalHandoffPayload, buildSelectedPatch, getSelectedLeafCount,
+    canSaveSelected, canUseSessionOnly, groupOmittedLeaves, createController
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = exported;
+  else root.CalibrationCardCore = exported;
+})(typeof globalThis !== "undefined" ? globalThis : window);
+</script>
+
+<script id="calibration-card-ui">
+(() => {
+  "use strict";
+  const Core = window.CalibrationCardCore;
+  const appEl = document.getElementById("app");
+  const isStandalone = window.parent === window;
+
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === undefined || v === null || v === false) continue;
+        if (k === "class") node.className = v;
+        else if (k === "checked") node.checked = Boolean(v);
+        else if (k === "disabled") node.disabled = Boolean(v);
+        else if (k === "onClick") node.addEventListener("click", v);
+        else if (k === "onChange") node.addEventListener("change", v);
+        else node.setAttribute(k, String(v));
+      }
+    }
+    for (const c of (Array.isArray(children) ? children : [children])) {
+      if (c === undefined || c === null || c === false) continue;
+      node.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+    }
+    return node;
+  }
+
+  function renderPlainMarkdown(text) {
+    const box = el("div", { class: "excerpt" });
+    for (const blk of String(text || "").trim().split(/\n\s*\n/)) {
+      const lines = blk.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (!lines.length) continue;
+      if (lines.every((l) => l.startsWith("- ") || l.startsWith("* "))) {
+        box.appendChild(el("ul", null, lines.map((l) => el("li", null, l.slice(2)))));
+      } else {
+        box.appendChild(el("p", null, lines.join(" ")));
+      }
+    }
+    return box;
+  }
+
+  const DEMO_START = {
+    kind: "calibration_start",
+    tier: "pure_go",
+    unavailable_dimensions: ["T-Units & Actions (spaCy)", "Entity Churn & Diagrammable Prose (spaCy+GLiNER)"],
+    sidecar_setup_note: "7 optional Sidecar metrics are unavailable because local spaCy/GLiNER models are not installed. Calibration stays read-only and never downloads models automatically.",
+    context_directory: "/Users/example/work/gateway-docs",
+    first_win: {
+      note: "One fact-preserving rewrite toward a lighter Reading Load Posture — excluded from Calibration Evidence and not a prescribed Target Value.",
+      edits: ["Split one 44-Word compound sentence into three direct sentences.", "Replaced nominalized phrases with concrete verbs."],
+      before_markdown: "Before initiating regional gateway failover during elevated latency incidents, on-call engineers must perform verification of replica lag metrics, confirm that circuit-breaker counters remain below saturation, and coordinate traffic-drain execution with the routing service so queued client requests complete cleanly without premature connection resets.",
+      after_markdown: "Before failing over a regional gateway during a latency incident, check replica lag first. Confirm that circuit-breaker counters stay below saturation. Then drain traffic through the routing service so queued requests finish without abrupt connection resets.",
+      deltas: [
+        { leaf: "mean_sentence_length", before: "44.0", after: "12.7", status: "ok" },
+        { leaf: "max_sentence_length", before: "44", after: "14", status: "ok" },
+        { leaf: "flesch_kincaid_grade", before: "21.4", after: "9.1", status: "ok" },
+        { leaf: "mean_t_unit_length", before: "unavailable", after: "unavailable", status: "unavailable" }
+      ]
+    },
+    samples: [
+      { id: "S1", title: "Sample 1 — API Gateway Timeout Rollout", tier: "pure_go", markdown: "The gateway team updated request timeouts for public API routes this week. Each route now uses a five-second read timeout. Upstream services that miss that window return a clear retry status.\n\nOperators can inspect timeout counts on the gateway dashboard. Alerts fire when retry volume rises across two regions. Rollback takes one config flag and finishes in under two minutes." },
+      { id: "S2", title: "Sample 2 — API Gateway Timeout Guide", tier: "pure_go", markdown: "Public API routes apply a five-second read timeout between the edge gateway and regional upstream pools, allowing healthy retries to recover from brief queue spikes without holding worker threads open indefinitely.\n\nWhen retry volume climbs across two availability zones, the alert router notifies the service owner with the affected route prefix and recent tail latency." },
+      { id: "S3", title: "Sample 3 — API Gateway Timeout Specification", tier: "pure_go", markdown: "Notwithstanding legacy client retry schedules that assume persistent socket retention across intermediate load balancers, the edge gateway enforces a uniform five-second upstream read timeout across all public routes unless a service owner registers a signed manifest exception whose propagation through the control plane, regional envoy clusters, and health-check probes has completed prior to traffic shifting." }
+    ],
+    user_documents: [{ id: "doc-1", label: "runbook-failover.md", source_kind: "path", path: "/Users/example/work/gateway-docs/runbook-failover.md", rating: "like_reading" }]
+  };
+
+  const makeDemoPreview = (etag) => ({
+    kind: "calibration_preview",
+    destination: { path: "/Users/example/.config/sesame-street-reader/cogload-preferences.toml", exists: true, effect: "update", canonical_toml_rewrite: true },
+    if_match: etag,
+    context_directory: "/Users/example/work/gateway-docs",
+    boundary_notices: ["Project Config discovery stopped at Folder Grant /Users/example/work/gateway-docs."],
+    project_overrides: [{ leaf: "mean_sentence_length", value: 14, display: "14.0", path: "/Users/example/work/gateway-docs/.cogload-preferences.toml" }],
+    proposed: [
+      { leaf: "mean_sentence_length", value: 15, display: "15.0", current_user_display: "18.0", delta_display: "-3.0", evidence: "anchored", counts: { like: 2, hard: 1, easy: 1 } },
+      { leaf: "max_sentence_length", value: 18, display: "18", current_user_display: null, delta_display: "new", evidence: "bracketed", counts: { like: 0, hard: 1, easy: 1 } },
+      { leaf: "prose_comparison", value: 0.00125, display: "0.00125", current_user_display: null, delta_display: "new", evidence: "single_anchor", counts: { like: 1, hard: 1, easy: 0 } }
+    ],
+    omitted: [
+      { leaf: "mean_t_unit_length", state: "unavailable", reason: "spaCy model not installed", current_user_display: "17.5" },
+      { leaf: "nominalization_density", state: "contradictory", subreason: "tie", reason: "Equal medians (like == hard)", current_user_display: "3.0" },
+      { leaf: "flesch_kincaid_grade", state: "contradictory", subreason: "conflict", reason: "Reversed medians (like > hard)", current_user_display: null },
+      { leaf: "paragraph_length.max", state: "contradictory", subreason: "unrepresentable_midpoint", reason: "Integer midpoint lands on bound", current_user_display: null },
+      { leaf: "mtld", state: "insufficient_evidence", reason: "Requires >=1 usable like_reading sample (>=100 eligible Words)", current_user_display: "82.0" }
+    ],
+    user_preferences_patch: { mean_sentence_length: 15, max_sentence_length: 18, prose_comparison: 0.00125 }
+  });
+
+  let demoScenario = "full";
+  let demoVersion = 1;
+  let controller = null;
+
+  function createDemoTransport(scenario) {
+    let listener = null;
+    return {
+      timeoutMs: 250,
+      addMessageListener: (fn) => { listener = fn; },
+      postMessage(msg) {
+        if (!listener) return;
+        const reply = (res, delay = 12) => setTimeout(() => listener({ jsonrpc: "2.0", id: msg.id, result: res }), delay);
+        if (msg.method === "ui/initialize") {
+          reply({
+            hostCapabilities: scenario === "degraded"
+              ? { serverTools: false, message: true, updateModelContext: true }
+              : { serverTools: true, message: true, updateModelContext: true },
+            hostContext: { theme: "light", displayMode: "inline", availableDisplayModes: ["inline"] }
+          }, 10);
+          setTimeout(() => listener({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent: DEMO_START } }), 25);
+        } else if (msg.method === "tools/call") {
+          const { name, arguments: args } = msg.params || {};
+          if (name === "preview_calibration") reply({ structuredContent: makeDemoPreview("etag-v" + demoVersion) });
+          else if (name === "update_target_values") {
+            if (scenario === "timeout") return;
+            if (scenario === "stale" && args.if_match === "etag-v1") {
+              demoVersion = 2;
+              reply({ isError: true, content: [{ type: "text", text: "User Preferences changed since preview (if_match mismatch). Nothing was written." }], structuredContent: { code: "if_match_mismatch", stale_preview: true } });
+            } else reply({ structuredContent: { saved: true, scope: "user", set: args.set } });
+          } else if (name === "list_target_values") {
+            reply({ structuredContent: { user_file: "/Users/example/.config/sesame-street-reader/cogload-preferences.toml", targets: { mean_sentence_length: "18.0", nominalization_density: "3.0", mtld: "82.0" } } });
+          }
+        } else if (msg.method === "ui/update-model-context" || msg.method === "ui/message") reply({});
+      }
+    };
+  }
+
+  function startSession(scenario) {
+    demoScenario = scenario || "full";
+    demoVersion = 1;
+    const transport = isStandalone
+      ? createDemoTransport(demoScenario)
+      : { timeoutMs: 15000, addMessageListener: (fn) => window.addEventListener("message", (ev) => { if (ev.source === window.parent) fn(ev.data); }), postMessage: (msg) => window.parent.postMessage(msg, "*") };
+    controller = Core.createController(transport, render);
+    controller.initialize();
+  }
+
+  function renderFirstWin(state) {
+    const fw = state.firstWin;
+    return el("div", { class: "body" }, [
+      el("div", { class: "notice" }, [el("strong", null, "Quick Orientation — Pure-Go Led Live Example"), fw.note]),
+      el("div", { class: "split" }, [
+        el("div", { class: "panel" }, [el("h2", null, "Before"), renderPlainMarkdown(fw.before_markdown)]),
+        el("div", { class: "panel" }, [el("h2", null, "After (Fact-Preserving Edit)"), renderPlainMarkdown(fw.after_markdown)])
+      ]),
+      el("div", { class: "panel" }, [
+        el("h3", null, "Concrete Edits & Live Measured Deltas"),
+        el("ul", { class: "list" }, (fw.edits || []).map((t) => el("li", null, t))),
+        el("table", null, [
+          el("thead", null, el("tr", null, [el("th", null, "Metric"), el("th", null, "Before"), el("th", null, "After")])),
+          el("tbody", null, (fw.deltas || []).map((d) => el("tr", null, [
+            el("td", null, Core.LEAF_LABELS[d.leaf] || d.leaf),
+            el("td", { class: "mono" }, d.status === "unavailable" ? "unavailable" : d.before),
+            el("td", { class: "mono" }, d.status === "unavailable" ? "unavailable" : d.after)
+          ])))
+        ])
+      ]),
+      el("div", { class: "actions" }, [
+        el("button", { onClick: () => controller.cancelSession() }, "Cancel"),
+        el("div", { class: "row" }, [
+          el("button", { onClick: () => controller.skipFirstWin() }, "Skip orientation"),
+          el("button", { class: "primary", onClick: () => controller.skipFirstWin() }, "Continue to Calibration")
+        ])
+      ])
+    ]);
+  }
+
+  function renderCalibrate(state) {
+    const cur = state.samples[state.sampleIndex];
+    const rated = Object.values(state.sampleRatings).filter((r) => r && r !== "skip").length;
+    const skipped = Object.values(state.sampleRatings).filter((r) => r === "skip").length;
+    const direct = Core.canCallTool(state.hostCapabilities, "preview_calibration");
+    const items = [];
+    if (state.lastNotice) items.push(el("div", { class: "notice " + state.lastNotice.level }, [el("strong", null, state.lastNotice.title), state.lastNotice.body]));
+    if (state.sidecarSetupNote) items.push(el("div", { class: "notice" }, [el("strong", null, "Active Runtime Tier: " + state.tier), state.sidecarSetupNote]));
+    if (state.userDocuments.length) {
+      items.push(el("div", { class: "panel" }, [
+        el("h3", null, "Attached User Documents (Path 1)"),
+        el("p", { class: "muted" }, "Shared with Curated Samples in one preview flow. Folder Grants apply; raw Document prose is never echoed."),
+        el("ul", { class: "list" }, state.userDocuments.map((d) => el("li", null, d.label + " — rating: " + (d.rating || "unrated"))))
+      ]));
+    }
+    if (cur) {
+      const chosen = state.sampleRatings[cur.id];
+      items.push(el("div", { class: "panel" }, [
+        el("div", { class: "row between", style: "margin-bottom:8px" }, [
+          el("strong", null, cur.title),
+          el("span", { class: "pill" }, "Item " + (state.sampleIndex + 1) + " of " + state.samples.length + " • " + rated + " rated, " + skipped + " skipped")
+        ]),
+        renderPlainMarkdown(cur.markdown)
+      ]));
+      const choices = [["hard_to_read", "Hard to read"], ["like_reading", "I like reading this"], ["too_easy", "Too easy"], ["skip", "Skip"]];
+      items.push(el("div", { class: "ratings" }, choices.map(([k, lbl]) => el("button", {
+        class: chosen === k ? "selected" : "",
+        disabled: state.busy,
+        onClick: () => controller.rateCurrentSample(k)
+      }, lbl))));
+      items.push(el("div", { class: "row" }, [
+        el("button", { class: "sm", disabled: state.sampleIndex === 0, onClick: () => controller.goToSample(state.sampleIndex - 1) }, "Previous"),
+        el("button", { class: "sm", disabled: state.sampleIndex >= state.samples.length - 1, onClick: () => controller.goToSample(state.sampleIndex + 1) }, "Next"),
+        state.firstWin ? el("button", { class: "sm", onClick: () => controller.openFirstWin() }, "First Win") : null
+      ]));
+    }
+    items.push(el("div", { class: "actions" }, [
+      el("button", { onClick: () => controller.cancelSession() }, "Cancel"),
+      el("button", { class: "primary", disabled: state.busy || Core.buildObservations(state).length === 0, onClick: () => controller.requestPreview() },
+        direct ? "Preview Target Values" : "Hand off ratings to chat")
+    ]));
+    return el("div", { class: "body" }, items);
+  }
+
+  function renderPreview(state) {
+    const p = state.preview;
+    const selCount = Core.getSelectedLeafCount(state);
+    const ovMap = Object.fromEntries((p.project_overrides || []).map((o) => [o.leaf, o]));
+    const grp = Core.groupOmittedLeaves(p.omitted);
+    const items = [];
+
+    if (state.saveState === "unknown") {
+      items.push(el("div", { class: "notice warn" }, [
+        el("strong", null, "Save outcome is unknown — do not retry blindly"),
+        (state.saveError || "Request timed out or disconnected.") + " Verify current User Preferences read-only before running a fresh preview."
+      ]));
+      items.push(el("div", { class: "row" }, [
+        el("button", { class: "primary", disabled: state.busy, onClick: () => controller.verifyCurrentPreferencesReadOnly() }, "Verify current User Preferences (read-only)"),
+        el("button", { disabled: state.busy, onClick: () => controller.requestPreview() }, "Run fresh preview")
+      ]));
+      if (state.verifiedPreferences) {
+        items.push(el("div", { class: "panel" }, [el("h3", null, "Verified Current User Preferences (Read-Only)"), el("div", { class: "codebox" }, JSON.stringify(state.verifiedPreferences, null, 2))]));
+      }
+    } else if (state.saveState === "rejected") {
+      items.push(el("div", { class: "notice err" }, [
+        el("strong", null, state.previewStale ? "Preview is stale — approval invalidated (nothing was written)" : "Save rejected (nothing was written)"),
+        state.saveError || "The server refused the edit."
+      ]));
+      if (state.previewStale) {
+        items.push(el("div", { class: "row" }, el("button", { class: "primary", disabled: state.busy, onClick: () => controller.requestPreview() }, "Refresh preview")));
+      }
+    }
+
+    items.push(el("div", { class: "panel" }, [
+      el("div", { class: "row between", style: "margin-bottom:6px" }, [
+        el("strong", null, "Destination: User Preferences"),
+        el("span", { class: state.previewStale ? "pill err" : "pill ok" }, state.previewStale ? "Stale snapshot — refresh required" : "Bound to file snapshot (if_match)")
+      ]),
+      el("div", { class: "mono" }, p.destination.path || "(unresolved destination)"),
+      el("p", { class: "muted", style: "margin:6px 0 0" }, (p.destination.effect === "create" ? "Will create new file." : "Will update existing file.") + " Set-only merge; canonical TOML rewrite does not preserve comments.")
+    ]));
+
+    items.push(el("div", { class: "panel" }, [
+      el("div", { class: "row between", style: "margin-bottom:8px" }, [
+        el("h2", { style: "margin:0" }, "Proposed Target Values (" + selCount + " of " + p.proposed.length + " selected)"),
+        el("div", { class: "row" }, [
+          el("button", { class: "sm", onClick: () => controller.setAllLeaves(true) }, "Select all"),
+          el("button", { class: "sm", onClick: () => controller.setAllLeaves(false) }, "Clear all")
+        ])
+      ]),
+      el("table", null, [
+        el("thead", null, el("tr", null, ["Save", "Metric Leaf", "Current", "Proposed", "Evidence"].map((h) => el("th", null, h)))),
+        el("tbody", null, p.proposed.map((item) => {
+          const ov = ovMap[item.leaf];
+          const c = item.counts || { like: 0, hard: 0, easy: 0 };
+          return el("tr", null, [
+            el("td", null, el("input", { type: "checkbox", checked: Boolean(state.selectedLeaves[item.leaf]), disabled: state.busy || state.saveState === "unknown", "aria-label": "Select " + item.leaf, onChange: (ev) => controller.toggleLeaf(item.leaf, ev.target.checked) })),
+            el("td", null, [el("div", null, Core.LEAF_LABELS[item.leaf] || item.leaf), el("div", { class: "mono muted" }, item.leaf), ov ? el("span", { class: "pill warn", style: "margin-top:4px" }, "Project Config wins: " + ov.display) : null]),
+            el("td", { class: "mono" }, item.current_user_display || "unset"),
+            el("td", { class: "mono" }, [el("strong", null, item.display), item.delta_display ? el("div", { class: "muted" }, item.delta_display) : null]),
+            el("td", null, [el("span", { class: "pill" }, item.evidence), el("div", { class: "muted" }, "L:" + c.like + " H:" + c.hard + " E:" + c.easy)])
+          ]);
+        }))
+      ])
+    ]));
+
+    items.push(el("div", { class: "panel" }, [
+      el("h3", null, "Project Config Overrides & Context"),
+      el("p", { class: "muted", style: "margin:0 0 6px" }, p.context_directory ? "Inspected context directory: " + p.context_directory : "No project folder was inspected."),
+      (p.project_overrides || []).length
+        ? el("ul", { class: "list" }, p.project_overrides.map((ov) => el("li", null, (Core.LEAF_LABELS[ov.leaf] || ov.leaf) + " = " + ov.display + " (" + ov.path + ")")))
+        : el("p", { class: "muted", style: "margin:0" }, "No winning Project Config overrides detected."),
+      (p.boundary_notices || []).length ? el("ul", { class: "list muted" }, p.boundary_notices.map((n) => el("li", null, n))) : null
+    ]));
+
+    const omitDefs = [
+      ["Unavailable (model not installed)", grp.unavailable],
+      ["Contradictory — Tie", grp.contradictory_tie],
+      ["Contradictory — Conflict", grp.contradictory_conflict],
+      ["Contradictory — Unrepresentable midpoint", grp.contradictory_midpoint],
+      ["Insufficient evidence", grp.insufficient_evidence]
+    ].filter(([, list]) => list.length > 0);
+    if (omitDefs.length) {
+      items.push(el("div", null, omitDefs.map(([title, list]) => el("details", null, [
+        el("summary", null, title + " (" + list.length + ")"),
+        el("ul", { class: "list" }, list.map((o) => el("li", null, (Core.LEAF_LABELS[o.leaf] || o.leaf) + " (" + (o.state === "unavailable" ? "unavailable" : "omitted") + "): " + o.reason + (o.current_user_display ? " — existing kept: " + o.current_user_display : " — remains unset"))))
+      ]))));
+    }
+
+    if (selCount === 0) {
+      items.push(el("div", { class: "notice warn" }, [el("strong", null, "No proposed leaves selected"), "Select at least one proposed Target Value to save or use for this session only, or click Cancel."]));
+    }
+
+    items.push(el("div", { class: "actions" }, [
+      el("div", { class: "row" }, [
+        el("button", { onClick: () => controller.cancelSession() }, "Cancel"),
+        el("button", { onClick: () => controller.backToCalibrate() }, "Back to samples")
+      ]),
+      el("div", { class: "row" }, [
+        el("button", { disabled: !Core.canUseSessionOnly(state), onClick: () => controller.useForSessionOnly() }, "Use for this session only"),
+        el("button", { class: "primary", disabled: !Core.canSaveSelected(state), onClick: () => controller.saveSelected() }, "Save selected leaves to User Preferences")
+      ])
+    ]));
+    return el("div", { class: "body" }, items);
+  }
+
+  function renderTerminal(state) {
+    if (state.view === "saved") {
+      return el("div", { class: "body" }, [
+        el("div", { class: "notice ok" }, [el("strong", null, "Saved to User Preferences"), "Updated " + (state.preview?.destination?.path || "User Preferences") + " via set-only merge."]),
+        el("div", { class: "panel" }, [el("h3", null, "Written Target Values"), el("ul", { class: "list" }, Object.entries(state.savedPatch || {}).map(([k, v]) => el("li", { class: "mono" }, k + " = " + (state.preview?.proposed.find((p) => p.leaf === k)?.display || String(v)))))])
+      ]);
+    }
+    if (state.view === "session_only") {
+      return el("div", { class: "body" }, [
+        el("div", { class: "notice ok" }, [el("strong", null, "Session-only Reading Load Posture active (no disk write)"), "Saved User Preferences were not modified."]),
+        el("div", { class: "panel" }, [el("h3", null, "Session-Only vs. Saved User Preferences"), el("ul", { class: "list" }, (state.sessionOnlySelection.leaves || []).map((i) => el("li", { class: "mono" }, i.leaf + ": session=" + i.display + " (saved=" + (i.current_user_display || "unset") + ")")))])
+      ]);
+    }
+    if (state.view === "handoff_sent") {
+      const h = state.handoffSummary;
+      return el("div", { class: "body" }, [
+        el("div", { class: "notice warn" }, [el("strong", null, "Ratings handed off to chat (preview required before save)"), "Minimal ratings prepared without raw Document prose and without save approval. If your host prefills chat without sending (e.g. VS Code), press Send."]),
+        el("div", { class: "panel" }, [el("h3", null, "Handoff Summary (" + (h.channelsUsed.join(", ") || "manual copy") + ")"), el("div", { class: "codebox" }, h.text)]),
+        el("div", { class: "actions" }, [el("button", { onClick: () => controller.backToCalibrate() }, "Back to ratings"), el("button", { onClick: () => controller.cancelSession() }, "Cancel")])
+      ]);
+    }
+    return el("div", { class: "body" }, el("div", { class: "notice" }, [el("strong", null, "Calibration cancelled"), "Nothing was written and no session override was applied."]));
+  }
+
+  function render(state) {
+    appEl.textContent = "";
+    if (isStandalone) {
+      const scenarios = [["full", "Full serverTools"], ["degraded", "No serverTools"], ["stale", "Stale if_match"], ["timeout", "Timeout (unknown)"]];
+      appEl.appendChild(el("div", { class: "proto" }, [
+        el("span", null, "PROTOTYPE — Standalone Sandbox Demo"),
+        el("div", { class: "row" }, scenarios.map(([id, lbl]) => el("button", { class: "sm" + (demoScenario === id ? " selected" : ""), onClick: () => startSession(id) }, lbl)))
+      ]));
+    }
+    const direct = Core.hasServerTools(state.hostCapabilities);
+    appEl.appendChild(el("div", { class: "hdr" }, [
+      el("div", null, [el("h1", null, "Reading Load Calibration"), el("p", { class: "sub" }, "Rate short excerpts for your Reading Load Posture, then review exact Target Values before saving.")]),
+      el("div", { class: "row" }, [el("span", { class: "pill" }, "Tier: " + state.tier), el("span", { class: direct ? "pill ok" : "pill warn" }, direct ? "Direct serverTools" : "Degraded (chat handoff)")])
+    ]));
+    if (state.view === "first_win" || state.view === "calibrate" || state.view === "preview") {
+      appEl.appendChild(el("div", { class: "steps" }, [["first_win", "1. First Win"], ["calibrate", "2. Rate Samples"], ["preview", "3. Preview & Save"]].map(([id, lbl]) => el("span", { class: "step" + (state.view === id ? " active" : "") }, lbl))));
+    }
+    if (state.view === "loading") appEl.appendChild(el("div", { class: "body" }, el("div", { class: "notice" }, "Waiting for MCP Host calibration payload...")));
+    else if (state.view === "first_win" && state.firstWin) appEl.appendChild(renderFirstWin(state));
+    else if (state.view === "calibrate") appEl.appendChild(renderCalibrate(state));
+    else if (state.view === "preview" && state.preview) appEl.appendChild(renderPreview(state));
+    else appEl.appendChild(renderTerminal(state));
+    if (controller) { const r = appEl.getBoundingClientRect(); controller.reportSize(r.width, r.height); }
+  }
+
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => { if (controller) { const r = appEl.getBoundingClientRect(); controller.reportSize(r.width, r.height); } }).observe(appEl);
+  }
+  startSession("full");
+})();
+</script>
+</body>
+</html>

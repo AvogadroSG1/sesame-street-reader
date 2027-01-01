@@ -1,0 +1,1276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configure Sesame Street Reader — interactive mockup</title>
+<style>
+:root{color-scheme:light;--ink:#152c2a;--muted:#465d57;--line:#cddbd5;--paper:#fff;--ground:#f4f7f3;--wash:#e4f3ed;--accent:#05644f;--warn:#6b410a;--warn-bg:#fff2d8;--serif:Georgia,serif;--radius:1.05rem}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}button,input,select{font:inherit;color:inherit}button,select,input[type=range],input[type=checkbox],summary{cursor:pointer}button:disabled,input:disabled{cursor:not-allowed;opacity:.55}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}button{background:var(--paper);padding:.55rem .9rem;border:1px solid var(--line);border-radius:.55rem;font-weight:680;min-height:2.7rem;text-align:left}button:hover:not(:disabled){border-color:var(--accent)}button.primary{background:var(--accent);border-color:var(--accent);color:white}button.primary:hover:not(:disabled){background:#064e3e}button.quiet{background:transparent;border-color:transparent;color:var(--accent)}button[aria-current=step],button[aria-pressed=true]{border-color:var(--accent);background:var(--wash);color:var(--accent)}input[type=range],input[type=checkbox]{accent-color:var(--accent)}input[type=number],select,.nudge{background:var(--paper);border:1px solid var(--line);border-radius:.45rem;padding:.48rem .56rem;max-width:100%;width:auto}input[type=number]{width:7rem}select{min-width:0}h1,h2,h3,p,figure{margin:0}h1,h2{line-height:1.12}h1{font:700 clamp(1.9rem,4.5vw,3.25rem)/1.05 var(--serif);letter-spacing:-.035em}h2{font:700 clamp(1.65rem,3vw,2.5rem)/1.12 var(--serif);letter-spacing:-.025em}h3{font-size:1.03rem;line-height:1.3}small,.muted{color:var(--muted)}code{overflow-wrap:anywhere}summary{font-weight:650;color:var(--accent)}summary+*{margin-top:.75rem}[hidden]{display:none!important}
+.mast{background:#15342e;color:#fff}.mast-inner,.wrap{max-width:94rem;margin:auto;padding-inline:clamp(1rem,3vw,2.7rem)}.mast-inner{padding-block:1.1rem 1.25rem;display:grid;gap:.45rem}.brand,.eyebrow{font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;font-weight:800}.brand{color:#adf0d8}.mast p{color:#d5e6dc}.wrap{padding-block:1.15rem 3rem}.stack{display:grid;gap:1rem;align-content:start;min-width:0}.compact{gap:.55rem}.row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}.card,.paper{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(.82rem,2vw,1.45rem);min-width:0}.callout{background:var(--wash);border:1px solid #b8dacf;border-radius:.65rem;padding:.7rem .85rem}.warning{background:var(--warn-bg);border-color:#e9cf9c;color:var(--warn)}.pill{border-radius:2rem;padding:.15rem .58rem;background:var(--wash);color:var(--accent);font-size:.79rem;font-weight:750;white-space:nowrap}.eyebrow{color:var(--accent)}.stage p{max-width:67ch}.pane{max-width:65rem;margin-inline:auto;width:100%}.section-head{padding-bottom:.7rem;border-bottom:1px solid var(--line)}.actionbar{padding-top:.8rem;border-top:1px solid var(--line)}.choice{display:flex;align-items:flex-start;gap:.65rem;padding:.52rem .62rem;border:1px solid var(--line);border-radius:.6rem}.choice input{flex:none;margin-top:.38em}.choice small{display:block;margin-left:0}.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}.reader-grid{display:grid;grid-template-columns:minmax(15.2rem,19rem) minmax(0,1fr);gap:1rem;align-items:start}.progress{list-style:none;display:flex;flex-wrap:wrap;gap:.4rem 1rem;margin:0;padding:0 0 .8rem;border-bottom:1px solid var(--line);color:var(--muted)}.progress li{font-size:.85rem;font-weight:650}.progress li[aria-current=step]{color:var(--accent);text-decoration:underline;text-underline-offset:.35rem;text-decoration-thickness:2px}.progress b{padding-right:.25rem}.dial+.dial{border-top:1px solid var(--line);padding-top:.7rem}.dial output{font-size:.83rem;font-weight:750;color:var(--accent)}.range{display:grid;gap:.15rem}.range input{width:100%;margin:.2rem 0}.range-ends{display:flex;justify-content:space-between;gap:.3rem;font-size:.73rem;color:var(--muted)}.paper.original{border-top:4px solid #869a91}.paper.rewrite{border-top:4px solid var(--accent)}.paper h3{min-height:1.3em}.sample{font:1.025rem/1.66 var(--serif);overflow-wrap:break-word}.sample>*+*{margin-top:.75rem}.sample h3,.sample h4{font:700 1.1rem/1.25 system-ui,sans-serif;margin-block:.65rem .35rem}.sample ul,.sample ol{padding-left:1.3rem}.sample table,.sample-table{font: .84rem/1.4 system-ui,sans-serif;max-width:100%}.sample-flow{padding:.6rem;background:var(--wash);border-radius:.55rem;font: .88rem/1.5 system-ui,sans-serif}.sample-flow svg{display:block;max-width:100%;height:auto}.lesson-preview{min-height:10rem;padding:1rem;background:#f5f8f4;border-radius:.8rem;border:1px solid var(--line)}.lesson-focus,mark{background:#c8ecd9;color:var(--ink);padding:.07rem .14rem;border-radius:.16rem}.lesson-block{border-inline-start:3px solid var(--accent);padding-inline-start:.65rem}.step-tabs{display:flex;gap:.4rem;flex-wrap:wrap}.step-tabs button{font-size:.86rem}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;vertical-align:top;padding:.5rem .55rem;border-bottom:1px solid var(--line)}th{font-size:.83rem}tbody th{font-size:.91rem}td small{display:block}.number{white-space:nowrap}.removed{color:var(--warn)}.lab{margin-top:1.45rem;text-align:left}.lab button{font-size:.87rem}.lab summary{font-size:.89rem}.lab-choice{display:flex;flex:1 1 12rem;flex-direction:column;align-items:flex-start;gap:.12rem}.lab-choice small{font-weight:400}.labdetails{color:var(--muted)}.pending-card{display:grid;place-content:center;min-height:13rem;border-style:dashed}.unknown{font-style:italic}.receipt-list{margin:0;padding-inline-start:1.4rem}.pref-path{font-size:.87rem}.stage h2{scroll-margin-top:.65rem}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.flow-node{padding:.5rem .6rem;border:1px solid #a6cbbb;border-radius:.45rem;background:var(--paper)}.flow-arrow{text-align:center;color:var(--accent);font-weight:750}.flow-branches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.45rem}
+@media(max-width:60rem){.reader-grid{grid-template-columns:1fr}.reader-grid>.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.reader-grid>.controls>.row,.reader-grid>.controls>.callout,.reader-grid>.controls>details,.reader-grid>.controls>.section-head{grid-column:1/-1}}@media(max-width:39rem){.split,.reader-grid>.controls{grid-template-columns:1fr}.row button.primary{flex-grow:1}.card,.paper{padding:.77rem}.mast-inner p{font-size:.9rem}.step-tabs button{min-height:2.3rem}.pref-path{font-size:.78rem}}
+tbody th small{display:block}
+::selection{background:#b6e5d1;color:var(--ink)}
+.mast-inner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem 1rem;padding-block:1rem}
+.mast h1{font:750 1.15rem/1.35 system-ui,sans-serif;letter-spacing:-.02em}
+.mast p{font-size:.85rem}
+.stage{padding-block:.35rem .15rem}
+.welcome{max-width:50rem;margin-block:clamp(1rem,5vw,4rem);gap:1.2rem}
+.welcome .stage p,.welcome .callout p{max-width:56ch}
+.welcome .stage p{font-size:1.1rem;color:var(--ink)}
+.tour-note{padding-inline:clamp(.82rem,2vw,1.45rem)}
+.tour-example .stage h2{max-width:36ch;text-wrap:balance}
+.tour-step{font-size:.86rem}
+.tour-pair{grid-template-areas:"original rewrite" "actions actions"}
+.tour-original{grid-area:original}
+.tour-reveal{grid-area:rewrite;scroll-margin-block-start:1rem}
+.tour-reveal[inert]{visibility:hidden}
+.tour-reveal.revealing{animation:rewrite-reveal 760ms ease-out both}
+.tour-actions{grid-area:actions;display:grid;grid-template-columns:minmax(0,14rem) auto;justify-content:start}
+.tour-actions .primary{justify-self:start}
+@keyframes rewrite-reveal{from{opacity:.18}to{opacity:1}}
+.walkthrough-option{padding:1rem;min-width:0}
+.walkthrough-option strong{font-size:1.15rem}
+.walkthrough-option span{font-weight:400}
+.walkthrough-option.recommended{background:var(--wash);border-color:var(--accent)}
+.walkthrough-option:hover:not(:disabled){border-color:var(--accent);background:var(--wash)}
+.tour-table{table-layout:fixed;overflow-wrap:anywhere;font-size:.88rem;line-height:1.4}
+.tour-table th,.tour-table td{padding:.5rem .4rem}
+.tour-table .comparison-gap{background:var(--warn-bg);color:var(--warn);font-weight:750}
+.tour-source{font-size:.84rem}
+@media(max-width:24rem){.tour-table th,.tour-table td{padding-inline:.25rem}}
+.tour-source a{color:var(--accent);text-underline-offset:.15em}
+.match-pair{align-items:stretch}
+.match-pair .paper{align-content:start}
+.paper.original,.paper.rewrite{border-top-width:1px}
+.paper.rewrite,.match-pair .paper.chosen{border-color:var(--accent);background:#fafffc}
+.choice-refinement{border-top:1px solid var(--line);padding-top:.65rem;gap:.4rem}
+.choice-refinement button{background:var(--wash);border-color:var(--line);color:var(--accent)}
+.choice-refinement button:hover{border-color:var(--accent)}
+.guide-next-row.ready{position:sticky;bottom:0;z-index:1;background:var(--ground);padding-block:.55rem}
+.guide-preview{display:none}
+.guide-vote button,.guide-preview button{min-height:2.75rem;text-align:center}
+.choice-refinement button{justify-self:start}
+.guide-actions{align-items:center;justify-content:space-between}
+.tour-example,.guide{gap:1.2rem}
+.guide-progress{font-size:.83rem;color:var(--muted);font-weight:700}
+.guide-progress progress{width:7rem;max-width:38vw;accent-color:var(--accent)}
+.guide .sample{max-width:62ch}
+.guide .fine-panel{padding-block:.4rem}
+.guide .fine-panel .sample{padding:.85rem;background:var(--wash);border-radius:.65rem}
+.compare-actions{gap:.65rem}
+.compare-history{color:var(--muted);font-size:.86rem}
+.compare-header{margin-top:.4rem}
+.workspace-nav{padding-top:.7rem;border-top:1px solid var(--line)}
+.adjust-panel{padding-block:.7rem}
+.adjust-panel>summary{min-height:2rem;align-content:center}
+.adjust-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem 1.35rem}
+.adjust-grid .dial{border-top:1px solid var(--line);padding-top:.7rem}
+.try-status.stale{background:var(--warn-bg);color:var(--warn)}
+.sample .sample-table th,.sample .sample-table td{padding-inline:.35rem}
+.rewrite-reader{max-width:44rem;width:100%;margin-inline:auto}
+.find-options{max-width:34rem}
+.handoff-message{width:100%;font:inherit;resize:vertical}
+.passage-highlight{background:var(--wash);outline:2px solid var(--accent);outline-offset:2px;border-radius:.18rem;box-decoration-break:clone;-webkit-box-decoration-break:clone;animation:passage-glow 1.25s ease-out}
+@keyframes passage-glow{from{box-shadow:inset 0 0 .65rem rgb(5 100 79 / .25)}to{box-shadow:inset 0 0 .65rem transparent}}
+@media(prefers-reduced-motion:reduce){.tour-reveal.revealing,.passage-highlight{animation:none}}
+.save-changes tbody+tbody .setting-group th{padding-top:1.05rem}
+.save-changes .setting-group th{color:var(--accent);font-size:.95rem}
+.save-scope{border-top:1px solid var(--line);padding-top:.8rem}
+@media(max-width:58rem){.adjust-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:39rem){
+ .adjust-grid{grid-template-columns:1fr}
+ .match-pair .paper:not(.showing){display:none}
+ .guide-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+ .guide-vote{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.35rem}
+ .guide-vote button{padding:.4rem .22rem;font-size:.875rem;line-height:1.2;scroll-margin-bottom:4.25rem}
+ .tour-example,.guide{gap:.8rem}
+ .tour-pair{grid-template-areas:"original" "actions" "rewrite";row-gap:.5rem}
+ .tour-reveal[inert]{display:none}
+ .tour-actions{position:sticky;top:0;z-index:1;background:var(--ground);padding-block:.55rem;min-block-size:4.4rem;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+ .tour-actions button{line-height:1.25;padding-inline:.6rem}
+ .tour-actions .primary{justify-self:stretch}
+}
+</style>
+</head>
+<body>
+<header class="mast"><div class="mast-inner"><h1>Sesame Street Reader</h1><p>Setup walkthrough · interactive mockup</p></div></header>
+<main class="wrap">
+<div class="stack" id="app"></div>
+<div class="sr" id="announce" role="status" aria-live="polite"></div>
+<details id="prototype-lab" class="lab card">
+<summary>Try another scenario · mockup controls</summary>
+<div class="stack compact"><p class="muted">Choose a starting point. This resets the demo. All documents, scores, chat, and preference writes are simulated in this tab.</p>
+<div class="row" id="scenarios"></div>
+</div>
+</details>
+</main>
+<script>
+// Static fixtures for the throwaway Target Value tuner. Scores are illustrative.
+const DIALS = [
+  {name:'Sentence Pacing', question:'Change how often a sentence ends and gives you a pause.', closerNotes:['slightly longer sentences','slightly shorter sentences'], labels:['Shortest','Short','Mid-length','Long','Longest'], goals:{mean_sentence_length:[7,10,13,17,22],max_sentence_length:[18,26,34,45,60],mean_t_unit_length:[6,9,12,16,20]}},
+  {name:'Block Size', question:'Change how much text you read before a paragraph break.', closerNotes:['slightly larger paragraphs','slightly smaller paragraphs'], labels:['Smallest','Small','Mid-size','Large','Largest'], goals:{'paragraph_length.mean':[12,16,22,32,48],'paragraph_length.max':[38,52,72,100,150]}},
+  {name:'Word Weight', question:'Choose between everyday and more formal words for the same idea.', closerNotes:['slightly more formal wording','slightly plainer wording'], labels:['Most everyday','More everyday','Mixed wording','More formal','Most formal'], goals:{nominalization_density:[1.5,2.5,4,6.5,9.5],flesch_kincaid_grade:[6,8,10,12.5,15]}},
+  {name:'Packing per Sentence', question:'Spread actions, conditions, and lists across sentences, or group them together.', closerNotes:['a few more details grouped together','details spread out a bit more'], labels:['Most spread out','More spread out','Mixed packing','More grouped','Most grouped'], goals:{requirement_action_density:[0.70,0.95,1.25,1.65,2.20],clauses_per_t_unit:[1.10,1.25,1.45,1.70,2.00],list_as_prose:[0,8,15,25,40]}},
+  {name:'Prose or Structure', question:'Read comparisons and handoffs in paragraphs, or show them in tables and diagrams.', closerNotes:['a short list instead of a table','two paragraphs instead of one'], labels:['Most tables and diagrams','More tables and diagrams','Mixed formats','More prose','Most prose'], goals:{prose_comparison:[0,1.5,3,5,7.5],diagrammable_prose:[0,0.8,1.8,2.8,4],'entity_layer_churn.mean_distinct_entities':[1,1.5,2.2,3,4]}}
+];
+const METRICS = Object.fromEntries([
+  ['mean_sentence_length','Mean sentence length','words','go'],
+  ['max_sentence_length','Longest sentence','words','go'],
+  ['mean_t_unit_length','Mean T-unit length','words','spacy'],
+  ['paragraph_length.mean','Mean block size','words','go'],
+  ['paragraph_length.max','Largest block','words','go'],
+  ['nominalization_density','Action nouns','per 100 words','go'],
+  ['flesch_kincaid_grade','Flesch–Kincaid grade','grade','go'],
+  ['requirement_action_density','Actions per sentence','actions/sentence','spacy'],
+  ['clauses_per_t_unit','Clauses per T-unit','clauses/T-unit','spacy'],
+  ['list_as_prose','Inline lists','% of sentences','spacy'],
+  ['prose_comparison','Comparisons in prose','score per 100 words','go'],
+  ['diagrammable_prose','Diagrammable prose','score per 100 words','gliner'],
+  ['entity_layer_churn.mean_distinct_entities','Mean distinct entities','entities/block','gliner'],
+  ['mtld','Vocabulary diversity (MTLD)','score','go'],
+  ['entity_layer_churn.transition_rate','Entity transition rate','% of transitions','gliner']
+].map(([key,label,unit,model]) => [key,{label,unit,model}]));
+const DOCUMENTS = Object.fromEntries([
+  ['library','Booking a study room at Maple Library','Shipped fictional sample','sample',[17.4,42,15.1,47,65,5.8,10.9,1.57,1.62,22,5.4,3.2,3.4]],
+  ['handbook','Maple Library desk handbook','Original handbook excerpt','base',[15.6,35,13.8,34,61,5.3,10.1,1.35,1.52,17,4.8,2.5,2.9]],
+  ['likedGuide','Maple Library quick booking guide','A guide with short procedural steps','liked',[10.2,24,9.4,17,41,2.7,7.9,0.91,1.21,7,1.1,0.8,1.5,52,28]],
+  ['likedNotes','Maple Library host briefing','A briefing with compact blocks','liked',[11.8,27,10.7,20,46,3.1,8.6,1.04,1.3,10,1.9,1.1,1.8,61,35]],
+  ['disliked','Maple Library booking policy memo','A memo with dense paragraphs','disliked',[23.6,58,19.2,58,132,9.1,14.6,2.14,1.9,38,7.2,3.9,4.1]],
+  ['fresh','Returning a Maple Library hotspot','A new guide for trying the saved targets','fresh',[17.2,36,14.4,39,70,5.6,11.4,1.46,1.56,18,3.4,2.1,2.6]],
+  ['overrides','Maple Library events desk guide','A guide from a folder with its own targets','overrides',[14,31,12.3,28,63,4.6,9.4,1.16,1.4,12,2.9,1.6,2.2]]
+].map(([id,title,description,kind,values]) => [id,{title,description,kind,scores:Object.fromEntries(Object.keys(METRICS).slice(0,values.length).map((key,i) => [key,values[i]]))}]));
+
+const TUNING_ROOMS = [
+  ['Alder',4,'30 minutes','whiteboard'],
+  ['Birch',6,'60 minutes','wall display'],
+  ['Cedar',10,'90 minutes','projector']
+];
+const TUNING_CEDAR = 'Cedar seats ten, gives your group 90 minutes instead of Birch’s 60, and has a projector rather than a wall display.';
+const TUNING_ORIGINAL = [
+  'Start at the Maple Library desk when your group needs a study room. The booking process has three parts: the desk takes your request, Room Ledger checks the schedule and places a hold, and the duty host helps your group get into the room when you arrive. A hold is not a confirmed booking.',
+  `The rooms differ in capacity, booking length, and equipment. Alder seats four for 30 minutes and has a whiteboard, while Birch seats six for 60 minutes and has a wall display. ${TUNING_CEDAR} Think about which of these differences matters for your group before you ask for a particular room.`,
+  'Give the desk your name, the date, and your group size. The desk enters the request in Room Ledger, which checks whether a slot in the requested room is available. If the slot is available, Room Ledger places a hold. Otherwise, the desk offers another slot if one is available, and Room Ledger holds that slot if you accept it.',
+  'If no available slot fits, the desk closes the request. If Room Ledger places a hold, the desk tells you when it expires and asks you to confirm before that time. A hold that is not confirmed by the deadline expires, and Room Ledger releases the slot so another group can book it.',
+  'Once you have confirmed the booking, go to the duty host when you arrive. The duty host checks the confirmed booking and directs you to your room. If you let the hold expire instead, start a new request at the desk.'
+];
+const TUNING_FRESH = [
+  'Return your borrowed hotspot to the Maple Library desk by 5 p.m. on the due date. Bring the hotspot, its charging cable, and its case. The desk checks the three items before closing the loan and giving you a receipt.',
+  'If any item is missing, the desk keeps the loan open. Bring the missing item to the desk so staff can finish the return. Do not put a hotspot in the book drop.'
+];
+
+const tuningParagraphs = (paragraphs) => paragraphs.map(text => `<p>${text}</p>`).join('');
+const tuningList = (items, tag = 'ul') => `<${tag}>${items.map(item => `<li>${item}</li>`).join('')}</${tag}>`;
+const tuningFocus = text => `<mark class="lesson-focus">${text}</mark>`;
+const tuningRoomTable = (cedarTarget = '') => `<table class="sample-table"><caption>Study rooms at Maple Library</caption><thead><tr>${['Room','Seats','Booking length','Equipment'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${TUNING_ROOMS.map(([room,...cells]) => `<tr${room==='Cedar'?cedarTarget:''}><th scope="row">${room}</th>${cells.map(value => `<td>${value}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const tuningRoomLine = ([room,seats,time,gear]) => `${room} seats ${seats} for ${time} and has a ${gear}.`;
+const tuningRoomCards = (cedarTarget = '') => `<ul>${TUNING_ROOMS.map(room => `<li${room[0]==='Cedar'?cedarTarget:''}>${tuningRoomLine(room)}</li>`).join('')}</ul>`;
+const cedarLink = (html, attrs) => attrs ? html.replace(TUNING_CEDAR,`<span${attrs}>${TUNING_CEDAR}</span>`) : html;
+const tuningRoomProse = (cedarTarget = '') => tuningParagraphs([cedarLink(TUNING_ORIGINAL[1],cedarTarget)]);
+const tuningFlow = () => `<figure class="sample-flow stack compact">
+  <figcaption><b>How the booking moves</b></figcaption>
+  <div class="flow-node"><b>Desk</b> · Enter the name, date, and group size.</div>
+  <div class="flow-arrow" aria-hidden="true">↓</div>
+  <div class="flow-node"><b>Room Ledger</b> · Is the requested slot available?</div>
+  <div class="flow-branches"><div class="flow-node"><b>Yes →</b> Room Ledger holds the slot.</div><div class="flow-node"><b>No →</b> The desk offers an alternative. Room Ledger holds it if accepted. If no slot fits, the desk closes the request.</div></div>
+  <div class="flow-arrow" aria-hidden="true">↓</div>
+  <div class="flow-node"><b>If held</b> · The desk gives the expiry and asks for confirmation.</div>
+  <div class="flow-branches"><div class="flow-node"><b>Confirmed →</b> The duty host checks the booking on arrival and directs the group to the room.</div><div class="flow-node"><b>Expired →</b> Room Ledger releases the slot. Start a new request.</div></div>
+</figure>`;
+const tuningSteps = () => tuningList([
+  'Give your name, the date, and your group size to the desk. The desk enters the request in Room Ledger.',
+  'Room Ledger checks the requested room and slot. It holds an available slot.',
+  'If the slot is unavailable, the desk offers another available slot. Room Ledger holds it if you accept. The desk closes the request if no slot fits.',
+  'The desk tells you when the hold expires and asks you to confirm before then. Otherwise, Room Ledger releases the slot at expiry. Start a new request at the desk if your hold expires.',
+  'When you arrive for a confirmed booking, the duty host checks the booking and directs you to the room.'
+], 'ol');
+const tuningStructure = stop => [
+  () => tuningRoomTable() + tuningFlow(),
+  () => tuningRoomTable() + tuningSteps(),
+  () => tuningRoomTable() + tuningParagraphs(TUNING_ORIGINAL.slice(2)),
+  () => tuningRoomProse() + tuningSteps(),
+  () => tuningRoomProse() + tuningParagraphs(TUNING_ORIGINAL.slice(2))
+][stop]();
+
+const TUNING_PACING = [
+  ['Give the desk your request.', 'Room Ledger checks the slot.', 'It holds an available slot.', 'The duty host meets you on arrival.'],
+  ['Give your request to the desk.', 'Room Ledger checks the slot and holds it if available.', 'The duty host meets you when you arrive.'],
+  ['Give the desk your request so Room Ledger can check the slot.', 'Room Ledger holds it if available, and the duty host meets you on arrival.'],
+  ['Give your request to the desk, and Room Ledger will check the slot and hold it if available.', 'The duty host meets you when you arrive.'],
+  ['After you give your request to the desk, Room Ledger checks the slot and holds it if available, and the duty host meets you when you arrive.']
+];
+const TUNING_BLOCK_SENTENCES = [
+  'The desk takes your study room request.', 'Room Ledger checks the requested slot.',
+  'If the slot is available, Room Ledger holds it.', 'The desk offers another slot if the first is unavailable.',
+  'The desk closes the request if no slot fits.', 'Your hold expires if you do not confirm it.'
+];
+const TUNING_BLOCK_BREAKS = [[1,1,1,1,1,1],[2,1,2,1],[3,1,2],[4,2],[6]];
+const TUNING_WORDS = [
+  ['The desk ','checks',' your request and ','tells you when the hold ends','.'],
+  ['The desk ','reviews',' your request and ','tells you when your hold expires','.'],
+  ['The desk ','reviews',' your request and ','gives you the hold deadline','.'],
+  ['The desk ','conducts a review',' of your request and ','provides the expiry deadline','.'],
+  ['The desk ','undertakes a review',' of your request and ','provides notification of hold expiration','.']
+];
+const tuningWordLine = (stop, highlight) => TUNING_WORDS[stop].map((part,i) => highlight && i % 2 ? tuningFocus(part) : part).join('');
+const tuningPacking = (stop, highlight) => {
+  const m = highlight ? tuningFocus : text => text;
+  const details = ['your name','the date','your group size'].map(m);
+  const give = m('Give');
+  const enter = m('enters');
+  const check = m('checks');
+  const hold = m('holds');
+  const condition = m('If the slot is available');
+  const list = stop<=1 ? tuningList(details) : '';
+  const inline = `${details[0]}, ${details[1]}, and ${details[2]}`;
+  const end = `${condition}, Room Ledger ${hold} it.`;
+  const desk = `The desk ${enter} the request in Room Ledger.`;
+  const ledger = `Room Ledger ${check} the slot.`;
+  return [
+    `<p>${give} the desk three details:</p>${list}<p>${desk}</p><p>${ledger}</p><p>${end}</p>`,
+    `<p>${give} the desk three details:</p>${list}<p>${desk} Room Ledger ${check} the slot and ${hold} it if ${m('available')}.</p>`,
+    `<p>${give} the desk ${inline}. ${desk} Room Ledger ${check} the slot and ${hold} it if ${m('available')}.</p>`,
+    `<p>${give} the desk ${inline}, and the desk ${enter} the request in Room Ledger. Room Ledger ${check} the slot and ${hold} it if ${m('available')}.</p>`,
+    `<p>${give} the desk ${inline} so the desk can ${m('enter')} your request in Room Ledger, which ${check} the slot and ${hold} it if ${m('available')}.</p>`
+  ][stop];
+};
+function lessonHTML(index, stop, annotate=true) {
+  if (index === 0) {
+    const sentences = TUNING_PACING[stop];
+    if (!annotate) return tuningParagraphs([sentences.join(' ')]);
+    const longest = sentences.reduce((best,text) => text.split(' ').length > best.split(' ').length ? text : best);
+    return `<p>${sentences.map(text => `${text === longest ? tuningFocus(text.slice(0,-1)) : text.slice(0,-1)}${tuningFocus('.' )}`).join(' ')}</p><small>Each period is marked. The longest sentence is highlighted.</small>`;
+  }
+  if (index === 1) {
+    let cursor = 0;
+    const blocks = TUNING_BLOCK_BREAKS[stop].map(size => {
+      const block = TUNING_BLOCK_SENTENCES.slice(cursor,cursor + size).join(' ');
+      cursor += size;
+      return block;
+    });
+    const longest = blocks.reduce((best,text) => text.split(' ').length > best.split(' ').length ? text : best);
+    return blocks.map(text => `<p${annotate && text === longest ? ' class="lesson-block"' : ''}>${text}</p>`).join('') + (annotate ? '<small>The longest block is outlined.</small>' : '');
+  }
+  if (index === 2) return `<p>${tuningWordLine(stop,annotate)}</p>`;
+  if (index === 3) return tuningPacking(stop,annotate);
+  return tuningStructure(stop);
+}
+
+function sampleHTML(id, cedarTarget='') {
+  if (id === 'fresh') return tuningParagraphs(TUNING_FRESH);
+  if (id === 'likedGuide') return tuningRoomTable(cedarTarget) + tuningSteps();
+  if (id === 'likedNotes') return tuningRoomCards(cedarTarget) + tuningFlow();
+  const paragraphs = id === 'disliked' ? [TUNING_ORIGINAL.join(' ')] : TUNING_ORIGINAL;
+  return cedarLink(tuningParagraphs(paragraphs),cedarTarget);
+}
+
+function rewriteHTML(id, levels, cedarTarget='') {
+  if (id === 'fresh') return transferHTML(id);
+  // Each section is authored against the original facts, never against the last rewrite.
+  const [pace,block,words,pack,structure] = DIALS.map((dial,i) => {
+    const value = levels?.[i] ?? levels?.[dial.name] ?? levels?.[Object.keys(dial.goals)[0]];
+    return Number.isInteger(value) && value >= 0 && value < 5 ? value : null;
+  });
+  const intros = [
+    'Start at the Maple Library desk. Ask for a study room. A hold is not a booking. Confirm the hold first.',
+    'To book a study room, start at the Maple Library desk. Confirm the hold before counting it as a booking.',
+    'Start at the Maple Library desk to book a study room. A hold only becomes a booking after you confirm it.',
+    'Start at the Maple Library desk when you need a study room, and remember that a hold alone is not a confirmed booking.',
+    'When your group needs a study room at Maple Library, start at the desk, remembering that any hold placed during the request process becomes a booking only after confirmation.'
+  ];
+  const wording = ['Think about what your group needs before asking for a room.', 'Check what your group needs before you request a room.', 'Review your group’s needs before you request a particular room.', 'Give consideration to your group’s needs before submitting a room request.', 'Consideration of your group’s requirements should precede submission of a request for a particular room.'];
+  const intro = [intros[pace ?? 2],wording[words ?? 2]];
+  const rooms = structure === null || structure >= 3
+    ? (structure === 3 ? tuningRoomCards(cedarTarget) : tuningRoomProse(cedarTarget)) : tuningRoomTable(cedarTarget);
+  const close = [
+    'If the requested slot is unavailable, the desk offers another slot if one is available.',
+    'Room Ledger holds the other slot if you accept it.',
+    'If no available slot fits, the desk closes the request.',
+    'The desk tells you when your hold expires and asks you to confirm before then.',
+    'If you do not confirm by the deadline, the hold expires and Room Ledger releases the slot so another group can book it.',
+    'Start a new request at the desk if your hold expires.',
+    'If you confirm in time, go to the duty host on arrival.',
+    'The duty host checks your confirmed booking and directs you to your room.'
+  ];
+  const splits = [[1,1,1,1,1,1,1,1],[2,1,2,1,2],[3,3,2],[3,5],[8]][block ?? 2];
+  let cursor = 0;
+  const closing = tuningParagraphs(splits.map(size => {
+    const text = close.slice(cursor,cursor + size).join(' ');
+    cursor += size;
+    return text;
+  }));
+  const result = (block ?? 2) <= 1 ? tuningParagraphs(intro) : tuningParagraphs([intro.join(' ')]);
+  const request = pack === null
+    ? `<p>${TUNING_ORIGINAL[2].split(' Otherwise,')[0]}</p>` : tuningPacking(pack,false);
+  const booking = structure === 0 ? tuningFlow() + (pack === null ? '' : `<h4>What to give the desk</h4>${request}`)
+    : request + (structure === 1 || structure === 3 ? tuningList(splits.length === 1 ? [close.join(' ')] : splits.reduce((groups,size) => {
+      const start = groups.cursor;
+      groups.items.push(close.slice(start,start + size).join(' '));
+      groups.cursor += size;
+      return groups;
+    }, {items:[],cursor:0}).items,'ol') : closing);
+  return '<h4>Start at the desk</h4>' + result
+    + '<h4>Choose a room</h4>' + rooms
+    + '<h4>Make a booking</h4>' + booking;
+}
+
+function transferHTML(id) {
+  if (id !== 'fresh') return rewriteHTML(id,[1,1,1,1,1]);
+  return '<h4>Return the hotspot</h4><p>Go to the Maple Library desk by 5 p.m. on the due date. Do not use the book drop.</p><p>Bring:</p>' + tuningList(['The hotspot','Its charging cable','Its case']) + '<h4>Close the loan</h4><p>The desk checks all three items, closes the loan, and gives you a receipt.</p><p>If an item is missing, the loan stays open. Bring the missing item to the desk so staff can finish the return.</p>';
+}
+
+</script>
+<script>
+const Tuning = (() => {
+  const clone = structuredClone;
+  const valid = n => Number.isFinite(n) && n >= 0;
+  const maxKey = key => key === 'max_sentence_length' || key === 'paragraph_length.max';
+  const excluded = new Set(['mtld', 'entity_layer_churn.transition_rate']);
+  const mean = 'mean_sentence_length';
+  const grade = 'flesch_kincaid_grade';
+  const primary = dial => Object.keys(dial.goals)[0];
+  const pairs = [[0,4],[4,0],[0,4],[4,0],[0,4]];
+  const firstStop = (i, choice) => choice === 'a' ? pairs[i][0] : choice === 'b' ? pairs[i][1] : null;
+  const closerStop = (i, anchor) => anchor === 0 ? 1 : DIALS[i].labels.length - 2;
+  const modelAllowed = (s, key) => {
+    const model = METRICS[key]?.model ?? key;
+    const models = typeof s === 'string' ? s : s.models;
+    return model === 'go' || (model === 'spacy' && models !== 'go') || (model === 'gliner' && models === 'full');
+  };
+  const canMove = (s, i) => DIALS[i] && modelAllowed(s, primary(DIALS[i]));
+  const scoresFor = id => DOCUMENTS[id].scores;
+  const available = (s, scores) => Object.fromEntries(Object.entries(scores).filter(([key, score]) => modelAllowed(s, key) && valid(score)));
+  const percentile = (scores, fraction) => {
+    const values = scores.filter(valid).sort((a, b) => a - b);
+    if (!values.length) return undefined;
+    const i = (values.length - 1) * fraction;
+    return values[Math.floor(i)] + (values[Math.ceil(i)] - values[Math.floor(i)]) * (i % 1);
+  };
+  function seed(s, key) {
+    // A fixture with an observation for an excluded key represents an eligible long document.
+    const value = percentile(s.liked.map(id => scoresFor(id)[key]), maxKey(key) ? 0.85 : 0.5);
+    return maxKey(key) && value !== undefined ? Math.round(value) : value;
+  }
+  function startingValue(s, key) {
+    if (valid(s.saved[key])) return s.saved[key];
+    return seed(s, key) ?? scoresFor(s.base)[key];
+  }
+  function resetComparison(s) {
+    s.levels = DIALS.map((dial, i) => {
+      const key = primary(dial);
+      const n = startingValue(s, key);
+      if (!canMove(s, i) || !valid(n)) return null;
+      const stops = dial.goals[key];
+      const boundary = stops.findIndex((v, j) => j < stops.length - 1 && n < (v + stops[j + 1]) / 2);
+      return boundary < 0 ? stops.length - 1 : boundary;
+    });
+    s.startLevels = [...s.levels];
+    s.touched = DIALS.map(() => false);
+    s.history = [];
+    s.selected = 0;
+    s.drafts = {};
+    s.dirty = false;
+    s.guideChoices = DIALS.map(() => '');
+    s.guideMatches = DIALS.map(() => '');
+    s.guidePreview = null;
+    s.guideBaseline = null;
+    s.conflict = '';
+  }
+  function create(scenario = 'first') {
+    const saved = scenario === 'returning' ? { [mean]: 10, max_sentence_length: 60, 'paragraph_length.mean': 19 } : {};
+    const s = {
+      scenario, page: ['discovery', 'unsupported'].includes(scenario) ? 'entry' : scenario === 'first' ? 'welcome' : 'tune',
+      entryKind: 'chat', models: ['go', 'spacy'].includes(scenario) ? scenario : 'full',
+      bridge: scenario === 'wait' ? 'idle' : 'listening', pass: 0, base: 'library', liked: [], disliked: [],
+      tourIndex: 0, tourRevealed: false, tourWording: 'nontechnical',
+      walkthrough: ['first','discovery'].includes(scenario) ? 'beginner' : 'advanced',
+      lesson: 0, lessonStop: 2, saved, returning: Object.keys(saved).length > 0,
+      conflict: '', receipt: [], transfer: { doc: '', originalFirst: true, choice: '' }, pending: null,
+    };
+    resetComparison(s);
+    return s;
+  }
+  function goals(s) {
+    const result = {};
+    for (const [i, dial] of DIALS.entries()) {
+      if (!s.touched[i] || !canMove(s, i)) continue;
+      for (const [key, stops] of Object.entries(dial.goals)) {
+        if (modelAllowed(s, key)) result[key] = stops[s.levels[i]];
+      }
+    }
+    if (grade in result) {
+      const pace = result[mean] ?? startingValue(s, mean);
+      if (valid(pace)) result[grade] = Math.round((result[grade] + 0.39 * (pace - 13)) * 100) / 100;
+      else delete result[grade];
+    }
+    return result;
+  }
+  function contrast(s) {
+    if (!s.liked.length || !s.disliked.length) return [];
+    const gaps = DIALS.flatMap((dial, i) => {
+      if (!canMove(s, i)) return [];
+      const key = primary(dial);
+      const liked = percentile(s.liked.map(id => scoresFor(id)[key]), 0.5);
+      const disliked = percentile(s.disliked.map(id => scoresFor(id)[key]), 0.5);
+      const stops = dial.goals[key];
+      const gap = Math.abs(liked - disliked) / (stops.at(-1) - stops[0]);
+      return gap > 0 ? [{ i, gap }] : [];
+    });
+    return gaps.sort((a, b) => b.gap - a.gap).slice(0, 2).map(({i}) => i);
+  }
+  function rows(s) {
+    const attempt = s.history.find(({id}) => id === s.selected);
+    const reviewed = attempt ?? { levels: s.levels, touched: s.touched, scores: available(s, scoresFor(s.base)) };
+    const targets = goals({ ...s, ...reviewed });
+    const keys = new Set([...DIALS.flatMap(dial => Object.keys(dial.goals)), ...Object.keys(s.saved)]);
+    for (const key of excluded) if (modelAllowed(s, key) && valid(seed(s, key))) keys.add(key);
+    return [...keys].map(key => {
+      const measured = reviewed.scores[key];
+      const previous = s.saved[key];
+      const allowed = modelAllowed(s, key);
+      const seeded = allowed ? seed(s, key) : undefined;
+      let proposed;
+      let source = 'Unavailable';
+      let selected = false;
+      if (allowed && valid(targets[key])) {
+        proposed = targets[key]; source = 'From your setting'; selected = true;
+      } else if (valid(previous)) {
+        proposed = previous; source = 'Already saved';
+      } else if (valid(seeded)) {
+        proposed = seeded; source = 'Liked documents'; selected = !excluded.has(key);
+      } else if (!excluded.has(key) && valid(measured)) {
+        const guided = attempt?.guideChoices ?? s.guideChoices;
+        const answer = guided[DIALS.findIndex(dial => key in dial.goals)];
+        proposed = measured; source = 'Measured score'; selected = !s.returning && answer !== 'none' && answer !== 'skip';
+      }
+      const draft = s.drafts[s.selected]?.[key];
+      const remove = draft?.remove ?? false;
+      selected = draft?.selected ?? selected;
+      let error;
+      if (draft?.edit !== undefined) {
+        const raw = draft.edit.trim();
+        const value = Number(raw);
+        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(raw) || !valid(value)) error = 'Enter a non-negative number.';
+        else if (maxKey(key) && !Number.isSafeInteger(value)) error = 'Enter a whole number.';
+        proposed = error ? undefined : value;
+      }
+      return {key, measured, proposed, previous, selected, remove, source, error: remove ? undefined : error, edit: draft?.edit};
+    });
+  }
+  function changes(s) {
+    return rows(s).flatMap(({key, previous, proposed, selected, remove, error}) => {
+      const after = remove ? undefined : proposed;
+      if (error || (remove ? previous === undefined : !selected || after === undefined) || previous === after) return [];
+      return [{key, before: previous, after}];
+    });
+  }
+  const rounded = (key, n) => maxKey(key) ? Math.round(n) : Math.round(n * 100) / 100;
+  function measureRewrite(s, targets, original) {
+    const measured = available(s, original);
+    for (const [key, target] of Object.entries(targets)) {
+      if (key in measured) measured[key] = rounded(key, target + (measured[key] - target) * 0.22);
+    }
+    return measured;
+  }
+  function applied(s) {
+    const id = s.transfer.doc;
+    if (!id || id === 'overrides') return [];
+    const added = s.receipt.filter(({after}) => after !== undefined);
+    const measured = measureRewrite(s, s.saved, scoresFor(id));
+    return added.map(({key, after}) => ({key, target: after, measured: measured[key]}));
+  }
+  function chooseTry(s, id) {
+    const attempt = s.history.find(t => t.id === id);
+    if (!attempt && id !== 0) return;
+    s.selected = id;
+    s.levels = [...(attempt?.levels ?? s.startLevels)];
+    s.touched = [...(attempt?.touched ?? DIALS.map(() => false))];
+    s.dirty = false;
+  }
+  const busy = s => s.bridge === 'rewriting' || s.bridge === 'queued';
+  const stop = n => Number.isInteger(n) && n >= 0 && n <= 4;
+  const updateDirty = s => {
+    const attempt = s.history.find(({id}) => id === s.selected);
+    s.dirty = !!attempt && s.levels.some((n, i) => n !== attempt.levels[i] || s.touched[i] !== attempt.touched[i]);
+  };
+  const startRewrite = s => {
+    s.bridge = s.bridge === 'idle' ? 'queued' : 'rewriting';
+    s.pass = s.bridge === 'queued' ? 0 : 1;
+  };
+  const transferEligible = (s, id) => DOCUMENTS[id] && ['fresh', 'overrides'].includes(DOCUMENTS[id].kind) && ![s.base, ...s.liked, ...s.disliked].includes(id);
+  function useLibrary(s) {
+    s.base = 'library';
+    s.liked = [];
+    s.disliked = [];
+    resetComparison(s);
+  }
+  function beginGuide(s) {
+    if (!s.guideBaseline) s.guideBaseline = {levels:[...s.levels], touched:[...s.touched]};
+    s.lesson = 0;
+    s.guidePreview = null;
+    s.lessonStop = s.levels[0] ?? 2;
+    s.page = 'guided';
+  }
+  function reduce(state, {type, value, index, key}) {
+    const s = clone(state);
+    if (s.page === 'closed' && type !== 'retune') return s;
+    switch (type) {
+      case 'entry-kind': if (s.page === 'entry' && ['chat', 'setup', 'writer'].includes(value)) s.entryKind = value; break;
+      case 'opt-in': if (s.page === 'entry' && s.scenario !== 'unsupported') s.page = s.returning ? 'tune' : 'welcome'; break;
+      case 'close': s.page = 'closed'; s.pending = null; s.bridge = 'listening'; break;
+      case 'source':
+      case 'liked':
+      case 'disliked': {
+        if (!['start', 'tune'].includes(s.page) || busy(s) || !DOCUMENTS[value]) break;
+        if (type === 'source') {
+          if (value === s.base) break;
+          s.base = value;
+        } else {
+          const other = type === 'liked' ? 'disliked' : 'liked';
+          if (s[type].includes(value)) s[type] = s[type].filter(id => id !== value);
+          else {
+            s[type].push(value);
+            s[other] = s[other].filter(id => id !== value);
+          }
+        }
+        resetComparison(s);
+        break;
+      }
+      case 'tour':
+        if (['welcome','advanced'].includes(s.page)) {
+          s.tourWording = s.page === 'advanced' ? 'technical' : 'nontechnical';
+          s.tourIndex = 0;
+          s.tourRevealed = false;
+          s.page = 'tour';
+        }
+        break;
+      case 'tour-reveal':
+        if (s.page === 'tour') s.tourRevealed = true;
+        break;
+      case 'tour-next':
+        if (s.page !== 'tour' || !s.tourRevealed) break;
+        if (s.tourIndex < TOUR_EXAMPLES.length-1) {
+          s.tourIndex++;
+          s.tourRevealed = false;
+        } else s.page = s.tourWording === 'technical' ? 'advanced' : 'walkthrough';
+        break;
+      case 'tour-back':
+        if (s.page === 'tour') {
+          if (s.tourIndex > 0) {
+            s.tourIndex--;
+            s.tourRevealed = true;
+          } else s.page = s.tourWording === 'technical' ? 'advanced' : 'welcome';
+        } else if (s.page === 'walkthrough') {
+          s.tourWording = 'nontechnical';
+          s.tourIndex = TOUR_EXAMPLES.length-1;
+          s.tourRevealed = true;
+          s.page = 'tour';
+        }
+        break;
+      case 'walkthrough':
+        if (s.page === 'advanced') s.page = 'walkthrough';
+        else if (s.page === 'guided' && s.lesson === 0) {
+          s.page = !['first','discovery'].includes(s.scenario)
+            ? 'tune'
+            : s.walkthrough === 'advanced' ? 'advanced' : 'walkthrough';
+        }
+        break;
+      case 'choose-walkthrough':
+        if (s.page !== 'walkthrough') break;
+        if (value === 'beginner') {
+          if (s.walkthrough === 'advanced') useLibrary(s);
+          s.walkthrough = 'beginner';
+          beginGuide(s);
+        } else if (value === 'advanced') {
+          s.walkthrough = 'advanced';
+          s.page = 'advanced';
+        }
+        break;
+      case 'use-sample':
+        if (s.page === 'advanced') {
+          if (s.base !== 'library' || s.liked.length || s.disliked.length) useLibrary(s);
+          beginGuide(s);
+        }
+        break;
+      case 'guided':
+        if (['start', 'tune', 'findDecision'].includes(s.page) && !busy(s)) beginGuide(s);
+        break;
+      case 'guide-previous':
+        if (s.page !== 'guided' || s.lesson === 0) break;
+        s.lesson--;
+        s.guidePreview = null;
+        s.lessonStop = s.levels[s.lesson] ?? 2;
+        break;
+      case 'guide-next':
+        if (s.guideMatches[s.lesson] === 'open') break;
+        if (s.page !== 'guided') break;
+        if (!s.guideChoices[s.lesson]) s.guideChoices[s.lesson] = 'skip';
+        s.guidePreview = null;
+        if (s.lesson < DIALS.length - 1) {
+          s.lesson++;
+          s.lessonStop = s.levels[s.lesson] ?? 2;
+        } else {
+          s.page = 'tune';
+          startRewrite(s);
+        }
+        break;
+      case 'guide-pick': {
+        if (s.page !== 'guided' || !canMove(s, s.lesson)) break;
+        const i = s.lesson;
+        if (s.guideMatches[i] || (value === 'manual' && s.walkthrough !== 'advanced')) break;
+        const choice = value === 'manual' ? s.lessonStop : firstStop(i,value);
+        s.guideChoices[i] = value;
+        s.guidePreview = null;
+        s.levels[i] = choice ?? s.guideBaseline.levels[i];
+        s.touched[i] = choice !== null || s.guideBaseline.touched[i];
+        if (choice !== null) s.lessonStop = choice;
+        updateDirty(s);
+        break;
+      }
+      case 'guide-closer':
+        if (s.walkthrough === 'advanced' && s.page === 'guided' && !s.guideMatches[s.lesson] && firstStop(s.lesson,s.guideChoices[s.lesson]) !== null) {
+          s.guideMatches[s.lesson] = 'open';
+          s.guidePreview = null;
+        }
+        break;
+      case 'guide-closer-back': {
+        const i = s.lesson;
+        if (s.page !== 'guided' || !s.guideMatches[i]) break;
+        s.guideMatches[i] = '';
+        s.guidePreview = null;
+        s.levels[i] = s.lessonStop = firstStop(i,s.guideChoices[i]);
+        updateDirty(s);
+        break;
+      }
+      case 'guide-closer-pick': {
+        if (s.page !== 'guided' || !s.guideMatches[s.lesson]) break;
+        const i = s.lesson, anchor = firstStop(i,s.guideChoices[i]);
+        s.guideMatches[i] = value;
+        s.guidePreview = null;
+        s.levels[i] = s.lessonStop = value === 'first' ? anchor : closerStop(i,anchor);
+        updateDirty(s);
+        break;
+      }
+      case 'guide-preview':
+        if (s.page === 'guided' && ['0','1'].includes(value)) s.guidePreview = Number(value);
+        break;
+      case 'lesson-stop':
+        if (s.page === 'guided' && stop(value)) s.lessonStop = value;
+        break;
+      case 'starting':
+        if (s.walkthrough === 'advanced' && ['advanced','tune'].includes(s.page) && !busy(s)) {
+          s.startBack = s.page;
+          s.page = 'start';
+        }
+        break;
+      case 'back-from-start':
+        if (s.page === 'start') s.page = s.startBack;
+        break;
+      case 'tune':
+        if (['guided','review','confirm'].includes(s.page)) { s.page = 'tune'; s.pending = null; }
+        break;
+      case 'move':
+        if (s.page === 'tune' && !busy(s) && canMove(s, index) && stop(value)) {
+          s.levels[index] = value;
+          s.touched[index] = true;
+          s.guideBaseline = null;
+          s.guideChoices[index] = '';
+          s.guideMatches[index] = '';
+          updateDirty(s);
+        }
+        break;
+      case 'find-next':
+        if (s.page === 'tune' && s.selected && !s.dirty && !busy(s)) s.page = 'findOriginal';
+        else if (s.page === 'findOriginal') s.page = 'findRewrite';
+        else if (s.page === 'findRewrite') s.page = 'findDecision';
+        break;
+      case 'find-back':
+        if (s.page === 'findOriginal') s.page = 'tune';
+        else if (s.page === 'findRewrite') s.page = 'findOriginal';
+        else if (s.page === 'findDecision') s.page = 'findRewrite';
+        else if (s.page === 'handoff' || s.page === 'review') s.page = 'findDecision';
+        break;
+      case 'handoff':
+        if (s.page === 'findDecision') s.page = 'handoff';
+        break;
+      case 'bridge-idle': if (!busy(s)) s.bridge = 'idle'; break;
+      case 'rewrite':
+        if (s.page === 'tune' && !busy(s)) startRewrite(s);
+        break;
+      case 'resume':
+        if (s.bridge === 'queued') { s.bridge = 'rewriting'; s.pass = 1; }
+        else if (s.bridge === 'idle') s.bridge = 'listening';
+        break;
+      case 'cancel-queued':
+        if (s.bridge === 'queued') s.bridge = 'idle';
+        break;
+      case 'tick': {
+        if (s.bridge !== 'rewriting') break;
+        if (s.pass < 3) { s.pass++; break; }
+        const id = s.history.length + 1;
+        s.history.push({id, levels: [...s.levels], touched: [...s.touched], guideChoices: [...s.guideChoices], guideMatches: [...s.guideMatches], scores: measureRewrite(s, goals(s), scoresFor(s.base))});
+        chooseTry(s, id);
+        s.bridge = 'listening';
+        break;
+      }
+      case 'select-try':
+        if (s.page === 'tune' && !busy(s)) {
+          chooseTry(s, value);
+          const attempt = s.history.find(t => t.id === s.selected);
+          s.guideChoices = [...(attempt?.guideChoices ?? DIALS.map(() => ''))];
+          s.guideMatches = [...(attempt?.guideMatches ?? DIALS.map(() => ''))];
+          s.guideBaseline = null;
+          s.conflict = '';
+        }
+        break;
+      case 'review':
+        if ((s.page === 'findDecision' || (s.page === 'tune' && !s.selected)) && !busy(s)) { s.page = 'review'; s.conflict = ''; }
+        else if (s.page === 'confirm') { s.page = 'review'; s.pending = null; }
+        break;
+      case 'toggle-proposal':
+      case 'edit':
+      case 'toggle-remove': {
+        if (s.page !== 'review') break;
+        const row = rows(s).find(r => r.key === key);
+        if (!row) break;
+        const byKey = s.drafts[s.selected] ??= {};
+        const draft = byKey[key] ??= {};
+        if (type === 'toggle-remove' && row.previous !== undefined) draft.remove = value === true;
+        if (type === 'toggle-proposal' && (row.proposed !== undefined || row.error)) {
+          draft.selected = value === true;
+          if (draft.selected) draft.remove = false;
+        }
+        if (type === 'edit' && modelAllowed(s, key) && row.source !== 'Unavailable') draft.edit = String(value);
+        break;
+      }
+      case 'confirm':
+        if (s.page === 'review' && !rows(s).some(r => r.error)) {
+          s.pending = { changes: changes(s), approved: rows(s).filter(r => r.remove || r.selected).map(r => ({key: r.key, before: r.previous})) };
+          s.page = 'confirm';
+        }
+        break;
+      case 'simulate-conflict': {
+        if (s.page !== 'confirm') break;
+        const selected = s.pending.approved.find(r => r.key === key) ?? s.pending.changes[0] ?? s.pending.approved[0];
+        if (selected) s.saved[selected.key] = (selected.before ?? 0) + 1;
+        break;
+      }
+      case 'save': {
+        if (s.page !== 'confirm') break;
+        const conflicting = s.pending.approved.filter(({key, before}) => s.saved[key] !== before);
+        if (conflicting.length) {
+          const byKey = s.drafts[s.selected] ??= {};
+          for (const {key} of conflicting) byKey[key] = {...byKey[key], selected: false, remove: false};
+          s.conflict = `User Preferences changed for ${conflicting.map(({key}) => METRICS[key]?.label ?? key).join(', ')}. Nothing from this review was saved. Check the current values and confirm again.`;
+          s.page = 'review';
+        } else {
+          s.receipt = s.pending.changes;
+          for (const {key, after} of s.receipt) {
+            if (after === undefined) delete s.saved[key];
+            else s.saved[key] = after;
+          }
+          s.page = 'receipt';
+          s.conflict = '';
+        }
+        s.pending = null;
+        break;
+      }
+      case 'retune':
+        if (['receipt', 'transferPick', 'transferBlind', 'transferResult'].includes(s.page) || (s.page === 'closed' && s.receipt.length)) {
+          s.returning = Object.keys(s.saved).length > 0;
+          s.walkthrough = 'advanced';
+          resetComparison(s);
+          s.page = 'tune';
+        }
+        break;
+      case 'transfer':
+        if (['receipt', 'transferResult'].includes(s.page) && s.receipt.some(({after}) => after !== undefined)) {
+          s.transfer = {doc: '', originalFirst: !s.transfer.originalFirst, choice: ''};
+          s.page = 'transferPick';
+        }
+        break;
+      case 'transfer-doc':
+        if (s.page === 'transferPick' && transferEligible(s, value)) s.transfer.doc = value;
+        break;
+      case 'transfer-run':
+        if (s.page === 'transferPick' && applied(s).length) s.page = 'transferBlind';
+        break;
+      case 'judge':
+        if (s.page === 'transferBlind' && ['a', 'b', 'tie', 'neither'].includes(value)) {
+          s.transfer.choice = value;
+          s.page = 'transferResult';
+        }
+        break;
+      case 'skip-transfer':
+        if (['transferPick', 'transferBlind', 'transferResult'].includes(s.page)) s.page = 'receipt';
+        break;
+    }
+    return s;
+  }
+  return {create, reduce, canMove, modelAllowed, goals, contrast, rows, changes, applied, pairs, firstStop, closerStop};
+})();
+
+</script>
+<script>
+const $ = selector => document.querySelector(selector);
+const fmt = new Intl.NumberFormat('en',{maximumFractionDigits:6});
+const f = n => n === undefined || n === null ? '—' : fmt.format(n);
+const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const attr = escape;
+const off = value => value ? ' disabled' : '';
+const check = value => value ? ' checked' : '';
+const selected = value => value ? ' selected' : '';
+const action = (text,name,{primary=false,value,id,disabled=false,quiet=false}={}) => `<button type="button" data-action="${name}"${value === undefined ? '' : ` data-value="${attr(value)}"`}${id ? ` id="${id}"` : ''}${primary ? ' class="primary"' : quiet ? ' class="quiet"' : ''}${off(disabled)}>${escape(text)}</button>`;
+const stage = (title,description='') => `<header class="stage stack compact"><h2 id="stage-title" tabindex="-1">${title}</h2>${description ? `<p class="muted">${description}</p>` : ''}</header>`;
+const prefPath = '~/.config/sesame-street-reader/cogload-preferences.toml';
+const nudge = 'Continue my Target Value tuning session.';
+const scenarioList = [
+ ['first','First setup','Start with the value, see one example at a time, then pick your walkthrough.'],
+ ['returning','Re-tuning','Start at your saved values. Try a removal or simulate a conflict at Confirm.'],
+ ['go','Go only','See which settings and scores work without the Sidecar.'],
+ ['spacy','spaCy only','Compare partial coverage when GLiNER is unavailable.'],
+ ['wait','Agent wait expired','Queue a rewrite and resume it from demo chat.'],
+ ['discovery','Discovery in chat','Try the direct request, setup offer, or writer offer.'],
+ ['unsupported','Unsupported host','See what a direct request gets when there is no local browser.']
+];
+const requested = new URLSearchParams(location.search).get('scenario');
+let state = Tuning.create(scenarioList.some(([key]) => key === requested) ? requested : 'first');
+let timer;
+const rows = () => Tuning.rows(state);
+const displayed = () => state.history.find(t => t.id === state.selected);
+const pending = () => state.bridge === 'queued' || state.bridge === 'rewriting';
+const kinds = kind => Object.entries(DOCUMENTS).filter(([,doc]) => doc.kind === kind);
+const metricLabel = key => METRICS[key]?.label || key;
+const advancedWalkthrough = () => state.walkthrough === 'advanced';
+const scrollBehavior = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+const chosenSettings = attempt => DIALS.flatMap((setting,i) => attempt.touched[i] ? [`${setting.name}: ${setting.labels[attempt.levels[i]]}`] : []);
+function tryLabel(attempt) {
+ const settings = chosenSettings(attempt);
+ return `Try ${attempt.id} · ${settings[0] || 'Starting settings'}${settings.length>1?` + ${settings.length-1} more`:''}`;
+}
+const overview = () => {
+ const pages = [['tour','See examples'],['guided','Choose settings'],['tune','Review rewrite'],['find','Find a detail'],['review','Review and save']];
+ const current = ['findOriginal','findRewrite','findDecision','handoff'].includes(state.page) ? 'find'
+   : ['confirm','receipt','transferPick','transferBlind','transferResult'].includes(state.page) ? 'review' : state.page;
+ return `<ol class="progress" aria-label="Tuning progress">${pages.map(([key,label]) => `<li${current===key?' aria-current="step"':''}>${label}</li>`).join('')}</ol>`;
+};
+function entry() {
+ const unsupported = state.scenario === 'unsupported';
+ const prompts = {chat:'Help me tune my Target Values.',setup:'Want to choose your own Target Values? Try tuning with live samples, or skip for now.',writer:'Want to set your own Target Values? Ask me to open tuning.'};
+ return `<div class="pane stack">${stage('How the flow starts','The same bundled tuning skill handles direct requests and accepted offers. No setup skill is required to use it.')}
+ <div class="card stack"><label for="entry-kind"><b>Entry path</b></label><select id="entry-kind" data-input="entry-kind"${off(unsupported)}><option value="chat"${selected(state.entryKind==='chat')}>Direct request</option><option value="setup"${selected(state.entryKind==='setup')}>Offer after setup</option><option value="writer"${selected(state.entryKind==='writer')}>Offer after writing</option></select>
+ <div class="callout"><b>${state.entryKind==='chat'?'You':'Agent'}</b><p>${prompts[state.entryKind] || prompts.chat}</p></div>
+ ${unsupported?`<div class="callout warning"><b>This host can’t open tuning here.</b><p>Tuning needs a local browser that can reach the MCP Server. Try a supported local MCP Host or forward the local port over SSH. If you already know your values, use the existing preferences workflow.</p></div>`:`<p>${state.entryKind==='chat'?'Your request opts in. The agent opens the local visual page.':'The agent offers tuning once. Nothing opens unless you accept.'}</p>`}
+ <div class="row">${unsupported?'':action(state.entryKind==='chat'?'Open the local tuning page':'Accept and open tuning','opt-in',{primary:true})}${action(unsupported?'Dismiss':'Not now','close',{quiet:true})}</div></div></div>`;
+}
+function choiceGroup(kind, actionName, values){
+ return kinds(kind).map(([id,doc]) => `<label class="choice"><input type="checkbox" id="pick-${id}" data-input="${actionName}" data-value="${id}"${check(values.includes(id))}><span><b>${escape(doc.title)}</b><small>${escape(doc.description)}</small></span></label>`).join('');
+}
+// Compact excerpts adapted from docs/example_bad/. “Not stated” applies only to the comparison.
+const tourTable = (label, columns, rows, missing) => `<table class="tour-table" aria-label="${label}">
+ <thead><tr><th scope="col">Topic</th>${columns.map(col=>`<th scope="col">${col}</th>`).join('')}</tr></thead>
+ <tbody>${rows.map(([name,...cells])=>`<tr><th scope="row">${name}</th>${cells.map(cell=>cell===null?`<td class="comparison-gap">${missing}</td>`:`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const TOUR_EXAMPLES = [
+ {
+   question:'Did the team evaluate Kafka’s dead‑letter replay against the other options?',
+   before:`<p>Cloud-native brokers need less patching. Teams still need to test replay across both clouds.</p>
+ <p>Kafka increases the on-call load if teams run their own clusters.</p>
+ <p>With NATS, the team owns the clusters and storage. Safe replay needs retry limits and backpressure.</p>`,
+   after:tourTable('Options compared on on-call load and replay of failed messages',['Cloud-native','Kafka','NATS'],[
+     ['On-call load','Less to patch','Higher if run in-house','Team runs clusters and storage'],
+     ['Replay','Test across both clouds',null,'Limit retries and slow the relay under load']
+   ],'Not stated'),
+   takeaway:'The rewrite made a missing comparison visible.',
+   context:'The rollout plan describes how Kafka would handle and test replay. The options comparison didn’t assess it.',
+   nontechnical:{
+     question:'Can you prep the tray bake the night before?',
+     before:`<p>Chili uses one pot. You can chop the onions the night before.</p>
+ <p>We picked the tray bake. Line the pan so it’s easier to clean.</p>
+ <p>Pasta uses a pot and a skillet. You can make the sauce the night before.</p>`,
+     after:tourTable('Dinners compared on dishes to wash and what you can prep ahead',['Chili','Tray bake','Pasta'],[
+       ['Dishes','One pot','One lined pan','Pot and skillet'],
+       ['Prep ahead','Chop onions',null,'Make the sauce']
+     ],'Not stated'),
+     takeaway:'The table shows which question still needs an answer.',
+     context:'The plan picks the tray bake but doesn’t say what you can prep the night before.'
+   }
+ },
+ {
+   question:'What do we gain by using the same standards across clouds?',
+   before:`<p>Using common standards reduces lock-in and lets teams run the same C# workers on both clouds, but it adds cross-cloud transfer fees and upkeep for the shared layer. Brokers also differ in how they acknowledge, order, and handle failed messages.</p>`,
+   after:`<p><b>Gain:</b> Less lock-in. The same C# workers can run on both clouds.</p>
+ <p><b>Costs:</b></p><ul><li>Cross-cloud transfer fees.</li><li>Upkeep for the shared layer.</li><li>Differences in how brokers acknowledge, order, and handle failed messages.</li></ul>`,
+   takeaway:'The benefits and costs are easier to find.',
+   context:'The rewrite pulls the trade-off out of the executive readout without hiding the downsides.',
+   nontechnical:{
+     question:'What do we gain by cooking dinner on one tray?',
+     before:`<p>A tray bake uses only one pan, so there’s less to wash. The vegetables don’t all cook at the same speed, though. You may need to add some later, and if the tray is crowded, the vegetables can steam instead of browning.</p>`,
+     after:`<p><b>What we gain:</b> Less washing up because everything goes on one pan.</p>
+ <p><b>What to watch for:</b></p><ul><li>Add vegetables that cook faster later.</li><li>Leave room on the tray so the vegetables brown instead of steaming.</li></ul>`,
+     takeaway:'The benefit and the downsides are easier to find.',
+     context:'You can see why one tray saves work and what still needs attention.'
+   }
+ },
+ {
+   question:'When is it safe for a consumer to commit its offset?',
+   before:`<p>The shared .NET consumer extracts trace context, checks the inbox for duplicate events before applying side effects, commits offsets only after durable state and inbox writes succeed or after routing a poison message to the dead-letter queue, and backs off on transient failures.</p>`,
+   after:`<p><b>Commit the offset only after one of these happens:</b></p>
+ <ul><li>Both state and inbox writes succeed durably.</li><li>The consumer routes a poison message to the dead-letter queue.</li></ul>
+ <p>Back off on transient failures instead of committing early.</p>`,
+   takeaway:'The rule and its exception are visible together.',
+   context:'The rewrite separates the commit rule from tracing and duplicate checks. Both are still in the full section.',
+   nontechnical:{
+     question:'When do you add the zucchini?',
+     before:`<p>Start roasting the carrots first and add the zucchini when the carrots begin to soften, unless the carrots are already cooked, in which case put the zucchini on the tray at the same time as the carrots. Keep everything in a single layer so it browns.</p>`,
+     after:`<ul><li><b>Raw carrots:</b> Start the carrots first. Add the zucchini when the carrots begin to soften.</li><li><b>Already-cooked carrots:</b> Put the carrots and zucchini on the tray together.</li></ul>
+ <p>In either case, keep everything in a single layer so it browns.</p>`,
+     takeaway:'The instruction and its exception are visible together.',
+     context:'You can find the step that matches what you have on hand.'
+   }
+ }
+];
+function welcome(){
+ return `<section class="pane stack welcome">${stage('Configure Sesame Street Reader','Make text easier to follow (and write) without changing what it means.')}
+ <div class="callout stack compact">
+ <p>We’ll walk you through a few examples, then help you choose how you’d like your writing agent to rewrite future documents.</p>
+ <div class="row">${action('See the first example','tour',{primary:true})}</div></div>
+ <small>You’ll review your changes before anything is saved.</small></section>`;
+}
+function tour(){
+ const {tourIndex, tourWording, tourRevealed} = state;
+ const technical = tourWording === 'technical';
+ const example = technical ? TOUR_EXAMPLES[tourIndex] : TOUR_EXAMPLES[tourIndex].nontechnical;
+ const last = tourIndex===TOUR_EXAMPLES.length-1;
+ const next = last ? technical ? 'Return to advanced setup' : 'Choose a walkthrough' : 'Next example';
+ const back = tourIndex ? 'Previous example' : technical ? 'Back to advanced setup' : 'Back to setup';
+ return `<section class="pane stack tour-example">
+ ${stage(example.question)}
+ <p class="muted tour-step">Example ${tourIndex+1} of ${TOUR_EXAMPLES.length}${technical?' · Technical':''}</p>
+ <div class="split tour-pair"><article class="paper stack compact tour-original"><h3>Original</h3><div class="sample">${example.before}</div></article>
+ <div class="tour-reveal stack compact"${tourRevealed?'':' inert'}><article class="paper rewrite stack compact"><h3 id="tour-result" tabindex="-1">Rewrite</h3><div class="sample">${example.after}</div></article>
+ <p class="tour-note"><b>${example.takeaway}</b> ${example.context}</p>${technical?'<p class="muted tour-source">Adapted from the <a href="../../docs/example_bad/example_bad.md" target="_blank" rel="noopener">original proposal</a> and <a href="../../docs/example_bad/example_bad-Revised.md" target="_blank" rel="noopener">full rewrite</a>.</p>':''}</div>
+ <div class="row actionbar tour-actions">${tourRevealed?action(next,'tour-next',{primary:true}):action('Show me the rewrite','tour-reveal',{primary:true})}${action(back,'tour-back',{quiet:true})}</div></div>
+ </section>`;
+}
+function walkthrough(){
+ return `<section class="pane stack">${stage('Which walkthrough do you want?','Both paths help you choose how future rewrites should read.')}
+ <div class="split">
+ <button type="button" class="card stack compact walkthrough-option recommended" data-action="choose-walkthrough" data-value="beginner" aria-labelledby="beginner-label" aria-describedby="beginner-help"><strong id="beginner-label">Beginner</strong><span id="beginner-help">Read two versions at a time and pick the one you prefer. No numbers to set.</span></button>
+ <button type="button" class="card stack compact walkthrough-option" data-action="choose-walkthrough" data-value="advanced" aria-labelledby="advanced-label" aria-describedby="advanced-help"><strong id="advanced-label">Advanced</strong><span id="advanced-help">Compare the same versions, with options to use example documents and fine-tune values.</span></button>
+ </div><div class="row">${action('Back to the examples','tour-back',{quiet:true})}</div></section>`;
+}
+function advanced(){
+ return `<section class="pane stack">${stage('What should we start with?','Use the library sample, or choose examples to help suggest starting values.')}
+ <div class="row">${action('Use the library sample','use-sample',{primary:true})}${action('Choose example documents','starting')}</div>
+ <details class="card" data-disclosure="technical-tour"><summary>Technical examples</summary><p>See the same three lessons using an architecture proposal.</p><div class="row">${action('Walk through technical examples','tour',{quiet:true})}</div></details>
+ <div class="row">${action('Back to walkthrough choice','walkthrough',{quiet:true})}</div></section>`;
+}
+function start(){
+ const base = DOCUMENTS[state.base];
+ return `<div class="pane stack">${stage('Choose what to tune with','Use the library sample or pick another demo document. Examples from writing you know are optional.')}
+ <div class="split"><section class="card stack"><div class="section-head"><h3>Original</h3><p class="muted">Every rewrite starts from this fixed text.</p></div>
+ <label for="base"><b>Choose the original</b></label><select id="base" data-input="source">${[...kinds('sample'),...kinds('base')].map(([id,doc])=>`<option value="${id}"${selected(state.base===id)}>${escape(doc.title)}</option>`).join('')}</select>
+ <p>${escape(base.description)}</p><details data-disclosure="original"><summary>Read the original</summary><div class="sample">${sampleHTML(state.base)}</div></details></section>
+ <section class="card stack"><div class="section-head"><h3>Examples · optional</h3><p class="muted">Liked documents can suggest starting values. Disliked documents only flag differences.</p></div>
+ <div class="stack compact"><h3>Writing I like</h3>${choiceGroup('liked','liked',state.liked)}</div>
+ <div class="stack compact"><h3>Writing I don’t like</h3>${choiceGroup('disliked','disliked',state.disliked)}</div></section></div>
+ <p class="callout">${state.liked.length?'Liked documents suggest starting values for settings you haven’t saved.':'Settings start from your saved values, or from the original document if you haven’t saved any.'}</p>
+ <div class="row actionbar">${action('Start tuning','guided',{primary:true})}${action('Back','back-from-start',{quiet:true})}</div></div>`;
+}
+function range({id,input,index,level,labels,lock}){
+ const label = level == null ? 'No starting value' : labels[level];
+ return `<div class="range"><input id="${id}" type="range" min="0" max="4" step="1" value="${level ?? 2}" data-input="${input}"${index===undefined?'':` data-index="${index}"`} aria-valuetext="${attr(label)}"${off(lock)}><div class="range-ends" aria-hidden="true"><span>${escape(labels[0])}</span><span>${escape(labels[4])}</span></div></div>`;
+}
+function guideSample(index,level){
+ if(index!==4)return lessonHTML(index,level,false);
+ if(level===0)return tuningRoomTable();
+ const rooms = TUNING_ROOMS.map(tuningRoomLine);
+ if(level===1)return tuningList(rooms);
+ return tuningParagraphs(level===3?[rooms[0],rooms.slice(1).join(' ')]:[rooms.join(' ')]);
+}
+function guided(){
+ const i = state.lesson, dial = DIALS[i], choice = state.guideChoices[i], match = state.guideMatches[i];
+ const available = Tuning.canMove(state,i), last = i===DIALS.length-1;
+ const anchor = Tuning.firstStop(i,choice);
+ const difference = dial.closerNotes[anchor===0?0:1];
+ const ready = match ? match !== 'open' : !!choice || !available;
+ const selection = choice === 'none' ? 'No preference. Your starting value stays the same.' : choice === 'skip' ? 'Skipped. Your starting value stays the same.' : ready&&choice ? `Selected for this rewrite: ${dial.labels[state.levels[i]]}.` : '';
+ const versions = match ? [
+   {level:anchor,key:'first',title:'Your first pick',button:'Keep my first pick'},
+   {level:Tuning.closerStop(i,anchor),key:'closer',title:difference[0].toUpperCase()+difference.slice(1),button:'Use this version'}
+ ] : Tuning.pairs[i].map((level,n) => {
+   const letter = n ? 'B' : 'A';
+   return {level,key:letter.toLowerCase(),title:`Version ${letter}`,button:`Prefer ${letter}`};
+ });
+ const shown = state.guidePreview ?? ((match ? match === 'closer' : choice === 'b') ? 1 : 0);
+ const selectedVersion = match || choice;
+ const preview = versions.map(({key,title},n) => `<button type="button" id="preview-${key}" data-action="guide-preview" data-value="${n}" aria-controls="guide-version-${key}" aria-pressed="${shown===n}">${match?(n?'Closer match':'First pick'):title}</button>`).join('');
+ const pair = versions.map(({level,key,title},n)=>{
+   const on = selectedVersion === key;
+   const refinement = advancedWalkthrough()&&!match&&on ? `<div class="stack choice-refinement">
+     <button type="button" id="guide-closer" data-action="guide-closer" aria-describedby="closer-hint">Fine-tune this choice</button>
+     <small id="closer-hint">See your pick beside a version with ${difference}.</small>
+   </div>` : '';
+   return `<article id="guide-version-${key}" class="paper stack compact${shown===n?' showing':''}${on?' chosen':''}" aria-labelledby="guide-title-${key}"><div class="row spread"><h3 id="guide-title-${key}">${title}</h3>${on?'<span class="pill">Selected</span>':''}</div><div class="sample">${guideSample(i,level)}</div>${refinement}</article>`;
+ }).join('');
+ const fine = advancedWalkthrough()&&!match&&available ? `<details class="fine-panel" data-disclosure="fine-${i}"><summary>Choose a value manually</summary><div class="stack compact"><div class="row spread"><label for="lesson-example"><b>${escape(dial.name)}</b></label><output id="value-lesson-example" for="lesson-example">${escape(dial.labels[state.lessonStop])}</output></div>${range({id:'lesson-example',input:'lesson-stop',level:state.lessonStop,labels:dial.labels})}<div class="sample lesson-preview">${lessonHTML(i,state.lessonStop)}</div><div class="row">${action('Use this value','guide-pick',{value:'manual',id:'use-stop'})}</div></div></details>` : '';
+ const prompt = !available ? '<p class="callout warning">This setting isn’t available without the Sidecar. You can still read both examples and continue.</p>' : match ? '' : '<p><b>Which version would you rather read?</b></p>';
+ const vote = (key,label) => `<button type="button" data-action="${match?'guide-closer-pick':'guide-pick'}" data-value="${key}" id="choose-${key}" aria-pressed="${selectedVersion===key}">${label}</button>`;
+ const votes = available ? `<div class="row guide-vote" role="group" aria-label="Your reading preference">${versions.map(({key,button})=>vote(key,button)).join('')}${match?'':vote('none','No preference')}</div>` : '';
+ const alternate = match ? action('Back to A/B','guide-closer-back',{quiet:true}) : ready || !advancedWalkthrough() ? '' : action(last?'Skip and create rewrite':'Skip this setting','guide-next',{quiet:true,id:'guide-skip'});
+ return `<section class="pane stack guide"><div class="row guide-progress"><span id="setting-progress">Setting ${i+1} of ${DIALS.length}</span><progress value="${i+1}" max="${DIALS.length}" aria-labelledby="setting-progress"></progress></div>
+ ${match ? stage('Fine-tune this choice',`Still tuning ${dial.name}. Keep your first pick or choose the alternative.`) : stage(dial.name,dial.question)}
+ ${prompt}
+ <div class="stack compact"><div class="guide-preview" role="group" aria-label="Read either version">${preview}</div>
+ <div class="split match-pair">${pair}</div>${votes}${selection?`<p role="status" class="muted">${escape(selection)}</p>`:''}</div>${fine}
+ <div class="row guide-next-row actionbar${ready?' ready':''}">${action(last?'Create full rewrite':'Next setting','guide-next',{primary:true,disabled:!ready,id:'guide-continue'})}${alternate}</div>
+ <div class="row guide-actions">${i>0?action('Previous setting','guide-previous',{quiet:true}):action('Back','walkthrough',{quiet:true})}${advancedWalkthrough()?action('Skip to full rewrite','tune',{quiet:true}):''}</div></section>`;
+}
+function bridge(){
+ if(state.bridge==='queued')return `<div class="callout warning stack compact"><div role="status"><b>Rewrite queued</b><p>The agent stopped waiting. Send this message in chat to resume the rewrite.</p></div><input readonly class="nudge" id="nudge" aria-label="Chat message" value="${attr(nudge)}"><div class="row">${action('Copy chat message','copy')}${action('Simulate sending in chat','resume',{primary:true,id:'resume'})}${action('Cancel queued rewrite','cancel-queued',{quiet:true})}</div></div>`;
+ if(state.bridge==='rewriting')return `<p class="callout" role="status"><b>Rewriting · pass ${state.pass} of 3.</b> The original stays unchanged.</p>`;
+ if(state.bridge==='idle')return '<p class="muted"><small>The agent stopped waiting. You can still request a rewrite and resume it from chat.</small></p>';
+ return '';
+}
+function settingsPanel(busy){
+ const highlights = Tuning.contrast(state), goals = Tuning.goals(state);
+ const missing = state.models==='go' ? 'Some settings need the Sidecar. You can still use the rest.' : state.models==='spacy' ? 'Scores that need GLiNER are unavailable in this demo.' : '';
+ const valueList = (values,kind) => `<ul class="receipt-list">${Object.entries(values).map(([key,n])=>`<li>${escape(metricLabel(key))}: <b>${f(n)}</b> ${escape(METRICS[key]?.unit)} (${kind})</li>`).join('')}</ul>`;
+ return `<details class="card adjust-panel" data-disclosure="adjust"><summary>Adjust settings</summary>
+ <div class="stack"><p class="muted">Changes won’t affect the text until you choose <b>${displayed()?'Refresh rewrite':'Create full rewrite'}</b>.</p>
+ ${missing?`<p class="muted"><small>${missing}</small></p>`:''}
+ <div class="adjust-grid stack">${DIALS.map((d,i) => {
+   const [, ...companions] = Object.keys(d.goals);
+   const available = Tuning.canMove(state,i), level = state.levels[i];
+   const label = !available ? 'Unavailable' : level==null ? 'No starting value' : d.labels[level];
+   return `<div class="dial stack compact"><div class="row spread"><label for="dial-${i}"><b>${escape(d.name)}</b></label><output id="value-dial-${i}" for="dial-${i}"${available?'':' class="muted"'}>${escape(label)}</output></div>
+   ${range({id:`dial-${i}`,input:'move',index:i,level,labels:d.labels,lock:!available||busy})}<small>${escape(d.question)}</small>
+   ${highlights.includes(i)?'<small><b>Liked and disliked examples differ here.</b></small>':''}${available&&companions.some(key=>!Tuning.modelAllowed(state,key))?'<small>Some companion scores are unavailable.</small>':''}</div>`;
+ }).join('')}</div>
+ <details data-disclosure="setting-values"><summary>Exact goals and saved values</summary><div class="stack compact">
+ ${Object.keys(goals).length?valueList(goals,'goal'):'<p>No goals set. Starting values aren’t goals unless you choose them.</p>'}
+ ${Object.keys(state.saved).length?valueList(state.saved,'saved'):'<p class="muted">No saved values.</p>'}
+ </div></details></div></details>`;
+}
+function rewritePreview(active,busy){
+ const doc = DOCUMENTS[state.base];
+ return `<section class="stack" aria-labelledby="compare-title">
+ <div class="row spread compare-header"><h3 id="compare-title" tabindex="-1">${escape(doc.title)}</h3>
+ ${advancedWalkthrough()&&state.history.length?`<div class="row compare-history"><label for="history">Try history</label><select id="history" data-input="select-try"${off(busy||state.dirty)}><option value="0"${selected(!active)}>Original only</option>${state.history.map(t=>`<option value="${t.id}"${selected(t.id===state.selected)}>${escape(tryLabel(t))}</option>`).join('')}</select></div>`:''}</div>
+ <article class="paper ${active?'rewrite':'original'} stack compact" aria-labelledby="paper-version-title"><div class="row spread"><h3 id="paper-version-title">${active?`Rewrite · Try ${active.id}`:'Original'}</h3><span class="pill ${active?`try-status ${state.dirty?'stale':'current'}`:''}">${active?state.dirty?'Needs refresh':'Current':'Unchanged'}</span></div>
+ <div class="sample">${active?rewriteHTML(state.base,active.levels):sampleHTML(state.base)}</div></article>
+ ${advancedWalkthrough()?`
+ <details class="card" data-disclosure="scores"><summary>Measured scores and proposed values</summary>
+ ${state.dirty?'<p class="muted">These scores are for the selected try, before you changed the settings.</p>':''}
+ <div class="table-wrap"><table><thead><tr><th scope="col">Metric</th><th scope="col">Original score</th>${active?'<th scope="col">Rewrite score</th>':''}<th scope="col">Proposed value</th></tr></thead><tbody>${rows().map(r=>`<tr><th scope="row">${escape(metricLabel(r.key))} <small>${escape(METRICS[r.key]?.unit)}</small></th><td>${score(r.key,doc.scores[r.key])}</td>${active?`<td>${score(r.key,r.measured)}</td>`:''}<td>${r.remove?'<span class="removed">Remove saved value</span>':r.error?`<span class="removed">${escape(r.error)}</span>`:`${f(r.proposed)}${r.source&&r.proposed!=null?`<small>${escape(r.source)}</small>`:''}`}</td></tr>`).join('')}</tbody></table></div></details>
+ `:''}
+ </section>`;
+}
+function score(key,value){
+ return Tuning.modelAllowed(state,key) ? (value == null ? '<span class="unknown">Not measured</span>' : f(value)) : '<span class="unknown">Unavailable</span>';
+}
+function tune(){
+ const active = displayed(), busy = pending(), stale = state.dirty;
+ const title = busy ? 'Building your full rewrite' : active ? 'Review your rewrite' : 'Start with the original';
+ const description = busy ? 'The rewrite uses your chosen settings and starts from this original.' : active ? 'Read the full rewrite to see how your choices work together.' : 'Create a full rewrite to see how your choices change the text, or review values without rewriting.';
+ return `<section class="stack rewrite-reader">${stage(title,description)}
+ <div class="stack compare-actions">${bridge()}${stale&&!busy?'<p class="callout warning" role="status"><b>Your settings changed.</b> Refresh to use the new settings, or restore this try to discard the unrun edits.</p>':''}
+ <div class="row">
+ ${advancedWalkthrough()||!active?action(active?'Refresh rewrite':'Create full rewrite','rewrite',{primary:!active||stale,id:'rewrite',disabled:busy}):''}
+ ${stale?action(`Restore Try ${state.selected}`,'select-try',{value:state.selected,disabled:busy}):!active?action('Review original','review',{disabled:busy}):''}
+ </div></div>
+ ${advancedWalkthrough()?settingsPanel(busy):''}
+ ${rewritePreview(active,busy)}
+ ${active&&!stale&&!busy?`<div class="row actionbar">${action('Next: find a detail','find-next',{primary:true})}</div>`:''}
+ <nav class="row workspace-nav" aria-label="Tuning navigation">${advancedWalkthrough()?action('Choose a document or add examples','starting',{quiet:true,disabled:busy}):''}${action(advancedWalkthrough()?'Guided comparisons':'Change your choices','guided',{quiet:true,disabled:busy})}${action('Close without saving','close',{quiet:true})}</nav></section>`;
+}
+function findDetail(isRewrite){
+ const doc = DOCUMENTS[state.base], attempt = displayed();
+ const version = isRewrite ? 'Rewrite' : 'Original';
+ const target = ' id="find-passage" tabindex="-1"';
+ const text = isRewrite ? rewriteHTML(state.base,attempt.levels,target) : sampleHTML(state.base,target);
+ return `<section class="pane stack">
+ ${stage(isRewrite?'Find it in the rewrite':'Find it in the original','Which room has a projector?')}
+ <p class="muted tour-step">Find a detail · ${isRewrite?2:1} of 2</p>
+ <p>Look for the answer, or use the button to jump to it.</p>
+ <div class="row">${action('Show me the passage','show-passage',{id:'show-passage'})}</div>
+ <article class="paper ${isRewrite?'rewrite':'original'} rewrite-reader stack compact" aria-labelledby="find-document-title"><div class="row spread"><h3 id="find-document-title">${escape(doc.title)}</h3><span class="pill">${version}</span></div><div class="sample">${text}</div></article>
+ <div class="row actionbar">${action(isRewrite?'Next: decide what to do':'Find it in the rewrite','find-next',{primary:true})}${action(isRewrite?'Back to the original':'Back to rewrite review','find-back',{quiet:true})}</div></section>`;
+}
+function findDecision(){
+ return `<section class="pane stack">${stage('How did the rewrite read?','Think about which version made the detail easier to find. What would you like to do next?')}
+ <div class="stack find-options">
+ <div class="stack compact">${action('Looks great!','review',{primary:true})}<p class="muted">Review what to save. Nothing is saved yet.</p></div>
+ <div class="stack compact">${action('Revisit choices','guided')}<p class="muted">Go back to your walkthrough with your choices intact.</p></div>
+ <div class="stack compact">${action('Refine with my agent','handoff')}<p class="muted">Take your current choices back to chat for help refining them.</p></div>
+ </div><div class="row actionbar">${action('Back to find it in the rewrite','find-back',{quiet:true})}</div></section>`;
+}
+function handoff(){
+ const attempt = displayed(), doc = DOCUMENTS[state.base], settings = chosenSettings(attempt);
+ const message = `Help me refine my Sesame Street Reader Target Values. I reviewed Try ${attempt.id} of “${doc.title}” and compared how easy it was to find the room with a projector in the original and the rewrite.\n\n${settings.length?`Choices I tried:\n${settings.map(setting=>`- ${setting}`).join('\n')}`:'I used the starting settings without choosing new values.'}\n\nAsk what felt harder to read, then help me work through a few more examples. Don’t save any changes yet.`;
+ return `<section class="pane stack">${stage('Continue with your agent','Copy this message into your agent chat to pick up from this rewrite. This mockup doesn’t send it or save any changes.')}
+ <label class="stack compact"><b>Message for your agent</b><textarea id="nudge" class="nudge handoff-message" readonly rows="9">${escape(message)}</textarea></label>
+ <div class="row">${action('Copy chat message','copy',{primary:true})}${action('Back to your options','find-back',{quiet:true})}</div></section>`;
+}
+function review(){
+ const entries = rows(), diff = Tuning.changes(state), active=displayed();
+ const valid = !entries.some(r=>r.error);
+ return `<div class="pane stack">${stage(active?`Review what to save from Try ${active.id}`:'Review what to save from the original','These Target Values guide future rewrites. They do not change this document.')}
+ ${state.conflict?`<div class="callout warning" role="alert"><b>Nothing was saved.</b> ${escape(state.conflict)}</div>`:''}
+ ${active?`<div class="row spread"><p class="muted">${escape(tryLabel(active))}</p>${action('Back to your options','find-back',{quiet:true})}</div>`:''}
+ <div class="card stack"><div id="review-count" role="status"><b>${diff.length?`${diff.length} ${diff.length===1?'change':'changes'} to User Preferences`:'No changes to save'}</b></div>${diff.length?changeList(diff):'<p class="muted">Your saved values stay as they are.</p>'}
+ ${advancedWalkthrough()?`
+ <details data-disclosure="review-options"><summary>Choose which values to save · show measured scores</summary><div class="table-wrap"><table><thead><tr><th>Metric</th><th>Measured score</th><th>Saved now</th><th>Proposed</th><th>Action</th></tr></thead><tbody>${entries.map((r,i)=>`<tr><th scope="row">${escape(metricLabel(r.key))}<small>${escape(METRICS[r.key]?.unit)}</small></th><td>${score(r.key,r.measured)}</td><td>${f(r.previous)}</td><td class="number">${r.remove?'—':f(r.proposed)}${r.source&&r.proposed!=null?`<small>${escape(r.source)}</small>`:''}</td><td>${r.proposed!=null||r.error?`<label class="row"><input id="approval-${i}" type="checkbox" data-input="toggle-proposal" data-key="${r.key}"${check(r.selected&&!r.remove)}${off(r.remove)}> Save proposal<span class="sr"> for ${escape(metricLabel(r.key))}</span></label>`:''}${r.previous!=null?`<label class="row removed"><input id="removal-${i}" type="checkbox" data-input="toggle-remove" data-key="${r.key}"${check(r.remove)}> Remove saved target<span class="sr"> for ${escape(metricLabel(r.key))}</span></label>`:''}${r.proposed==null&&r.previous==null&&!r.error?'<small>No proposed change</small>':''}</td></tr>`).join('')}</tbody></table></div></details>
+ <details data-disclosure="exact"${valid?'':' open'}><summary>Edit exact values</summary><div class="stack compact"><p class="muted">Editing a proposal does not change the sample or its scores.</p>${entries.filter(r=>r.proposed!=null||r.error||r.previous!=null).map((r,i)=>`<label class="row"><span>${escape(metricLabel(r.key))}</span><input id="edit-${i}" type="number" min="0" step="${r.key==='max_sentence_length'||r.key==='paragraph_length.max'?'1':'any'}" data-input="edit" data-key="${r.key}" value="${attr(r.edit ?? r.proposed ?? r.previous)}"${off(r.remove)}>${r.error?`<span class="removed">${escape(r.error)}</span>`:''}</label>`).join('')||'<p>No exact values are available for this document.</p>'}</div></details>
+ `:beginnerApprovals(entries)}
+ </div>
+ <div class="row actionbar">${diff.length?action('Continue to save confirmation','confirm',{primary:true,disabled:!valid}):action('Finish without saving','close',{primary:true,disabled:!valid})}${active?'':action('Back to comparison','tune',{quiet:true})}</div></div>`;
+}
+function beginnerApprovals(entries){
+ const choices = entries.filter(r=>r.source==='From your setting');
+ return choices.length?`<details data-disclosure="review-options"><summary>Choose which values to save</summary><div class="stack compact">
+ ${choices.map((r,i)=>`<label class="row"><input id="beginner-approval-${i}" type="checkbox" data-input="toggle-proposal" data-key="${r.key}"${check(r.selected)}> ${escape(metricLabel(r.key))} · ${f(r.proposed)} ${escape(METRICS[r.key].unit)}</label>`).join('')}</div></details>`:'';
+}
+function changeList(items){
+ const groups = new Map();
+ for(const row of items){
+   const setting = DIALS.find(({goals})=>Object.hasOwn(goals,row.key))?.name ?? 'Other Target Values';
+   if(!groups.has(setting))groups.set(setting,[]);
+   groups.get(setting).push(row);
+ }
+ return `<div class="table-wrap"><table class="save-changes"><thead><tr><th scope="col">Target Value</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+ ${Array.from(groups,([setting,group])=>`<tbody><tr class="setting-group"><th scope="rowgroup" colspan="3">${escape(setting)}</th></tr>
+ ${group.map(r=>`<tr><th scope="row">${escape(metricLabel(r.key))}<small>${escape(METRICS[r.key]?.unit)}</small></th><td>${r.before==null?'<span class="number">Not set</span>':f(r.before)}</td><td>${r.after==null?'<span class="removed">Removed</span>':f(r.after)}</td></tr>`).join('')}</tbody>`).join('')}</table></div>`;
+}
+function confirmPage(){
+ const edits = state.pending.changes;
+ const changed = state.pending.approved.some(r=>state.saved[r.key]!==r.before);
+ return `<div class="pane stack">${stage('Confirm your changes','Only the listed keys will change. All other User Preferences will stay as they are. Project Config is not changed.')}
+ <div class="card stack"><div><h3>User Preferences</h3><code class="pref-path">${prefPath}</code></div>${changeList(edits)}
+ <div class="stack compact save-scope"><p id="save-demo-note"><b>Demo only.</b> No files are written.</p>
+ <div class="row"><button type="button" class="primary" data-action="save" aria-describedby="save-demo-note">Save to User Preferences</button>${action('Back to review','review')}${action('Close without saving','close',{quiet:true})}</div></div></div>
+ ${advancedWalkthrough()?`<details class="card" data-disclosure="conflict"><summary>Mockup control · test a concurrent edit</summary><div class="row"><p class="muted">Change a selected key in the background, then try to save.</p>${action(changed?'Simulated edit is in place':'Simulate a concurrent edit','simulate-conflict',{disabled:changed})}</div></details>`:''}</div>`;
+}
+function receipt(){
+ const eligible = advancedWalkthrough() && state.receipt.some(r=>r.after!=null);
+ return `<div class="pane stack">${stage('Your Target Values are ready','Only the approved changes appear below. No real preferences were written.')}
+ <div class="card stack"><h3>What changed</h3>${changeList(state.receipt)}</div>
+ ${eligible?`<div class="card stack"><h3>Would you use a rewrite on a different document?</h3><p>Try one fresh document to see whether the saved values help beyond the tuning sample. This is optional, and skipping it keeps the save.</p><div class="row">${action('Check on a fresh document','transfer',{primary:true})}${action('Skip and finish','close')}</div></div>`:''}
+ <div class="row">${eligible?'':action('Finish','close',{primary:true})}${advancedWalkthrough()?action('Tune again with these values','retune',{quiet:true}):''}</div></div>`;
+}
+function transferPick(){
+ const doc=DOCUMENTS[state.transfer.doc], canApply=Tuning.applied(state).length>0;
+ return `<div class="pane stack">${stage('Pick a fresh document','Choose the kind of document you tuned for. The original, the examples you used, and shipped samples are not eligible.')}
+ <div class="card stack"><label for="transfer-doc"><b>Fresh document</b></label><select id="transfer-doc" data-input="transfer-doc"><option value="" disabled${selected(!doc)}>Choose a fresh document</option>${[...kinds('fresh'),...kinds('overrides')].map(([id,d])=>`<option value="${id}"${selected(id===state.transfer.doc)}>${escape(d.title)}</option>`).join('')}</select>
+ ${doc?`<p>${escape(doc.description)}</p>`:''}${doc&&!canApply?'<p class="callout warning">None of the newly saved values apply here. This document’s Project Config overrides them. Pick another document to continue.</p>':''}
+ <div class="row">${action('Prepare one rewrite','transfer-run',{primary:true,disabled:!canApply})}${action('Skip check','skip-transfer')}</div></div></div>`;
+}
+function transferCompare(reveal){
+ const {doc,originalFirst,choice}=state.transfer;
+ const transferText=[sampleHTML(doc),transferHTML(doc)];
+ const version=slot=>originalFirst ? slot : 1-slot;
+ const makePaper = (name,slot) => `<article class="paper stack compact"><h3>Version ${name}${reveal?(version(slot)===0?' · Original':' · Rewrite'):''}</h3><div class="sample">${transferText[version(slot)]}</div></article>`;
+ const compared = choice==='a'?version(0):choice==='b'?version(1):null;
+ const wording = compared===1?'You preferred the rewrite. If it kept the meaning, that’s evidence for this document, not a rule for other documents.':compared===0?'You preferred the original. A numerical match alone does not make a better rewrite.':choice==='tie'?'You had no preference. This check does not count as a win.':'You would use neither version. A match on the metrics would not change that.';
+ return `<div class="stack">${stage(reveal?'What your comparison showed':'Which version would you use?',reveal?wording:'Read both versions. Their labels and scores stay hidden until you choose.')}
+ <div class="split">${makePaper('A',0)}${makePaper('B',1)}</div>
+ ${reveal?`<div class="card stack"><h3>Newly saved values that applied</h3><div class="table-wrap"><table><thead><tr><th>Metric</th><th>Effective Target Value</th><th>Rewrite score</th><th>Difference (score − target)</th></tr></thead><tbody>${Tuning.applied(state).map(r=>`<tr><th scope="row">${escape(metricLabel(r.key))}</th><td>${f(r.target)}</td><td>${score(r.key,r.measured)}</td><td>${r.measured==null?'—':`${r.measured>r.target?'+':''}${f(r.measured-r.target)}`}</td></tr>`).join('')}</tbody></table></div><p>This check does not change your document or saved values.</p><div class="row">${action('Finish','close',{primary:true})}${action('Return to tuning','retune')}${action('Try another fresh document','transfer',{quiet:true})}</div></div>`:`<div class="row actionbar">${action('I’d use A','judge',{primary:true,value:'a'})}${action('I’d use B','judge',{primary:true,value:'b'})}${action('No preference','judge',{value:'tie'})}${action('Neither','judge',{value:'neither'})}${action('Skip check','skip-transfer',{quiet:true})}</div>`}</div>`;
+}
+function closed(){
+ return `<div class="pane stack">${stage(state.receipt.length?'You’re done':'Closed without saving',state.receipt.length?'The demo save is unchanged. No real preferences were written.':'Nothing was written to User Preferences.')}
+ <div class="row">${action('Start a new demo','scenario',{primary:true,value:'first'})}${state.receipt.length?action('Tune again','retune'):''}</div></div>`;
+}
+const templates={entry,welcome,tour,walkthrough,advanced,start,guided,tune,findOriginal:()=>findDetail(false),findRewrite:()=>findDetail(true),findDecision,handoff,review,confirm:confirmPage,receipt,transferPick,transferBlind:()=>transferCompare(false),transferResult:()=>transferCompare(true),closed};
+const disclosures = new Set();
+function render({focus,nav=false}={}){
+ const showProgress = ['guided','tune','findOriginal','findRewrite','findDecision','handoff','review','confirm','receipt','transferPick','transferBlind','transferResult'].includes(state.page);
+ $('#app').innerHTML=`${showProgress?overview():''}${templates[state.page]()}`;
+ $('#app').querySelectorAll('details[data-disclosure]').forEach(el=>{if(disclosures.has(el.dataset.disclosure))el.open=true});
+ if(nav){window.scrollTo(0,0);$('#stage-title')?.focus({preventScroll:true});}
+ else if(focus) document.getElementById(focus)?.focus({preventScroll:true});
+}
+function syncTimer(){
+ clearTimeout(timer);
+ if(state.bridge==='rewriting')timer=setTimeout(()=>dispatch({type:'tick'}),420);
+}
+function dispatch(actionData,focus){
+ $('#app').querySelectorAll('details[data-disclosure]').forEach(el=>{
+  if(el.open)disclosures.add(el.dataset.disclosure);else disclosures.delete(el.dataset.disclosure);
+ });
+ const previous = state.page, lesson = state.lesson, example = state.tourIndex, beforeHistory=state.history.length;
+ const comparing = !!state.guideMatches[lesson];
+ state=Tuning.reduce(state,actionData);
+ const newTry=state.history.length>beforeHistory;
+ const focusID = actionData.type==='cancel-queued'?'rewrite':focus;
+ const nav = previous!==state.page || (state.page==='tour'&&state.tourIndex!==example) || (state.page==='guided'&&(state.lesson!==lesson||!!state.guideMatches[lesson]!==comparing));
+ render({focus:focusID,nav});
+ if(actionData.type==='tour-reveal'){
+   const heading = $('#tour-result'), panel = heading.closest('.tour-reveal');
+   panel.classList.add('revealing');
+   heading.focus({preventScroll:true});
+   const actions = $('.tour-actions');
+   const stickyHeight = getComputedStyle(actions).position==='sticky' ? actions.offsetHeight : 0;
+   const bounds = heading.getBoundingClientRect();
+   if(bounds.top<stickyHeight || bounds.bottom>window.innerHeight*.5){
+     if(stickyHeight)panel.style.scrollMarginBlockStart=`calc(${stickyHeight}px + 1rem)`;
+     panel.scrollIntoView({block:'start',behavior:scrollBehavior()});
+   }
+ }
+ if(actionData.type==='guide-pick')document.getElementById(focus)?.scrollIntoView({block:'nearest'});
+ if(newTry){
+   const title = $('#stage-title');
+   title.focus({preventScroll:true});
+   title.scrollIntoView({block:'nearest'});
+ }
+ if(newTry)$('#announce').textContent=`Try ${state.selected} is ready to compare.`;
+ if(actionData.type==='cancel-queued')$('#announce').textContent='Queued rewrite canceled. Your settings are unchanged.';
+ syncTimer();
+}
+function reset(id){
+ clearTimeout(timer);disclosures.clear();state=Tuning.create(id);
+ render({nav:true});
+}
+$('#scenarios').innerHTML=scenarioList.map(([id,title,desc])=>`<button class="lab-choice" data-action="scenario" data-value="${id}">${title}<small>${desc}</small></button>`).join('');
+document.addEventListener('click',async event=>{
+ const el=event.target.closest('button[data-action]');
+ if(!el||el.disabled)return;
+ const {action:type,value}=el.dataset;
+ if(type==='scenario'){reset(value);return;}
+ if(type==='copy'){
+  const message = $('#nudge');
+  message.select();
+  try { await navigator.clipboard.writeText(message.value);el.textContent='Copied'; }
+  catch { el.textContent='Text selected · copy it'; }
+  return;
+ }
+ if(type==='show-passage'){
+  const passage = $('#find-passage');
+  passage.classList.add('passage-highlight');
+  passage.focus({preventScroll:true});
+  passage.scrollIntoView({block:'center',behavior:scrollBehavior()});
+  return;
+ }
+ dispatch({type,value:type==='select-try'?Number(value):value},el.id);
+});
+document.addEventListener('input',event=>{
+ const el=event.target;
+ if(el.type!=='range'||!el.dataset.input)return;
+ const labels = DIALS[el.dataset.input==='move'?Number(el.dataset.index):state.lesson].labels;
+ const text=labels[Number(el.value)];
+ $(`#value-${el.id}`).textContent=text;el.setAttribute('aria-valuetext',text);
+ if(el.dataset.input==='lesson-stop')$('.lesson-preview').innerHTML=lessonHTML(state.lesson,Number(el.value));
+});
+document.addEventListener('change',event=>{
+ const el=event.target, {input:type,index,key,value:custom}=el.dataset;
+ if(!type)return;
+ let value=custom ?? el.value;
+ if(['move','lesson-stop','select-try'].includes(type))value=Number(value);
+ if(['toggle-remove','toggle-proposal'].includes(type))value=el.checked;
+ if(type==='lesson-stop'){state=Tuning.reduce(state,{type,value});return;}
+ dispatch({type,value,index:index===undefined?undefined:Number(index),key},el.id);
+});
+render();
+</script>
+</body>
+</html>

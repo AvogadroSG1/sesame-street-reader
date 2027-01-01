@@ -1,0 +1,73 @@
+{
+  "effort": "onboarding-preference-calibration",
+  "prompt": "Idea:  Feedback from first users:  I'm glad I installed it.  But what do I do with it now?  How does it help me?  Can it show me what to do?  How does it reduce my cognitive load?  How do I know what score values I should even try to optimize and tune for me when I'm reading on a normal day or not normal?\n\nThe through line I read: I don't know how tune the system for me using all of these different numbers.\n\nTherefore I want us to have an onboarding skill or tooling which guides the user through either:\n\n1. Asking to provide example documents which are \"hard to read\", \"too easy to read\", \"I like reading this\" -> These then allow us to tune 'bad', 'good', 'better'\n2. Providing examples of different documents which high different core areas of cognitive load.  The person rates them using native question ask tooling or an MCP card (for ui this would be AMAZING to do, the more UI we can be on those desktop apps is ABSOLUTELY a MUST) which allows us to iterate through where we want to curate their output values for their user settings.",
+  "flags": {
+    "draft": false,
+    "delivery_posture": "product-production",
+    "max_tickets": 12
+  },
+  "status": "complete",
+  "current_phase": "complete",
+  "verified_phases": [
+    "charting",
+    "wayfinder",
+    "to-spec",
+    "to-tickets",
+    "beads-filing"
+  ],
+  "completed_tickets": [
+    "02",
+    "01",
+    "03",
+    "04",
+    "05",
+    "06"
+  ],
+  "degraded_tickets": [],
+  "data_generation": 2,
+  "failed_phase": null,
+  "failure_reason": null,
+  "next_data_round_id": 32,
+  "committed_boundaries": [
+    {
+      "boundary_id": "charting",
+      "has_qa": true
+    },
+    {
+      "boundary_id": "ticket-02",
+      "has_qa": false
+    },
+    {
+      "boundary_id": "ticket-01",
+      "has_qa": false
+    },
+    {
+      "boundary_id": "ticket-03",
+      "has_qa": true
+    },
+    {
+      "boundary_id": "ticket-04",
+      "has_qa": true
+    },
+    {
+      "boundary_id": "ticket-05",
+      "has_qa": true
+    },
+    {
+      "boundary_id": "ticket-06",
+      "has_qa": true
+    },
+    {
+      "boundary_id": "to-spec",
+      "has_qa": true
+    },
+    {
+      "boundary_id": "to-tickets",
+      "has_qa": true
+    },
+    {
+      "boundary_id": "beads-filing",
+      "has_qa": false
+    }
+  ]
+}

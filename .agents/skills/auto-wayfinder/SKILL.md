@@ -56,7 +56,7 @@ explicit overrides and the immutable original prompt follow the recovery guide.
    primary checkout cannot be resolved safely.
 2. Verify the custom `agent: data` is discoverable in this session. If missing,
    abort IMMEDIATELY; NEVER fall back to a default agent. Print: run
-   `~/peter_code/ai_support/harness_configs/omp/install.sh` and start a fresh
+   `chezmoi apply ~/.omp/agent/agents ~/.omp/agent/commands ~/.agents/skills` (chezmoi manages these links) and start a fresh
    `omp` session, then invoke this skill again.
 3. Resolve all seven wrapped upstream skills: `wayfinder`, `to-spec`,
    `to-tickets`, `grilling`, `domain-modeling`, `research`, and `prototype`.

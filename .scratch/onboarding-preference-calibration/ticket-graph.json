@@ -1,0 +1,176 @@
+{
+  "next_ticket_num": 7,
+  "graduation_waves_used": 0,
+  "max_graduation_waves": 2,
+  "review_flags": [
+    {
+      "source": "Charting",
+      "severity": "medium",
+      "type": "[ASSUMPTION]",
+      "description": "Desktop support for the chosen interaction is not yet established. Record host, version, platform, and observed behavior before committing to compatibility claims."
+    },
+    {
+      "source": "Ticket 01",
+      "type": "[ASSUMPTION]",
+      "description": "Local stdio MCP Apps rendering in ChatGPT Desktop (26.1218.42203) / Codex (codex-cli 0.179.0, where enable_mcp_apps and mcp_2026_07_28 still report under development / false in codex features list) and local stdio / MCPB form elicitation in Claude Desktop Chat (19.39161.4, whose docs scope chat elicitation to remote servers) are unverified in live GUI sessions; real-host desktop verification on macOS and Windows x64 is required before committing to desktop UI compatibility claims.",
+      "severity": "medium"
+    },
+    {
+      "source": "Ticket 01",
+      "severity": "medium",
+      "description": "Public marketplace distribution of local stdio MCP Apps faces host policy restrictions: OpenAI Plugin Directory requires partner allowlisting for public desktop-only (local stdio) MCP server submissions, and Anthropic deprecated directory listings for .mcpb desktop extensions while restricting remote-only MCP Apps features (side panel, entry points, app tools, embedded sites) to remote connectors. User-installed local stdio / self-distributed .mcpb / local Codex marketplaces remain supported.",
+      "type": "[POLICY-TENSION]"
+    },
+    {
+      "source": "Ticket 03",
+      "description": "Host rendering may not preserve precision; verify that preview, approval, and TOML round-trip agree for small nonzero floats and integer midpoint cases.",
+      "severity": "medium",
+      "type": "[ASSUMPTION]"
+    },
+    {
+      "source": "Ticket 04",
+      "description": "Coverage and sizing remain authoring hypotheses until the finished corpus is measured, including the full-model tier.",
+      "type": "[ASSUMPTION]",
+      "severity": "medium"
+    },
+    {
+      "source": "Ticket 05",
+      "severity": "high",
+      "type": "[TRAP-DOOR]",
+      "description": "This extends a public tool schema. Verify backward compatibility and test absent-to-created, stale or retargeted destinations, cooperating concurrent writes, and precision round-trips before release."
+    },
+    {
+      "source": "Ticket 05",
+      "description": "Verify capability discovery, fallback, and explicit save on the specific desktop host, version, and platform before locking protocol details or claiming support.",
+      "type": "[ASSUMPTION]",
+      "severity": "medium"
+    },
+    {
+      "source": "Ticket 05",
+      "type": "[ASSUMPTION]",
+      "severity": "medium",
+      "description": "Ticket 06 must return observed behavior or a specific evidence gap, not just a proposed checklist. Flag any identified run-blocking operator action as high [MANUAL-PREREQ]."
+    },
+    {
+      "source": "Ticket 06",
+      "severity": "high",
+      "type": "[TRAP-DOOR]",
+      "description": "Carry Ticket 05\u2019s public schema flag. Verify the additive precondition and structured error with old callers and real host permissions before release."
+    },
+    {
+      "source": "Ticket 06",
+      "severity": "high",
+      "description": "After implementation, an operator must execute `host-verification-matrix.md` against the candidate in real desktop hosts, using isolated preferences, before desktop compatibility claims or final wire approval.",
+      "type": "[MANUAL-PREREQ]"
+    },
+    {
+      "source": "Ticket 06",
+      "description": "Visual quality and scannability remain unverified. Peter must inspect the card in a real host in light and dark modes before the visual design is accepted.",
+      "severity": "high",
+      "type": "[ASSUMPTION]"
+    },
+    {
+      "source": "ToSpec",
+      "severity": "high",
+      "type": "[TRAP-DOOR]",
+      "description": "Keep the additive write-schema compatibility, destination and freshness binding, cross-process preservation, and exact TOML round-trip tests release-blocking."
+    },
+    {
+      "source": "ToSpec",
+      "description": "The public save contract must prevent stale or ambiguous approvals from becoming unconditional or duplicate writes.",
+      "severity": "high",
+      "type": "[TRAP-DOOR]"
+    },
+    {
+      "source": "ToSpec",
+      "description": "Keep backward compatibility, exact destination and value binding, cooperating cross-process writes, and ambiguous-outcome protections release-blocking. Retain the separate real-host and visual gates already recorded in the spec.",
+      "type": "[TRAP-DOOR]",
+      "severity": "high"
+    },
+    {
+      "source": "ToSpec",
+      "type": "[MANUAL-PREREQ]",
+      "description": "Operator real-host evidence remains a release gate, not something the JS check can replace. Carry the separate high [ASSUMPTION] visual sign-off gate into the Epic.",
+      "severity": "high"
+    },
+    {
+      "source": "ToSpec",
+      "type": "[ASSUMPTION]",
+      "severity": "medium",
+      "description": "Desktop host support for local stdio MCP Apps (ChatGPT/Codex Desktop where enable_mcp_apps and mcp_2026_07_28 currently report under development / false) and local stdio/MCPB form elicitation (Claude Desktop Chat) is unverified in live GUI sessions; record exact host, version, platform, and observed behavior before locking protocol details or claiming compatibility."
+    },
+    {
+      "source": "ToSpec",
+      "description": "Public marketplace distribution of local stdio MCP Apps faces host policy restrictions; user-installed local stdio, self-distributed MCPB Bundles, and local Codex marketplaces remain supported existing distribution channels\u2014not verified MCP App UI compatibility on those hosts.",
+      "severity": "medium",
+      "type": "[POLICY-TENSION]"
+    }
+  ],
+  "tickets": {
+    "01": {
+      "id": "01",
+      "file": "issues/01-research-mcp-apps-ui-cards-and-elicitation-across-desktop-hosts.md",
+      "title": "Research MCP Apps, UI cards, and elicitation across desktop hosts",
+      "ticket_type": "research",
+      "status": "closed",
+      "blocked_by": [],
+      "gist": "Verified go-sdk v1.9.1 (MCP 2026-07-28) natively supports all primitives for both MCP Apps (io.modelcontextprotocol/ui, SEP-1865 Stable 2026-01-26) and dual-protocol form elicitation (SEP-2322 InputRequests + automatic legacy 2025-11-25 bridge via serverMultiRoundTripMiddleware, already used in internal/mcpserver/setup.go). An offline single-file HTML5 card embedded via Go embed.FS at ui:// (text/html;profile=mcp-app) with _meta.ui.csp omitted works under the default zero-network CSP and preserves the local-only privacy invariant. plugin.json has no interactive UI card hooks (only onboardingSkill, marketplace interface, and Codex-desktop lifecycle hooks). Host support across Claude Desktop (19.39161.4), ChatGPT/Codex Desktop (26.1218.42203 / codex-cli 0.179.0), Oh My Pi (19.2.1), Pi (1.7.0), VS Code (1.151.1), and Cursor/Grok Build requires a 4-tier progressive enhancement stack (MCP App card -> flat lowest-common-denominator form elicitation without multi-select arrays or required booleans -> host-native ask tool -> structured conversation) with card state in structuredContent + readable text content and hostCapabilities.serverTools feature detection. Live desktop GUI verification remains required before publishing desktop compatibility claims."
+    },
+    "02": {
+      "id": "02",
+      "file": "issues/02-audit-existing-example-documents-and-metric-coverage.md",
+      "title": "Audit existing example documents and Go-only vs full metric coverage",
+      "ticket_type": "task-afk-local",
+      "status": "closed",
+      "blocked_by": [],
+      "gist": "Audited all 15 Target Value leaves, 3 model-availability tiers (8 pure-Go, +4 spacy, +3 spacy+gliner), 9 existing repo example files plus 7 embedded excerpts under clean isolated XDG config, and exact MCP 20,480/65,536-byte response limits. Found six concrete corpus gaps (prose_comparison <=2.18 with examples.md#part3_before scoring 0.00; diagrammable_prose <=1.82 on full docs with zero State Transition units across the entire repo; entity_layer_churn.transition_rate pinned at 0.81-1.00 or too short with zero 0.00-0.74 full docs; 5/7 excerpts too_short for mtld's 100-eligible-Word floor and no low-MTLD full doc; nominalization_density max 11.21% with no high-nominalization contrast; no FKG <9.45 'too easy to read' anchor) and proved MaxTextBytes=20,480 is the binding MCP limit, supporting 5-8 purpose-built ~120-160 Word (~850-1,200 B) Curated Samples in one capped response."
+    },
+    "03": {
+      "id": "03",
+      "file": "issues/03-decide-calibration-evidence-model-target-math-and-posture-persistence.md",
+      "title": "Decide calibration evidence model, target derivation math, and reading-posture persistence",
+      "ticket_type": "grilling",
+      "status": "closed",
+      "blocked_by": [
+        "02"
+      ],
+      "gist": "Settled the Calibration Evidence model, deterministic 15-leaf Target Value derivation math, partial-tier preview semantics, set-only merge, and Reading Load Posture persistence: whole-sample scalar ratings (`hard_to_read`, `like_reading`, `too_easy`, `skip`) with Curated Samples scoped strictly to declared `focus_leaves`; code-verified per-leaf denominators preserving genuine zeros; raw bucket medians with strict `E < L < H` ordering (withholding ties and conflicts), Anchor-or-Bracket eligibility (`single_anchor`, `anchored`, `bracketed`), asymmetric `mtld` (requiring `L`, ignoring `E`, checking `H > L`), unrounded `float64` proposals formatted via `FormatFloatTarget`, nearest-upward `int64` rounding with overflow rejection, universal post-normalization strict-bound checks across all stored types, and schema validation without clamping; 4-state partial-tier preview (`proposed`, `unavailable`, `insufficient_evidence`, `contradictory`) with atomic set-only save to one `User Preferences` baseline (`ADR 0005` unchanged) or no-write live `Reading Load Posture` session override."
+    },
+    "04": {
+      "id": "04",
+      "file": "issues/04-design-compact-curated-sample-corpus-and-coverage.md",
+      "title": "Design the compact curated sample corpus and cognitive-load coverage",
+      "ticket_type": "grilling",
+      "status": "closed",
+      "blocked_by": [
+        "02",
+        "03"
+      ],
+      "gist": "Settled the 8-sample tiered Curated Sample corpus (5 Pure-Go-active S1-S5, +1 spaCy S6, +2 spaCy+gliner S7-S8; 120-160 Words, <=1,200 B each; neutral domain-general engineering prose with comparable core S1/S2/S3), exact 15-leaf focus_leaves matrix (10 three-level contrasts + 5 S2-anchored two-level contrasts closing all 6 Ticket 02 gaps without zero-value ties), tier-filtered skippable progressive queue with factual unavailable notes, separate skippable live-measured Pure-Go-led before/after first-win demo excluded from Calibration Evidence, single internal Go embed.FS corpus+manifest package measured live without caching or static scores, and two-tier Pure-Go + required Ubuntu/Windows pinned-model CI verification contracts; carried one medium [ASSUMPTION] flag pending real finished-corpus measurement and proposed zero graph/glossary mutations."
+    },
+    "05": {
+      "id": "05",
+      "file": "issues/05-decide-onboarding-entry-point-mcp-tool-ui-contract-and-fallback.md",
+      "title": "Decide onboarding entry point, MCP tool/UI contract, and host fallback workflow",
+      "ticket_type": "grilling",
+      "status": "closed",
+      "blocked_by": [
+        "01",
+        "03"
+      ],
+      "gist": "Settled the onboarding entry point, stateless two-tool read-only MCP calibration contract, provisional offline MCP App card, additive `if_match` save precondition, and 4-tier progressive enhancement workflow: dedicated bundled `calibrate` skill in `skills/embed.go` (served via APM/plugin, MCP Skills, and `read_workflow`, keeping `setup` as `plugin.json` `onboardingSkill` and `cognitive-load-writer` as default `read_workflow` entry) with post-install and writer bridges; two stateless read-only tools (`start_calibration` UI-linked entry deferring preference details to preview + `preview_calibration` plain data preview returning exact canonical values, destination, Project Config overrides, and `if_match`, never echoing user Document prose) while keeping `update_target_values(scope=\"user\", set=..., if_match=...)` as the sole write surface (mandatory `if_match` bound to destination+snapshot including absent-file state for calibration saves, optional for existing callers, serialized across cooperating writers, never falling through to unconditional writes); provisional zero-network inline-first `ui://sesame-street-reader/calibration-card.html` (`text/html;profile=mcp-app`) with `structuredContent`+`text` parity and `serverTools` detection; read-only calibration measurement (never triggering Sidecar downloads) and strict Folder Grant checks; shared preview-before-save across all 4 tiers (provisional card -> opt-in verified single-round flat form elicitation -> native ask -> structured conversation) with nonempty-selection gating, explicit rejection vs unknown-outcome handling, and zero extra standalone decision tickets (assigning the host verification matrix/checklist to Ticket 06 and telemetry/docs/drift/release checks to implementation ticket acceptance criteria)."
+    },
+    "06": {
+      "id": "06",
+      "file": "issues/06-prototype-interactive-desktop-calibration-card-and-preview-flow.md",
+      "title": "Prototype the interactive desktop calibration card and preview-before-save flow",
+      "ticket_type": "prototype",
+      "status": "closed",
+      "blocked_by": [
+        "01",
+        "05"
+      ],
+      "gist": "Built and sandbox-verified a zero-network single-file HTML5 MCP App calibration card prototype (`calibration-card.html`, 54,107 B, 9/9 sandbox harness checks passing under Seatbelt via `verify_card.mjs`) plus an honest observed-vs-unverified desktop host matrix and operator checklist (`host-verification-matrix.md`); settled provisional production refinements (explicit `update_target_values` app visibility without granting authority, structured stale-`if_match` refusal code, agent-carried Path 1 inline Markdown vs Folder-Granted file paths, read-only `preview_calibration` personal-snapshot verification instead of `list_target_values({})`, honest no-write session-only handoff, and strict pre-rating neutrality) while keeping the desktop UI contract provisional behind mandatory real-host (`[MANUAL-PREREQ]`), public-schema (`[TRAP-DOOR]`), and Peter visual-aesthetics (`[ASSUMPTION]`) pre-release gates."
+    }
+  }
+}
