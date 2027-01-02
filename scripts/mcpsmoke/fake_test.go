@@ -25,7 +25,8 @@ func fakeRepairCommand() string {
 // MCPSMOKE_FAKE holds a comma-separated list of faults:
 //
 //	badversion   --version names the wrong release
-//	fivetools    tools/list omits read_workflow
+//	missingworkflow   tools/list omits read_workflow
+//	missingtuning     tools/list omits start_tuning_session
 //	noworkflow   read_workflow fails
 //	noise        a non-JSON-RPC line reaches stdout
 //	measurefail  measure_document returns a tool error
@@ -114,9 +115,12 @@ func fakeServe(faults []string) int {
 		case "initialize":
 			reply(map[string]any{"protocolVersion": protocolVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "fake", "version": "1"}})
 		case "tools/list":
-			names := []string{"measure_document", "measure_sections", "list_target_values", "update_target_values", "list_vocabulary_sets", "read_workflow"}
-			if has(faults, "fivetools") {
-				names = names[:5]
+			names := []string{"measure_document", "measure_sections", "list_target_values", "update_target_values", "list_vocabulary_sets"}
+			if !has(faults, "missingworkflow") {
+				names = append(names, "read_workflow")
+			}
+			if !has(faults, "missingtuning") {
+				names = append(names, "start_tuning_session")
 			}
 			tools := []any{}
 			for _, n := range names {

@@ -30,7 +30,9 @@ This repository was scaffolded by `forge`.
 | `docs/adr/0005-layered-toml-metric-preferences.md` | ADR for layered TOML metric preferences and top-down folder cascade. |
 | `docs/adr/0006-self-provisioning-sidecar-and-homebrew-formula.md` | ADR for `sidecar install` and the Homebrew Formula. |
 | `docs/adr/0007-local-mcp-server.md` | ADR for the local MCP server, its bundled skills, and the two MCPB Bundles. |
+| `docs/adr/0008-serve-target-value-tuning-on-loopback.md` | ADR for local browser tuning and session authorization. |
 | `docs/plans/mcp-server.md` | Specification for the local MCP server: tools, Folder Grants, model consent, host registration, bundles, and documentation checks. |
+| `docs/plans/target-value-tuning.md` | Target Value tuning specification. |
 | `docs/plans/cognitive-load-metrics.md` | Scope, measurement rules, and implementation decisions for the core Cognitive Load Metrics. |
 | `docs/plans/cognitive-load-new-metrics.md`, `docs/plans/prose-comparison-density.md`, `docs/plans/diagrammable-prose-density.md` | Implementation plans covering the remaining implemented metrics (thirteen total). |
 | `docs/releasing.md` | Label-driven release flow (`release:patch`, `release:minor`, `release:major`). |
@@ -54,7 +56,7 @@ This repository was scaffolded by `forge`.
 | `internal/settings/` | The effective Target Values and active Vocabulary Sets that `preferences list` and `vocabulary list` print. |
 | `internal/syntaxsidecar/` | Lazy Sidecar start and the syntax-parser adapter. Windows has no packaged root. |
 | `internal/grants/` | Folder Grants: launch argument syntax, validation, and the checks that keep each read and write inside a grant. |
-| `internal/mcpserver/` | The six MCP tools, result limits and index paging, model consent, Sidecar reuse, native skills, and tool telemetry. It never writes to the process streams. |
+| `internal/mcpserver/` | MCP tools, result limits, model consent, Sidecar reuse, native skills, tool telemetry, and local tuning sessions. Only JSON-RPC reaches stdout. |
 | `internal/sidecarsetup/` | One install lock and one persistent install state per Sidecar root, shared by `sidecar install` and the MCP Server. |
 | `internal/skillsext/` | The MCP Skills extension adapter (`skills/list` and `skills/get`) over an `fs.FS`. |
 | `internal/hostreg/` | Opt-in `mcp register` for Codex, Pi, and Oh My Pi. `hostreg/fakehost/` and `hostreg/hosttest/` hold the fake hosts that tests run against. |

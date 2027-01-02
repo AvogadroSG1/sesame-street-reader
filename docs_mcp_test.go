@@ -42,11 +42,10 @@ const (
 
 var mcpGuides = []string{docREADME, docSetup, docUsage, docGlossary, docAgents}
 
-// sixTools is the tool list from the specification, in discovery order sorted
-// by name.
-var sixTools = []string{
+// mcpToolNames is the documented tool list, sorted in discovery order.
+var mcpToolNames = []string{
 	"list_target_values", "list_vocabulary_sets", "measure_document",
-	"measure_sections", "read_workflow", "update_target_values",
+	"measure_sections", "read_workflow", "start_tuning_session", "update_target_values",
 }
 
 var (
@@ -541,8 +540,8 @@ func TestMCPDocumentedToolExamplesParseAgainstDiscoverySchemas(t *testing.T) {
 		}
 		schemas[tool.Name] = resolveSchema(t, tool.InputSchema)
 	}
-	if got := len(schemas); got != len(sixTools) {
-		t.Fatalf("discovery advertises %d tools, the specification lists %d", got, len(sixTools))
+	if got := len(schemas); got != len(mcpToolNames) {
+		t.Fatalf("discovery advertises %d tools, the specification lists %d", got, len(mcpToolNames))
 	}
 
 	// The harness must be able to fail: a wrong type and an unknown field.
@@ -566,7 +565,7 @@ func TestMCPDocumentedToolExamplesParseAgainstDiscoverySchemas(t *testing.T) {
 			t.Errorf("%s:%d example for %s does not parse against its schema: %v", ex.file, ex.line, ex.name, err)
 		}
 	}
-	for _, name := range sixTools {
+	for _, name := range mcpToolNames {
 		if !covered[name] {
 			t.Errorf("no documented example calls %s", name)
 		}
@@ -578,14 +577,14 @@ func TestMCPDocumentedToolExamplesParseAgainstDiscoverySchemas(t *testing.T) {
 var notTools = map[string]bool{"list_as_prose": true, "read_only": true}
 
 // toolMention finds a backticked snake_case token that starts like a tool name.
-var toolMention = regexp.MustCompile("`((?:measure|list|update|read)_[a-z_]+)`")
+var toolMention = regexp.MustCompile("`((?:measure|list|update|read|start)_[a-z_]+)`")
 
 func TestMCPDocumentedToolAndFlagNamesMatchDiscoveryAndHelp(t *testing.T) {
 	sb := newSandbox(t)
 	session := sb.connect(t, nil)
 	advertised := toolNames(t, session)
-	if strings.Join(advertised, ",") != strings.Join(sixTools, ",") {
-		t.Fatalf("discovery advertises %v, the specification lists %v", advertised, sixTools)
+	if strings.Join(advertised, ",") != strings.Join(mcpToolNames, ",") {
+		t.Fatalf("discovery advertises %v, the specification lists %v", advertised, mcpToolNames)
 	}
 	known := map[string]bool{}
 	for _, name := range advertised {
@@ -672,7 +671,7 @@ func TestMCPDocumentedLaunchExamplesRunInIsolatedFolders(t *testing.T) {
 			sb := newSandbox(t)
 			args := sb.mapArgs(t, c.args)
 			session := sb.connect(t, args[1:])
-			if got := toolNames(t, session); strings.Join(got, ",") != strings.Join(sixTools, ",") {
+			if got := toolNames(t, session); strings.Join(got, ",") != strings.Join(mcpToolNames, ",") {
 				t.Fatalf("launch advertises %v", got)
 			}
 			// A measurement runs without models: Go metrics answer, the models report why not.

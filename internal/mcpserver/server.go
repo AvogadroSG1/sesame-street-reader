@@ -20,6 +20,7 @@ import (
 
 	"github.com/AvogadroSG1/sesame-street-reader/internal/grants"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/hostenv"
+	"github.com/AvogadroSG1/sesame-street-reader/internal/mcpserver/tuning"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/measure"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecar"
 	"github.com/AvogadroSG1/sesame-street-reader/internal/sidecarsetup"
@@ -68,6 +69,12 @@ type Config struct {
 	// is a seam for Go tests that must not wait 25 seconds or ten minutes, and a
 	// host cannot reach it. Nil uses the real clock.
 	ReuseClock syntaxsidecar.Clock
+	// TuningAfterFunc replaces the idle timer used by a browser tuning session.
+	// It is a seam for Go tests; nil uses the real clock.
+	TuningAfterFunc func(time.Duration, func()) func() bool
+	// OpenTuningBrowser replaces the platform browser launcher. Nil uses the
+	// platform's detached URL opener.
+	OpenTuningBrowser func(string) error
 	// ResultMeta is added to the `_meta` of every capped tool result. It is a
 	// seam for Go tests that must vary the encoded size of a result without
 	// changing its text. It is not reachable from a host. Nil adds nothing.
@@ -92,6 +99,8 @@ type Server struct {
 	// reuse grants measurements one exclusive turn of the Sidecar and keeps the
 	// private child between them. It lives as long as the server.
 	reuse *syntaxsidecar.Reuse
+	// tuning owns the one local browser session for this MCP server.
+	tuning *tuning.Manager
 	// epoch counts the approvals spent. A consent token binds to the epoch it was
 	// issued in, so each approval starts at most one installation attempt.
 	epoch atomic.Uint64
@@ -126,6 +135,7 @@ func New(cfg Config) *Server {
 		_, _ = fmt.Fprintln(cfg.Err, warning)
 	}
 	s := &Server{cfg: cfg, mode: mode, nonce: newNonce(), tel: newCallTelemetry(cfg.Tracer, cfg.Meter), reuse: syntaxsidecar.NewReuse(syntaxsidecar.ReuseOptions{Clock: cfg.ReuseClock}), impl: &mcp.Implementation{Name: ServerName, Version: cfg.Version}}
+	s.tuning = tuning.New(tuning.Config{AfterFunc: cfg.TuningAfterFunc, OpenBrowser: cfg.OpenTuningBrowser})
 	caps := &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}
 	declareSkills(caps)
 	s.mcp = mcp.NewServer(
@@ -147,6 +157,7 @@ func New(cfg Config) *Server {
 	s.addListTargetValues()
 	s.addListVocabularySets()
 	s.addUpdateTargetValues()
+	s.addStartTuningSession()
 	s.addReadWorkflow()
 	s.addNativeSkills()
 	return s
@@ -181,11 +192,12 @@ func (s *Server) drain() {
 	}
 }
 
-// Close stops admission to the Sidecar, cancels queued and active Sidecar work
-// and closes the children this server owns. It leaves shared daemons and
-// installers alone. It also releases the Folder Grants it holds open, the
-// default ones it built included. It is safe to call more than once.
+// Close stops the tuning session and Sidecar work this server owns. It cancels
+// queued and active Sidecar work, closes children while leaving shared daemons
+// and installers alone, and releases the Folder Grants it holds open. It is safe
+// to call more than once.
 func (s *Server) Close() {
+	s.tuning.Close()
 	s.reuse.Close()
 	s.cfg.Grants.Close()
 }

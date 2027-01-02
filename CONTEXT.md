@@ -218,6 +218,10 @@ _Avoid_: threshold, limit, gate, rule, budget
 
 The opt-in flow for choosing personal Target Values by comparing writing samples.
 
+### Tuning Session
+
+One reader's local browser visit for Target Value tuning. The MCP Server holds at most one Tuning Session. Starting another replaces it. Starting or closing a Tuning Session does not change User Preferences.
+
 ### Tuning Dial
 
 A grouped control for one aspect of how a Document reads. Moving to a labeled stop sets one or more rewrite goals without saving a Target Value.

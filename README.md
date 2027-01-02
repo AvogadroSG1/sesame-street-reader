@@ -221,7 +221,7 @@ sesame-street-reader mcp register --host codex --read-only "/Team Docs"
 
 4. The result holds Document metrics and a page of Section rankings. A missing model marks only its metrics `unavailable`. The result then carries the repair command.
 
-See the [MCP tools reference](docs/usage.md#mcp) for all six tools, paging, and recovery.
+See the [MCP tools reference](docs/usage.md#mcp) for the tools, paging, and recovery. See [Tuning your reading and writing targets](docs/usage.md#tuning-your-reading-and-writing-targets) to open the read-only Maple Library preview.
 
 ## From prose to a clear comparison
 
@@ -266,7 +266,7 @@ We audited and revised this repository's maintained documentation with `sesame-s
 | Read this | For |
 | --- | --- |
 | [Command, Preferences & Vocabulary Reference](docs/usage.md) | `cogload`, `preferences`, `vocabulary`, `analyze`, flags, and exit codes |
-| [MCP tools reference](docs/usage.md#mcp) | The six tools, paging, partial results, and skill mismatches |
+| [MCP tools reference](docs/usage.md#mcp) | Writing tools, local browser preview, paging, partial results, and skill mismatches |
 | [Connect an MCP Host](SETUP.md#9-connect-an-mcp-host-optional) | Bundles, registration, Folder Grants, model consent, and repair |
 | [Cognitive Load Metrics Reference](docs/cognitive-load-metrics-reference.md) | Definitions, formulas, and editing levers for all thirteen metrics |
 | [Add the Writing Skill](SETUP.md#5-add-the-writing-skill-optional) | Plugin installs for Codex, Claude, Microsoft APM, and single-skill checkouts |

@@ -335,6 +335,7 @@ A bad **Folder Grant** exits `2` before the server starts. See [Choose Folder Gr
 | `measure_sections` | Inspect chosen Sections with Prose Block detail. | No |
 | `update_target_values` | Set or remove Target Values in one preferences file. | Yes |
 | `read_workflow` | Read bundled writing guidance. | No |
+| `start_tuning_session` | Open the Maple Library Original in a local browser. | No |
 
 ### Review a draft with the six tools
 
@@ -375,6 +376,16 @@ Start with the destination. Then measure, inspect, edit, and measure again.
 ```
 
 Pass exactly one of `path` or `text`. Target Values stay diagnostic. There is no pass or fail.
+
+### Tuning your reading and writing targets
+
+Ask your local MCP Host to open the Maple Library sample. The host calls `start_tuning_session` after you opt in:
+
+```json
+{ "name": "start_tuning_session", "arguments": {} }
+```
+
+If the browser does not open, follow the returned loopback link on the same machine. Keep the link private. The preview is read-only. Close it from the page without changing your preferences.
 
 ### Page the index and inspect Sections
 

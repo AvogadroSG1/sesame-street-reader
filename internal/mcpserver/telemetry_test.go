@@ -168,7 +168,7 @@ func attrMap(kvs []attribute.KeyValue) map[string]string {
 	return out
 }
 
-// toolCalls are one successful call of each of the six tools.
+// toolCalls are one successful call of each MCP tool.
 func toolCalls() []struct{ tool, arguments string } {
 	return []struct{ tool, arguments string }{
 		{"measure_document", `{"text":"# One\n\nShort sentence here."}`},
@@ -177,6 +177,7 @@ func toolCalls() []struct{ tool, arguments string } {
 		{"list_vocabulary_sets", `{"directory":"."}`},
 		{"update_target_values", `{"scope":"user","set":{"mean_sentence_length":15}}`},
 		{"read_workflow", `{}`},
+		{"start_tuning_session", `{}`},
 	}
 }
 
@@ -189,7 +190,9 @@ func TestEachToolAttemptExportsOneIndependentRootSpanAndFiveMeasurements(t *test
 	for _, protocol := range protocols {
 		t.Run(protocol.name, func(t *testing.T) {
 			r, wire := newRig()
-			h := protocolHost(t, protocol.modern, isolated(t), wire)
+			h := protocolHost(t, protocol.modern, isolated(t), chain(wire, func(cfg *mcpserver.Config) {
+				cfg.OpenTuningBrowser = func(string) error { return nil }
+			}))
 			var resultBytes, textBytes int
 			calls := toolCalls()
 			for _, c := range calls {

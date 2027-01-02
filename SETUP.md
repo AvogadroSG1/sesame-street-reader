@@ -685,7 +685,7 @@ flowchart TD
 ### Verify the connection
 
 1. Restart the host.
-2. Check that the host lists six tools: `measure_document`, `measure_sections`, `list_target_values`, `list_vocabulary_sets`, `update_target_values`, and `read_workflow`.
+2. Check that the host lists the [MCP tools](docs/usage.md#mcp), including `measure_document` and `start_tuning_session`.
 3. Measure a small text. A missing model is not an error:
 
 ```json

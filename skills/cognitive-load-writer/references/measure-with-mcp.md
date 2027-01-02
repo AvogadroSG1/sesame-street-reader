@@ -12,6 +12,7 @@ Use this file when the `measure_document` tool is available. The connected serve
 | `list_vocabulary_sets` | List the active Vocabulary Sets for a directory. |
 | `update_target_values` | Set or remove Target Values in User Preferences or one Project Config. |
 | `read_workflow` | Read bundled guidance by exact key. Needed only when a guidance file is missing. |
+| `start_tuning_session` | Open the read-only Maple Library sample in a local browser after the reader opts in. |
 
 ## Choose the Input
 

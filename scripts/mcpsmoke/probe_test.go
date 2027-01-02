@@ -68,8 +68,8 @@ func TestProbeReportsDiscoveryWorkflowAndMeasurementPerChannel(t *testing.T) {
 	if !got.OK() {
 		t.Fatalf("probe failed: %v", got.Problems)
 	}
-	if len(got.Tools) != 6 {
-		t.Errorf("tools = %v, want six", got.Tools)
+	if len(got.Tools) != 7 {
+		t.Errorf("tools = %v, want seven", got.Tools)
 	}
 	if got.WorkflowFile != "cognitive-load-writer/SKILL.md" {
 		t.Errorf("workflow file = %q", got.WorkflowFile)
@@ -77,7 +77,7 @@ func TestProbeReportsDiscoveryWorkflowAndMeasurementPerChannel(t *testing.T) {
 	if !got.Measured || got.MetricsOK != 13 {
 		t.Errorf("measured = %v, metrics ok = %d, want true and 13", got.Measured, got.MetricsOK)
 	}
-	want := "PASS channel=homebrew version=1.2.3 tools=6 workflow=cognitive-load-writer/SKILL.md measurement=ok metrics=13/13"
+	want := "PASS channel=homebrew version=1.2.3 tools=7 workflow=cognitive-load-writer/SKILL.md measurement=ok metrics=13/13"
 	if line := got.String(); line != want {
 		t.Errorf("result line\n got: %s\nwant: %s", line, want)
 	}
@@ -91,7 +91,8 @@ func TestProbeNamesWhatFailedAndTheChannel(t *testing.T) {
 		want    []string
 	}{
 		{"wrong version", "badversion", false, []string{"--version printed", "0.0.0"}},
-		{"a tool is missing from discovery", "fivetools", false, []string{"tools/list lacks read_workflow"}},
+		{"the writing workflow is missing from discovery", "missingworkflow", false, []string{"tools/list lacks read_workflow"}},
+		{"tuning is missing from discovery", "missingtuning", false, []string{"tools/list lacks start_tuning_session"}},
 		{"the workflow read fails", "noworkflow", false, []string{"read_workflow returned a tool error"}},
 		{"stdout carries stray output", "noise", false, []string{"stdout held a line that is not JSON-RPC", "hello from a stray print"}},
 		{"the measurement fails", "measurefail", false, []string{"measure_document returned a tool error", "file not found"}},
@@ -160,7 +161,7 @@ func TestProbeAgainstTheRealBinaryWithoutModels(t *testing.T) {
 	if !got.OK() {
 		t.Fatalf("probe failed: %v", got.Problems)
 	}
-	if len(got.Tools) != 6 || !got.Measured || got.WorkflowFile != "cognitive-load-writer/SKILL.md" {
+	if !got.Measured || got.WorkflowFile != "cognitive-load-writer/SKILL.md" {
 		t.Errorf("outcome = %+v", got)
 	}
 	// The seven Go-computed metrics are ok with no model, MTLD included.
