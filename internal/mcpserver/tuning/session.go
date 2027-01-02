@@ -24,27 +24,30 @@ const (
 
 var errSessionClosed = errors.New("tuning session closed before browser launch completed")
 
-// Config injects the timer and browser launcher used by a tuning manager.
-// Nil functions use the real timer and this platform's direct URL opener.
+// Config injects the timer, browser launcher, and metric probe used by a tuning manager.
+// Nil functions use the real timer and browser opener and omit model-dependent goals.
 type Config struct {
 	// AfterFunc schedules a callback and returns a cancellation function.
 	AfterFunc func(time.Duration, func()) func() bool
 	// OpenBrowser starts the platform URL opener for a generated session URL.
 	OpenBrowser func(string) error
+	// MeanTUnitAvailable checks the sample with the actual metric path.
+	MeanTUnitAvailable func(context.Context, string) (bool, error)
 }
 
 // Manager owns one ephemeral Maple Library browser session.
 type Manager struct {
-	startGate chan struct{}
-	mu        sync.Mutex
-	current   *session
-	retired   map[*session]context.CancelFunc
-	closed    bool
-	closeOnce sync.Once
-	servers   sync.WaitGroup
-	retireWG  sync.WaitGroup
-	afterFunc func(time.Duration, func()) func() bool
-	open      func(string) error
+	startGate  chan struct{}
+	mu         sync.Mutex
+	current    *session
+	retired    map[*session]context.CancelFunc
+	closed     bool
+	closeOnce  sync.Once
+	servers    sync.WaitGroup
+	retireWG   sync.WaitGroup
+	afterFunc  func(time.Duration, func()) func() bool
+	open       func(string) error
+	checkTUnit func(context.Context, string) (bool, error)
 }
 
 // New creates a manager that does not start a listener until Start is called.
@@ -61,7 +64,13 @@ func New(cfg Config) *Manager {
 	}
 	startGate := make(chan struct{}, 1)
 	startGate <- struct{}{}
-	return &Manager{startGate: startGate, retired: make(map[*session]context.CancelFunc), afterFunc: after, open: open}
+	return &Manager{
+		startGate:  startGate,
+		retired:    make(map[*session]context.CancelFunc),
+		afterFunc:  after,
+		open:       open,
+		checkTUnit: cfg.MeanTUnitAvailable,
+	}
 }
 
 // Start creates a fresh loopback listener and replaces any previous session.
@@ -249,6 +258,46 @@ func (m *Manager) Close() {
 		m.servers.Wait()
 	})
 }
+func (m *Manager) meanTUnitAvailable(ctx context.Context, s *session) (bool, error) {
+	if m.checkTUnit == nil {
+		return false, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+
+	m.mu.Lock()
+	active := !m.closed && m.current == s
+	m.mu.Unlock()
+	if !active {
+		return false, ErrNoActiveSession
+	}
+
+	workCtx, cancel := context.WithCancel(ctx)
+	go func() {
+		select {
+		case <-s.done:
+			cancel()
+		case <-workCtx.Done():
+		}
+	}()
+	defer cancel()
+
+	available, err := m.checkTUnit(workCtx, mapleMarkdown)
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	m.mu.Lock()
+	active = !m.closed && m.current == s
+	m.mu.Unlock()
+	if !active {
+		return false, ErrNoActiveSession
+	}
+	if err != nil {
+		return false, err
+	}
+	return available, nil
+}
 
 func (m *Manager) authorize(s *session, request *http.Request) bool {
 	if request.Host != s.host || !validOrigin(request, s.origin) || !validToken(request, s.token) {
@@ -414,6 +463,10 @@ func (s *session) serveHTTP(w http.ResponseWriter, request *http.Request) {
 		s.serveEvents(w, request)
 		return
 	}
+	if request.URL.Path == "/availability" {
+		s.serveTUnitAvailability(w, request)
+		return
+	}
 
 	switch request.URL.Path {
 	case "/":
@@ -434,12 +487,12 @@ func (s *session) servePage(w http.ResponseWriter, request *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
-	if mapleArticleErr != nil {
+	if mapleArticleErr != nil || shortestArticleErr != nil || longestArticleErr != nil {
 		http.Error(w, "The Maple Library page is unavailable.", http.StatusInternalServerError)
 		return
 	}
 	setPageHeaders(w)
-	if err := pageTemplate.Execute(w, pageData{Article: mapleArticle, Token: s.token}); err != nil {
+	if err := pageTemplate.Execute(w, pageData{Article: mapleArticle, Shortest: shortestArticle, Longest: longestArticle, Token: s.token}); err != nil {
 		return
 	}
 }

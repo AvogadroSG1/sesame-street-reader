@@ -14,6 +14,26 @@ import (
 const maxRewriteRequestBytes = 16 << 10
 const maxAbandonRequestBytes = 256
 
+func (s *session) serveTUnitAvailability(w http.ResponseWriter, request *http.Request) {
+	if request.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	available, err := s.manager.meanTUnitAvailable(request.Context(), s)
+	if err != nil {
+		if errors.Is(err, ErrNoActiveSession) {
+			flushHTTPError(w, "This tuning session has ended.", http.StatusGone)
+			return
+		}
+		flushHTTPError(w, "Sentence pacing availability could not be checked.", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(struct {
+		MeanTUnitLength bool `json:"mean_t_unit_length"`
+	}{MeanTUnitLength: available})
+}
+
 func (s *session) serveRewrite(w http.ResponseWriter, request *http.Request) {
 	if request.Method != http.MethodPost {
 		methodNotAllowed(w, http.MethodPost)
@@ -29,7 +49,8 @@ func (s *session) serveRewrite(w http.ResponseWriter, request *http.Request) {
 		flushHTTPError(w, "The rewrite goals are invalid or too large.", status)
 		return
 	}
-	if err := s.manager.requestRewrite(s, goals); err != nil {
+	actionID, eventID, err := s.manager.requestRewrite(s, goals)
+	if err != nil {
 		switch {
 		case errors.Is(err, ErrInvalidGoals):
 			flushHTTPError(w, "The rewrite goals are invalid.", http.StatusBadRequest)
@@ -44,7 +65,11 @@ func (s *session) serveRewrite(w http.ResponseWriter, request *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusAccepted)
-	_, _ = io.WriteString(w, `{"status":"accepted"}`)
+	_ = json.NewEncoder(w).Encode(struct {
+		Status   string `json:"status"`
+		ActionID string `json:"action_id"`
+		EventID  uint64 `json:"event_id"`
+	}{Status: "accepted", ActionID: actionID, EventID: eventID})
 }
 
 func (s *session) serveAbandonApproval(w http.ResponseWriter, request *http.Request) {

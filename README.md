@@ -221,7 +221,7 @@ sesame-street-reader mcp register --host codex --read-only "/Team Docs"
 
 4. The result holds Document metrics and a page of Section rankings. A missing model marks only its metrics `unavailable`. The result then carries the repair command.
 
-See the [MCP tools reference](docs/usage.md#mcp) for the tools, paging, and recovery. See [Tuning your reading and writing targets](docs/usage.md#tuning-your-reading-and-writing-targets) to open the read-only Maple Library preview.
+See the [MCP tools reference](docs/usage.md#mcp) for the tools, paging, and recovery. The [Target Value walkthrough](docs/usage.md#tuning-your-reading-and-writing-targets) starts with short examples, then lets you try a rewrite without saving preferences.
 
 ## From prose to a clear comparison
 

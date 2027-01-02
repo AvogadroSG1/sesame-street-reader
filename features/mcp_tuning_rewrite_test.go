@@ -103,10 +103,15 @@ func TestTuningRewriteRoundTrip(t *testing.T) {
 	stream := request(http.MethodGet, "/events", "", http.StatusOK)
 	scan := bufio.NewScanner(stream.Body)
 	scan.Buffer(make([]byte, 4096), 256<<10)
+	var streamEventID string
 	nextState := func(status string) gjson.Result {
 		t.Helper()
 		for scan.Scan() {
-			line, ok := strings.CutPrefix(scan.Text(), "data: ")
+			text := scan.Text()
+			if id, ok := strings.CutPrefix(text, "id: "); ok {
+				streamEventID = id
+			}
+			line, ok := strings.CutPrefix(text, "data: ")
 			if ok && gjson.Get(line, "status").String() == status {
 				return gjson.Parse(line)
 			}
@@ -114,13 +119,15 @@ func TestTuningRewriteRoundTrip(t *testing.T) {
 		t.Fatalf("no %q state arrived over SSE", status)
 		return gjson.Result{}
 	}
-	trigger := func() {
+	trigger := func() gjson.Result {
 		t.Helper()
 		resp := request(http.MethodPost, "/rewrite", `{"goals":{"mean_sentence_length":15}}`, http.StatusAccepted)
-		if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+		data, err := io.ReadAll(resp.Body)
+		if err != nil {
 			t.Fatal("could not read rewrite acknowledgement")
 		}
 		_ = resp.Body.Close()
+		return gjson.ParseBytes(data)
 	}
 	actionOf := func(reply gjson.Result) gjson.Result {
 		t.Helper()
@@ -206,13 +213,20 @@ func TestTuningRewriteRoundTrip(t *testing.T) {
 	call("publish_tuning_try", map[string]any{"action_id": id, "pass": 4, "markdown": original}, true)
 
 	// With no parked agent, the next rewrite is queued and recoverable from chat.
-	trigger()
-	if nudge := nextState("queued").Get("chat_nudge").String(); strings.TrimSpace(nudge) == "" || strings.Contains(nudge, page.Query().Get("token")) {
+	accepted := trigger()
+	queued := nextState("queued")
+	if nudge := queued.Get("chat_nudge").String(); strings.TrimSpace(nudge) == "" || strings.Contains(nudge, page.Query().Get("token")) {
 		t.Fatal("an unparked request did not offer a safe copyable chat nudge")
+	}
+	if revision := accepted.Get("event_id"); revision.Uint() == 0 || revision.Raw != streamEventID {
+		t.Fatal("rewrite acknowledgement did not identify the queued SSE revision")
 	}
 	recovered := actionOf(call("await_tuning_action", map[string]any{"timeout_ms": 2500}, false))
 	if recovered.Get("id").String() == id || recovered.Get("original").String() != original {
 		t.Fatal("retry did not create a fresh action starting from the untouched Original")
+	}
+	if accepted.Get("action_id").String() != recovered.Get("id").String() {
+		t.Fatal("queued acknowledgement identified a different action from the one the agent received")
 	}
 	recoveredID := recovered.Get("id").String()
 	rejectOversize(recoveredID)

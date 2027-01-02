@@ -87,6 +87,7 @@ type eventFrame struct {
 
 type tuningEvent struct {
 	Status        string              `json:"status"`
+	ActionID      string              `json:"action_id,omitempty"`
 	Pass          int                 `json:"pass,omitempty"`
 	Goals         *map[string]float64 `json:"goals,omitempty"`
 	Scores        any                 `json:"scores,omitempty"`
@@ -118,29 +119,29 @@ func ValidateGoals(goals map[string]float64) error {
 }
 
 // requestRewrite queues one bounded request for the authenticated session.
-func (m *Manager) requestRewrite(s *session, goals map[string]float64) error {
+func (m *Manager) requestRewrite(s *session, goals map[string]float64) (string, uint64, error) {
 	if err := ValidateGoals(goals); err != nil {
-		return err
+		return "", 0, err
 	}
 	id, err := newOpaqueID()
 	if err != nil {
-		return err
+		return "", 0, err
 	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed || m.current != s {
-		return ErrNoActiveSession
+		return "", 0, ErrNoActiveSession
 	}
 	if current := s.rewrite; current != nil {
 		if current.publishing || current.waitingApproval || (current.published == 0 && !current.failed && !current.abandoned && !current.rejected) {
-			return ErrRewritePending
+			return "", 0, ErrRewritePending
 		}
 	}
 	action := Action{ID: id, Kind: "rewrite", Original: mapleMarkdown, Goals: cloneGoals(goals)}
 	s.rewrite = &rewriteAction{action: action}
-	m.setStateLocked(s, queuedRewriteEvent())
-	return nil
+	m.setStateLocked(s, queuedRewriteEvent(id))
+	return id, s.eventID, nil
 }
 func (m *Manager) abandonApproval(s *session, approvalID string) error {
 	m.mu.Lock()
@@ -156,8 +157,9 @@ func (m *Manager) abandonApproval(s *session, approvalID string) error {
 	action.approvalID = ""
 	action.abandoned = true
 	m.setStateLocked(s, tuningEvent{
-		Status:  "approval_abandoned",
-		Message: "This rewrite was abandoned. The page did not grant setup approval. Request a fresh rewrite when you are ready.",
+		Status:   "approval_abandoned",
+		ActionID: action.action.ID,
+		Message:  "This rewrite was abandoned. The page did not grant setup approval. Request a fresh rewrite when you are ready.",
 	})
 	return nil
 }
@@ -189,7 +191,7 @@ func (m *Manager) AwaitAction(ctx context.Context, timeout time.Duration) (Await
 		}
 		s.rewrite.delivered = true
 		action := copyAction(s.rewrite.action)
-		m.setStateLocked(s, assignedRewriteEvent())
+		m.setStateLocked(s, assignedRewriteEvent(s.rewrite.action.ID))
 		m.mu.Unlock()
 		if err := ctx.Err(); err != nil {
 			return AwaitResult{}, err
@@ -223,7 +225,7 @@ func (m *Manager) AwaitAction(ctx context.Context, timeout time.Duration) (Await
 			if canAwaitAction(s.rewrite) {
 				s.rewrite.delivered = true
 				action := copyAction(s.rewrite.action)
-				m.setStateLocked(s, assignedRewriteEvent())
+				m.setStateLocked(s, assignedRewriteEvent(s.rewrite.action.ID))
 				m.mu.Unlock()
 				if err := ctx.Err(); err != nil {
 					return AwaitResult{}, err
@@ -302,7 +304,7 @@ func (m *Manager) publishTry(
 	action.failed = false
 	goals := cloneGoals(action.action.Goals)
 	goalFrame := cloneGoals(goals)
-	m.setStateLocked(s, tuningEvent{Status: "measuring", Pass: pass, Goals: &goalFrame})
+	m.setStateLocked(s, tuningEvent{Status: "measuring", ActionID: actionID, Pass: pass, Goals: &goalFrame})
 	m.mu.Unlock()
 
 	workCtx, cancel := context.WithCancel(ctx)
@@ -347,7 +349,7 @@ func (m *Manager) publishTry(
 		if err := ctx.Err(); err != nil {
 			action.publishing = false
 			action.failed = true
-			m.setStateLocked(s, tuningEvent{Status: "failed", Message: "Measurement was cancelled. Request a fresh rewrite when you are ready."})
+			m.setStateLocked(s, tuningEvent{Status: "failed", ActionID: actionID, Message: "Measurement was cancelled. Request a fresh rewrite when you are ready."})
 			return TryResult{}, false, err
 		}
 		action.publishing = false
@@ -355,6 +357,7 @@ func (m *Manager) publishTry(
 		action.approvalID = approvalID
 		m.setStateLocked(s, tuningEvent{
 			Status:     "approval_required",
+			ActionID:   actionID,
 			Pass:       pass,
 			ApprovalID: approvalID,
 			Message:    "Your writing agent needs setup approval in its MCP host before measurement can continue.",
@@ -388,6 +391,7 @@ func (m *Manager) publishTry(
 	snapshotGoals := cloneGoals(goals)
 	snapshotData, err := json.Marshal(tuningEvent{
 		Status:   "selected",
+		ActionID: actionID,
 		Pass:     pass,
 		Goals:    &snapshotGoals,
 		Scores:   measured.Scores,
@@ -415,12 +419,13 @@ func (m *Manager) publishTry(
 	if err := ctx.Err(); err != nil {
 		action.publishing = false
 		action.failed = true
-		m.setStateLocked(s, tuningEvent{Status: "failed", Message: "Measurement was cancelled. Request a fresh rewrite when you are ready."})
+		m.setStateLocked(s, tuningEvent{Status: "failed", ActionID: actionID, Message: "Measurement was cancelled. Request a fresh rewrite when you are ready."})
 		return TryResult{}, false, err
 	}
 	goalFrame = cloneGoals(goals)
 	if !m.setStateLocked(s, tuningEvent{
 		Status:   "measured",
+		ActionID: actionID,
 		Pass:     pass,
 		Goals:    &goalFrame,
 		Scores:   measured.Scores,
@@ -430,7 +435,7 @@ func (m *Manager) publishTry(
 	}) {
 		action.publishing = false
 		action.failed = true
-		m.setStateLocked(s, tuningEvent{Status: "failed", Message: "The rewrite could not be delivered to this page."})
+		m.setStateLocked(s, tuningEvent{Status: "failed", ActionID: actionID, Message: "The rewrite could not be delivered to this page."})
 		return TryResult{}, false, ErrEventTooLarge
 	}
 	action.publishing = false
@@ -452,7 +457,7 @@ func (m *Manager) failPublish(s *session, action *rewriteAction, cause error) bo
 	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
 		message = "Measurement was cancelled. Request a fresh rewrite when you are ready."
 	}
-	return m.setStateLocked(s, tuningEvent{Status: "failed", Message: message})
+	return m.setStateLocked(s, tuningEvent{Status: "failed", ActionID: action.action.ID, Message: message})
 }
 func (m *Manager) rejectPublish(s *session, action *rewriteAction, pass int) bool {
 	m.mu.Lock()
@@ -463,9 +468,10 @@ func (m *Manager) rejectPublish(s *session, action *rewriteAction, pass int) boo
 	action.publishing = false
 	action.rejected = true
 	return m.setStateLocked(s, tuningEvent{
-		Status:  "publish_rejected",
-		Pass:    pass,
-		Message: "The measured result could not be returned. Your writing agent can retry this pass or request a fresh rewrite.",
+		Status:   "publish_rejected",
+		ActionID: action.action.ID,
+		Pass:     pass,
+		Message:  "The measured result could not be returned. Your writing agent can retry this pass or request a fresh rewrite.",
 	})
 }
 
@@ -480,10 +486,10 @@ func (m *Manager) releaseWaiter(s *session) {
 	if canAwaitAction(s.rewrite) {
 		if s.rewrite.delivered {
 			if s.state.Status != "assigned" || s.state.RecoveryNudge == "" {
-				m.setStateLocked(s, assignedRewriteEvent())
+				m.setStateLocked(s, assignedRewriteEvent(s.rewrite.action.ID))
 			}
 		} else if s.state.Status != "queued" {
-			m.setStateLocked(s, queuedRewriteEvent())
+			m.setStateLocked(s, queuedRewriteEvent(s.rewrite.action.ID))
 		}
 		return
 	}
@@ -506,12 +512,12 @@ func actionBusy(action *rewriteAction) bool {
 	return action != nil && (action.publishing || action.waitingApproval || action.rejected)
 }
 
-func queuedRewriteEvent() tuningEvent {
-	return tuningEvent{Status: "queued", ChatNudge: rewriteChatNudge}
+func queuedRewriteEvent(actionID string) tuningEvent {
+	return tuningEvent{Status: "queued", ActionID: actionID, ChatNudge: rewriteChatNudge}
 }
 
-func assignedRewriteEvent() tuningEvent {
-	return tuningEvent{Status: "assigned", RecoveryNudge: recoveryChatNudge}
+func assignedRewriteEvent(actionID string) tuningEvent {
+	return tuningEvent{Status: "assigned", ActionID: actionID, RecoveryNudge: recoveryChatNudge}
 }
 
 func (m *Manager) nextEvents(s *session, after uint64, initial bool) ([]eventFrame, <-chan struct{}, bool) {

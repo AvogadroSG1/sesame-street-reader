@@ -335,7 +335,7 @@ A bad **Folder Grant** exits `2` before the server starts. See [Choose Folder Gr
 | `measure_sections` | Inspect chosen Sections with Prose Block detail. | No |
 | `update_target_values` | Set or remove Target Values in one preferences file. | Yes |
 | `read_workflow` | Read bundled writing guidance. | No |
-| `start_tuning_session` | Open the Maple Library Original in a local browser. | No |
+| `start_tuning_session` | Open the Target Value walkthrough in a local browser. | No |
 | `await_tuning_action` | Wait for the reader to request a rewrite in the browser. | No |
 | `publish_tuning_try` | Measure an agent's rewrite and show it to the reader. | No |
 
@@ -381,7 +381,7 @@ Pass exactly one of `path` or `text`. Target Values stay diagnostic. There is no
 
 ### Tuning your reading and writing targets
 
-Ask your local MCP Host to open the Maple Library sample. The host calls `start_tuning_session` after you opt in:
+Ask your local MCP Host to start Target Value tuning. The host calls `start_tuning_session` after you opt in:
 
 ```json
 { "name": "start_tuning_session", "arguments": {} }
@@ -389,11 +389,12 @@ Ask your local MCP Host to open the Maple Library sample. The host calls `start_
 
 If the browser does not open, follow the returned link on the same machine. Keep it private.
 
-1. In the browser, request a rewrite. Your host waits for the request with `await_tuning_action`.
-2. If the wait ends first, copy the page's message into your host chat. The next wait picks up your request.
-3. Your agent starts from the Original. It can submit up to three passes with `publish_tuning_try`. The browser shows the full selected rewrite. It labels measured scores separately from rewrite goals.
+1. Start with the cooking examples. Reveal each rewrite when you're ready.
+2. Choose **Beginner**. Compare the Sentence Pacing examples. Pick **Prefer A**, **Prefer B**, or **No preference**, then choose **Create full rewrite**.
+3. Your host waits with `await_tuning_action`. If the wait ends first, copy the page's message into chat. The next wait picks up your request.
+4. Read the full rewrite. Your agent uses the unchanged Maple Library Original and can submit up to three passes.
 
-Model-dependent scores may be unavailable. The other scores remain visible. Closing the page does not change your preferences.
+Beginner keeps metric scores off the page. The host still gets measured scores separately from rewrite goals. If a model isn't available, scores that need it are marked unavailable. Closing the page does not change your preferences.
 
 #### Host requests
 

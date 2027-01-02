@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin">
+<title>Configure Sesame Street Reader</title>
+<style>
+:root{color-scheme:light;--ink:#152c2a;--muted:#465d57;--line:#cddbd5;--paper:#fff;--ground:#f4f7f3;--wash:#e4f3ed;--accent:#05644f;--warn:#6b410a;--warn-bg:#fff2d8;--radius:1.05rem}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:1rem/1.6 system-ui,sans-serif}
+button{min-height:2.75rem;padding:.65rem 1rem;border:1px solid var(--line);border-radius:.55rem;background:var(--paper);color:var(--ink);font:inherit;font-weight:700;text-align:left;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent);background:var(--wash)}
+button.primary{border-color:var(--accent);background:var(--accent);color:#fff}
+button.primary:hover:not(:disabled){background:#064e3e}
+button:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.mast{background:#15342e;color:#fff;padding:1rem clamp(1rem,4vw,2.7rem)}
+.mast-inner,main{max-width:94rem;margin-inline:auto}
+.mast-inner{display:flex;align-items:center;justify-content:space-between;gap:.45rem 1rem;flex-wrap:wrap}
+.brand{margin:0;color:#adf0d8;font-size:.75rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+main{display:grid;gap:1rem;padding:clamp(1rem,4vw,2.5rem) clamp(1rem,4vw,2.7rem) 3rem}
+.card,.paper{min-width:0;padding:clamp(1rem,3vw,1.6rem);border:1px solid var(--line);border-radius:var(--radius);background:var(--paper)}
+.screen[hidden],#session-status[hidden],#transport-status[hidden],#close-control[hidden],#reader-panel[hidden],#nudge-panel[hidden],#abandon-approval[hidden],#advance-example[hidden],#reveal-example[hidden]{display:none}
+.screen{display:grid;align-content:start;gap:1rem;min-width:0}
+h1,h2,h3{line-height:1.25;text-wrap:balance}
+h1{max-width:34ch;margin:.2rem 0 0;font-size:clamp(1.65rem,4.6vw,2.35rem);letter-spacing:-.025em}
+h2{font-size:1.15rem;margin:0}
+p{margin:.3rem 0 0}
+.lede{max-width:60ch;font-size:1.1rem}
+.welcome{max-width:50rem;margin-block:clamp(1rem,5vw,3.5rem);gap:1.15rem}
+.promise{max-width:56ch;color:var(--ink)}
+.callout{padding:.9rem 1rem;border:1px solid #b8dacf;border-radius:.65rem;background:var(--wash)}
+.callout p{max-width:56ch;margin:0}
+.row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.tour-step{color:var(--muted);font-size:.9rem;font-weight:700}
+.example-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"original rewrite";gap:1rem;align-items:stretch}
+.example-original{grid-area:original}
+.example-rewrite{grid-area:rewrite;scroll-margin-block-start:1rem}
+.example-rewrite[inert]{visibility:hidden}
+.example-rewrite.revealing{animation:rewrite-reveal 750ms ease-out both}
+.example-actions{display:grid;grid-template-columns:minmax(0,14rem) auto;justify-content:start;gap:.6rem;border-top:1px solid var(--line);padding-top:1rem}
+.sample{max-width:68ch;overflow-wrap:anywhere}
+.sample p{margin-block:.75rem}
+.sample ul{margin-block:.65rem;padding-inline-start:1.35rem}
+.sample table{width:100%;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere;font-size:.9rem;line-height:1.4}
+.sample th,.sample td{padding:.5rem .4rem;border:1px solid var(--line);text-align:start;vertical-align:top}
+.sample th{background:#f4f7f3}
+.sample .comparison-gap{background:var(--warn-bg);color:var(--warn);font-weight:750}
+.reason{margin-top:.8rem;padding:.7rem 1rem;border:1px solid var(--line);border-radius:.65rem;color:var(--muted)}
+.walkthrough-choice{justify-self:start;min-width:min(100%,16rem);padding:1rem;background:var(--wash);border-color:var(--accent);text-align:center}
+.version-tabs{display:none}
+.variant-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}
+.variant-card{min-width:0;scroll-margin-block-start:1rem}
+.variant-card header{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem 1rem;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:.55rem;margin-bottom:.7rem}
+.variant-card header p{color:var(--muted);font-size:.9rem;font-weight:700}
+.variant-card .sample{margin-inline:auto}
+.pacing-legend{display:flex;gap:.7rem 1.25rem;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:.9rem}
+.legend-ending{background:var(--wash);text-decoration:underline dotted .13em;text-underline-offset:.1em}
+.legend-longest{border-bottom:2px dashed var(--accent);border-radius:.2em}
+.sentence-ending{background:var(--wash);border-radius:.12em;text-decoration:underline dotted .13em;text-underline-offset:.1em}
+.longest-sentence{border-bottom:2px dashed var(--accent);border-radius:.2em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.preference-choice{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.preference-choice button[aria-pressed=true]{border-color:var(--accent);background:var(--wash);box-shadow:inset 0 0 0 2px var(--accent)}
+.choice-status{min-height:1.6em;color:var(--muted)}
+.version-tabs button[aria-pressed=true]{border-color:var(--accent);background:var(--wash)}
+.notice{margin:0;padding:.85rem 1rem;border:1px solid #b8dacf;border-radius:.65rem;background:var(--wash)}
+.notice[hidden]{display:none}
+.session-controls{display:grid;gap:.7rem}
+.nudge{display:grid;gap:.7rem}
+.nudge label{font-weight:700}
+textarea{width:100%;min-height:6rem;padding:.7rem;border:1px solid var(--line);border-radius:.45rem;background:var(--paper);color:var(--ink);font:inherit;resize:vertical}
+.reader{max-width:68ch;margin-inline:auto}
+.reader h1{font-size:clamp(1.7rem,5vw,2.4rem)}
+.actions{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:1.25rem;padding-top:1rem}
+.actions p{color:var(--muted);font-size:.9rem}
+@keyframes rewrite-reveal{from{opacity:.18;filter:blur(2px)}to{opacity:1;filter:blur(0)}}
+@media(max-width:60rem){main{max-width:70rem}}
+@media(max-width:39rem){
+ .example-pair{grid-template-columns:minmax(0,1fr);grid-template-areas:"original" "rewrite";gap:.55rem}
+ .example-rewrite[inert]{display:none}
+ .example-actions{position:sticky;top:0;z-index:1;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);background:var(--ground);padding-block:.55rem;min-height:4.1rem}
+ .example-actions button{padding-inline:.6rem;line-height:1.25}
+ .example-actions .primary{justify-self:stretch}
+ .version-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+ .version-tabs button{text-align:center;padding-inline:.4rem}
+ .variant-pair{grid-template-columns:minmax(0,1fr);gap:.55rem}
+ .variant-card.mobile-inactive{display:none}
+ .preference-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .preference-choice button:last-child{grid-column:1/-1}
+ .actions{align-items:stretch}
+ .actions button,.actions form{width:100%}
+}
+@media(max-width:24rem){.sample th,.sample td{padding-inline:.25rem;font-size:.83rem}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="mast"><div class="mast-inner"><p class="brand">Sesame Street Reader</p><form id="close-control" method="post" action="/close?token={{.Token}}" hidden><button class="secondary" type="submit">Close tuning session</button></form></div></header>
+<main>
+<p id="session-status" class="notice" role="status" aria-live="polite" aria-atomic="true">Connecting to this tuning session.</p>
+<p id="transport-status" class="notice" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+<section class="screen welcome" id="welcome-screen" aria-labelledby="welcome-title">
+<h1 id="welcome-title">Configure Sesame Street Reader</h1>
+<p class="lede promise">Make text easier to follow (and write) without changing what it means.</p>
+<div class="callout"><p>We’ll walk you through a few examples, then help you choose how you’d like your writing agent to rewrite future documents.</p><div class="row" style="margin-top:.8rem"><button class="primary" id="start-examples" type="button" disabled>See the first example</button></div></div>
+</section>
+<section class="screen" id="examples-screen" aria-labelledby="example-question" hidden>
+<h1 id="example-question" tabindex="-1"></h1>
+<p class="tour-step" id="example-count"></p>
+<div class="example-pair">
+<article class="paper example-original"><h2>Original</h2><div class="sample" id="example-before"></div></article>
+<article class="paper example-rewrite" id="example-rewrite" aria-labelledby="example-rewrite-heading" inert><h2 id="example-rewrite-heading" tabindex="-1">Rewrite</h2><div class="sample" id="example-after"></div><p class="reason"><strong id="example-takeaway"></strong> <span id="example-context"></span></p></article>
+</div>
+<div class="example-actions"><button class="primary" id="reveal-example" type="button">Show me the rewrite</button><button class="primary" id="advance-example" type="button" hidden></button></div>
+</section>
+<section class="screen" id="walkthrough-screen" aria-labelledby="walkthrough-heading" hidden>
+<h1 id="walkthrough-heading" tabindex="-1">Which walkthrough do you want?</h1>
+<p>Start with the sample and choose which version feels closer to how you want future writing to read.</p>
+<button class="walkthrough-choice" id="choose-beginner" type="button">Beginner</button>
+</section>
+<section class="screen" id="pacing-screen" aria-labelledby="pacing-heading" hidden>
+<h1 id="pacing-heading" tabindex="-1">Sentence Pacing</h1>
+<p>Change how often a sentence ends and gives you a pause.</p>
+<h2>Which sentence pace feels right?</h2>
+<p>Both versions keep the same Maple Library booking facts and terms.</p>
+<div class="version-tabs" role="group" aria-label="Show a version">
+<button type="button" id="version-tab-a" aria-pressed="true">Version A</button>
+<button type="button" id="version-tab-b" aria-pressed="false">Version B</button>
+</div>
+<div class="pacing-legend" id="pacing-legend"><span><span class="legend-ending" aria-hidden="true">Example.</span> Sentence endings</span><span><span class="legend-longest" aria-hidden="true">Example sentence</span> Dashed underline: longest sentence</span></div>
+<div class="variant-pair" id="variant-pair">
+<article class="paper variant-card" id="version-a" aria-labelledby="version-a-heading"><header><h2 id="version-a-heading">Version A</h2><p>Shortest</p></header><div class="sample" id="version-a-content"></div></article>
+<article class="paper variant-card" id="version-b" aria-labelledby="version-b-heading"><header><h2 id="version-b-heading">Version B</h2><p>Longest</p></header><div class="sample" id="version-b-content"></div></article>
+</div>
+<div class="preference-choice" role="group" aria-label="Choose your preference">
+<button type="button" id="prefer-a" aria-pressed="false">Prefer A</button>
+<button type="button" id="prefer-b" aria-pressed="false">Prefer B</button>
+<button type="button" id="prefer-none" aria-pressed="false">No preference</button>
+</div>
+<p class="choice-status" id="choice-status" role="status" aria-live="polite">Choose a preference before creating a rewrite.</p>
+<button class="primary" type="button" id="create-rewrite" disabled>Create full rewrite</button>
+</section>
+<section class="session-controls" aria-label="Tuning session recovery">
+<div id="approval-controls" hidden><button id="abandon-approval" class="secondary" type="button" hidden>Abandon setup approval</button></div>
+<section id="nudge-panel" class="notice nudge" aria-labelledby="nudge-label" hidden>
+<label id="nudge-label" for="chat-nudge">Message for your writing agent</label><textarea id="chat-nudge" rows="4" readonly></textarea><button id="copy-nudge" type="button">Copy chat nudge</button><p id="copy-feedback" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+</section>
+</section>
+<section id="reader-panel" class="card" aria-label="Maple Library rewrite review" hidden>
+<h1 id="review-heading" tabindex="-1">Rewrite review</h1>
+<p id="version-label" class="tour-step">Rewrite</p>
+<article id="reader" class="reader" aria-label="Maple Library rewrite">{{.Article}}</article>
+<div class="actions"><button id="request-rewrite" class="secondary" type="button">Request rewrite</button><p>Nothing is written to User Preferences or Project Config by this page.</p></div>
+</section>
+<template id="version-a-markdown">{{.Shortest}}</template>
+<template id="version-b-markdown">{{.Longest}}</template>
+</main>
+<script>
+(() => {
+  const status = document.getElementById('session-status');
+  const transportStatus = document.getElementById('transport-status');
+  const closeControl = document.getElementById('close-control');
+  const beginButton = document.getElementById('start-examples');
+  const exampleScreen = document.getElementById('examples-screen');
+  const exampleQuestion = document.getElementById('example-question');
+  const exampleCount = document.getElementById('example-count');
+  const exampleBefore = document.getElementById('example-before');
+  const exampleRewrite = document.getElementById('example-rewrite');
+  const exampleAfter = document.getElementById('example-after');
+  const exampleTakeaway = document.getElementById('example-takeaway');
+  const exampleContext = document.getElementById('example-context');
+  const revealButton = document.getElementById('reveal-example');
+  const advanceButton = document.getElementById('advance-example');
+  const walkthroughScreen = document.getElementById('walkthrough-screen');
+  const chooseBeginner = document.getElementById('choose-beginner');
+  const pacingScreen = document.getElementById('pacing-screen');
+  const versionA = document.getElementById('version-a');
+  const versionB = document.getElementById('version-b');
+  const versionTabA = document.getElementById('version-tab-a');
+  const versionTabB = document.getElementById('version-tab-b');
+  const preferA = document.getElementById('prefer-a');
+  const preferB = document.getElementById('prefer-b');
+  const preferNone = document.getElementById('prefer-none');
+  const preferenceButtons = [preferA, preferB, preferNone];
+  const choiceStatus = document.getElementById('choice-status');
+  const createButton = document.getElementById('create-rewrite');
+  const panel = document.getElementById('reader-panel');
+  const reader = document.getElementById('reader');
+  const reviewHeading = document.getElementById('review-heading');
+  const requestButton = document.getElementById('request-rewrite');
+  const versionLabel = document.getElementById('version-label');
+  const abandonButton = document.getElementById('abandon-approval');
+  const approvalControls = document.getElementById('approval-controls');
+  const nudgePanel = document.getElementById('nudge-panel');
+  const nudge = document.getElementById('chat-nudge');
+  const nudgeLabel = document.getElementById('nudge-label');
+  const copyFeedback = document.getElementById('copy-feedback');
+  const copyButton = document.getElementById('copy-nudge');
+  const screens = [document.getElementById('welcome-screen'), exampleScreen, walkthroughScreen, pacingScreen];
+  const examples = [
+    {
+      question: 'What do we gain by cooking dinner on one tray?',
+      before: `<p>A tray bake uses only one pan, so there’s less to wash. The vegetables don’t all cook at the same speed, though. You may need to add some later, and if the tray is crowded, the vegetables can steam instead of browning.</p>`,
+      after: `<p><b>What we gain:</b> Less washing up because everything goes on one pan.</p><p><b>What to watch for:</b></p><ul><li>Add vegetables that cook faster later.</li><li>Leave room on the tray so the vegetables brown instead of steaming.</li></ul>`,
+      takeaway: 'The benefit and the downsides are easier to find.',
+      context: 'You can see why one tray saves work and what still needs attention.'
+    },
+    {
+      question: 'Can you prep the tray bake the night before?',
+      before: `<p>Chili uses one pot. You can chop the onions the night before.</p><p>We picked the tray bake. Line the pan so it’s easier to clean.</p><p>Pasta uses a pot and a skillet. You can make the sauce the night before.</p>`,
+      table: {
+        label: 'Dinners compared on dishes to wash and what you can prep ahead',
+        columns: ['Chili', 'Tray bake', 'Pasta'],
+        rows: [['Dishes', 'One pot', 'One lined pan', 'Pot and skillet'], ['Prep ahead', 'Chop onions', null, 'Make the sauce']],
+        missing: 'Not stated'
+      },
+      takeaway: 'The table shows which question still needs an answer.',
+      context: 'The plan picks the tray bake but doesn’t say what you can prep the night before.'
+    },
+    {
+      question: 'When do you add the zucchini?',
+      before: `<p>Start roasting the carrots first and add the zucchini when the carrots begin to soften, unless the carrots are already cooked, in which case put the zucchini on the tray at the same time as the carrots. Keep everything in a single layer so it browns.</p>`,
+      after: `<ul><li><b>Raw carrots:</b> Start the carrots first. Add the zucchini when the carrots begin to soften.</li><li><b>Already-cooked carrots:</b> Put the carrots and zucchini on the tray together.</li></ul><p>In either case, keep everything in a single layer so it browns.</p>`,
+      takeaway: 'The instruction and its exception are visible together.',
+      context: 'You can find the step that matches what you have on hand.'
+    }
+  ];
+  const historyState = history.state && typeof history.state === 'object' && history.state.tuningFlow && typeof history.state.tuningFlow === 'object' ? history.state.tuningFlow : null;
+  const validScreens = ['welcome', 'examples', 'walkthrough', 'pacing'];
+  const validPreferences = ['A', 'B', 'none'];
+  let currentScreen = historyState && validScreens.includes(historyState.screen) ? historyState.screen : 'welcome';
+  let exampleIndex = historyState && Number.isInteger(historyState.exampleIndex) && historyState.exampleIndex >= 0 && historyState.exampleIndex < examples.length ? historyState.exampleIndex : 0;
+  let exampleRevealed = currentScreen === 'examples' && Boolean(historyState && historyState.exampleRevealed);
+  let flowStarted = currentScreen !== 'welcome' || Boolean(historyState && historyState.flowStarted);
+  let selectedPreference = currentScreen === 'pacing' && historyState && validPreferences.includes(historyState.pacingChoice) ? historyState.pacingChoice : null;
+  let activeVersion = 'A';
+  let ended = false;
+  let localSubmissionPending = false;
+  let workflowPending = false;
+  let sseReady = false;
+  let activeApprovalID = '';
+  let copyAttempt = 0;
+  let nudgeVersion = 0;
+  let events;
+  let latestWorkflowRevision = 0;
+  let acceptedRewriteRevision = 0;
+  let displayedRewriteAction = '';
+  let dismissedRewriteAction = currentScreen === 'pacing' && historyState && typeof historyState.dismissedRewriteAction === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(historyState.dismissedRewriteAction) ? historyState.dismissedRewriteAction : '';
+
+  const announce = (message) => { status.textContent = message; };
+  const updateActionStates = () => {
+    const blocked = localSubmissionPending || workflowPending || ended;
+    createButton.disabled = blocked || !sseReady || selectedPreference === null;
+    requestButton.disabled = blocked || !sseReady;
+    for (const button of preferenceButtons) button.disabled = blocked;
+  };
+  const setWorkflowPending = (pending) => {
+    workflowPending = pending;
+    updateActionStates();
+  };
+  const setLocalSubmissionPending = (pending) => {
+    localSubmissionPending = pending;
+    updateActionStates();
+  };
+  const saveFlow = () => {
+    if (ended) return;
+    const current = history.state && typeof history.state === 'object' ? history.state : {};
+    const tuningFlow = {screen: currentScreen, exampleIndex, exampleRevealed, flowStarted};
+    if (currentScreen === 'pacing') {
+      if (selectedPreference !== null) tuningFlow.pacingChoice = selectedPreference;
+      if (dismissedRewriteAction) tuningFlow.dismissedRewriteAction = dismissedRewriteAction;
+    }
+    history.replaceState({...current, tuningFlow}, '');
+  };
+  const clearFlow = () => {
+    if (!history.state || typeof history.state !== 'object' || !Object.prototype.hasOwnProperty.call(history.state, 'tuningFlow')) return;
+    const next = {...history.state};
+    delete next.tuningFlow;
+    history.replaceState(Object.keys(next).length > 0 ? next : null, '');
+  };
+  const showScreen = (name, persist = true) => {
+    currentScreen = name;
+    for (const screen of screens) screen.hidden = screen.id !== ({welcome:'welcome-screen', examples:'examples-screen', walkthrough:'walkthrough-screen', pacing:'pacing-screen'}[name]);
+    switch (name) {
+      case 'welcome': document.title = 'Configure Sesame Street Reader'; break;
+      case 'examples': document.title = `${examples[exampleIndex].question} — Sesame Street Reader`; break;
+      case 'walkthrough': document.title = 'Which walkthrough do you want? — Sesame Street Reader'; break;
+      case 'pacing': document.title = 'Sentence pacing — Sesame Street Reader'; break;
+    }
+    closeControl.hidden = !flowStarted;
+    if (persist) saveFlow();
+  };
+  const clearTransport = () => { transportStatus.textContent = ''; transportStatus.hidden = true; };
+  const reportTransport = (message) => { transportStatus.textContent = message; transportStatus.hidden = false; };
+  const clearCopyFeedback = () => {
+    copyAttempt++;
+    nudgeVersion++;
+    copyFeedback.textContent = '';
+    copyFeedback.hidden = true;
+  };
+  const tourTable = (table) => {
+    const element = document.createElement('table');
+    element.setAttribute('aria-label', table.label);
+    const head = document.createElement('thead');
+    const headerRow = document.createElement('tr');
+    const topic = document.createElement('th');
+    topic.scope = 'col';
+    topic.textContent = 'Topic';
+    headerRow.append(topic);
+    for (const column of table.columns) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = column;
+      headerRow.append(th);
+    }
+    head.append(headerRow);
+    const body = document.createElement('tbody');
+    for (const row of table.rows) {
+      const tr = document.createElement('tr');
+      const rowHead = document.createElement('th');
+      rowHead.scope = 'row';
+      rowHead.textContent = row[0];
+      tr.append(rowHead);
+      for (const cell of row.slice(1)) {
+        const td = document.createElement('td');
+        td.textContent = cell === null ? table.missing : cell;
+        if (cell === null) td.className = 'comparison-gap';
+        tr.append(td);
+      }
+      body.append(tr);
+    }
+    element.append(head, body);
+    return element;
+  };
+  const renderExample = (revealPending = false) => {
+    const example = examples[exampleIndex];
+    exampleQuestion.textContent = example.question;
+    exampleCount.textContent = `Example ${exampleIndex + 1} of ${examples.length}`;
+    exampleBefore.innerHTML = example.before;
+    exampleAfter.replaceChildren();
+    if (example.table) exampleAfter.append(tourTable(example.table));
+    else exampleAfter.innerHTML = example.after;
+    exampleTakeaway.textContent = example.takeaway;
+    exampleContext.textContent = example.context;
+    if (exampleRevealed) exampleRewrite.removeAttribute('inert');
+    else exampleRewrite.setAttribute('inert', '');
+    revealButton.hidden = exampleRevealed;
+    advanceButton.hidden = !exampleRevealed || revealPending;
+    advanceButton.textContent = exampleIndex === examples.length - 1 ? 'Choose a walkthrough' : 'Next example';
+  };
+  const startExamples = () => {
+    if (!sseReady || ended) return;
+    flowStarted = true;
+    exampleIndex = 0;
+    exampleRevealed = false;
+    renderExample();
+    showScreen('examples');
+    exampleQuestion.focus();
+  };
+  const finishReveal = () => {
+    if (currentScreen !== 'examples' || !exampleRevealed) return;
+    exampleRewrite.classList.remove('revealing');
+    advanceButton.hidden = false;
+    document.getElementById('example-rewrite-heading').focus();
+  };
+  const revealExample = () => {
+    if (exampleRevealed || currentScreen !== 'examples') return;
+    exampleRevealed = true;
+    saveFlow();
+    renderExample(true);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finishReveal();
+      return;
+    }
+    exampleRewrite.classList.add('revealing');
+    window.setTimeout(finishReveal, 750);
+  };
+  const advanceExample = () => {
+    if (!exampleRevealed) return;
+    if (exampleIndex + 1 < examples.length) {
+      exampleIndex++;
+      exampleRevealed = false;
+      renderExample();
+      saveFlow();
+      exampleQuestion.focus();
+      return;
+    }
+    showScreen('walkthrough');
+    document.getElementById('walkthrough-heading').focus();
+  };
+  const setActiveVersion = (letter) => {
+    activeVersion = letter;
+    versionTabA.setAttribute('aria-pressed', String(letter === 'A'));
+    versionTabB.setAttribute('aria-pressed', String(letter === 'B'));
+    versionA.classList.toggle('mobile-inactive', letter !== 'A');
+    versionB.classList.toggle('mobile-inactive', letter !== 'B');
+  };
+  const wordCount = (text) => (text.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu) || []).length;
+  const sentenceParts = (text) => {
+    if (window.Intl && Intl.Segmenter) return Array.from(new Intl.Segmenter('en', {granularity:'sentence'}).segment(text), part => part.segment);
+    return text.match(/[^.!?]+[.!?]+(?:["'’)]*)\s*|[^.!?]+$/gu) || [text];
+  };
+  const annotatePacing = (root) => {
+    const paragraphs = Array.from(root.querySelectorAll('p'));
+    const sentences = [];
+    for (const paragraph of paragraphs) {
+      const parts = sentenceParts(paragraph.textContent);
+      const fragment = document.createDocumentFragment();
+      for (const text of parts) {
+        const sentence = document.createElement('span');
+        sentence.className = 'pacing-sentence';
+        const end = text.match(/([.!?]+["'’)]*)\s*$/u);
+        if (end) {
+          const punctuationStart = text.length - end[0].length;
+          sentence.append(document.createTextNode(text.slice(0, punctuationStart)));
+          const ending = document.createElement('span');
+          ending.className = 'sentence-ending';
+          ending.textContent = end[1];
+          sentence.append(ending, document.createTextNode(text.slice(punctuationStart + end[1].length)));
+        } else sentence.textContent = text;
+        fragment.append(sentence);
+        sentences.push({element:sentence, count:wordCount(text)});
+      }
+      paragraph.replaceChildren(fragment);
+    }
+    const longest = sentences.reduce((best, sentence) => sentence.count > best.count ? sentence : best, {count:0, element:null});
+    if (longest.element) {
+      longest.element.classList.add('longest-sentence');
+      const label = document.createElement('span');
+      label.className = 'sr-only';
+      label.textContent = 'Longest sentence: ';
+      longest.element.prepend(label);
+    }
+  };
+  const loadVersion = (templateID, targetID) => {
+    const template = document.getElementById(templateID);
+    const target = document.getElementById(targetID);
+    target.replaceChildren(template.content.cloneNode(true));
+    annotatePacing(target);
+  };
+  const updatePreference = (preference) => {
+    selectedPreference = preference;
+    preferA.setAttribute('aria-pressed', String(preference === 'A'));
+    preferB.setAttribute('aria-pressed', String(preference === 'B'));
+    preferNone.setAttribute('aria-pressed', String(preference === 'none'));
+    if (preference === null) choiceStatus.textContent = 'Choose a preference before creating a rewrite.';
+    else if (preference === 'none') choiceStatus.textContent = 'No sentence pacing goals will be sent.';
+    else choiceStatus.textContent = `Version ${preference} selected. Create the rewrite when you are ready.`;
+    updateActionStates();
+  };
+  const setPreference = (preference) => {
+    if (localSubmissionPending || workflowPending || ended) return;
+    updatePreference(preference);
+    saveFlow();
+  };
+  const preferenceFromGoals = (goals) => {
+    if (!goals || typeof goals !== 'object') return null;
+    if (goals.mean_sentence_length === 7 && goals.max_sentence_length === 18) return 'A';
+    if (goals.mean_sentence_length === 22 && goals.max_sentence_length === 60) return 'B';
+    return Object.keys(goals).length === 0 ? 'none' : null;
+  };
+  const getTUnitAvailability = async () => {
+    try {
+      const response = await fetch('/availability' + window.location.search, {credentials:'same-origin'});
+      if (response.status === 410) {
+        finishSession('This tuning session has ended. You can close this tab.');
+        return null;
+      }
+      if (response.status === 403) {
+        reportTransport('This tuning session is no longer accepting requests.');
+        return null;
+      }
+      if (!response.ok) return false;
+      const result = await response.json();
+      return result.mean_t_unit_length === true;
+    } catch (_) { return false; }
+  };
+  const createRewrite = async () => {
+    const preference = selectedPreference;
+    if (localSubmissionPending || workflowPending || ended || !sseReady || preference === null) return;
+    localSubmissionPending = true;
+    updateActionStates();
+    clearTransport();
+    clearCopyFeedback();
+    nudgePanel.hidden = true;
+    const goals = preference === 'A'
+      ? {mean_sentence_length:7, max_sentence_length:18}
+      : preference === 'B'
+        ? {mean_sentence_length:22, max_sentence_length:60}
+        : {};
+    announce('Preparing your rewrite request.');
+    if (preference !== 'none') {
+      const available = await getTUnitAvailability();
+      if (available === null || ended) {
+        if (!ended) {
+          setWorkflowPending(true);
+          refreshEventSnapshot();
+        }
+        setLocalSubmissionPending(false);
+        return;
+      }
+      if (available) goals.mean_t_unit_length = preference === 'A' ? 6 : 20;
+    }
+    try {
+      const response = await fetch('/rewrite' + window.location.search, {
+        method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body:JSON.stringify({goals})
+      });
+      if (response.status === 202) {
+        const accepted = await response.json();
+        if (ended) return;
+        const revision = accepted.event_id;
+        if (!Number.isSafeInteger(revision) || revision <= 0) throw new Error('The accepted request had no event revision.');
+        if (revision > latestWorkflowRevision) {
+          acceptedRewriteRevision = revision;
+          setWorkflowPending(true);
+        }
+        setLocalSubmissionPending(false);
+        return;
+      }
+      if (response.status === 410) {
+        finishSession('This tuning session has ended. You can close this tab.');
+        return;
+      }
+      if (response.status === 403) reportTransport('This tuning session is no longer accepting requests.');
+      else reportTransport('The rewrite request was not confirmed. Restoring the current workflow.');
+      setWorkflowPending(true);
+      setLocalSubmissionPending(false);
+      refreshEventSnapshot();
+    } catch (_) {
+      if (ended) return;
+      reportTransport('The rewrite request could not be confirmed. Restoring the current workflow.');
+      setWorkflowPending(true);
+      setLocalSubmissionPending(false);
+      refreshEventSnapshot();
+    }
+  };
+  const showTry = (attempt) => {
+    if (typeof attempt.html !== 'string' || typeof attempt.markdown !== 'string') return false;
+    if (dismissedRewriteAction && attempt.action_id === dismissedRewriteAction) return false;
+    const enteringReview = panel.hidden;
+    const preference = preferenceFromGoals(attempt.goals);
+    if (preference !== null) updatePreference(preference);
+    displayedRewriteAction = attempt.action_id;
+    dismissedRewriteAction = '';
+    reader.innerHTML = attempt.html;
+    versionLabel.textContent = 'Rewrite';
+    panel.hidden = false;
+    for (const screen of screens) screen.hidden = true;
+    closeControl.hidden = false;
+    flowStarted = true;
+    saveFlow();
+    document.title = 'Rewrite review — Sesame Street Reader';
+    if (enteringReview) reviewHeading.focus();
+    return true;
+  };
+  const requestAnotherRewrite = () => {
+    if (ended || localSubmissionPending || workflowPending) return;
+    dismissedRewriteAction = displayedRewriteAction;
+    panel.hidden = true;
+    showScreen('pacing');
+    document.getElementById('pacing-heading').focus();
+  };
+  const applyState = (state, revision) => {
+    if (revision < latestWorkflowRevision || revision < acceptedRewriteRevision) return;
+    // A selected snapshot may share the current workflow revision, but it is not a workflow update.
+    if (state.status !== 'selected') latestWorkflowRevision = revision;
+    clearTransport();
+    clearCopyFeedback();
+    if (state.status === 'selected') {
+      if (showTry(state)) announce('The selected rewrite is ready to review.');
+      return;
+    }
+    activeApprovalID = state.status === 'approval_required' && typeof state.approval_id === 'string' ? state.approval_id : '';
+    approvalControls.hidden = !activeApprovalID;
+    abandonButton.hidden = !activeApprovalID;
+    abandonButton.disabled = !activeApprovalID;
+    const resultShown = state.status === 'measured' ? showTry(state) : false;
+    switch (state.status) {
+      case 'ready':
+        sseReady = true;
+        beginButton.disabled = false;
+        setWorkflowPending(false);
+        nudgePanel.hidden = true;
+        announce('This tuning session is ready.');
+        break;
+      case 'listening':
+        setWorkflowPending(false);
+        nudgePanel.hidden = true;
+        announce('Listening for your writing agent.');
+        break;
+      case 'queued':
+        setWorkflowPending(true);
+        nudgeLabel.textContent = 'Message for your writing agent';
+        nudge.value = state.chat_nudge || '';
+        nudgePanel.hidden = !nudge.value;
+        flowStarted = true;
+        closeControl.hidden = false;
+        announce('Your request is queued. Copy the chat nudge and paste it into your writing-agent conversation.');
+        break;
+      case 'assigned':
+        setWorkflowPending(true);
+        nudgeLabel.textContent = 'Optional recovery message if your agent stops responding';
+        nudge.value = state.recovery_nudge || '';
+        nudgePanel.hidden = !nudge.value;
+        flowStarted = true;
+        closeControl.hidden = false;
+        announce('Your writing agent has received the rewrite request.');
+        break;
+      case 'measuring':
+        setWorkflowPending(true);
+        nudgePanel.hidden = true;
+        announce('Rewrite in progress.');
+        break;
+      case 'approval_required':
+        setWorkflowPending(true);
+        nudgePanel.hidden = true;
+        announce('Your writing agent needs setup approval in its MCP host before measurement can continue.');
+        break;
+      case 'approval_abandoned':
+        setWorkflowPending(false);
+        nudgePanel.hidden = true;
+        announce(state.message || 'This rewrite was abandoned. The page did not grant setup approval. Choose a preference and request a fresh rewrite when you are ready.');
+        break;
+      case 'publish_rejected':
+        setWorkflowPending(false);
+        nudgePanel.hidden = true;
+        announce(state.message || 'The result could not be returned. Your writing agent may retry the same pass, or you can request a fresh rewrite.');
+        break;
+      case 'failed':
+        setWorkflowPending(false);
+        nudgePanel.hidden = true;
+        announce(state.message || 'The rewrite could not be measured. Request a fresh rewrite or ask your agent to retry.');
+        break;
+      case 'measured':
+        setWorkflowPending(false);
+        nudgePanel.hidden = true;
+        announce(resultShown ? 'Rewrite published.' : 'The previous rewrite finished. Your pacing choice is unchanged.');
+        break;
+    }
+    closeControl.hidden = !flowStarted;
+    saveFlow();
+  };
+  const finishSession = (message, {preserveFlow = false} = {}) => {
+    if (ended) return;
+    ended = true;
+    localSubmissionPending = false;
+    workflowPending = false;
+    updateActionStates();
+    beginButton.disabled = true;
+    revealButton.disabled = true;
+    advanceButton.disabled = true;
+    chooseBeginner.disabled = true;
+    versionTabA.disabled = true;
+    versionTabB.disabled = true;
+    for (const button of preferenceButtons) button.disabled = true;
+    createButton.disabled = true;
+    requestButton.disabled = true;
+    abandonButton.disabled = true;
+    copyButton.disabled = true;
+    abandonButton.hidden = true;
+    approvalControls.hidden = true;
+    nudgePanel.hidden = true;
+    nudge.value = '';
+    nudgeLabel.textContent = '';
+    clearCopyFeedback();
+    activeApprovalID = '';
+    selectedPreference = null;
+    displayedRewriteAction = '';
+    dismissedRewriteAction = '';
+    if (!preserveFlow) clearFlow();
+    panel.hidden = true;
+    reader.replaceChildren();
+    for (const screen of screens) screen.hidden = true;
+    closeControl.hidden = true;
+    clearTransport();
+    announce(message);
+    if (events) events.close();
+  };
+  const connectEvents = () => {
+    const stream = new EventSource('/events' + window.location.search);
+    events = stream;
+    stream.addEventListener('ready', () => {
+      if (events !== stream || ended) return;
+      sseReady = true;
+      beginButton.disabled = false;
+      updateActionStates();
+      clearTransport();
+    });
+    stream.addEventListener('tuning', (event) => {
+      if (events !== stream || ended) return;
+      try { applyState(JSON.parse(event.data), Number(event.lastEventId)); } catch (_) {}
+    });
+    stream.addEventListener('ended', () => {
+      if (events !== stream || ended) return;
+      finishSession('This tuning session has ended. You can close this tab.');
+    });
+    stream.onmessage = (event) => {
+      if (events !== stream || ended) return;
+      if (event.data === 'Session replaced') finishSession('This tuning session was replaced. Open the new session from your writing agent to continue, then close this tab.');
+    };
+    stream.onerror = () => {
+      if (events !== stream || ended) return;
+      if (stream.readyState === EventSource.CLOSED) {
+        // Reload and navigation abort EventSource with CLOSED; preserve entry flow state for reloads.
+        finishSession('This tuning session is no longer active. You can close this tab.', {preserveFlow: true});
+        return;
+      }
+      reportTransport('Connection interrupted. Trying to reconnect to this tuning session.');
+    };
+  };
+  const refreshEventSnapshot = () => {
+    if (ended) return;
+    events.close();
+    connectEvents();
+  };
+  const abandonApproval = async () => {
+    if (ended || abandonButton.hidden || abandonButton.disabled) return;
+    abandonButton.disabled = true;
+    clearTransport();
+    try {
+      const response = await fetch('/abandon' + window.location.search, {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body:JSON.stringify({approval_id:activeApprovalID})});
+      if (response.status === 202) { clearTransport(); return; }
+      if (response.status === 410) { finishSession('This tuning session has ended. You can close this tab.'); return; }
+      if (response.status === 403) { reportTransport('This tuning session is no longer accepting requests.'); return; }
+      reportTransport('The setup approval was not abandoned. Restoring the current workflow.');
+      refreshEventSnapshot();
+    } catch (_) {
+      reportTransport('The setup approval could not be abandoned. Restoring the current workflow.');
+      refreshEventSnapshot();
+    }
+  };
+  beginButton.disabled = !sseReady;
+  showScreen(currentScreen, false);
+  closeControl.hidden = !flowStarted;
+  renderExample();
+  loadVersion('version-a-markdown', 'version-a-content');
+  loadVersion('version-b-markdown', 'version-b-content');
+  setActiveVersion(activeVersion);
+  updatePreference(selectedPreference);
+  connectEvents();
+  beginButton.addEventListener('click', startExamples);
+  revealButton.addEventListener('click', revealExample);
+  advanceButton.addEventListener('click', advanceExample);
+  chooseBeginner.addEventListener('click', () => {
+    flowStarted = true;
+    selectedPreference = null;
+    dismissedRewriteAction = '';
+    loadVersion('version-a-markdown', 'version-a-content');
+    loadVersion('version-b-markdown', 'version-b-content');
+    setPreference(null);
+    setActiveVersion('A');
+    showScreen('pacing');
+    document.getElementById('pacing-heading').focus();
+  });
+  versionTabA.addEventListener('click', () => setActiveVersion('A'));
+  versionTabB.addEventListener('click', () => setActiveVersion('B'));
+  preferA.addEventListener('click', () => setPreference('A'));
+  preferB.addEventListener('click', () => setPreference('B'));
+  preferNone.addEventListener('click', () => setPreference('none'));
+  requestButton.addEventListener('click', requestAnotherRewrite);
+  createButton.addEventListener('click', createRewrite);
+  abandonButton.addEventListener('click', abandonApproval);
+  closeControl.addEventListener('submit', clearFlow);
+  copyButton.addEventListener('click', async () => {
+    if (!nudge.value || nudgePanel.hidden || ended) return;
+    clearCopyFeedback();
+    const value = nudge.value;
+    const attempt = ++copyAttempt;
+    const revision = nudgeVersion;
+    const isCurrent = () => attempt === copyAttempt && revision === nudgeVersion && !ended && !nudgePanel.hidden && nudge.value === value;
+    const feedback = (message) => { if (isCurrent()) { copyFeedback.textContent = message; copyFeedback.hidden = false; } };
+    try {
+      await navigator.clipboard.writeText(value);
+      feedback('Chat nudge copied. Paste it into your writing-agent conversation.');
+    } catch (_) {
+      if (!isCurrent()) return;
+      nudge.focus();
+      nudge.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch (_) {}
+      feedback(copied ? 'Chat nudge copied. Paste it into your writing-agent conversation.' : 'Chat nudge selected. Copy it and paste it into your writing-agent conversation.');
+    }
+  });
+})();
+</script>
+</body>
+</html>

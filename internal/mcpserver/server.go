@@ -135,7 +135,24 @@ func New(cfg Config) *Server {
 		_, _ = fmt.Fprintln(cfg.Err, warning)
 	}
 	s := &Server{cfg: cfg, mode: mode, nonce: newNonce(), tel: newCallTelemetry(cfg.Tracer, cfg.Meter), reuse: syntaxsidecar.NewReuse(syntaxsidecar.ReuseOptions{Clock: cfg.ReuseClock}), impl: &mcp.Implementation{Name: ServerName, Version: cfg.Version}}
-	s.tuning = tuning.New(tuning.Config{AfterFunc: cfg.TuningAfterFunc, OpenBrowser: cfg.OpenTuningBrowser})
+	s.tuning = tuning.New(tuning.Config{
+		AfterFunc:   cfg.TuningAfterFunc,
+		OpenBrowser: cfg.OpenTuningBrowser,
+		MeanTUnitAvailable: func(ctx context.Context, markdown string) (bool, error) {
+			result, err := s.cfg.Measure(ctx, measure.Options{
+				Env:          s.cfg.Env,
+				PackagedRoot: s.cfg.PackagedRoot,
+				Warn:         s.cfg.Err,
+				Connect:      s.cfg.Connect,
+				Reuse:        s.reuse,
+			}, measure.Input{Source: []byte(markdown)})
+			if err != nil {
+				return false, err
+			}
+			metric := result.Report.MeanTUnitLength
+			return metric.Available && metric.TUnits > 0, nil
+		},
+	})
 	caps := &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}
 	declareSkills(caps)
 	s.mcp = mcp.NewServer(
