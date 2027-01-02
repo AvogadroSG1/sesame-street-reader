@@ -168,7 +168,7 @@ func attrMap(kvs []attribute.KeyValue) map[string]string {
 	return out
 }
 
-// toolCalls are one successful call of each MCP tool.
+// toolCalls are independent calls and the short tuning wait on a started session.
 func toolCalls() []struct{ tool, arguments string } {
 	return []struct{ tool, arguments string }{
 		{"measure_document", `{"text":"# One\n\nShort sentence here."}`},
@@ -178,6 +178,7 @@ func toolCalls() []struct{ tool, arguments string } {
 		{"update_target_values", `{"scope":"user","set":{"mean_sentence_length":15}}`},
 		{"read_workflow", `{}`},
 		{"start_tuning_session", `{}`},
+		{"await_tuning_action", `{"timeout_ms":1}`},
 	}
 }
 

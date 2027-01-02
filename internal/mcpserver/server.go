@@ -158,6 +158,8 @@ func New(cfg Config) *Server {
 	s.addListVocabularySets()
 	s.addUpdateTargetValues()
 	s.addStartTuningSession()
+	s.addAwaitTuningAction()
+	s.addPublishTuningTry()
 	s.addReadWorkflow()
 	s.addNativeSkills()
 	return s

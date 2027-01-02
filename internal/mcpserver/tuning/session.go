@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -115,6 +116,7 @@ func (m *Manager) Start(ctx context.Context) (address, launcherStatus string, er
 		address:   link.String(),
 		done:      make(chan struct{}),
 		serveDone: make(chan struct{}),
+		changed:   make(chan struct{}),
 	}
 	s.server = &http.Server{
 		Handler:           http.HandlerFunc(s.serveHTTP),
@@ -153,6 +155,7 @@ func (m *Manager) Start(ctx context.Context) (address, launcherStatus string, er
 		m.retireWG.Add(1)
 	}
 	m.current = s
+	m.setStateLocked(s, tuningEvent{Status: "ready"})
 	s.generation++
 	generation := s.generation
 	m.mu.Unlock()
@@ -359,6 +362,14 @@ type session struct {
 	endOnce      sync.Once
 	endReason    string
 	stopOnce     sync.Once
+
+	listening      bool
+	rewrite        *rewriteAction
+	state          tuningEvent
+	latestTryFrame []byte
+	events         []eventFrame
+	eventID        uint64
+	changed        chan struct{}
 }
 
 func (s *session) end(reason string) {
@@ -395,7 +406,7 @@ func (s *session) serveHTTP(w http.ResponseWriter, request *http.Request) {
 		flushHTTPError(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-	if hasBody {
+	if hasBody && request.URL.Path != "/rewrite" && request.URL.Path != "/abandon" {
 		flushHTTPError(w, "Request bodies are not supported.", http.StatusBadRequest)
 		return
 	}
@@ -407,6 +418,10 @@ func (s *session) serveHTTP(w http.ResponseWriter, request *http.Request) {
 	switch request.URL.Path {
 	case "/":
 		s.servePage(w, request)
+	case "/rewrite":
+		s.serveRewrite(w, request)
+	case "/abandon":
+		s.serveAbandonApproval(w, request)
 	case "/close":
 		s.closePage(w, request)
 	default:
@@ -479,19 +494,62 @@ func (s *session) serveEvents(w http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	select {
-	case <-request.Context().Done():
-	case <-s.done:
-		if s.endReason == "Session replaced" {
-			if err := controller.SetWriteDeadline(time.Now().Add(250 * time.Millisecond)); err == nil {
-				_, _ = io.WriteString(w, "data: Session replaced\n\n")
-				if flusher, ok := w.(http.Flusher); ok {
-					flusher.Flush()
+	lastID, parseErr := strconv.ParseUint(request.Header.Get("Last-Event-ID"), 10, 64)
+	if parseErr != nil {
+		lastID = 0
+	}
+	first := true
+	for {
+		frames, changed, active := m.nextEvents(s, lastID, first)
+		first = false
+		if !active {
+			select {
+			case <-s.done:
+				writeSessionEnd(w, controller, s.endReason)
+			case <-request.Context().Done():
+				select {
+				case <-s.done:
+					writeSessionEnd(w, controller, s.endReason)
+				default:
 				}
-				_ = controller.SetWriteDeadline(time.Time{})
 			}
+			return
+		}
+		for _, event := range frames {
+			if err := writeTuningEvent(w, controller, event); err != nil {
+				return
+			}
+			lastID = event.id
+		}
+		select {
+		case <-request.Context().Done():
+			select {
+			case <-s.done:
+				writeSessionEnd(w, controller, s.endReason)
+			default:
+			}
+			return
+		case <-s.done:
+			writeSessionEnd(w, controller, s.endReason)
+			return
+		case <-changed:
 		}
 	}
+}
+
+func writeSessionEnd(w http.ResponseWriter, controller *http.ResponseController, reason string) {
+	if controller.SetWriteDeadline(time.Now().Add(250*time.Millisecond)) != nil {
+		return
+	}
+	frame := "event: ended\ndata: Session ended\n\n"
+	if reason == "Session replaced" {
+		frame = "data: Session replaced\n\n"
+	}
+	_, _ = io.WriteString(w, frame)
+	if flusher, ok := w.(http.Flusher); ok {
+		flusher.Flush()
+	}
+	_ = controller.SetWriteDeadline(time.Time{})
 }
 
 func (s *session) closePage(w http.ResponseWriter, request *http.Request) {

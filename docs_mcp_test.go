@@ -44,8 +44,8 @@ var mcpGuides = []string{docREADME, docSetup, docUsage, docGlossary, docAgents}
 
 // mcpToolNames is the documented tool list, sorted in discovery order.
 var mcpToolNames = []string{
-	"list_target_values", "list_vocabulary_sets", "measure_document",
-	"measure_sections", "read_workflow", "start_tuning_session", "update_target_values",
+	"await_tuning_action", "list_target_values", "list_vocabulary_sets", "measure_document",
+	"measure_sections", "publish_tuning_try", "read_workflow", "start_tuning_session", "update_target_values",
 }
 
 var (

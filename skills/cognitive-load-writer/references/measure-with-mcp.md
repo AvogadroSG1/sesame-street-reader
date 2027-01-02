@@ -12,7 +12,9 @@ Use this file when the `measure_document` tool is available. The connected serve
 | `list_vocabulary_sets` | List the active Vocabulary Sets for a directory. |
 | `update_target_values` | Set or remove Target Values in User Preferences or one Project Config. |
 | `read_workflow` | Read bundled guidance by exact key. Needed only when a guidance file is missing. |
-| `start_tuning_session` | Open the read-only Maple Library sample in a local browser after the reader opts in. |
+| `start_tuning_session` | Open the Maple Library sample in a local browser after the reader opts in. |
+| `await_tuning_action` | Wait for a browser rewrite request. Returns the untouched Original and the reader's goals. |
+| `publish_tuning_try` | Measure the agent's proposed rewrite. The page shows the full result and its scores. |
 
 ## Choose the Input
 

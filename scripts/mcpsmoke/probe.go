@@ -11,10 +11,10 @@ import (
 	"time"
 )
 
-// requiredTools are the seven tools every install channel must discover.
+// requiredTools are the nine tools every install channel must discover.
 var requiredTools = []string{
-	"list_target_values", "list_vocabulary_sets", "measure_document",
-	"measure_sections", "read_workflow", "start_tuning_session", "update_target_values",
+	"await_tuning_action", "list_target_values", "list_vocabulary_sets", "measure_document",
+	"measure_sections", "publish_tuning_try", "read_workflow", "start_tuning_session", "update_target_values",
 }
 
 // workflowEntry is the key read_workflow returns when the caller omits file.

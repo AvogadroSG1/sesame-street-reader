@@ -211,7 +211,7 @@ func checkFrontMatter(md string) []string {
 }
 
 func TestRegisteredToolsMatchWritingAndTuningWorkflows(t *testing.T) {
-	want := append(append([]string(nil), measurementTools...), "read_workflow", "start_tuning_session")
+	want := append(append([]string(nil), measurementTools...), "await_tuning_action", "publish_tuning_try", "read_workflow", "start_tuning_session")
 	sort.Strings(want)
 	if got := registeredTools(t); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("registered tools = %v, want %v", got, want)

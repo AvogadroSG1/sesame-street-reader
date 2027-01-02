@@ -336,6 +336,8 @@ A bad **Folder Grant** exits `2` before the server starts. See [Choose Folder Gr
 | `update_target_values` | Set or remove Target Values in one preferences file. | Yes |
 | `read_workflow` | Read bundled writing guidance. | No |
 | `start_tuning_session` | Open the Maple Library Original in a local browser. | No |
+| `await_tuning_action` | Wait for the reader to request a rewrite in the browser. | No |
+| `publish_tuning_try` | Measure an agent's rewrite and show it to the reader. | No |
 
 ### Review a draft with the six tools
 
@@ -385,7 +387,34 @@ Ask your local MCP Host to open the Maple Library sample. The host calls `start_
 { "name": "start_tuning_session", "arguments": {} }
 ```
 
-If the browser does not open, follow the returned loopback link on the same machine. Keep the link private. The preview is read-only. Close it from the page without changing your preferences.
+If the browser does not open, follow the returned link on the same machine. Keep it private.
+
+1. In the browser, request a rewrite. Your host waits for the request with `await_tuning_action`.
+2. If the wait ends first, copy the page's message into your host chat. The next wait picks up your request.
+3. Your agent starts from the Original. It can submit up to three passes with `publish_tuning_try`. The browser shows the full selected rewrite. It labels measured scores separately from rewrite goals.
+
+Model-dependent scores may be unavailable. The other scores remain visible. Closing the page does not change your preferences.
+
+#### Host requests
+
+`timeout_ms` is optional. The wait defaults to 45 seconds.
+
+```json
+{ "name": "await_tuning_action", "arguments": {} }
+```
+
+For each `pass`, use the returned action ID as `action_id`. Replace the example `markdown` with the complete rewrite, not an excerpt.
+
+```json
+{
+  "name": "publish_tuning_try",
+  "arguments": {
+    "action_id": "example-action-id",
+    "pass": 1,
+    "markdown": "# Booking a room\n\nCedar has a projector."
+  }
+}
+```
 
 ### Page the index and inspect Sections
 

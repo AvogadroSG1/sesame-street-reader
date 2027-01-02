@@ -54,7 +54,7 @@ const (
 var toolNames = map[string]bool{
 	"measure_document": true, "measure_sections": true, "list_target_values": true,
 	"list_vocabulary_sets": true, "update_target_values": true, "read_workflow": true,
-	"start_tuning_session": true,
+	"start_tuning_session": true, "await_tuning_action": true, "publish_tuning_try": true,
 }
 
 // callTelemetry holds the instruments, created once per server.

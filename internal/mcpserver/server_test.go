@@ -58,8 +58,10 @@ func TestInstructionsAndToolTextOnBothDiscoveryPaths(t *testing.T) {
 				t.Errorf("instructions = %q, want fixture %q", got, want)
 			}
 			tools := h.call("tools/list", `{}`, !tc.legacy)
-			if !gjson.Get(tools, `result.tools.#(name=="start_tuning_session")`).Exists() {
-				t.Error("discovery did not advertise the tuning tool")
+			for _, tool := range []string{"start_tuning_session", "await_tuning_action", "publish_tuning_try"} {
+				if !gjson.Get(tools, `result.tools.#(name=="`+tool+`")`).Exists() {
+					t.Errorf("discovery did not advertise %s", tool)
+				}
 			}
 			// Both discovery paths list measure_sections with the fixture text.
 			fixture, err := os.ReadFile(filepath.Join("testdata", "measure_sections.tool.ask.json"))

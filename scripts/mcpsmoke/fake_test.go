@@ -27,6 +27,8 @@ func fakeRepairCommand() string {
 //	badversion   --version names the wrong release
 //	missingworkflow   tools/list omits read_workflow
 //	missingtuning     tools/list omits start_tuning_session
+//	missingwait       tools/list omits await_tuning_action
+//	missingpublish    tools/list omits publish_tuning_try
 //	noworkflow   read_workflow fails
 //	noise        a non-JSON-RPC line reaches stdout
 //	measurefail  measure_document returns a tool error
@@ -121,6 +123,12 @@ func fakeServe(faults []string) int {
 			}
 			if !has(faults, "missingtuning") {
 				names = append(names, "start_tuning_session")
+			}
+			if !has(faults, "missingwait") {
+				names = append(names, "await_tuning_action")
+			}
+			if !has(faults, "missingpublish") {
+				names = append(names, "publish_tuning_try")
 			}
 			tools := []any{}
 			for _, n := range names {
